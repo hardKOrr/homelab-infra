@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """lab-drill — run the application recovery drill on one instance and stop at the first failure.
 
-  tools/lab-start drill-tautulli -- tools/lab-drill [options] <instance>
-  tools/lab-wait drill-tautulli
-  tools/lab-start drill-all -- tools/lab-drill --all [--ref <git-ref>] [--from <app>] [--keep]
+  lab-start drill-tautulli -- tools/lab-drill [options] <instance>
+  lab-wait drill-tautulli
+  lab-start drill-all -- tools/lab-drill --all [--ref <git-ref>] [--from <app>] [--keep]
 
 Options:
   --ref <git-ref>     candidate checkout the runner uses (default master)
@@ -326,7 +326,7 @@ class Drill:
         if not self.destroy_guest:
             self.fail("remove-isolation", "requires --destroy-guest")
         script = open(os.path.join(REPO, "tools", "lab-guest-state.py")).read()
-        result = subprocess.run([os.path.join(REPO, "tools", "lab-exec"), "--node"],
+        result = subprocess.run(["lab-exec", "--node"],
                                 input="python3 - <<'PROBE'\n" + script + "\nPROBE\n", capture_output=True, text=True)
         if result.returncode:
             self.fail("remove-isolation", "cannot read the owned guest baseline")
@@ -346,7 +346,7 @@ class Drill:
         target = self.probe or self.url + "/"
         while time.monotonic() < deadline:
             probe = subprocess.run(
-                [os.path.join(REPO, "tools", "lab-exec"),
+                ["lab-exec",
                  f"curl -sk -o /dev/null -w '%{{http_code}}' --max-time 20 {target}"],
                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
             code = probe.stdout.strip()
@@ -541,7 +541,7 @@ def run_all(ref, plan, start=None, keep=False):
     if not os.environ.get("HOMELAB_LAB_DIR"):
         die("HOMELAB_LAB_DIR is not set")
     catalog = load_yaml(os.path.join(REPO, "catalog", "applications.yml"))["applications"]
-    probe = subprocess.run([os.path.join(REPO, "tools", "lab-exec")],
+    probe = subprocess.run(["lab-exec"],
                            input=f"/opt/homelab-ansible/bin/python3 - <<'PY'\n{INVENTORY}\nPY\n",
                            capture_output=True, text=True)
     if probe.returncode != 0:
