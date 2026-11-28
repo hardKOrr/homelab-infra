@@ -16,9 +16,14 @@ import os
 import re
 import subprocess
 import sys
+import shutil
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+# labaccess is installed on the workstation beside lab-exec.
+lab_exec = shutil.which("lab-exec")
+if not lab_exec:
+    sys.exit("lab-browser: lab-exec is not on PATH")
+sys.path.insert(0, os.path.dirname(os.path.realpath(lab_exec)))
 import labaccess  # noqa: E402
 
 args = sys.argv[1:]
