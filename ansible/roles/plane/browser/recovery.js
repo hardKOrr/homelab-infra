@@ -1,6 +1,6 @@
 // Recovery drill, as test(plane) #409 defined it: ?drill=create saves the canaries,
 // ?drill=fresh checks a fresh install, the default verifies them, and &final=1 (the last
-// verify) deletes them afterwards. &id= is the drill run's id (tools/lab-drill).
+// verify) deletes them afterwards. &id= is the drill run's id.
 //   data           workspace p2-canary-<drill id>, project P2 Canary (CANARY) and work
 //                  item p2-canary-plane-<drill id> with a generated text file attached
 //                  (the attachment proves object storage)

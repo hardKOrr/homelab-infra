@@ -1,6 +1,6 @@
 ---
 # Run the application's hardware playback check on its resolved guest. The hook owns
-# source/codec validation and cleanup. Invoke through tools/lab-jellyfin-transcode.
+# source/codec validation and cleanup.
 - name: Verify application hardware playback
   hosts: localhost
   become: false

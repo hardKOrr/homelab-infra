@@ -4,7 +4,7 @@
 # homelab-infra/apps/<app>-drill-owner (username, password) and an active Authentik account
 # of that name in the route's access group, holding that password.
 # playbooks/maintenance/drill-canary.yml runs this for drill_action=owner, which
-# tools/lab-drill sends before the first browser canary whose spec signs in as the drill
+# The recovery drill sends before the first browser canary whose spec signs in as the drill
 # owner. A second run keeps the stored password and sets it again, so a fresh Authentik
 # (its own drill deletes its data) gets the account back.
 #

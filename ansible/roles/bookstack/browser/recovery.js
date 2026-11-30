@@ -1,7 +1,6 @@
 // Recovery drill, as test(bookstack) #414 defined it: ?drill=create saves the canaries,
 // ?drill=fresh checks a fresh install, the default verifies them, and &final=1 (the last
 // verify) deletes the book and resets the name afterwards. &id= is the drill run's id
-// (tools/lab-drill).
 //   data           book p2-canary-bookstack-<id> with page p2-canary-page holding a line of
 //                  text, and a small PNG uploaded to the page as an attachment
 //   configuration  the application name, set to the book's name (default BookStack)

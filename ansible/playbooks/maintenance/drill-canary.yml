@@ -1,5 +1,5 @@
 ---
-# Write or check one instance's recovery drill canary. tools/lab-drill calls it; it changes
+# Write or check one instance's recovery drill canary. The recovery drill calls it; it changes
 # only drill-owned data.
 #
 # Usage:
@@ -24,7 +24,7 @@
 # archives, on the Docker or native guest, or inside the pod for a `kubernetes:` entry
 # (tasks/drill/pod-marker.yml). That proves the backup and restore transport, not that the
 # application reads the data. A browser canary (roles/<role>/browser/*recovery.js) runs
-# from tools/lab-drill instead of this playbook.
+# from the recovery drill instead of this playbook.
 
 - name: "Drill Canary | {{ instance | default('(no instance)') }}"
   hosts: localhost

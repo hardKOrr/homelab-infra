@@ -1,6 +1,6 @@
 ---
 # Run one browser spec against an app instance, headless on the runner. The transport
-# behind tools/lab-browser; scripts/browser-check.js runs the spec and documents its form.
+# behind the workstation's browser check; scripts/browser-check.js runs the spec and documents its form.
 #
 # Usage (through lab-run):
 #   lab-run playbooks/maintenance/browser-check.yml -e instance=<i> -e url=<https://...> \
@@ -9,7 +9,7 @@
 # The instance's Vaultwarden fields reach the spec as `secrets` through a 0600 file that is
 # removed when the run ends; they never enter argv or the log. Playwright is installed at a
 # pinned version under the rundeck home on first use. The result is one line,
-# `BROWSER_CHECK_RESULT <rc> <base64 report>`, which lab-browser decodes. Screenshots of a
+# `BROWSER_CHECK_RESULT <rc> <base64 report>`, which the browser check decodes. Screenshots of a
 # failure stay in the run directory on the runner.
 
 - name: Browser Check | {{ instance | default('(no instance)') }}

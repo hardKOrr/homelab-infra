@@ -45,5 +45,5 @@ HTTPS and native XML identity validation remain enabled.
 pre-restore point, and uploads the XML through the same native form. It observes the
 reboot and checks the saved API key before completing. Staging is removed on failure
 and success. This restore supports the original instance identity only; the XML's
-hostname and LAN address must match. Run its full drill with `tools/lab-drill --destroy-guest`; its removal isolation
+hostname and LAN address must match. Run its full recovery drill with `--destroy-guest`; its removal isolation
 check proves the VM is gone and other owned guests are unchanged.

@@ -26,7 +26,7 @@
     argv:
       - python3
       - -c
-      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../../tools/lab-jellyfin-transcode') }}"
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../roles/jellyfin/files/hardware-probe.py') }}"
       - --inside-guest
       - "{{ instance }}"
       - "{{ hardware_check_source }}"

@@ -46,9 +46,9 @@ registry entry. Backup and restore are the shared Kubernetes recovery Job over t
 `browser/prowlarr-recovery.js` checks the existing drill owner login and Prowlarr
 canaries through HTTPS. Use `?drill=create`, then `fresh` before Restore and `verify`
 afterwards; it compares the tag, disabled Nyaa.si indexer, UI settings and API key
-against private runner scratch. Run with `tools/lab-browser` and instance
-`prowlarr-drill-owner` ([tool map](../../../tools/README.md)). That Authentik login and its
-Vaultwarden item come from `tasks/drill/sso-owner.yml`, which `tools/lab-drill` runs first.
+against private runner scratch. Run it with the browser check and instance
+`prowlarr-drill-owner`. That Authentik login and its
+Vaultwarden item come from `tasks/drill/sso-owner.yml`, which the recovery drill runs first.
 
 `browser/radarr-recovery.js` uses the same three modes with `radarr-drill-owner`.
 It checks an unmonitored The Matrix movie, its tag and profile associations, the
@@ -60,4 +60,4 @@ season/profile associations, media-management settings and canonical API key usi
 `sonarr-drill-owner` with the same modes and scope option.
 
 Lidarr has no browser spec; its canary is `tasks/drill-canary.yml`, through the API with
-the instance's key. A kind with a browser spec keeps using it (`tools/lab-drill`).
+the instance's key. A kind with a browser spec keeps using it (the recovery drill).

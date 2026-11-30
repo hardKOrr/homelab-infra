@@ -1,7 +1,7 @@
 ---
 # Check one instance's wiring, read-only: after Deploy its route, DNS record, uptime
 # monitor and SSO entry each exist exactly once; after Remove none of them exists.
-# tools/lab-drill runs it after every Deploy and after Remove.
+# The recovery drill runs it after every Deploy and after Remove.
 #
 # Usage:
 #   lab-run playbooks/maintenance/check-wiring.yml -e instance=tautulli -e expect=present
@@ -52,7 +52,7 @@
              | combine(_cw_instance | default({}), recursive=True) }}
 
     # The report also names the hosting method and whether backups are on, from the
-    # merged config: tools/lab-drill reads both.
+    # merged config: the recovery drill reads both.
     - name: Resolve the hosting method
       ansible.builtin.include_tasks: ../../tasks/hosting/validate-app.yml
       vars:

@@ -3,7 +3,7 @@
 import runpy
 from pathlib import Path
 
-probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'tools/lab-jellyfin-transcode'))
+probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'ansible/roles/jellyfin/files/hardware-probe.py'))
 check = probe['hardware_evidence']
 assert not check('ffmpeg -codec:v h264_vaapi')
 assert not check('h264_vaapi frame=    0')

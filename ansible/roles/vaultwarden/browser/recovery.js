@@ -1,6 +1,6 @@
 // Recovery drill, as test(vaultwarden) #443 defined it: ?drill=create saves the canaries,
 // ?drill=fresh checks a fresh install, the default verifies them, and &final=1 (the last
-// verify) deletes the organization afterwards. &id= is the drill run's id (tools/lab-drill).
+// verify) deletes the organization afterwards. &id= is the drill run's id.
 //   data           organization p2-canary-vaultwarden-<id> holding one login item of the
 //                  same name, username p2-canary@example.invalid, in its default collection
 //   configuration  the organization's Disable Send policy, enabled (a new one has none)

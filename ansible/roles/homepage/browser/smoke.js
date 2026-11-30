@@ -1,5 +1,5 @@
 // Check generated service groups and links on either Homepage hosting backend.
-// Run: tools/lab-browser <instance> <url> ansible/roles/homepage/browser/smoke.js
+// Run with the browser check: instance <instance>, this spec.
 module.exports = async ({ page, step, url }) => {
   let groups;
   await step('dashboard and generated services respond', async () => {

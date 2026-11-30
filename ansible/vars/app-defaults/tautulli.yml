@@ -28,7 +28,7 @@ tautulli_defaults:
       backup_playbook: backup-app.yml
       restore_playbook: restore-app.yml
 
-  # tools/lab-drill writes its marker canary in app.config_path, the directory the backup
+  # The recovery drill writes its marker canary in app.config_path, the directory the backup
   # archives (a name without a leading / is an app key; see drill-canary.yml). It deploys
   # the lab Plex first: Deploy waits for Tautulli to import Plex's admin.
   drill:

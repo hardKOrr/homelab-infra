@@ -1,5 +1,5 @@
 // Mautic smoke check: the admin signs in and the main pages render.
-// Run: tools/lab-browser <instance> <url> ansible/roles/mautic/browser/smoke.js
+// Run with the browser check: instance <instance>, this spec.
 // Uses the admin_user and admin_password fields of the instance's Vaultwarden item.
 module.exports = async ({ page, step, url, secrets, text }) => {
   await step('login page renders', async () => {
