@@ -1,6 +1,6 @@
 ---
 # Drill canary hook (playbooks/maintenance/drill-canary.yml) for a Servarr kind without a
-# browser spec (browser/<kind>-recovery.js wins in tools/lab-drill), through its API, as
+# browser spec (browser/<kind>-recovery.js wins in the recovery drill), through its API, as
 # test(lidarr) #364 defined it:
 #   data           artist Kevin MacLeod (looked up from Lidarr's metadata server) in the
 #                  first root folder, monitoring off, tagged p2-canary-<kind>-<id>

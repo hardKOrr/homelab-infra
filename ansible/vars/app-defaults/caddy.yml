@@ -127,7 +127,7 @@ caddy_defaults:
   drill:
     wiring: [dns, monitor]
     # Drill canary: a marker beside the configuration, which proves backup and restore
-    # transport. Caddy is essential, so lab-drill never Removes it; check the marker around
+    # transport. Caddy is essential, so the recovery drill never Removes it; check the marker around
     # a manual Restore (see playbooks/maintenance/drill-canary.yml).
     canary_path:
       native: /etc/caddy

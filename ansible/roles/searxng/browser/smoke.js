@@ -1,5 +1,5 @@
 // Stateless drill canaries from #417: instance name and a working JSON search.
-// Run: tools/lab-browser searxng <url> ansible/roles/searxng/browser/smoke.js
+// Run with the browser check: instance searxng, this spec.
 module.exports = async ({ page, step, url }) => {
   // SearXNG rejects HeadlessChrome and requests without browser language headers.
   await page.setExtraHTTPHeaders({

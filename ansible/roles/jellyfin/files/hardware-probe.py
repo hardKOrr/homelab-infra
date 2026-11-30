@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Force H.264 playback through Jellyfin and require hardware-encoded output.
+"""Inside the Jellyfin guest: force H.264 playback and require hardware-encoded output.
 
-Usage: tools/lab-jellyfin-transcode --ref BRANCH INSTANCE MEDIA_FILE
-Run with lab-start/lab-wait. The source must already exist inside Jellyfin and be
-H.264. Authenticates using the provisioned administrator credential;
-never prints tokens. Creates then removes a uniquely named temporary library,
-leaving the source and existing libraries untouched. Requires the standard
-/opt/jellyfin/config layout and localhost:8096. Logs stay in Jellyfin's log dir.
+verify-hardware.yml sends this file to the guest and runs it with --inside-guest
+<instance> <source>, with the Jellyfin URL, config path, token and user in
+JELLYFIN_PROBE_* variables. It requires a produced HLS segment plus a new
+hardware-encoder log with nonzero frames. It creates then removes a uniquely named
+temporary library, even on failure, leaving the source and existing libraries untouched,
+and never prints tokens.
 """
 import argparse
 import json
@@ -128,24 +128,17 @@ def guest_probe(source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--ref', default='master')
-    parser.add_argument('--inside-guest', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--inside-guest', action='store_true', required=True)
     parser.add_argument('guest')
     parser.add_argument('source')
     args = parser.parse_args()
-    if args.inside_guest:
-        try:
-            guest_probe(args.source)
-        except Exception as exc:
-            # Never expose a request URL or a traceback containing authentication.
-            print('FAIL H264 probe: ' + (str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__), file=sys.stderr)
-            return 1
-        return 0
-    return subprocess.run([
-        os.path.join(os.environ['HOMELAB_LAB_DIR'], 'runner-lab-run.sh'), args.ref,
-        'playbooks/maintenance/verify-app-hardware.yml', '-e',
-        json.dumps({'instance': args.guest, 'hardware_check_source': args.source})]).returncode
-
+    try:
+        guest_probe(args.source)
+    except Exception as exc:
+        # Never expose a request URL or a traceback containing authentication.
+        print('FAIL H264 probe: ' + (str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == '__main__':

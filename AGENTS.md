@@ -38,7 +38,6 @@ never depends on Rundeck.
 | Ansible layout, execution and config loading | [`ansible/README.md`](ansible/README.md), [`ansible/vars/CONTRACT.md`](ansible/vars/CONTRACT.md) |
 | Rundeck jobs, the runner, `rd` and live runs | [`rundeck/README.md`](rundeck/README.md) |
 | Gate commands | [`gate/README.md`](gate/README.md) |
-| Lab commands from a workstation: wait, runner, guest | [`tools/README.md`](tools/README.md) |
 | Add an app | [`ansible/playbooks/apps/README.md`](ansible/playbooks/apps/README.md) |
 | Shared task files and playbooks | [`ansible/tasks/README.md`](ansible/tasks/README.md), [`ansible/playbooks/README.md`](ansible/playbooks/README.md) |
 | Application catalog | [`catalog/README.md`](catalog/README.md) |
@@ -82,7 +81,7 @@ recorded in `gate/structure.yml`, may not grow, and are deleted once they meet t
 ## Live lab
 
 Live runs may overlap and use the runner checkout as it stands; see
-[Live operations](ansible/README.md#live-operations). Start anything long with
-`lab-start` and wait on it with `lab-wait`, which blocks until it ends. Do not
+[Live operations](ansible/README.md#live-operations). Start anything long as a job
+and wait on it in one call that blocks until it ends. Do not
 poll a job's log or a status script with `tail`, `sleep` or repeated checks. Test an
 unmerged branch by pointing the runner at that branch (see `rundeck/README.md`).

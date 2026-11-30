@@ -1,5 +1,5 @@
 // Check the compiled web/admin frontends and their same-origin API routing.
-// Run: tools/lab-browser <instance> <url> ansible/roles/plane/browser/smoke.js
+// Run with the browser check: instance <instance>, this spec.
 module.exports = async ({ page, step, url }) => {
   await step('web sign-in or setup page renders', async () => {
     const response = await page.goto(url);

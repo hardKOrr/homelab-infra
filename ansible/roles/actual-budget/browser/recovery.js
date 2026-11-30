@@ -1,6 +1,6 @@
 // Recovery drill, as test(actual-budget) #346 defined it: ?drill=create saves the canaries,
 // ?drill=fresh checks a fresh install, the default verifies them, and &final=1 (the last
-// verify) deletes them afterwards. &id= is the drill run's id (tools/lab-drill).
+// verify) deletes them afterwards. &id= is the drill run's id.
 //   data           budget p2-canary-actual-budget-<id> with account "Drill Checking" and
 //                  one cleared transaction: 2026-10-08, -123.45, payee "Recovery Canary"
 //   configuration  the budget's synced date format dd/MM/yyyy (a new budget has MM/dd/yyyy)

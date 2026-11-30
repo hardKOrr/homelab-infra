@@ -4,7 +4,7 @@
 module.exports = async ({ page, step, url, secrets }) => {
   const target = new URL(url);
   const requested = target.searchParams.get('drill') || 'verify';
-  const mode = requested === 'fresh' ? 'absent' : requested; // tools/lab-drill says fresh
+  const mode = requested === 'fresh' ? 'absent' : requested; // the drill says fresh
   const base = target.origin;
   const canary = 'p2-canary-mixpost-676: exact Docker recovery draft; no social account connected.';
   const timezone = 'America/Denver';
