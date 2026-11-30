@@ -4,7 +4,7 @@
 
 ## Verification
 
-<!-- Commands run (`bash gate/lint.sh`, `bash gate/test.sh`, any live job) and their result. -->
+<!-- Gate tests run, the CI result, any live job, and their results. -->
 
 ## Live lab
 

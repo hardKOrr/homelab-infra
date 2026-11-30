@@ -8,12 +8,15 @@ never depends on Rundeck.
 - Never commit or print credentials, tokens, private keys, generated secrets, or anything
   under `/config/`. `config.example/` is documentation; `/config/` is user-owned state.
 - This repository, its commits and its PRs are public. Write lab addresses, domains, node
-  names and VMIDs only as the placeholders in `docs/lab-placeholders.md`.
+  names and VMIDs only as the placeholders in `docs/lab-placeholders.md`. With the
+  operator, use the real values.
 - homelab-infra changes only resources it owns: Proxmox guests tagged `_+lab` and the
   files, records and accounts its playbooks create. Never modify an untagged guest.
 - Update `homelabinfra_config`, `homelabinfra_instance` and `homelabinfra_infra` only with
   `combine(recursive=True)`. Never replace one of them with a partial mapping.
 - Reusable behavior lives in roles and task files. Playbooks only orchestrate.
+- Placement, sizing and hosting method are config choices with neutral defaults. The lab's
+  own choices live in its config, never in code.
 - A role uses the shared task or template for any operation that has one (see Shared
   operations in `ansible/README.md`); per-app behavior goes in that shared code's hook or
   inputs, never in a copy of it. Shared code that lacks a needed seam gets the seam.
@@ -44,9 +47,16 @@ never depends on Rundeck.
 
 ## Verify before committing
 
-From the repository root run `bash gate/lint.sh` and `bash gate/test.sh`. Both must
-pass. Put the commands and results in the PR body. CI runs the same checks on the PR.
+Run the gate tests that cover the change, and `python3 gate/check-structure.py`. CI runs
+the full `bash gate/lint.sh` and `bash gate/test.sh` on the PR, and both must pass; put
+the tests you ran and the CI result in the PR body.
 On a Windows checkout through WSL, wrap each command in `wsl bash -lc '...'`.
+
+Many files mix CRLF and LF line endings. A scripted rewrite keeps each unchanged line's
+ending; check `git diff --stat` before committing.
+
+One PR per work item: grow it instead of stacking parts, and put a related defect found on
+the way in the same PR.
 
 ## Keeping the repository small
 
