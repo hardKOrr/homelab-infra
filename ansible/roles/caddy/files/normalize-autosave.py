@@ -34,9 +34,9 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("autosave", type=Path)
 parser.add_argument("listener")
 parser.add_argument("--check", action="store_true")
-source = parser.add_mutually_exclusive_group()
-source.add_argument("--seed", type=Path, help="Replace the package's first-boot config")
-source.add_argument("--edge-config", type=Path, help="Read desired srv0 listeners from the base config")
+base_options = parser.add_mutually_exclusive_group()
+base_options.add_argument("--seed", type=Path, help="Replace the package's first-boot config")
+base_options.add_argument("--edge-config", type=Path, help="Recover or reconcile srv0 from the base config")
 args = parser.parse_args()
 
 try:
@@ -47,21 +47,31 @@ except FileNotFoundError:
     print("unchanged")
 else:
     admin = {"listen": args.listener}
-    replace_stock = args.seed is not None and config == PACKAGED_CONFIG
-    srv0 = config.get("apps", {}).get("http", {}).get("servers", {}).get("srv0")
-    listen = None
-    if args.edge_config is not None and srv0 is not None:
+    changed = config.get("admin") != admin
+    if args.seed is not None and config == PACKAGED_CONFIG:
+        config = json.loads(args.seed.read_text())
+        changed = True
+    if args.edge_config is not None:
         base = json.loads(args.edge_config.read_text())
-        listen = base["apps"]["http"]["servers"]["srv0"]["listen"]
-    replace_listeners = listen is not None and srv0.get("listen") != listen
-    if config.get("admin") == admin and not replace_stock and not replace_listeners:
+        apps = config.setdefault("apps", {})
+        servers = apps.setdefault("http", {}).setdefault("servers", {})
+        desired_apps = base["apps"]
+        desired = desired_apps["http"]["servers"]["srv0"]
+        srv0 = servers.get("srv0")
+        if srv0 is None:
+            servers["srv0"] = desired
+            # Keep the TLS policy path available for Deploy's later reconciliation.
+            tls = apps.setdefault("tls", desired_apps["tls"])
+            automation = tls.setdefault("automation", {})
+            automation.setdefault("policies", desired_apps["tls"]["automation"]["policies"])
+            changed = True
+        elif srv0.get("listen") != desired["listen"]:
+            srv0["listen"] = desired["listen"]
+            changed = True
+    if not changed:
         print("unchanged")
     else:
         if not args.check:
-            if replace_stock:
-                config = json.loads(args.seed.read_text())
-            if replace_listeners:
-                srv0["listen"] = listen
             config["admin"] = admin
             with tempfile.NamedTemporaryFile(
                 mode="w", dir=args.autosave.parent, delete=False

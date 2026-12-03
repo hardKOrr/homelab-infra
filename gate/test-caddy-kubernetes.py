@@ -99,7 +99,9 @@ assert {"name": "caddy-json", "mountPath": "/etc/caddy", "readOnly": True} in no
 with tempfile.TemporaryDirectory() as directory:
     autosave = Path(directory) / "autosave.json"
     base = Path(directory) / "base.json"
-    base.write_text(json.dumps({"apps": {"http": {"servers": {"srv0": {"listen": [":443", ":8080"]}}}}}))
+    base_srv0 = {"listen": [":443", ":8080"], "routes": []}
+    base_tls = {"automation": {"policies": [{"issuers": [{"module": "internal"}]}]}}
+    base.write_text(json.dumps({"apps": {"http": {"servers": {"srv0": base_srv0}}, "tls": base_tls}}))
     srv0 = {"listen": [":443", ":80"], "routes": [{"@id": "keep"}]}
     apps = {"http": {"servers": {"srv0": srv0}},
             "tls": {"certificates": {"automate": ["*.example.test"]}}}
@@ -114,6 +116,23 @@ with tempfile.TemporaryDirectory() as directory:
     srv0["listen"] = [":443", ":8080"]
     assert json.loads(autosave.read_text()) == {"admin": {"listen": listener}, "apps": apps}
     assert subprocess.check_output(resume, text=True).strip() == "unchanged"
+
+    # A partial autosave must still start on the desired edge ports before rollout.
+    saved_tls = {"automation": {"policies": []}, "certificates": {"automate": ["app.example.test"]}}
+    other = {"listen": [":8081"], "routes": [{"@id": "keep_other"}]}
+    for saved_apps, expected_apps in (
+        ({}, {"http": {"servers": {"srv0": base_srv0}}, "tls": base_tls}),
+        ({"tls": saved_tls}, {"http": {"servers": {"srv0": base_srv0}}, "tls": saved_tls}),
+        ({"http": {"servers": {"other": other}}, "tls": saved_tls},
+         {"http": {"servers": {"other": other, "srv0": base_srv0}}, "tls": saved_tls}),
+    ):
+        saved = {"admin": {"listen": listener}, "apps": saved_apps}
+        autosave.write_text(json.dumps(saved))
+        assert subprocess.check_output([*resume, "--check"], text=True).strip() == "changed"
+        assert json.loads(autosave.read_text()) == saved
+        assert subprocess.check_output(resume, text=True).strip() == "changed"
+        assert json.loads(autosave.read_text()) == {**saved, "apps": expected_apps}
+        assert subprocess.check_output(resume, text=True).strip() == "unchanged"
 
     # The base seed is already present after an interrupted first native Deploy.
     seed = Path(directory) / "caddy.json"
