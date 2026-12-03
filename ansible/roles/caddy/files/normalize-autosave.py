@@ -9,6 +9,27 @@ import stat
 import tempfile
 
 
+# Exact output of adapting the package's /etc/caddy/Caddyfile. Matching the
+# entire config preserves all customized routes, including servers with no admin key.
+PACKAGED_CONFIG = {
+    "apps": {
+        "http": {
+            "servers": {
+                "srv0": {
+                    "listen": [":80"],
+                    "routes": [{
+                        "handle": [
+                            {"handler": "vars", "root": "/usr/share/caddy"},
+                            {"handler": "file_server", "hide": ["/etc/caddy/Caddyfile"]},
+                        ],
+                    }],
+                },
+            },
+        },
+    },
+}
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("autosave", type=Path)
 parser.add_argument("listener")
@@ -24,11 +45,12 @@ except FileNotFoundError:
     print("unchanged")
 else:
     admin = {"listen": args.listener}
-    if config.get("admin") == admin:
+    replace_stock = args.seed is not None and config == PACKAGED_CONFIG
+    if config.get("admin") == admin and not replace_stock:
         print("unchanged")
     else:
         if not args.check:
-            if args.seed and "admin" not in config:
+            if replace_stock:
                 config = json.loads(args.seed.read_text())
             config["admin"] = admin
             with tempfile.NamedTemporaryFile(

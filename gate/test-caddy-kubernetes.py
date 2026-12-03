@@ -104,6 +104,29 @@ with tempfile.TemporaryDirectory() as directory:
     assert json.loads(autosave.read_text()) == {"admin": {"listen": listener}, "apps": apps}
     assert subprocess.check_output(command, text=True).strip() == "unchanged"
 
+    # The base seed is already present after an interrupted first native Deploy.
+    seed = Path(directory) / "caddy.json"
+    desired = {"admin": {"listen": listener},
+               "apps": {"http": {"servers": {"srv0": {"listen": [":443", ":80"], "routes": []}}}}}
+    seed.write_text(json.dumps(desired))
+    stock = {"apps": {"http": {"servers": {"srv0": {"listen": [":80"], "routes": [{
+        "handle": [{"handler": "vars", "root": "/usr/share/caddy"},
+                   {"handler": "file_server", "hide": ["/etc/caddy/Caddyfile"]}],
+    }]}}}}}
+    autosave.write_text(json.dumps(stock))
+    native = [*command, "--seed", str(seed)]
+    assert subprocess.check_output([*native, "--check"], text=True).strip() == "changed"
+    assert json.loads(autosave.read_text()) == stock
+    assert subprocess.check_output(native, text=True).strip() == "changed"
+    assert json.loads(autosave.read_text()) == desired
+    assert subprocess.check_output(native, text=True).strip() == "unchanged"
+
+    # Even a config derived from the package can contain real routes without an admin key.
+    stock["apps"]["http"]["servers"]["srv0"]["routes"].append({"@id": "keep"})
+    autosave.write_text(json.dumps(stock))
+    assert subprocess.check_output(native, text=True).strip() == "changed"
+    assert json.loads(autosave.read_text()) == {**stock, "admin": {"listen": listener}}
+
 compose = render("docker-compose.yml.j2", caddy_config_file="/opt/caddy/caddy.json",
                  caddy_data_dir="/opt/caddy/data", caddy_config_dir="/opt/caddy/config")[0]
 assert "ports" not in compose["services"]["caddy"]

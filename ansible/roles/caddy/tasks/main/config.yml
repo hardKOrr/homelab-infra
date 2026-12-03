@@ -41,12 +41,6 @@
                | combine({'ca': app_config.app.acme_ca}
                          if app_config.app.acme_ca | default('') | length > 0 else {})) }}
 
-- name: Check whether this is the first managed native deploy
-  ansible.builtin.stat:
-    path: "{{ caddy_config_file }}"
-  register: _caddy_previous_seed
-  when: caddy_native | bool
-
 - name: Write the base configuration
   when: not (caddy_kubernetes | bool)
   ansible.builtin.copy:
