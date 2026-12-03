@@ -77,9 +77,15 @@ spec:
 {{ lookup('ansible.builtin.file', 'normalize-autosave.py') | indent(14, true) }}
             - /config/caddy/autosave.json
             - "{{ caddy_admin_listener }}"
+            # Resume on the Service's current ports before the edge probes run.
+            - --edge-config
+            - /etc/caddy/caddy.json
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: caddy-json
+              mountPath: /etc/caddy
+              readOnly: true
 {% if _caddy_modules_wanted | length > 0 %}
       # The stock image ships no DNS provider modules. Compile exactly the configured ones
       # once per module set into the cache claim; a pod restart reuses the binary.

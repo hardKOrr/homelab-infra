@@ -14,12 +14,14 @@
     that:
       - _caddy_restore_deployment.rc == 0
       - "'admin-client' in (_caddy_restore_pod.containers | map(attribute='name'))"
-      - >-
-        _caddy_restore_listener in (_caddy_restore_pod.initContainers | default([])
-        | selectattr('name', 'equalto', 'normalize-autosave') | map(attribute='args') | first | default([]))
+      - _caddy_restore_listener in _caddy_restore_normalizer_args
+      - "'--edge-config' in _caddy_restore_normalizer_args"
     fail_msg: >-
       Deploy Caddy for {{ restore_target }} in {{ k8s_namespace }} before restoring.
-      The target Deployment needs the loopback autosave normalizer and kubectl admin client.
+      The target Deployment needs the autosave listener normalizer and kubectl admin client.
   vars:
     _caddy_restore_pod: "{{ (_caddy_restore_deployment.stdout | from_json).spec.template.spec }}"
     _caddy_restore_listener: "127.0.0.1:{{ restore_target_config.app.port | default(app_config.app.port) | int }}"
+    _caddy_restore_normalizer_args: >-
+      {{ _caddy_restore_pod.initContainers | default([]) | selectattr('name', 'equalto', 'normalize-autosave')
+         | map(attribute='args') | first | default([]) }}

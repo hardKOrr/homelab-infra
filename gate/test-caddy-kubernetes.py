@@ -64,9 +64,9 @@ pinned = render("service.yaml.j2", app_config={**defaults, "app": {**defaults["a
 assert pinned["metadata"]["annotations"]["metallb.io/loadBalancerIPs"] == "192.0.2.50"
 
 
-def workload(modules):
+def workload(modules, **variables):
     docs = {}
-    for doc in render("manifest.yaml.j2", _caddy_modules_wanted=modules):
+    for doc in render("manifest.yaml.j2", _caddy_modules_wanted=modules, **variables):
         docs.setdefault(doc["kind"], []).append(doc)
     return docs
 
@@ -87,22 +87,33 @@ assert "hostNetwork" not in pod
 assert pod["automountServiceAccountToken"] is False
 
 # The same migration used on guests runs before Kubernetes resumes an old backup.
-normalize = pod["initContainers"][0]
-script, path, listener = normalize["args"]
+nondefault = workload([], app_config={**defaults, "app": {**defaults["app"], "http_port": 8080}})
+nondefault_pod = nondefault["Deployment"][0]["spec"]["template"]["spec"]
+assert nondefault_pod["containers"][0]["ports"][0] == {"name": "http", "containerPort": 8080}
+normalize = nondefault_pod["initContainers"][0]
+script, path, listener, option, base_path = normalize["args"]
 assert path == "/config/caddy/autosave.json"
 assert listener == "127.0.0.1:2019"
+assert option == "--edge-config" and base_path == "/etc/caddy/caddy.json"
+assert {"name": "caddy-json", "mountPath": "/etc/caddy", "readOnly": True} in normalize["volumeMounts"]
 with tempfile.TemporaryDirectory() as directory:
     autosave = Path(directory) / "autosave.json"
-    apps = {"http": {"servers": {"srv0": {"routes": [{"@id": "keep"}]}}},
+    base = Path(directory) / "base.json"
+    base.write_text(json.dumps({"apps": {"http": {"servers": {"srv0": {"listen": [":443", ":8080"]}}}}}))
+    srv0 = {"listen": [":443", ":80"], "routes": [{"@id": "keep"}]}
+    apps = {"http": {"servers": {"srv0": srv0}},
             "tls": {"certificates": {"automate": ["*.example.test"]}}}
     autosave.write_text(json.dumps({"admin": {"listen": ":2019", "origins": ["old"]},
                                     "apps": apps}))
     command = [sys.executable, "-c", script, str(autosave), listener]
-    assert subprocess.check_output([*command, "--check"], text=True).strip() == "changed"
+    resume = [*command, option, str(base)]
+    assert subprocess.check_output([*resume, "--check"], text=True).strip() == "changed"
     assert json.loads(autosave.read_text())["admin"]["listen"] == ":2019"
-    assert subprocess.check_output(command, text=True).strip() == "changed"
+    assert json.loads(autosave.read_text())["apps"]["http"]["servers"]["srv0"]["listen"] == [":443", ":80"]
+    assert subprocess.check_output(resume, text=True).strip() == "changed"
+    srv0["listen"] = [":443", ":8080"]
     assert json.loads(autosave.read_text()) == {"admin": {"listen": listener}, "apps": apps}
-    assert subprocess.check_output(command, text=True).strip() == "unchanged"
+    assert subprocess.check_output(resume, text=True).strip() == "unchanged"
 
     # The base seed is already present after an interrupted first native Deploy.
     seed = Path(directory) / "caddy.json"
@@ -246,9 +257,12 @@ os.execvp(sys.argv[10], sys.argv[10:])
             }]
             playbook.write_text(yaml.safe_dump(play))
             deployment = work / "deployment.json"
+            previous_pod = json.loads(json.dumps(pod))
+            del previous_pod["initContainers"][0]["args"][-2:]
             for template, expected in (
                 ({"containers": [{"name": "caddy"}]}, 2),
-                (plain["Deployment"][0]["spec"]["template"]["spec"], 0),
+                (previous_pod, 2),
+                (pod, 0),
             ):
                 deployment.write_text(json.dumps({"spec": {"template": {"spec": template}}}))
                 result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
