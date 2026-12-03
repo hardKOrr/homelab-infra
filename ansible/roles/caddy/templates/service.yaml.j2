@@ -1,5 +1,5 @@
 {#
-  Caddy's one address: the edge listeners (80, 443) and the admin API (2019) on a MetalLB
+  Caddy's one address: the HTTP and HTTPS listeners on a MetalLB
   LoadBalancer IP of their own, apart from the ingress VIP. `Local` keeps the client's
   source address, which the routes' internal-CIDR matchers depend on.
 #}
@@ -26,6 +26,3 @@ spec:
     - name: https
       port: {{ app_config.app.https_port | int }}
       targetPort: https
-    - name: admin
-      port: {{ app_config.app.port | int }}
-      targetPort: admin

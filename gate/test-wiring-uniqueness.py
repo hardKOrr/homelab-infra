@@ -135,12 +135,17 @@ def main():
     assert http["type"] == "http" and http["url"] == "192.0.2.10"
     assert "hostname" not in http
     assert ping["type"] == "ping" and ping["hostname"] == "192.0.2.10"
+    tcp = expression(**common, wiring_monitor_type="port", wiring_monitor_port=80)
+    assert (tcp["type"], tcp["hostname"], tcp["port"]) == ("port", "192.0.2.10", 80)
     guards = task(sources["kuma"], "Wire Uptime Kuma | Assert exactly one monitor is active")["ansible.builtin.assert"]["that"]
-    for fields in (http, ping):
+    for fields in (http, ping, tcp):
         context = dict(common, _kuma_verified_matches=[fields])
-        if fields["type"] == "ping":
-            context["wiring_monitor_type"] = "ping"
+        context["wiring_monitor_type"] = fields["type"]
+        context["wiring_monitor_port"] = 80
         assert all(env.compile_expression(g)(**context) for g in guards)
+        if fields["type"] == "port":
+            context["_kuma_verified_matches"] = [dict(fields, port=81)]
+            assert not all(env.compile_expression(g)(**context) for g in guards)
         fields = dict(fields, hostname="wrong", url="wrong")
         context["_kuma_verified_matches"] = [fields]
         assert not all(env.compile_expression(g)(**context) for g in guards)

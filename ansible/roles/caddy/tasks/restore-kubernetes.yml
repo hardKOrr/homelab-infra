@@ -1,8 +1,7 @@
 ---
 # Replace the target's /data (certificates, ACME accounts) and /config (the autosaved
 # running configuration, with every wired route) from one PBS recovery point, through the
-# shared restore Job. The pod's start script re-points the restored autosave at the
-# target Service's admin origin (templates/manifest.yaml.j2).
+# shared restore Job. The pod's init container normalizes the restored autosave.
 - name: Caddy Kubernetes restore | Restore the data and config volumes
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/recovery-restore.yml
   vars:
@@ -20,6 +19,19 @@
         with every wired route (/config)
       verify:
         - >-
-          Check that the Caddy admin API lists the expected routes and that the
-          certificates the recovery point held are present, then re-run Deploy Caddy to
-          reconcile routes and wiring.
+          Check that the certificates the recovery point held are present, then re-run
+          Deploy Caddy to reconcile routes and wiring.
+
+- name: Caddy Kubernetes restore | Verify the restored route table is reachable
+  ansible.builtin.include_tasks: ../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_target:
+      host: "{{ k8s_namespace }}/{{ restore_target }}"
+      instance: "{{ restore_target }}"
+      port: "{{ restore_target_config.app.port | default(app_config.app.port) }}"
+      admin:
+        method: kubectl
+        namespace: "{{ k8s_namespace }}"
+    caddy_admin_path: /config/apps/http/servers/srv0/routes
+    caddy_admin_retries: 30
+  when: restore_overwrite | bool

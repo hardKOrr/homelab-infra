@@ -1,0 +1,108 @@
+---
+# Inputs: caddy_admin_path, optional caddy_admin_method (GET), caddy_admin_body (JSON),
+# caddy_admin_status ([200], or [] to accept failures), caddy_admin_retries and
+# caddy_admin_result (caddy_admin_response). caddy_admin_target overrides reverse_proxy
+# for Deploy and Restore. The result has status (0 on transport failure), content and json.
+- name: Caddy admin | Resolve the cluster access host
+  ansible.builtin.include_tasks: ../kubernetes/resolve-cluster.yml
+  vars:
+    # Decommission still needs to remove routes while the cluster is being removed.
+    k8s_resolve_allow_removing: true
+    _caddy_target: "{{ caddy_admin_target | default(homelabinfra_infra.reverse_proxy) }}"
+  when:
+    - _caddy_target.admin.method | default('ssh') == 'kubectl'
+    - k8s_api_host is not defined
+
+- name: Caddy admin | Call the local listener
+  vars:
+    _caddy_target: "{{ caddy_admin_target | default(homelabinfra_infra.reverse_proxy) }}"
+    _caddy_over_kubectl: "{{ _caddy_target.admin.method | default('ssh') == 'kubectl' }}"
+    _caddy_ssh_host: "{{ _caddy_target.admin.host | default(_caddy_target.host | regex_replace('^https?://', '')) }}"
+    _caddy_port: "{{ _caddy_target.port | default(2019) | int }}"
+    _caddy_result_name: "{{ caddy_admin_result | default('caddy_admin_response') }}"
+    _caddy_expected_status: "{{ caddy_admin_status | default([200]) }}"
+    _caddy_workload: "deployment/{{ _caddy_target.instance }}"
+    _caddy_request_script: |
+      import http.client
+      import json
+      import sys
+
+
+      request = json.load(sys.stdin)
+      body = request["body"]
+      connection = http.client.HTTPConnection("127.0.0.1", request["port"], timeout=10)
+      try:
+          connection.request(
+              request["method"],
+              request["path"],
+              body=None if body is None else json.dumps(body).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          response = connection.getresponse()
+          content = response.read().decode(errors='replace')
+          try:
+              parsed = json.loads(content)
+          except ValueError:
+              parsed = None
+          print(json.dumps({"status": response.status, "content": content, "json": parsed}))
+      finally:
+          connection.close()
+    _caddy_exec: >-
+      {{ ['k3s', 'kubectl', '--namespace', _caddy_target.admin.namespace,
+          'exec', '-i', _caddy_workload, '-c', 'admin-client', '--']
+         if _caddy_over_kubectl | bool else [] }}
+  block:
+    - name: Caddy admin | Send the request over SSH or kubectl
+      ansible.builtin.command:
+        argv: "{{ _caddy_exec + ['python3', '-c', _caddy_request_script] }}"
+        stdin: >-
+          {{ {'port': _caddy_port | int, 'path': caddy_admin_path,
+              'method': caddy_admin_method | default('GET'),
+              'body': caddy_admin_body | default(None)} | to_json }}
+        expand_argument_vars: false
+      delegate_to: "{{ k8s_api_host if _caddy_over_kubectl | bool else _caddy_ssh_host }}"
+      # The existing guest identity needs no extra privileges to reach its own loopback.
+      become: "{{ _caddy_over_kubectl | bool }}"
+      vars:
+        ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
+      register: _caddy_request
+      no_log: true
+      ignore_unreachable: true
+      failed_when: false
+      retries: "{{ caddy_admin_retries | default(0) }}"
+      delay: 5
+      # Leave the final status to the assertion so failures get the access instructions.
+      until: >-
+        _caddy_expected_status | length == 0
+        or _caddy_request.attempts | default(1) > caddy_admin_retries | default(0) | int
+        or (_caddy_request.rc | default(1) == 0
+            and (_caddy_request.stdout | from_json).status in _caddy_expected_status)
+      changed_when: >-
+        caddy_admin_method | default('GET') != 'GET'
+        and _caddy_request.rc | default(1) == 0
+        and (_caddy_request.stdout | from_json).status in _caddy_expected_status
+
+    - name: Caddy admin | Collect the status and response body
+      ansible.builtin.set_fact:
+        "{{ _caddy_result_name }}": >-
+          {{ _caddy_request.stdout | from_json
+             if _caddy_request.rc | default(1) == 0
+             else {'status': 0, 'content': '', 'json': none} }}
+      no_log: true
+
+    - name: Caddy admin | Require an expected status
+      ansible.builtin.assert:
+        quiet: true
+        that: lookup('ansible.builtin.vars', _caddy_result_name).status in _caddy_expected_status
+        fail_msg: >-
+          Caddy at {{ _caddy_target.host }} returned status
+          {{ lookup('ansible.builtin.vars', _caddy_result_name).status }} for {{ caddy_admin_path }}
+          (0 means unreachable).
+          {% if _caddy_over_kubectl | bool %}
+          On {{ k8s_api_host }}, run
+          sudo k3s kubectl -n {{ _caddy_target.admin.namespace }} port-forward {{ _caddy_workload }} {{ _caddy_port }}:{{ _caddy_port }},
+          then query 127.0.0.1:{{ _caddy_port }} on that host.
+          {% else %}
+          SSH to {{ _caddy_ssh_host }} and query 127.0.0.1:{{ _caddy_port }} there.
+          {% endif %}
+      when: _caddy_expected_status | length > 0

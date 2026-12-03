@@ -4,26 +4,14 @@
 # main.yml.
 
 # ── Base configuration ────────────────────────────────────────────────────────
-- name: Resolve the admin API bind address
-  ansible.builtin.set_fact:
-    # The wiring tasks reach the admin API from the Ansible controller, so it must
-    # bind the LXC's own interface rather than the localhost default.
-    _caddy_bind_ip: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
-  when: not (caddy_kubernetes | bool)
-
 - name: Build the desired base configuration
   ansible.builtin.set_fact:
-    # Kubernetes: the pod listens on every address and admits only the Service address as
-    # its Host (main/kubernetes.yml sets _caddy_admin_origin).
     # One dict expression keeps ports as ints in the JSON body.
     # srv0 starts with an empty route
     # table — every route is added later through the admin API by the wiring tasks.
     _caddy_base_config: >-
       {{ {
-           'admin': ({'listen': ':' ~ (app_config.app.port | int),
-                      'origins': [_caddy_admin_origin]}
-                     if caddy_kubernetes | bool
-                     else {'listen': _caddy_bind_ip ~ ':' ~ (app_config.app.port | int)}),
+           'admin': {'listen': caddy_admin_listener},
            'apps': {
              'http': {
                'servers': {
@@ -39,6 +27,7 @@
                | combine(_caddy_certificates),
            } | combine(_caddy_public_dns_apps, recursive=True),
          } }}
+  no_log: true  # The configured apps can carry DNS provider tokens.
   vars:
     _caddy_certificates: >-
       {{ {'certificates': {'automate': _caddy_automate_names}}
@@ -51,6 +40,12 @@
                          if app_config.app.acme_email | default('') | length > 0 else {})
                | combine({'ca': app_config.app.acme_ca}
                          if app_config.app.acme_ca | default('') | length > 0 else {})) }}
+
+- name: Check whether this is the first managed native deploy
+  ansible.builtin.stat:
+    path: "{{ caddy_config_file }}"
+  register: _caddy_previous_seed
+  when: caddy_native | bool
 
 - name: Write the base configuration
   when: not (caddy_kubernetes | bool)
@@ -118,43 +113,9 @@
           ExecReload=
       notify: Restart caddy
 
-# ── Make sure the base configuration can actually be applied ──────────────────
-# `--resume` does not merely prefer the autosave, it makes Caddy IGNORE --config
-# outright whenever an autosave exists:
-#
-#   --config and --resume flags were used together; ignoring --config and
-#   resuming from last configuration
-#
-# The packaged caddy service starts on install with its stock Caddyfile and autosaves
-# that — a file_server on :80 with no `admin` key, so the admin endpoint stays on its
-# localhost default. The base config written above, including the admin bind the
-# wiring tasks depend on, was therefore never applied on a first deploy: the deploy
-# then failed waiting for an admin API that was only ever listening on loopback.
-# "--config is the first-boot seed" was the intent; with an autosave already on disk
-# it seeded nothing.
-#
-# So an autosave that does not already carry the admin bind we want is discarded,
-# which lets --config apply on the next start; Caddy immediately autosaves the result.
-# An autosave that DOES carry it is left alone, which is the steady state and is what
-# keeps admin-API routes across restarts — the property --resume exists for.
-- name: Check for an autosaved running configuration
+- name: Migrate the guest autosave before resuming it
+  ansible.builtin.include_tasks: ../migrate-autosave.yml
   when: not (caddy_kubernetes | bool)
-  ansible.builtin.slurp:
-    src: "{{ caddy_autosave_file }}"
-  register: _caddy_autosave
-  failed_when: false
-
-- name: Discard an autosave that predates this role's base configuration
-  ansible.builtin.file:
-    path: "{{ caddy_autosave_file }}"
-    state: absent
-  when:
-    - not (caddy_kubernetes | bool)
-    - _caddy_autosave.content is defined
-    - ((_caddy_autosave.content | b64decode | from_json).admin | default({})).listen | default('')
-      != (_caddy_bind_ip ~ ':' ~ (app_config.app.port | int))
-  register: _caddy_autosave_discarded
-  notify: Restart caddy
 
 - name: Enable and start caddy service
   ansible.builtin.systemd:
@@ -164,26 +125,17 @@
     daemon_reload: true
   when: caddy_native | bool
 
-# The shared Compose deploy builds the image when it carries compiled-in modules and is
-# not yet present (otherwise pulls it when missing), and starts the container once,
-# recreating it in that up when the Compose file changed or the autosave was discarded —
-# a recreate restarts the process with --resume, which then applies the base config.
 - name: Deploy the Caddy Compose project
   ansible.builtin.include_tasks: ../../../../tasks/stack/compose-deploy.yml
   vars:
     compose_project_dir: "{{ caddy_project_dir }}"
-    compose_recreate: "{{ _caddy_autosave_discarded.changed | default(false) }}"
   when: caddy_docker | bool
 
 - name: Apply pending restarts before touching the admin API
   ansible.builtin.meta: flush_handlers
 
 - name: Wait for the admin API to answer
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/"
-    status_code: 200
-  register: _caddy_admin
-  until: _caddy_admin.status == 200
-  retries: 30
-  delay: 5
-  changed_when: false
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: /config/
+    caddy_admin_retries: 30

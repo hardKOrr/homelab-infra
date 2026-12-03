@@ -75,6 +75,7 @@
                'targets': {
                  'reverse_proxy': homelabinfra_infra.reverse_proxy.host | default(''),
                  'reverse_proxy_port': homelabinfra_infra.reverse_proxy.port | default(''),
+                 'reverse_proxy_admin': homelabinfra_infra.reverse_proxy.admin | default({}),
                  'sso': homelabinfra_infra.sso.host | default(''),
                  'monitoring': homelabinfra_infra.monitoring.host | default(''),
                  'dns': homelabinfra_infra.dns.host | default(''),

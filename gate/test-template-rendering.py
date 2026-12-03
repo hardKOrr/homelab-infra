@@ -80,6 +80,7 @@ class CaddyRendering:
             "caddy_defaults"
         ]
         self.tasks = task_parts.inline(ROLE_FILE)
+        self.config_tasks = task_named(self.tasks, "Configure and reconcile Caddy")["block"]
         self.public_dns_tasks = yaml.safe_load(
             (ROOT / "ansible/roles/caddy/tasks/public-dns-contract.yml").read_text(
                 encoding="utf-8"
@@ -88,8 +89,8 @@ class CaddyRendering:
         self.policy_task = task_named(
             self.tasks, "Build per-estate DNS-challenge TLS policies"
         )
-        self.base_task = task_named(self.tasks, "Build the desired base configuration")
-        self.write_task = task_named(self.tasks, "Write the base configuration")
+        self.base_task = task_named(self.config_tasks, "Build the desired base configuration")
+        self.write_task = task_named(self.config_tasks, "Write the base configuration")
         self.policy_expression = self.policy_task["ansible.builtin.set_fact"][
             "_caddy_dns_policies"
         ]
@@ -225,16 +226,16 @@ class CaddyRendering:
             policies = render(self.policy_expression, variables)
         return policies
 
-    def render_config(self, app: dict[str, object], *, public_dns_apps=None) -> str:
+    def render_config(self, app: dict[str, object], *, method="native", public_dns_apps=None) -> str:
         policies = self.render_policies(app)
+        role_defaults = yaml.safe_load(read("ansible/roles/caddy/defaults/main.yml"))
         variables: dict[str, object] = {
-            "app_config": {"app": app},
+            "app_config": {"app": app, "hosting": {"method": method}},
             "_caddy_dns_policies": policies,
             "_caddy_automate_names": ["*.alpha.example.test", "*.beta.example.test"],
-            "_caddy_bind_ip": "192.0.2.10",
-            "caddy_kubernetes": False,
             "_caddy_public_dns_apps": public_dns_apps or {},
         }
+        variables["caddy_admin_listener"] = render(role_defaults["caddy_admin_listener"], variables)
         for key, expression in self.base_vars.items():
             variables[key] = render(expression, variables)
         variables["_caddy_base_config"] = render(self.base_expression, variables)
@@ -251,10 +252,18 @@ class CaddyRendering:
         }
 
 
+def caddy_admin_binds_to_loopback_on_every_hosting_method(self):
+    app = self.app_config()
+    app["port"] = 2999
+    for method in ("native", "docker", "kubernetes"):
+        config = json.loads(self.render_config(app, method=method))
+        assert config["admin"] == {"listen": "127.0.0.1:2999"}, method
+
+
 def caddy_default_empty_acme_ca_renders_guest_dns_and_preserves_other_config(self):
     output = self.render_config(self.app_config())
     expected = {
-        "admin": {"listen": "192.0.2.10:2019"},
+        "admin": {"listen": "127.0.0.1:2019"},
         "apps": {
             "http": {"servers": {"srv0": {"listen": [":443", ":80"], "routes": []}}},
             "tls": {
@@ -610,7 +619,7 @@ def caddy_public_dns_renders_each_address_source_and_provider(self):
         "Reconcile the Caddy dynamic DNS app",
         "Reconcile CNAME records through the estate DNS providers",
     ):
-        task = task_named(self.tasks, task_name)
+        task = task_named(self.config_tasks, task_name)
         assert "_running.status != 200" in task["when"][-1], (
             f"{task_name} compares current and desired app config"
         )
@@ -627,7 +636,7 @@ def caddy_public_dns_renders_each_address_source_and_provider(self):
             "Remove the Caddy static DNS records app when no estate uses it",
         ),
     ):
-        task = task_named(self.tasks, task_name)
+        task = task_named(self.config_tasks, task_name)
 
         def should_remove(response):
             variables = {running_var: response, enabled_var: False}
@@ -2106,6 +2115,7 @@ def plane_health_probes_do_not_follow_the_unwired_https_hostname():
 if __name__ == "__main__":
     caddy = CaddyRendering()
     caddy.setup()
+    caddy_admin_binds_to_loopback_on_every_hosting_method(caddy)
     caddy_default_empty_acme_ca_renders_guest_dns_and_preserves_other_config(caddy)
     caddy_configured_ca_reaches_every_acme_issuer_and_keeps_email(caddy)
     caddy_internal_mode_ignores_configured_ca(caddy)
