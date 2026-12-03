@@ -30,11 +30,6 @@
 #     app_target_kind, app_target_stack, app_target_instance, app_target_project_dir,
 #     app_target_namespace (the instance's namespace on Kubernetes, else '')
 #
-# PATH CONSTRAINT: the include_vars paths below are relative to `playbook_dir`, so this
-# file may only be included from a playbook in playbooks/<subdir>/ — the same constraint,
-# and the same reason, as tasks/config/run-doctor.yml. Both current callers live in
-# playbooks/maintenance/.
-
 - name: Resolve app target | Resolve the target instance
   ansible.builtin.set_fact:
     _rat_instance: "{{ resolve_app_target_instance | default(instance, true) }}"
@@ -48,29 +43,12 @@
   ansible.builtin.set_fact:
     _rat_app: "{{ app | default(_rat_instance, true) }}"
 
-- name: Resolve app target | Load the application defaults
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/../../vars/app-defaults/{{ _rat_app }}.yml"
-    name: _rat_defaults_file
-  failed_when: false
-
-- name: Resolve app target | Load the instance config
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/../../../config/apps/{{ _rat_instance }}.yml"
-    name: _rat_instance_config
-  failed_when: false
-
-# Every defaults file wraps its content in one `<app>_defaults:` key — see
-# ansible/vars/CONTRACT.md §2. Hyphenated slugs use underscores in that key.
-- name: Resolve app target | Read the declared hosting shape
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ (_rat_defaults_file[(_rat_app | replace('-', '_')) ~ '_defaults']
-          | default({}))
-         | combine(_rat_instance_config | default({}), recursive=True) }}
-    _rat_declared_hosting: >-
-      {{ ((_rat_defaults_file[(_rat_app | replace('-', '_')) ~ '_defaults']
-          | default({})).hosting | default({})).method | default('') }}
+- name: Resolve app target | Load the app config
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ _rat_app }}"
+    load_config_instance: "{{ _rat_instance }}"
+    load_config_defaults_required: false
 
 - name: Resolve app target | Resolve the GPU stack
   ansible.builtin.include_tasks: ../stack/resolve-app-stack.yml
@@ -96,8 +74,7 @@
       {{ 'appliance'
          if app_config is iso_appliance
          else (app_config.get('hosting', {}).get('method')
-               | default(_rat_declared_hosting
-                         | default('docker' if _rat_stack | length > 0 else 'native', true), true)) }}
+               | default('docker' if _rat_stack | length > 0 else 'native', true)) }}
 
 - name: Resolve app target | Refuse an action this hosting kind does not implement
   ansible.builtin.assert:
@@ -117,7 +94,7 @@
   vars:
     stack_name: "{{ _rat_stack }}"
     stack_estate: >-
-      {{ (_rat_instance_config | default({})).get('routing', {}).get('estate', '') }}
+      {{ app_config.routing.estate | default('') }}
     resolve_stack_deploy_group: "app_target_stack_{{ _rat_instance }}"
     resolve_stack_app_instance: "{{ _rat_instance }}"
   when:

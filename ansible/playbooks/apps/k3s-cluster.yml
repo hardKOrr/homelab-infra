@@ -51,7 +51,6 @@
       ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
       vars:
         load_config_app: k3s-cluster
-        load_config_vault_methods: []
         load_config_fact: k8s_cluster_config
 
     # The defaults carry no lab topology; storage falls back to the lab-wide pool.

@@ -11,30 +11,13 @@
 #
 # Inputs (localhost): database_consumer_provider (mariadb, mysql, postgresql, redis or influxdb), instance, app_config
 # (the backend's merged config), homelabinfra_infra
-# with the cluster registered, an inventory refreshed this run. Does nothing without an
-# OPNsense firewall.
+# with the cluster registered, an inventory refreshed this run, and the consumer
+# configs from the deploy-prepare hook. Does nothing without an OPNsense firewall.
 - name: SQL consumers | Open the port for registered consumers
   when:
     - not (recovery_isolated | default(false) | bool)
     - homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
   block:
-    - name: SQL consumers | Find the registered consumers
-      vars:
-        _sql_prefix: "{{ database_consumer_provider if database_consumer_provider in ['redis', 'influxdb'] else 'database' }}"
-      ansible.builtin.set_fact:
-        _sql_consumers: >-
-          {%- set found = [] -%}
-          {%- for name, item in (homelabinfra_vault.apps | default({})).items() -%}
-          {%-   if name != instance
-                  and item.get(_sql_prefix ~ '_host', '') == homelabinfra_infra.kubernetes.ingress_vip
-                  and (item.get(_sql_prefix ~ '_port', '') | string) == (app_config.app.port | string)
-                  and (_sql_prefix != 'database' or item.get('database_provider', '') == database_consumer_provider) -%}
-          {%-     set _ = found.append(name) -%}
-          {%-   endif -%}
-          {%- endfor -%}
-          {{ found | to_json | from_json }}
-      no_log: true
-
     - name: SQL consumers | Open each consumer's access
       ansible.builtin.include_tasks: open-one-consumer-access.yml
       loop: "{{ _sql_consumers }}"

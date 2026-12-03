@@ -9,14 +9,13 @@
     - ansible.builtin.assert:
         that: [instance is defined, confirm | default('') == 'REMOVE-PDM']
         fail_msg: Provide instance and confirm=REMOVE-PDM.
-    - ansible.builtin.include_vars:
-        file: ../../vars/app-defaults/proxmox-datacenter-manager.yml
-        name: _pdm_defaults
-    - ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-        name: _pdm_instance
-    - ansible.builtin.set_fact:
-        pdm_config: "{{ _pdm_defaults.proxmox_datacenter_manager_defaults | combine(_pdm_instance, recursive=True) }}"
+    - name: Load the PDM config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: proxmox-datacenter-manager
+        load_config_instance_required: true
+        load_config_fact: pdm_config
+
     - ansible.builtin.import_tasks: ../../tasks/resolve-estate.yml
       vars:
         resolve_estate_name: "{{ pdm_config.routing.estate | default('') }}"

@@ -32,24 +32,10 @@
           - expect | default('') in ['present', 'absent']
         fail_msg: Pass instance=<name> and expect=present|absent.
 
-    - name: Load the app defaults
-      ansible.builtin.include_vars:
-        file: "../../vars/app-defaults/{{ app | default(instance) }}.yml"
-        name: _cw_defaults
-      failed_when: false
-
-    - name: Load the instance config
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-        name: _cw_instance
-      failed_when: false
-
-    - name: Merge the app config
-      ansible.builtin.set_fact:
-        app_config: >-
-          {{ (_cw_defaults | default({})).get((app | default(instance)) | replace('-', '_')
-                                              ~ '_defaults', {})
-             | combine(_cw_instance | default({}), recursive=True) }}
+    - name: Load the app config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: "{{ app | default(instance) }}"
 
     # The report also names the hosting method and whether backups are on, from the
     # merged config: the recovery drill reads both.

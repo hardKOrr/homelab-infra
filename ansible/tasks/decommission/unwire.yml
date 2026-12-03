@@ -4,21 +4,15 @@
 - name: Decommission | Reset estate context from full platform inputs
   ansible.builtin.include_tasks: ../load-user-vars.yml
 
-- name: Decommission | Load declared defaults
-  ansible.builtin.include_vars:
-    file: "../../vars/app-defaults/{{ decommission_app.app }}.yml"
-    name: _dc_defaults
-  when: decommission_app.app != 'rundeck'
+- name: Decommission | Load declared application
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ decommission_app.app if decommission_app.app != 'rundeck' else '' }}"
+    load_config_instance: "{{ decommission_app.instance }}"
+    load_config_instance_required: true
 
-- name: Decommission | Load declared instance
-  ansible.builtin.include_vars:
-    file: "{{ _luv_config_dir }}/apps/{{ decommission_app.instance }}.yml"
-    name: _dc_instance
-  no_log: true
-
-- name: Decommission | Merge declared application
+- name: Decommission | Select the instance and reset its wiring probes
   ansible.builtin.set_fact:
-    app_config: "{{ ({} if decommission_app.app == 'rundeck' else _dc_defaults[decommission_app.app | replace('-', '_') ~ '_defaults']) | combine(_dc_instance, recursive=True) }}"
     instance: "{{ decommission_app.instance }}"
     _caddy_existing: {}
     _ak_probe: {}

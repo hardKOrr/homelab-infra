@@ -2,29 +2,38 @@
 # Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). The WAN forward
 # targets app.port, and a Docker WireGuard needs a stack of its own: it takes the guest's
 # UDP port and kernel module settings, which no other app on a stack should share.
-# Every other app's default stack, read from its defaults file as text (the defaults hold
-# templates this hook cannot render).
-- name: WireGuard | Refuse a stack another app deploys to
-  ansible.builtin.assert:
-    that: _wg_shared_with | length == 0
-    fail_msg: >-
-      WireGuard on Docker needs its own stack, but {{ app_config.stack }} is the default
-      stack of {{ _wg_shared_with | join(', ') }}. Name a stack no other app uses.
-    quiet: true
-  vars:
-    _wg_shared_with: >-
-      {%- set out = [] -%}
-      {%- for path in query('ansible.builtin.fileglob', _wg_defaults_dir ~ '/*.yml') | sort -%}
-      {%- set name = path | basename | splitext | first -%}
-      {%- if not name.startswith('_') and name != 'wireguard'
-            and app_config.stack in (lookup('ansible.builtin.file', path)
-                                     | regex_findall('(?m)^  stack: *["\']?([A-Za-z0-9_.-]+)')) -%}
-      {%- set _ = out.append(name) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-    _wg_defaults_dir: "{{ playbook_dir }}/../../vars/app-defaults"
+- name: WireGuard | Check the app defaults for stack sharing
   when: app_config.hosting.method == 'docker'
+  block:
+    - name: WireGuard | List other applications
+      ansible.builtin.set_fact:
+        _wg_stack_configs: {}
+        _wg_apps: >-
+          {{ query('ansible.builtin.fileglob', (_luv_vars_file | dirname) ~ '/app-defaults/*.yml')
+             | map('basename') | map('regex_replace', '[.]yml$', '')
+             | reject('match', '^_') | reject('equalto', 'wireguard') | sort }}
+
+    - name: WireGuard | Load the stack defaults of each app
+      ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: "{{ _wg_app }}"
+        load_config_instance: ''
+        load_config_map: _wg_stack_configs
+      loop: "{{ _wg_apps }}"
+      loop_control:
+        loop_var: _wg_app
+
+    - name: WireGuard | Refuse a stack another app deploys to
+      ansible.builtin.assert:
+        that: _wg_shared_with | length == 0
+        fail_msg: >-
+          WireGuard on Docker needs its own stack, but {{ app_config.stack }} is the default
+          stack of {{ _wg_shared_with | join(', ') }}. Name a stack no other app uses.
+        quiet: true
+      vars:
+        _wg_shared_with: >-
+          {{ _wg_stack_configs | dict2items | selectattr('value.stack', 'defined')
+             | selectattr('value.stack', 'equalto', app_config.stack) | map(attribute='key') | list }}
 
 - name: WireGuard | Hand deploy.yml the forwarded port
   ansible.builtin.set_fact:

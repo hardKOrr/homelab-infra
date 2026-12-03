@@ -1,12 +1,21 @@
 ---
 # Deploy hook body for a database backend (roles/<engine>/tasks/deploy-prepare.yml,
-# localhost, before provisioning). Native only: the guest takes the database placement
+# localhost, before provisioning). A native guest takes the database placement
 # class (proxmox.storage_ids.database_vm, the storage node for a classed VM, no estate
 # network), and the engine's memory inputs are checked before any guest is created.
 #
-# Inputs: instance, app_config (merged), _instance_config.
+# Inputs: app (engine slug), instance, app_config (merged), _instance_config.
 # Results: native_guest_database (read by roles/_template-native provisioning) and
 # _database_backend_guest_type / _database_backend_memory_mib.
+- name: Database backend | Load the Kubernetes backend's consumer configs
+  ansible.builtin.include_tasks: load-consumer-configs.yml
+  vars:
+    database_consumer_provider: "{{ app }}"
+  when:
+    - app_config.hosting.method == 'kubernetes'
+    - not (recovery_isolated | default(false) | bool)
+    - homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
+
 - name: Database backend | Prepare the native guest
   when: app_config.hosting.method == 'native'
   block:

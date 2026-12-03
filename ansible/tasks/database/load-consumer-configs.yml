@@ -1,0 +1,35 @@
+---
+# Load the registered Kubernetes backend consumers before Deploy makes changes.
+# Inputs: database_consumer_provider, instance, app_config and platform vars.
+
+- name: SQL consumers | Find the registered consumers
+  vars:
+    _sql_prefix: "{{ database_consumer_provider if database_consumer_provider in ['redis', 'influxdb'] else 'database' }}"
+  ansible.builtin.set_fact:
+    _sql_consumers: >-
+      {%- set found = [] -%}
+      {%- for name, item in (homelabinfra_vault.apps | default({})).items() -%}
+      {%-   if name != instance
+              and item.get(_sql_prefix ~ '_host', '') == homelabinfra_infra.kubernetes.ingress_vip
+              and (item.get(_sql_prefix ~ '_port', '') | string) == (app_config.app.port | string)
+              and (_sql_prefix != 'database' or item.get('database_provider', '') == database_consumer_provider) -%}
+      {%-     set _ = found.append(name) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ found | to_json | from_json }}
+  no_log: true
+
+- name: SQL consumers | Initialize consumer configuration
+  ansible.builtin.set_fact:
+    _sql_consumer_configs: {}
+
+- name: SQL consumers | Load the consumer configs
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: ''
+    load_config_instance: "{{ _sql_consumer }}"
+    load_config_vault_methods: []
+    load_config_map: _sql_consumer_configs
+  loop: "{{ _sql_consumers }}"
+  loop_control:
+    loop_var: _sql_consumer

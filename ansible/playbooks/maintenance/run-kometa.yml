@@ -19,24 +19,10 @@
         that: instance == 'kometa'
         fail_msg: This playbook runs only the Kometa instance.
 
-    - name: Load Kometa defaults
-      ansible.builtin.include_vars:
-        file: ../../vars/app-defaults/kometa.yml
-        name: _app_defaults
-
-    - name: Load Kometa instance configuration
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-        name: _instance_config
-      failed_when: false
-
-    - name: Merge Kometa config and Vaultwarden values
-      ansible.builtin.set_fact:
-        app_config: >-
-          {{ _app_defaults.kometa_defaults
-             | combine(_instance_config | default({}), recursive=True)
-             | combine({'app': (homelabinfra_vault.apps | default({}))[instance] | default({})},
-                       recursive=True) }}
+    - name: Load the Kometa config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: kometa
 
     - name: Resolve the cluster and API host
       ansible.builtin.include_tasks: ../../tasks/kubernetes/resolve-cluster.yml

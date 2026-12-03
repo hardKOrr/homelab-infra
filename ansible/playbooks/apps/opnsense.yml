@@ -15,7 +15,6 @@
       ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
       vars:
         load_config_app: opnsense
-        load_config_vault_methods: [native]
     - name: Validate supported hosting method
       ansible.builtin.include_tasks: ../../tasks/hosting/validate-app.yml
       vars:

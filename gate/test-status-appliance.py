@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lab Status must not SSH into an ISO appliance, and must still check every other guest."""
 from pathlib import Path
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -74,7 +74,10 @@ HOSTS = {
     "ntfy-2": ("", False),
     "ntfy": ("", False),
 }
-if shutil.which("ansible-playbook"):
+ansible_playbook = Path(os.environ.get(
+    "GATE_ANSIBLE_PLAYBOOK", str(Path.home() / ".venvs/homelab-ansible/bin/ansible-playbook")
+))
+if ansible_playbook.is_file():
     names_before_block = [t for t in play["tasks"] if "block" not in t and "Check" not in t["name"]]
     tasks = names_before_block[:4]
     tasks.append({"ansible.builtin.debug": {"msg": "{{ inventory_hostname }}={{ _st_appliance | bool }}"}})
@@ -82,14 +85,24 @@ if shutil.which("ansible-playbook"):
     with tempfile.TemporaryDirectory() as tmp:
         inv = Path(tmp) / "inv.yml"
         inv.write_text(yaml.safe_dump(inventory))
-        probe = ROOT / "ansible/playbooks/maintenance" / f"_probe_{Path(tmp).name}.yml"
-        probe.write_text(yaml.safe_dump([{"hosts": "all", "gather_facts": False,
-                                          "connection": "local", "tasks": tasks}]))
-        try:
-            out = subprocess.run(["ansible-playbook", "-i", str(inv), str(probe)],
-                                 cwd=ROOT / "ansible", capture_output=True, text=True, check=True).stdout
-        finally:
-            probe.unlink()
+        for dirname in ("vars", "tasks"):
+            (Path(tmp) / dirname).symlink_to(ROOT / "ansible" / dirname)
+        probe = Path(tmp) / "playbooks/maintenance/probe.yml"
+        probe.parent.mkdir(parents=True)
+        probe.write_text(yaml.safe_dump([
+            {"hosts": "localhost", "gather_facts": False, "tasks": [{"ansible.builtin.set_fact": {
+                "_luv_vars_file": str(Path(tmp) / "vars/homelabinfra-defaults.yml"),
+                "_luv_config_dir": str(Path(tmp) / "config"),
+                "homelabinfra_config": {},
+                "homelabinfra_vault": {},
+            }}]},
+            {"hosts": "all", "gather_facts": False, "connection": "local", "tasks": tasks},
+        ]))
+        environment = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"))
+        result = subprocess.run([str(ansible_playbook), "-i", str(inv), str(probe)],
+                                env=environment, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-1000:]
+        out = result.stdout
     for host, (_, want) in HOSTS.items():
         check(f"{host} appliance={want}", f"{host}={want}" in out)
 

@@ -38,36 +38,19 @@
           Provide instance, recovery_point (or backup_volume), and destination=new|existing.
           Set overwrite=true or confirm=RESTORE-PDM only for an approved replacement.
 
-    - name: Load PDM defaults
-      ansible.builtin.include_vars:
-        file: ../../vars/app-defaults/proxmox-datacenter-manager.yml
-        name: _pdm_defaults
+    - name: Load the source PDM config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: proxmox-datacenter-manager
+        load_config_instance_required: true
+        load_config_fact: pdm_config
 
-    - name: Load source PDM instance config
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-        name: _pdm_instance
-
-    - name: Load target PDM instance config
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ _pdm_target }}.yml"
-        name: _pdm_target_instance
-      failed_when: false
-
-    - name: Check whether the target PDM config is authored
-      ansible.builtin.stat:
-        path: "{{ playbook_dir }}/../../../config/apps/{{ _pdm_target }}.yml"
-      register: _pdm_target_config_file
-      changed_when: false
-
-    - name: Merge source and target PDM configuration
-      ansible.builtin.set_fact:
-        pdm_config: >-
-          {{ _pdm_defaults.proxmox_datacenter_manager_defaults
-             | combine(_pdm_instance, recursive=True) }}
-        pdm_target_config: >-
-          {{ _pdm_defaults.proxmox_datacenter_manager_defaults
-             | combine(_pdm_target_instance | default({}), recursive=True) }}
+    - name: Load the target PDM config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: proxmox-datacenter-manager
+        load_config_instance: "{{ _pdm_target }}"
+        load_config_fact: pdm_target_config
 
     - name: Resolve the exact PDM target VM and node
       ansible.builtin.set_fact:
@@ -90,7 +73,7 @@
     - name: Validate the exact PDM destination identity
       ansible.builtin.assert:
         that:
-          - _pdm_target_config_file.stat.exists | default(false) | bool
+          - _load_config_instance_exists | bool
           - pdm_target_config.proxmox.vmid is defined
         fail_msg: >-
           PDM restore needs an authored config for the exact destination {{ _pdm_target }}
@@ -126,7 +109,7 @@
         recovery_overwrite: "{{ _pdm_execute }}"
         recovery_point: "{{ _pdm_recovery_point }}"
         recovery_pre_restore_point: "{{ _pdm_pre_restore_point }}"
-        recovery_target_config_present: "{{ _pdm_target_config_file.stat.exists | default(false) }}"
+        recovery_target_config_present: "{{ _load_config_instance_exists }}"
         recovery_source_route_key: "{{ _pdm_source_route }}"
         recovery_target_route_key: "{{ _pdm_target_route }}"
         recovery_source_storage_key: "pdm-vmid:{{ pdm_config.proxmox.vmid }}"

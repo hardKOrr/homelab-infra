@@ -1,0 +1,68 @@
+---
+# Snapshot the tagged applications and load their config before Caddy changes.
+
+- name: Rebuild Caddy routes | Resolve repository root
+  ansible.builtin.set_fact:
+    _caddy_rebuild_repo_root: >-
+      {{ caddy_rebuild_repo_root
+         if caddy_rebuild_repo_root is defined
+         else (lookup('ansible.builtin.first_found', {
+           'files': ['ansible/vars/homelabinfra-defaults.yml'],
+           'paths': [playbook_dir, playbook_dir ~ '/..',
+                     playbook_dir ~ '/../..', playbook_dir ~ '/../../..']
+         }) | dirname | dirname | dirname) }}
+
+- name: Rebuild Caddy routes | Resolve config root
+  ansible.builtin.set_fact:
+    _caddy_rebuild_config_root: >-
+      {{ caddy_rebuild_config_root
+         if caddy_rebuild_config_root is defined
+         else _caddy_rebuild_repo_root ~ '/config' }}
+
+- name: Rebuild Caddy routes | Require complete Proxmox inventory
+  ansible.builtin.include_tasks: ../proxmox/assert-inventory.yml
+
+- name: Rebuild Caddy routes | Collect app defaults and deployed instance tags
+  ansible.builtin.set_fact:
+    _caddy_rebuild_app_slugs: >-
+      {{ lookup('ansible.builtin.fileglob',
+               _caddy_rebuild_repo_root ~ '/ansible/vars/app-defaults/*.yml',
+               wantlist=True)
+         | map('basename')
+         | map('replace', '.yml', '')
+         | reject('match', '^_')
+         | list }}
+    _caddy_rebuild_configs: {}
+    _caddy_rebuild_instances: >-
+      {{ groups['lab_managed'] | default([])
+         | map('extract', hostvars)
+         | map(attribute='proxmox_tags_parsed', default=[])
+         | flatten
+         | select('match', '^_[A-Za-z0-9]')
+         | map('regex_replace', '^_', '')
+         | reject('equalto', instance | default(''))
+         | reject('equalto', 'rundeck')
+         | unique
+         | sort
+         | list }}
+
+- name: Rebuild Caddy routes | Load the configs before replaying any routes
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ _caddy_rebuild_matches | first }}"
+    load_config_instance: "{{ caddy_rebuild_instance }}"
+    load_config_map: _caddy_rebuild_configs
+    load_config_defaults_dir: "{{ _caddy_rebuild_repo_root }}/ansible/vars"
+    load_config_config_dir: "{{ _caddy_rebuild_config_root }}"
+    _caddy_rebuild_matches: >-
+      {%- set matches = [] -%}
+      {%- for slug in _caddy_rebuild_app_slugs | sort(reverse=true) -%}
+      {%- if caddy_rebuild_instance == slug or caddy_rebuild_instance.startswith(slug ~ '-') -%}
+      {%- set _ = matches.append(slug) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ matches }}
+  when: _caddy_rebuild_matches | length > 0
+  loop: "{{ _caddy_rebuild_instances }}"
+  loop_control:
+    loop_var: caddy_rebuild_instance

@@ -12,7 +12,6 @@
       ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
       vars:
         load_config_app: proxmox-datacenter-manager
-        load_config_vault_methods: []
         load_config_fact: pdm_config
         load_config_instance_required: true
     - name: Validate supported hosting method

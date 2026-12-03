@@ -20,7 +20,7 @@
 #      (the service named <container>, else the project's only/first service)
 #   2. Rewrite that service's image tag in place
 #   3. Pull the rollback image, recreate the service
-#   4. Best-effort health check against app.port from config/apps/<container>.yml
+#   4. Best-effort health check against the instance's app.port
 #   5. Ntfy: "<container> rolled back from <old> to <new>"
 #
 # Idempotent: re-running with the same target tag rewrites nothing and recreates
@@ -67,26 +67,6 @@
   hosts: "apptarget_{{ container | default('_container_unset') }}"
   become: true
   gather_facts: false
-
-  pre_tasks:
-    # Optional: only used for the best-effort health check below. Read on the
-    # controller, not the stack host.
-    - name: Load instance config (optional — one of three port sources below)
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ container }}.yml"
-        name: _rb_instance_config
-      failed_when: false
-
-    # An instance file almost never carries `app.port` — the port is declared in
-    # vars/app-defaults/<app>.yml, which is why the health probe below silently
-    # skipped on every app until 2026-08-12 (execution 106: lidarr recreated, probe
-    # skipped, job green). Load the defaults too, and fall back to the Compose file's
-    # own published port, which needs no config file at all.
-    - name: Load app defaults (optional — second port source)
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../vars/app-defaults/{{ app }}.yml"
-        name: _rb_app_defaults
-      failed_when: false
 
   vars:
     _rb_project_dir: "/opt/{{ container }}"
@@ -156,8 +136,7 @@
     - name: Resolve the port to probe
       ansible.builtin.set_fact:
         _rb_port: >-
-          {{ (_rb_instance_config.app.port | default('', true))
-             | default(_rb_app_defaults.app.port | default('', true), true)
+          {{ hostvars['localhost'].app_config.app.port | default('', true)
              | default(_compose_host_port, true) | string }}
       vars:
         _ports: "{{ _rb_compose.services[_rb_service].ports | default([]) }}"

@@ -25,8 +25,8 @@ defaults = {'plane_defaults': {
     'app': {'port': 8093, 'database': {'provider': 'postgresql', 'instance': 'pg',
                                        'name': 'plane', 'role': 'plane'},
                 'redis': {'instance': 'redis-plane'}}}}
-base = {'homelabinfra_infra': {'databases': {'redis-plane': {'provider': 'redis', 'host': '10.0.0.5', 'port': 6379}} | {'redis-' + n: {'provider': 'redis', 'host': '10.0.0.9', 'port': 6379} for n in ('plane-b', '1plane-b', 'plane-blue', 'plane.blue', 'plane_blue', 'x' * 40)}}, '_ra_app': 'plane', '_ra_defaults_key': 'plane_defaults',
-        '_app_defaults': defaults, '_instance_config': {}}
+base = {'homelabinfra_infra': {'databases': {'redis-plane': {'provider': 'redis', 'host': '10.0.0.5', 'port': 6379}} | {'redis-' + n: {'provider': 'redis', 'host': '10.0.0.9', 'port': 6379} for n in ('plane-b', '1plane-b', 'plane-blue', 'plane.blue', 'plane_blue', 'x' * 40)}}, '_ra_app': 'plane',
+        'app_config': defaults['plane_defaults'], '_app_defaults': defaults, '_instance_config': {}}
 cases = [
     ('plane-b', 'new', {}, "o.app.database.name == 'plane_b_%s' and o.app.database.role == 'plane_b_%s'" % (h('plane-b'), h('plane-b'))
      + " and o.app.redis.instance == 'redis-plane-b' and o.app.port != 8093 and o.app.port | int >= 20000"),
@@ -50,7 +50,7 @@ cases = [
       'instance': 'plane'}),
     # An app whose restore does not replay Redis (Immich) keeps its Redis and is not refused.
     ('plane-b', 'new', {}, "o.app.redis is not defined",
-     {'_app_defaults': {'plane_defaults': defaults['plane_defaults'] | {'recovery': {}}}}),
+     {'app_config': defaults['plane_defaults'] | {'recovery': {}}}),
 ]
 refused = [
     ('plane-b', {'app': {'database': {'name': 'plane'}}}),

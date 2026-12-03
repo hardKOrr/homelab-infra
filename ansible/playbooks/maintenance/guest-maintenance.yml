@@ -69,9 +69,8 @@
     - name: Refresh inventory to get current Proxmox state
       ansible.builtin.meta: refresh_inventory
 
-    - name: Resolve the config directory and the runner's own addresses
+    - name: Resolve the runner's own addresses
       ansible.builtin.set_fact:
-        _gm_config_dir: "{{ playbook_dir }}/../../../config"
         _gm_self_ips: >-
           {{ (ansible_all_ipv4_addresses | default([]))
              + (ansible_all_ipv6_addresses | default([])) }}
@@ -85,39 +84,30 @@
     # instance name, which is also what the guest's `_<instance>` tag records, so the
     # two join without any registry lookup.
     #
-    # Serialized through JSON deliberately: a statement template hands Ansible a string
-    # rather than a mapping, and every consumer below expects a mapping.
-    - name: Read every instance file
+    - name: Initialize the instance inventory
       ansible.builtin.set_fact:
-        _gm_instances_json: >-
-          {%- set out = {} -%}
-          {%- for path in query('ansible.builtin.fileglob', _gm_config_dir ~ '/apps/*.yml') -%}
-            {%- set instance_name = path | basename | splitext | first -%}
-            {%- set instance_config = lookup('ansible.builtin.file', path) | from_yaml -%}
-            {%- set instance_config = instance_config if instance_config is mapping else {} -%}
-            {%- set owner = namespace(slug='') -%}
-            {%- for slug in _gm_application_catalog.applications.keys() -%}
-              {%- if (instance_name == slug or instance_name.startswith(slug ~ '-'))
-                    and slug | length > owner.slug | length -%}
-                {%- set owner.slug = slug -%}
-              {%- endif -%}
-            {%- endfor -%}
-            {%- if owner.slug | length > 0 -%}
-              {%- set defaults_file = lookup('ansible.builtin.file',
-                    playbook_dir ~ '/../../../ansible/vars/app-defaults/' ~ owner.slug ~ '.yml') | from_yaml -%}
-              {%- set defaults = defaults_file[(owner.slug | replace('-', '_')) ~ '_defaults'] -%}
-              {%- set hosting = defaults.hosting
-                    | combine(instance_config.get('hosting', {}), recursive=True) -%}
-              {%- set instance_config = instance_config
-                    | combine({'hosting': hosting}, recursive=True) -%}
-            {%- endif -%}
-            {%- set _ = out.update({instance_name: instance_config}) -%}
-          {%- endfor -%}
-          {{ out | to_json }}
+        _gm_instances: {}
 
-    - name: Publish the instance map
-      ansible.builtin.set_fact:
-        _gm_instances: "{{ _gm_instances_json | from_json }}"
+    - name: Load each instance config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: "{{ _gm_owner }}"
+        load_config_instance: "{{ _gm_instance }}"
+        load_config_map: _gm_instances
+        load_config_instance_required: true
+        _gm_instance: "{{ _gm_instance_path | basename | splitext | first }}"
+        _gm_owner: >-
+          {%- set candidates = [] -%}
+          {%- for slug in _gm_application_catalog.applications.keys() | sort(reverse=true) -%}
+          {%- if _gm_instance == slug or _gm_instance.startswith(slug ~ '-') -%}
+          {%- set _ = candidates.append(slug) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ candidates | first | default('') }}
+      loop: "{{ query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') }}"
+      loop_control:
+        loop_var: _gm_instance_path
+        label: "{{ _gm_instance_path | basename }}"
 
     # Cluster nodes are ordinary tagged guests to the inventory, and they must not be
     # rebooted as ordinary guests — Play 5 owns them.

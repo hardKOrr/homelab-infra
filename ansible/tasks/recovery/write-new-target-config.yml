@@ -8,7 +8,7 @@
 #
 # Inputs: _ra_target, _ra_new_target_overlay, _target_config (the file as authored, {}
 #   when absent), new_target_config_dir (config/apps), new_target_config_exists (the file
-#   is on disk) and new_target_config_loaded (include_vars read it): an unreadable file
+#   is on disk) and new_target_config_loaded (the shared loader read it): an unreadable file
 #   stops here instead of being replaced.
 - name: Refuse to replace a target config that exists but could not be loaded
   ansible.builtin.assert:

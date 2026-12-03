@@ -5,26 +5,27 @@
 # Inputs:
 #   hosting_app_slug          — defaults filename without `.yml`
 #   hosting_app_config        — optional merged config; defaults to `app_config`
-#   hosting_app_defaults_file — optional override for isolated gate fixtures
+#   _app_defaults             — authored defaults returned by tasks/apps/load-config.yml
+#   hosting_app_defaults_file — optional path for standalone validation in the gate
 #
 # Stack guest type comes from stack_defaults plus this runner's infrastructure.stacks
 # override. Standalone Docker guests keep their declared Proxmox guest shape. Native
 # guests use proxmox.guest_type first (the database-backend knob), then the defaults'
 # existing proxmox.type or nested guest shape.
-- name: Hosting | Load the app's capability declaration
-  ansible.builtin.include_vars:
-    file: >-
-      {{ hosting_app_defaults_file
-         | default(playbook_dir ~ '/../../vars/app-defaults/' ~ hosting_app_slug ~ '.yml') }}
-    name: _hosting_defaults_file
-  no_log: true
+- name: Hosting | Load the capability declaration for a standalone validation
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ hosting_app_slug }}"
+    load_config_instance: ''
+    load_config_defaults_dir: "{{ hosting_app_defaults_file | dirname | dirname }}"
+    load_config_fact: _hosting_defaults_config
+  when: hosting_app_defaults_file is defined
 
 - name: Hosting | Read the defaults declaration
   ansible.builtin.set_fact:
     _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({})))) }}"
-    _hosting_defaults_key: "{{ (hosting_app_slug | replace('-', '_')) ~ '_defaults' }}"
     _hosting_capabilities: >-
-      {{ _hosting_defaults_file[(hosting_app_slug | replace('-', '_')) ~ '_defaults'].hosting }}
+      {{ _app_defaults[(hosting_app_slug | replace('-', '_')) ~ '_defaults'].hosting }}
     _hosting_instance_name: "{{ instance | default(hosting_app_slug) }}"
   no_log: true
 

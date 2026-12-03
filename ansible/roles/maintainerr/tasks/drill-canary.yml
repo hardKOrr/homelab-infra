@@ -53,7 +53,13 @@
 - name: Maintainerr drill canary | Write the rule group and the cron
   when: drill_canary_action == 'create'
   block:
-    # The selected Plex instance's own routed name: its merged routing, on its estate's domain.
+    - name: Maintainerr drill canary | Load the Plex config
+      ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: plex
+        load_config_instance: "{{ _mtc_plex }}"
+        load_config_fact: _mtc_plex_config
+
     - name: Maintainerr drill canary | Resolve the Plex instance's routed name
       ansible.builtin.set_fact:
         _mtc_plex_fqdn: >-
@@ -65,11 +71,7 @@
       vars:
         _infra: "{{ homelabinfra_config.infrastructure | default({}) }}"
         _domains: "{{ _infra.domains | default({}) }}"
-        _instance_file: "{{ playbook_dir ~ '/../../../config/apps/' ~ _mtc_plex ~ '.yml' }}"
-        _routing: >-
-          {{ (lookup('ansible.builtin.file', playbook_dir ~ '/../../vars/app-defaults/plex.yml') | from_yaml).plex_defaults.routing
-             | combine(((lookup('ansible.builtin.file', _instance_file, errors='ignore') | default('', true) | from_yaml)
-                        | default({}, true)).routing | default({}), recursive=True) }}
+        _routing: "{{ _mtc_plex_config.routing }}"
 
     # Maintainerr saves the Plex server only once it holds a Plex token, and the token
     # only through its own route. Create always connects with the Plex's current token: a

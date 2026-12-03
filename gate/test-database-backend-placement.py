@@ -399,9 +399,10 @@ def check_all_engines_share_placement():
         assert provision_path in includes, f"{engine} does not use shared guest provisioning"
         assert includes.index(prepare_path) < includes.index(provision_path)
 
-    shared = yaml.safe_load(
+    hooks = yaml.safe_load(
         (ROOT / "ansible/tasks/database/deploy-prepare.yml").read_text(encoding="utf-8")
-    )[0]
+    )
+    shared = next(task for task in hooks if task["name"] == "Database backend | Prepare the native guest")
     assert shared["when"] == "app_config.hosting.method == 'native'"
     steps = shared["block"]
     assert steps[0]["ansible.builtin.include_tasks"] == "../proxmox/resolve-native-type.yml"

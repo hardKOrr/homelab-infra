@@ -13,8 +13,8 @@
   ansible.builtin.include_tasks: write-new-target-config.yml
   vars:
     new_target_config_dir: "{{ playbook_dir }}/../../../config/apps"
-    new_target_config_exists: "{{ _ra_target_config_file.stat.exists | default(false) }}"
-    new_target_config_loaded: "{{ (_ra_target_config_load.ansible_included_var_files | default([])) | length > 0 }}"
+    new_target_config_exists: "{{ _ra_target_config_exists }}"
+    new_target_config_loaded: "{{ _ra_target_config_exists }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -103,16 +103,14 @@
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
 
-- name: Re-merge the target config with provisioned Vaultwarden credentials
-  ansible.builtin.set_fact:
-    restore_target_config: >-
-      {{ (_app_defaults | default({})).get(_ra_defaults_key, {})
-         | combine(_ra_new_target_overlay | default({}), recursive=True)
-         | combine(_target_config | default({}), recursive=True)
-         | combine({'app': (homelabinfra_vault.apps | default({})).get(_ra_target, {})},
-                   recursive=True) }}
+- name: Reload the target config with provisioned Vaultwarden credentials
+  ansible.builtin.include_tasks: ../apps/load-config.yml
   vars:
-    _ra_defaults_key: "{{ _ra_app | replace('-', '_') }}_defaults"
+    load_config_app: "{{ _ra_app }}"
+    load_config_instance: "{{ _ra_target }}"
+    load_config_layer: "{{ _ra_new_target_overlay }}"
+    load_config_defaults_required: false
+    load_config_fact: restore_target_config
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool

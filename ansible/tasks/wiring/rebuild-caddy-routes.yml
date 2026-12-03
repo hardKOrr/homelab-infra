@@ -7,54 +7,10 @@
 # `rundeck` is the control-plane guest described by app-instances.py, not a deployable
 # application. Mirror its reserved identity here; all other unmatched instance tags fail.
 
-- name: Rebuild Caddy routes | Resolve repository root
+- name: Rebuild Caddy routes | Initialize route results
   ansible.builtin.set_fact:
-    _caddy_rebuild_repo_root: >-
-      {{ caddy_rebuild_repo_root
-         if caddy_rebuild_repo_root is defined
-         else (lookup('ansible.builtin.first_found', {
-           'files': ['ansible/vars/app-defaults/_template.yml'],
-           'paths': [playbook_dir, playbook_dir ~ '/..',
-                     playbook_dir ~ '/../..', playbook_dir ~ '/../../..']
-         }) | dirname | dirname | dirname | dirname) }}
-
-- name: Rebuild Caddy routes | Resolve config root
-  ansible.builtin.set_fact:
-    _caddy_rebuild_config_root: >-
-      {{ caddy_rebuild_config_root
-         if caddy_rebuild_config_root is defined
-         else _caddy_rebuild_repo_root ~ '/config' }}
-
-- name: Rebuild Caddy routes | Require complete Proxmox inventory
-  ansible.builtin.include_tasks: ../proxmox/assert-inventory.yml
-
-- name: Rebuild Caddy routes | Save default estate facts
-  ansible.builtin.set_fact:
-    _caddy_rebuild_base_infra: "{{ homelabinfra_infra }}"
-
-- name: Rebuild Caddy routes | Collect app defaults and deployed instance tags
-  ansible.builtin.set_fact:
-    _caddy_rebuild_app_slugs: >-
-      {{ lookup('ansible.builtin.fileglob',
-               _caddy_rebuild_repo_root ~ '/ansible/vars/app-defaults/*.yml',
-               wantlist=True)
-         | map('basename')
-         | map('replace', '.yml', '')
-         | reject('equalto', '_template')
-         | list }}
     _caddy_rebuild_errors: []
-    _caddy_rebuild_instances: >-
-      {{ groups['lab_managed'] | default([])
-         | map('extract', hostvars)
-         | map(attribute='proxmox_tags_parsed', default=[])
-         | flatten
-         | select('match', '^_[A-Za-z0-9]')
-         | map('regex_replace', '^_', '')
-         | reject('equalto', instance | default(''))
-         | reject('equalto', 'rundeck')
-         | unique
-         | sort
-         | list }}
+    _caddy_rebuild_base_infra: "{{ homelabinfra_infra }}"
 
 - name: Rebuild Caddy routes | Replay the route contract for every tagged app
   ansible.builtin.include_tasks: rebuild-caddy-route-record.yml

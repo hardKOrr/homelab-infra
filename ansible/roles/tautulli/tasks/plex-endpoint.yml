@@ -5,23 +5,13 @@
 # Outputs: _tautulli_plex_host, _tautulli_plex_runtime_port, _tautulli_plex_url,
 # _tautulli_plex_discovery_url.
 
-- name: Tautulli Plex endpoint | Load the Plex defaults and instance config
-  ansible.builtin.include_vars:
-    file: "{{ item.file }}"
-    name: "{{ item.name }}"
-  loop:
-    - file: "{{ role_path }}/../../vars/app-defaults/plex.yml"
-      name: _tautulli_plex_defaults_file
-    - file: "{{ playbook_dir }}/../../../config/apps/{{ _tautulli_plex_instance }}.yml"
-      name: _tautulli_plex_instance_file
-  failed_when: false
-  no_log: true
-
-- name: Tautulli Plex endpoint | Merge the Plex configuration
-  ansible.builtin.set_fact:
-    _tautulli_plex_config: >-
-      {{ _tautulli_plex_defaults_file.plex_defaults | default({})
-         | combine(_tautulli_plex_instance_file | default({}), recursive=True) }}
+- name: Tautulli Plex endpoint | Load the Plex config
+  ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+  vars:
+    load_config_app: plex
+    load_config_instance: "{{ _tautulli_plex_instance }}"
+    load_config_defaults_required: false
+    load_config_fact: _tautulli_plex_config
 
 - name: Tautulli Plex endpoint | Find the Plex stack host
   ansible.builtin.include_tasks: ../../../tasks/stack/resolve-existing-host.yml

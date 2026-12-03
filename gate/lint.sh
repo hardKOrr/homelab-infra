@@ -49,6 +49,7 @@ cd "$repo"
 "$py" gate/check-fixture-secrets.py
 "$py" gate/check-workflow-policy.py
 "$py" gate/check-structure.py
+"$py" gate/check-app-config-reads.py
 "$py" gate/check-no-log.py
 # A duplicate key silently replaces the first block, and the min profile above only warns.
 mapfile -t yaml_files < <(git ls-files '*.yml' '*.yaml')

@@ -31,24 +31,30 @@
 - name: Media registry | Seed from the infrastructure registry
   ansible.builtin.set_fact:
     _mw_from_facts: "{{ homelabinfra_infra.media | default({}, true) }}"
-    _mw_apps_dir: "{{ playbook_dir }}/../../../config/apps"
+    _mw_authored_configs: {}
+    _mw_candidates: {}
 
-- name: Media registry | List instance config files
-  ansible.builtin.set_fact:
-    _mw_instance_files: "{{ query('ansible.builtin.fileglob', _mw_apps_dir ~ '/*.yml') | sort }}"
+- name: Media registry | Load the authored instance config
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: ''
+    load_config_instance: "{{ _mw_instance_path | basename | splitext | first }}"
+    load_config_vault_methods: []
+    load_config_instance_required: true
+    load_config_map: _mw_authored_configs
+  loop: "{{ query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') | sort }}"
+  loop_control:
+    loop_var: _mw_instance_path
+    label: "{{ _mw_instance_path | basename }}"
 
 - name: Media registry | Collect instance files declaring app.media_kind
   ansible.builtin.set_fact:
-    _mw_candidates: >-
-      {{ _mw_candidates | default({})
-         | combine({(item | basename | splitext | first): _mw_file_config})
-         if _mw_file_config.app.media_kind | default('') | length > 0
-         else _mw_candidates | default({}) }}
-  vars:
-    _mw_file_config: "{{ (lookup('ansible.builtin.file', item) | from_yaml) or {} }}"
-  loop: "{{ _mw_instance_files }}"
+    _mw_candidates: "{{ _mw_candidates | combine({item.key: item.value}) }}"
+  loop: "{{ _mw_authored_configs | dict2items }}"
   loop_control:
-    label: "{{ item | basename }}"
+    label: "{{ item.key }}"
+  when: item.value.app.media_kind | default('') | length > 0
+  no_log: true
 
 - name: Media registry | Build discovered entries
   ansible.builtin.set_fact:
