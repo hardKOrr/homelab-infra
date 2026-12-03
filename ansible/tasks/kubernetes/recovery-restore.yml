@@ -29,7 +29,7 @@
 #     stop         Deployments scaled to 0 before the Job and back to 1 after it
 #     live_server  true when the app is the database server it loads into: `stop` is empty
 #     restart      Deployments restarted after the Job (disposable caches)
-#     preflight_tasks  optional task file to check the deployed target before staging
+#     preflight_tasks  optional task file to check the deployed target before an overwrite
 #     after_restore_tasks  optional task file run after the Job, before the target starts
 #                  (for example re-keying the target's environment)
 #     stage_first  true when the app holds its own recovery point (PBS): each volume archive
@@ -104,7 +104,9 @@
 
 - name: k8s restore | Check app-specific restore prerequisites
   ansible.builtin.include_tasks: "{{ k8s_recovery.preflight_tasks }}"
-  when: k8s_recovery.preflight_tasks | default('') | length > 0
+  when:
+    - restore_overwrite | bool
+    - k8s_recovery.preflight_tasks | default('') | length > 0
 
 - name: k8s restore | Resolve the lab's PBS target
   ansible.builtin.include_tasks: ../backup/resolve-pbs-target.yml
