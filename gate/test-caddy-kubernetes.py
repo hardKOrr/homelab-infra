@@ -154,6 +154,13 @@ shared = next(t for t in restore if "recovery-restore.yml" in t.get("ansible.bui
 assert [a["claim"] for a in shared["vars"]["k8s_recovery"]["archives"]] == [
     "{{ restore_target }}-data", "{{ restore_target }}-config"]
 assert shared["vars"]["k8s_recovery"]["stop"] == ["{{ restore_target }}"]
+assert shared["vars"]["k8s_recovery"]["preflight_tasks"].endswith("/restore-preflight.yml")
+restore_tasks = task_parts.load(ROOT / "ansible/tasks/kubernetes/recovery-restore.yml")
+restore_names = [task.get("name", "") for task in restore_tasks]
+assert (restore_names.index("k8s restore | Require a deployed target")
+        < restore_names.index("k8s restore | Check app-specific restore prerequisites")
+        < restore_names.index("k8s restore | Resolve the lab's PBS target"))
+
 assert "restore-kubernetes.yml" in read(f"{ROLE}/tasks/restore.yml")
 
 # The playbook keeps native and Docker on their guests and sends Kubernetes through the role.
@@ -187,6 +194,10 @@ def check_kubectl_request():
         k3s.write_text("""#!/usr/bin/env python3
 import os
 import sys
+if sys.argv[4:7] == ["get", "deployment", "fixture"]:
+    with open(os.environ["FIXTURE_DEPLOYMENT"]) as deployment:
+        print(deployment.read())
+    sys.exit(0)
 expected = ["kubectl", "--namespace", "app-fixture", "exec", "-i",
             "deployment/fixture", "-c", "admin-client", "--"]
 assert sys.argv[1:10] == expected, sys.argv
@@ -197,7 +208,8 @@ os.execvp(sys.argv[10], sys.argv[10:])
         play = [{
             "hosts": "localhost",
             "gather_facts": False,
-            "environment": {"PATH": f"{work}:{os.environ['PATH']}"},
+            "environment": {"PATH": f"{work}:{os.environ['PATH']}",
+                            "FIXTURE_DEPLOYMENT": str(work / "deployment.json")},
             "vars": {"ansible_become": False, "k8s_api_host": "localhost"},
             "tasks": [{
                 "ansible.builtin.include_tasks": str(ROOT / "ansible/tasks/caddy/admin.yml"),
@@ -221,11 +233,28 @@ os.execvp(sys.argv[10], sys.argv[10:])
         thread.start()
         try:
             ansible = os.environ.get("GATE_ANSIBLE_PLAYBOOK", str(Path(sys.executable).with_name("ansible-playbook")))
-            result = subprocess.run(
-                [ansible, "-i", str(ROOT / "gate/fixtures/localhost.ini"), str(playbook)],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            )
+            args = [ansible, "-i", str(ROOT / "gate/fixtures/localhost.ini"), str(playbook)]
+            result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             assert result.returncode == 0, result.stdout
+
+            play[0]["vars"].update(
+                k8s_namespace="app-fixture", restore_target="fixture",
+                restore_target_config={"app": {"port": 2019}},
+            )
+            play[0]["tasks"] = [{
+                "ansible.builtin.include_tasks": str(ROOT / ROLE / "tasks/restore-preflight.yml"),
+            }]
+            playbook.write_text(yaml.safe_dump(play))
+            deployment = work / "deployment.json"
+            for template, expected in (
+                ({"containers": [{"name": "caddy"}]}, 2),
+                (plain["Deployment"][0]["spec"]["template"]["spec"], 0),
+            ):
+                deployment.write_text(json.dumps({"spec": {"template": {"spec": template}}}))
+                result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                assert result.returncode == expected, result.stdout
+                if expected:
+                    assert "Deploy Caddy for fixture in app-fixture before restoring." in result.stdout
         finally:
             server.shutdown()
             thread.join()
