@@ -271,6 +271,20 @@ direct_request = re.compile(
 )
 
 
+# The root config and load endpoints are generic names. Require Caddy context
+# or a loopback URL so another service's similarly named endpoint can still be used.
+admin_root = re.compile(r"""(?:/config/|/load)(?=[\s"'?#]|$)""")
+caddy_target = re.compile(r"(?i)\bcaddy\b|\b_caddy_|https?://(?:localhost|127\.0\.0\.1):")
+
+
+def is_direct_admin_request(value, path):
+    arguments = str(value)
+    return bool(direct_request.search(arguments) or (
+        admin_root.search(arguments)
+        and (caddy_target.search(arguments) or path.is_relative_to(ROOT / ROLE))
+    ))
+
+
 def check_task_requests(tasks, path):
     for task in tasks:
         if not isinstance(task, dict):
@@ -278,12 +292,25 @@ def check_task_requests(tasks, path):
         for key, value in task.items():
             module = key.rsplit(".", 1)[-1]
             if module in {"uri", "command", "shell", "raw", "script", "get_url"}:
-                assert not direct_request.search(str(value)), (
+                assert not is_direct_admin_request(value, path), (
                     f"{path.relative_to(ROOT)}: {task.get('name')}: call tasks/caddy/admin.yml"
                 )
         for key in (*task_parts.NESTED, *task_parts.SECTIONS):
             if isinstance(task.get(key), list):
                 check_task_requests(task[key], path)
+
+
+for direct_call in (
+    {"ansible.builtin.uri": {"url": "http://127.0.0.1:{{ app_config.app.port }}/config/"}},
+    {"ansible.builtin.uri": {"url": "http://{{ _caddy_ip }}:{{ app_config.app.port }}/load", "method": "POST"}},
+    {"ansible.builtin.command": {"argv": ["curl", "http://127.0.0.1:2999/load"]}},
+):
+    try:
+        check_task_requests([direct_call], ROOT / "ansible/tasks/example.yml")
+    except AssertionError as error:
+        assert "call tasks/caddy/admin.yml" in str(error)
+    else:
+        raise AssertionError(f"direct admin call passed the gate: {direct_call}")
 
 
 for section in ("tasks", "playbooks", "roles"):
