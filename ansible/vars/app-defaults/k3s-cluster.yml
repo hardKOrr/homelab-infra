@@ -26,6 +26,8 @@
 # sizes, the taint, the ingress choice and the storage class.
 
 k3s_cluster_defaults:
+  vault:
+    methods: []
   hosting:
     method: native
     supported: [native-vm]

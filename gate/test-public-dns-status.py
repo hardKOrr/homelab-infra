@@ -280,6 +280,9 @@ with tempfile.TemporaryDirectory(prefix="public-dns-status-") as work_dir:
     playbook_dir = Path(work_dir) / "playbooks/maintenance"
     playbook_dir.mkdir(parents=True)
     (Path(work_dir) / "vars").symlink_to(repo / "ansible/vars")
+    integration_playbook["vars"]["_luv_vars_file"] = str(
+        Path(work_dir) / "vars/homelabinfra-defaults.yml"
+    )
     integration_playbook["vars"]["_luv_config_dir"] = str(config_dir)
     playbook_path = playbook_dir / "public-dns-status.yml"
     with playbook_path.open("w", encoding="utf-8") as playbook_file:

@@ -1,6 +1,8 @@
 ---
 # OPNsense boots its preinstalled nano disk, without a Debian guest contract.
 opnsense_defaults:
+  vault:
+    methods: [native]
   # This native-vm guest has no guest-agent or SSH contract.
   hosting:
     method: native

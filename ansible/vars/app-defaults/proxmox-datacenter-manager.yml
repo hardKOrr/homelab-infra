@@ -1,6 +1,8 @@
 ---
 # Official-ISO appliance: no cloud-init image, guest agent, or unattended install.
 proxmox_datacenter_manager_defaults:
+  vault:
+    methods: []
   # This native-vm guest is ISO-installed: no cloud-init, SSH, or guest-agent contract.
   hosting:
     method: native

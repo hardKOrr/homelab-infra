@@ -1,7 +1,9 @@
 # App-level layering
 
-Every deploy playbook builds `app_config` with `tasks/apps/load-config.yml`, after
-`tasks/load-user-vars.yml`. Its header lists the inputs. Merge order, low to high, each
+Every job that reads an app instance builds `app_config` with `tasks/apps/load-config.yml`, after
+`tasks/load-user-vars.yml`. Its header lists the inputs for selecting an
+instance, requiring files and naming the result. Missing optional files contribute
+an empty layer. A read or parse error in an existing file stops the job. Merge order, low to high, each
 step `combine(recursive=True)`:
 
 1. `vars/app-defaults/_base.yml`, key `_base_defaults`: values every app shares.
@@ -16,8 +18,8 @@ step `combine(recursive=True)`:
    methods that take it as `vault.methods`.
 
 This merge is independent of the `homelabinfra_config` merge in [§4](../CONTRACT.md#4-merge-order-low--high-precedence).
-[`gate/test-config-loader.py`](../../../gate/test-config-loader.py) checks every deploy
-playbook's result against it.
+[`gate/test-config-loader.py`](../../../gate/test-config-loader.py) checks Deploy's merge and compares it
+with Backup, Remove and Restore across the catalog.
 
 **Native LXC template precedence.** Lowest to highest: the repository fallback at
 `homelabinfra_defaults.proxmox.lxc.ostemplate`, the authored lab value at

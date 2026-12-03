@@ -13,17 +13,11 @@
     that: instance is defined and instance | length > 0
     fail_msg: "Pass the app instance name: -e instance=<name> (e.g. radarr-4k)"
 
-- name: Load app defaults (optional — absent for an app with no defaults file)
-  ansible.builtin.include_vars:
-    file: "../../vars/app-defaults/{{ app | default(instance) }}.yml"
-    name: _app_defaults
-  failed_when: false
-
-- name: Load instance config (optional — all defaults used if absent)
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-    name: _instance_config
-  failed_when: false
+- name: Load the app config
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ app | default(instance) }}"
+    load_config_defaults_required: false
 
 - name: Load infrastructure facts
   ansible.builtin.include_vars:
@@ -31,17 +25,9 @@
     name: homelabinfra_infra
   failed_when: false   # absent pre-bootstrap — every unwire step below no-ops
 
-- name: Merge app config (instance overrides defaults)
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ (_app_defaults | default({})).get(_defaults_key, {})
-         | combine(_instance_config | default({}), recursive=True) }}
-  vars:
-    _defaults_key: "{{ (app | default(instance)) | replace('-', '_') }}_defaults"
-
 - name: Assert the instance is known
   ansible.builtin.assert:
-    that: app_config | length > 0
+    that: _app_defaults | length > 0 or _instance_config | length > 0
     fail_msg: >-
       Nothing describes instance '{{ instance }}': neither
       vars/app-defaults/{{ app | default(instance) }}.yml nor

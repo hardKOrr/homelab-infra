@@ -198,7 +198,7 @@ with tempfile.TemporaryDirectory(prefix="redis-client-") as tmp:
     assert run("server-inspect", "DBSIZE").returncode != 0
 
 # ── Firewall: consumers name Redis by redis_host and redis_port ────────────────────────
-access = read("ansible/tasks/database/open-consumer-access.yml")
+access = read("ansible/tasks/database/load-consumer-configs.yml")
 assert "database_consumer_provider in ['redis', 'influxdb']" in access and "_sql_prefix ~ '_host'" in access
 
 # ── No role-local copy of a shared operation ───────────────────────────────────────────

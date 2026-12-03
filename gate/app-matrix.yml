@@ -318,6 +318,7 @@ caddy:
     - tasks/load-user-vars.yml
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
+    - tasks/wiring/load-caddy-route-configs.yml
     - tasks/stack/find-or-create-host.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
@@ -336,6 +337,7 @@ caddy:
     - tasks/load-user-vars.yml
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
+    - tasks/wiring/load-caddy-route-configs.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -356,6 +358,7 @@ caddy:
     - tasks/load-user-vars.yml
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
+    - tasks/wiring/load-caddy-route-configs.yml
     - tasks/proxmox/resolve-instance-guest.yml
     - tasks/proxmox/migrate-inventory-guest.yml
     - tasks/proxmox/ensure-guest-running.yml
@@ -1227,6 +1230,7 @@ influxdb:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/database/deploy-prepare.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/database/open-consumer-access.yml
@@ -1832,6 +1836,7 @@ mariadb:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/database/deploy-prepare.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/database/open-consumer-access.yml
@@ -2090,6 +2095,7 @@ mysql:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/database/deploy-prepare.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/database/open-consumer-access.yml
@@ -2934,6 +2940,7 @@ postgresql:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/database/deploy-prepare.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/database/open-consumer-access.yml
@@ -3256,6 +3263,7 @@ redis:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/database/deploy-prepare.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/database/open-consumer-access.yml

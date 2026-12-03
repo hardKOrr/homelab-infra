@@ -22,29 +22,40 @@
   changed_when: false
   when: _rm_backend_guests_json is not defined
 
-- name: Backend consumers | Find instance configs that name this backend
+- name: Backend consumers | Gather deployed instance tags
+  ansible.builtin.set_fact:
+    _rm_backend_configs: {}
+    _rm_backend_tags: >-
+      {{ (_rm_backend_guests_json | default(_rm_backend_guests_read.stdout | default('[]') | from_json))
+         | map(attribute='tags', default='') | reject('none') | join(';') | split(';') | unique }}
+
+- name: Backend consumers | Load declared backend references
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: ''
+    load_config_instance: "{{ _rm_consumer_path | basename | splitext | first }}"
+    load_config_instance_required: true
+    load_config_vault_methods: []
+    load_config_map: _rm_backend_configs
+  loop: "{{ query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') | sort }}"
+  loop_control:
+    loop_var: _rm_consumer_path
+    label: "{{ _rm_consumer_path | basename }}"
+
+- name: Backend consumers | Find deployed instances that name this backend
   ansible.builtin.set_fact:
     _rm_backend_consumers: >-
-      {%- if _rm_backend_guests_json is defined -%}
-      {%-   set guests = _rm_backend_guests_json -%}
-      {%- else -%}
-      {%-   set guests = _rm_backend_guests_read.stdout | from_json -%}
-      {%- endif -%}
-      {%- set tags = [] -%}
-      {%- for guest in guests -%}
-      {%-   set _ = tags.extend((guest.tags | default('', true)).split(';')) -%}
-      {%- endfor -%}
       {%- set found = [] -%}
-      {%- for path in query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') | sort -%}
-      {%-   set name = path | basename | regex_replace('\.yml$', '') -%}
-      {%-   set app = ((lookup('ansible.builtin.file', path) | from_yaml) or {}).get('app') or {} -%}
-      {%-   if name != instance and ('_' ~ name) in tags and (
+      {%- for name, config in _rm_backend_configs.items() -%}
+      {%- set app = config.get('app') or {} -%}
+      {%- if name != instance and ('_' ~ name) in _rm_backend_tags and (
               ((app.get('database') or {}).get('instance', '') == instance)
               or ((app.get('redis') or {}).get('instance', '') == instance)) -%}
-      {%-     set _ = found.append(name) -%}
-      {%-   endif -%}
+      {%- set _ = found.append(name) -%}
+      {%- endif -%}
       {%- endfor -%}
       {{ found }}
+  no_log: true
 
 - name: Backend consumers | Refuse while another app keeps its data here
   ansible.builtin.assert:

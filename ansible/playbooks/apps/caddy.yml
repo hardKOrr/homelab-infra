@@ -51,6 +51,10 @@
       ansible.builtin.include_tasks: ../../tasks/hosting/validate-app.yml
       vars:
         hosting_app_slug: caddy
+
+    - name: Load deployed application configs before provisioning Caddy
+      ansible.builtin.include_tasks: ../../tasks/wiring/load-caddy-route-configs.yml
+
   tasks:
     # PATH B: NATIVE LXC APP — dedicated container per instance. Mirrors
     # find-or-create-host.yml: an existing `_<instance>` host is reused so

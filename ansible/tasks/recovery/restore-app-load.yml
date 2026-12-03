@@ -34,36 +34,25 @@
     _ra_overwrite: "{{ _ra_overwrite }}"
     _ra_pre_restore_point: "{{ _ra_pre_restore_point }}"
 
-# Tolerated rather than required, so an unknown app name produces the assert below —
-# which names the actual problem — instead of an include_vars file-not-found crash.
-- name: Load app defaults (optional — absent for an app with no defaults file)
-  ansible.builtin.include_vars:
-    file: "../../vars/app-defaults/{{ _ra_app }}.yml"
-    name: _app_defaults
-  failed_when: false
+- name: Load the source app config
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ _ra_app }}"
+    load_config_defaults_required: false
 
-- name: Load the source instance's config (optional — all defaults used if absent)
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-    name: _instance_config
-  failed_when: false
+- name: Load the target app config
+  ansible.builtin.include_tasks: ../apps/load-config.yml
+  vars:
+    load_config_app: "{{ _ra_app }}"
+    load_config_instance: "{{ _ra_target }}"
+    load_config_defaults_required: false
+    load_config_fact: restore_target_config
 
-# Loaded separately, because the target is a different deployment with its own
-# overrides — its own database image, its own storage sizing, possibly its own
-# database name. Assuming the source's config described the target is how a restore
-# writes into the wrong place while reporting success.
-- name: Load the target instance's config (optional — all defaults used if absent)
-  ansible.builtin.include_vars:
-    file: "{{ playbook_dir }}/../../../config/apps/{{ _ra_target }}.yml"
-    name: _target_config
-  register: _ra_target_config_load
-  failed_when: false
-
-- name: Check whether the target instance configuration is authored
-  ansible.builtin.stat:
-    path: "{{ playbook_dir }}/../../../config/apps/{{ _ra_target }}.yml"
-  register: _ra_target_config_file
-  changed_when: false
+- name: Save the target's authored values
+  ansible.builtin.set_fact:
+    _target_config: "{{ _instance_config }}"
+    _ra_target_config_exists: "{{ _load_config_instance_exists }}"
+  no_log: true
 
 - name: Load infrastructure facts
   ansible.builtin.include_vars:
@@ -73,27 +62,16 @@
 
 - name: Derive the new target's own database login and port
   ansible.builtin.include_tasks: new-target-overlay.yml
-  vars:
-    _ra_defaults_key: "{{ _ra_app | replace('-', '_') }}_defaults"
 
-# Same merge as the deploy playbook, for both instances. The vault overlay matters
-# here in particular: the source's app_key and the target's db_root_password are both
-# canonical Vaultwarden values and neither exists anywhere else.
-- name: Merge the source and target configs
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ (_app_defaults | default({})).get(_ra_defaults_key, {})
-         | combine(_instance_config | default({}), recursive=True)
-         | combine({'app': (homelabinfra_vault.apps | default({}))[instance] | default({})}, recursive=True) }}
-    restore_target_config: >-
-      {{ (_app_defaults | default({})).get(_ra_defaults_key, {})
-         | combine(_ra_new_target_overlay | default({}), recursive=True)
-         | combine(_target_config | default({}), recursive=True)
-         | combine({'app': (homelabinfra_vault.apps | default({}))[_ra_target] | default({})}, recursive=True) }}
+- name: Load the target config with its new-instance settings
+  ansible.builtin.include_tasks: ../apps/load-config.yml
   vars:
-    # The same key derivation tasks/removal/resolve-instance.yml uses: an app whose file name
-    # carries a hyphen declares its defaults under an underscored name.
-    _ra_defaults_key: "{{ _ra_app | replace('-', '_') }}_defaults"
+    load_config_app: "{{ _ra_app }}"
+    load_config_instance: "{{ _ra_target }}"
+    load_config_layer: "{{ _ra_new_target_overlay }}"
+    load_config_defaults_required: false
+    load_config_fact: restore_target_config
+  when: _ra_new_target_overlay | length > 0
 
 - name: Apply the selected PBS datastore to this restore only
   ansible.builtin.set_fact:

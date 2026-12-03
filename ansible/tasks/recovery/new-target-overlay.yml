@@ -6,17 +6,14 @@
 # source's stack host. Values the target's own config file sets win. The target's
 # credential item is homelab-infra/apps/<target>, never the source's.
 #
-# Inputs: _ra_target, _ra_app, _ra_destination, _app_defaults, _instance_config,
-#   _target_config, _ra_defaults_key.
+# Inputs: _ra_target, _ra_destination, app_config (source), _target_config.
 # Result: _ra_new_target_overlay ({} for destination=existing); restore-app-target.yml
 #   writes it to config/apps/<target>.yml when that file is absent (write-new-target-config.yml),
 #   so provisioning and every later Deploy read the same values. The target also gets a
 #   routing.subdomain of its own, so its route never equals the source's.
 - name: Derive the new restore target's own database login and port
   vars:
-    _nto_source: >-
-      {{ (_app_defaults | default({})).get(_ra_defaults_key, {})
-         | combine(_instance_config | default({}), recursive=True) }}
+    _nto_source: "{{ app_config }}"
     _nto_authored: "{{ (_target_config | default({})).get('app', {}) }}"
     # A letter or underscore first, at most 32 characters (MariaDB/MySQL login limit). A
     # name that is already a plain identifier is kept; any other gets a hash of the full
@@ -108,9 +105,7 @@
       A Redis backend is a deployed app of its own: deploy redis-{{ _ra_target }} (or set
       app.redis.instance to another registered backend) before restoring to a new target.
   vars:
-    _nto_source: >-
-      {{ (_app_defaults | default({})).get(_ra_defaults_key, {})
-         | combine(_instance_config | default({}), recursive=True) }}
+    _nto_source: "{{ app_config }}"
     _nto_source_port: "{{ (_nto_source.get('app', {})).get('port', 0) | int }}"
     _nto_src_redis: >-
       {{ _nto_source.get('app', {}).get('redis', {}).get('instance', '')

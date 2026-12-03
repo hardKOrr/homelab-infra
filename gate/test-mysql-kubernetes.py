@@ -133,7 +133,10 @@ assert not any("kubectl" in p.read_text(encoding="utf-8") and "apply" in p.read_
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-loop_var = load("ansible/tasks/database/open-consumer-access.yml")[0]["block"][1]["loop_control"]["loop_var"]
+consumer_tasks = load("ansible/tasks/database/open-consumer-access.yml")[0]["block"]
+consumer_loop = next(task for task in consumer_tasks
+                     if task.get("ansible.builtin.include_tasks") == "open-one-consumer-access.yml")
+loop_var = consumer_loop["loop_control"]["loop_var"]
 templar = Templar(loader=DataLoader(), variables={loop_var: "bookstack", "instance": "mysql-test",
                                                "_sql_consumer_k8s": False})
 for task in load("ansible/tasks/database/open-one-consumer-access.yml"):

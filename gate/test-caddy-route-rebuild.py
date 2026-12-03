@@ -270,6 +270,16 @@ def main():
         check("repeat Caddy deploy posts or patches no routes",
               [call for call in server.calls if call.startswith(("POST ", "PATCH "))], [])
 
+        server.calls.clear()
+        instance_file = config_apps / "homepage.yml"
+        valid_config = instance_file.read_text()
+        instance_file.write_text("routing: [\n")
+        result = run(playbook, inventory, environment, extra_vars_file, expect_failure=True)
+        check("malformed instance config identifies the file",
+              "YAML parse error" in result.stdout and "homepage.yml" in result.stdout, True)
+        check("malformed config stops before the route API is used", server.calls, [])
+        instance_file.write_text(valid_config)
+
         ambiguous = inventory_fixture()
         children = ambiguous["all"]["children"]
         children["lab_managed"]["hosts"]["second-native"] = {

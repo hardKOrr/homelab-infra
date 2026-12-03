@@ -28,6 +28,7 @@ def run(configs: dict, instance: str, tags: str = "_+lab;_authentik;_plane") -> 
         play.write_text(yaml.safe_dump([{
             "hosts": "localhost", "gather_facts": False, "connection": "local",
             "vars": {"instance": instance, "_luv_config_dir": tmp,
+                     "_luv_vars_file": str(ROOT / "ansible/vars/homelabinfra-defaults.yml"),
                      "_rm_backend_guests_json": [{"name": "stack-sso", "tags": tags},
                                                  {"name": "template"}]},
             "tasks": [{"ansible.builtin.include_tasks": str(TASK)}]}]))

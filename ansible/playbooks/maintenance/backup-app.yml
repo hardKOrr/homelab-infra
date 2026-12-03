@@ -51,25 +51,11 @@
       ansible.builtin.set_fact:
         _ba_app: "{{ _ba_app }}"
 
-    - name: Load app defaults (optional — absent for an app with no defaults file)
-      ansible.builtin.include_vars:
-        file: "../../vars/app-defaults/{{ _ba_app }}.yml"
-        name: _app_defaults
-      failed_when: false
-
-    - name: Load instance config (optional — all defaults used if absent)
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../config/apps/{{ instance }}.yml"
-        name: _instance_config
-      failed_when: false
-
-    - name: Merge app config (instance overrides defaults)
-      ansible.builtin.set_fact:
-        app_config: >-
-          {{ (_app_defaults | default({})).get(_ba_defaults_key, {})
-             | combine(_instance_config | default({}), recursive=True) }}
+    - name: Load the app config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
       vars:
-        _ba_defaults_key: "{{ _ba_app | replace('-', '_') }}_defaults"
+        load_config_app: "{{ _ba_app }}"
+        load_config_defaults_required: false
 
     - name: Resolve the hosting kind
       ansible.builtin.set_fact:

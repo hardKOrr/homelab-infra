@@ -2,8 +2,7 @@
 """Every deploy playbook's merged app config equals the documented merge.
 
 For each `ansible/playbooks/apps/<app>.yml` that loads an app config, the suite takes the
-config-loading tasks of its first play (`tasks/apps/load-config.yml` and its inputs, or
-the hand-written loads it replaced; for a shim, those of the playbook it imports), runs
+config-loading tasks of its first play (for a shim, those of the playbook it imports), runs
 them with Ansible against fixture inputs, and compares the result with the merge in
 `ansible/vars/contract/app-layering.md`: the shared base defaults, the app's defaults,
 the platform layer (the `infrastructure.yml` keys the defaults name in `platform_layers`,
@@ -11,6 +10,9 @@ then the loader's `load_config_layer`), the instance file, then the instance's V
 (only for the hosting methods the playbook or the defaults' `vault.methods` name). Each app
 runs twice: on its default hosting method, and on Kubernetes too where the Vaultwarden
 overlay depends on the method.
+
+For each catalog app, it also runs the loader calls from Backup, Remove, and Restore
+against the same Deploy fixture and compares the resulting facts.
 
 `--dump FILE` writes every app's merged config as JSON instead of comparing, so a change
 to the loader can be checked by dumping before and after it and diffing the two files.
@@ -32,6 +34,9 @@ from ansible.template import Templar
 
 REPO = Path(__file__).resolve().parents[1]
 APPS = REPO / "ansible/playbooks/apps"
+MAINTENANCE = REPO / "ansible/playbooks/maintenance"
+TASKS = REPO / "ansible/tasks"
+CATALOG = yaml.safe_load((REPO / "catalog/applications.yml").read_text())["applications"]
 NOT_DEPLOY = {"deploy", "remove", "remove-k3s-cluster", "migrate-servarr"}
 LOADER = "tasks/apps/load-config.yml"
 BASE = yaml.safe_load((REPO / "ansible/vars/app-defaults/_base.yml").read_text())["_base_defaults"]
@@ -40,17 +45,9 @@ INFRA = {"media_storage": {"library": "/gate/library"},
 
 
 def is_load_step(task: dict) -> bool:
-    text = json.dumps(task)
-    if LOADER in text:
-        return True
-    module = task.get("ansible.builtin.include_vars") or {}
-    if isinstance(module, dict) and ("app-defaults/" in str(module.get("file"))
-                                     or "config/apps/" in str(module.get("file"))):
-        return True
-    facts = task.get("ansible.builtin.set_fact") or {}
-    merged = " ".join(str(v) for v in facts.values()) if isinstance(facts, dict) else ""
-    return any(name in merged for name in ("_instance_config", "_pdm_instance",
-                                           "homelabinfra_vault.apps"))
+    return str(task.get("ansible.builtin.include_tasks", "")).endswith(LOADER) or (
+        task.get("ansible.builtin.include_tasks") == "../apps/load-config.yml"
+    )
 
 
 def result_fact(steps: list[dict]) -> str:
@@ -58,7 +55,7 @@ def result_fact(steps: list[dict]) -> str:
         if task.get("ansible.builtin.set_fact", {}).keys() == {"app"}:
             continue
         inputs = task.get("vars") or {}
-        if LOADER in json.dumps(task):
+        if is_load_step(task):
             return inputs.get("load_config_fact", "app_config")
         facts = task.get("ansible.builtin.set_fact") or {}
         if isinstance(facts, dict) and facts:
@@ -79,6 +76,46 @@ def loading_steps(path: Path) -> list[dict] | None:
     return steps or None
 
 
+def parity_checks(app: str, deploy_fact: str) -> list[dict]:
+    """Exercise the production loader inputs at the point before each job acts."""
+    def calls(path: Path) -> list[dict]:
+        data = yaml.safe_load(path.read_text())
+        tasks = data[0]["pre_tasks"] if "pre_tasks" in data[0] else data
+        result = [task for task in tasks if is_load_step(task)]
+        for task in result:
+            task["ansible.builtin.include_tasks"] = "../../" + LOADER
+        assert result, f"{path}: missing shared config load"
+        return result
+
+    checks = [{"ansible.builtin.set_fact": {
+        "_gate_deploy_config": "{{ " + deploy_fact + " }}",
+        "app": app, "_ba_app": app, "_ra_app": app,
+        "_ra_target": "{{ instance }}-target", "_pdm_target": "{{ instance }}-target",
+    }}]
+    if app == "proxmox-datacenter-manager":
+        backup = calls(MAINTENANCE / "backup-pdm.yml")
+        remove = calls(MAINTENANCE / "remove-pdm.yml")
+        source, target = calls(MAINTENANCE / "restore-pdm.yml")
+    else:
+        backup = calls(MAINTENANCE / "backup-app.yml")
+        remove = calls(APPS / "remove-k3s-cluster.yml") if app == "k3s-cluster" else calls(
+            TASKS / "removal/resolve-instance.yml")
+        source, target, _ = calls(TASKS / "recovery/restore-app-load.yml")
+    for name, steps in (("Backup", backup), ("Remove", remove), ("Restore source", [source])):
+        checks.extend(steps)
+        checks.append({"name": f"{name} matches Deploy for {app}", "ansible.builtin.assert": {
+            "that": [result_fact(steps) + " == _gate_deploy_config"],
+        }})
+    checks.extend([target, {"name": f"Restore loads the named target for {app}",
+                           "ansible.builtin.assert": {
+        "that": [
+            result_fact([target]) + ".app.gate_instance_name == instance ~ '-target'",
+            result_fact([target]) + ".routing.subdomain == 'gate-target'",
+        ],
+    }}])
+    return checks
+
+
 def instance_file(app: str, kubernetes: bool) -> dict:
     example = REPO / f"config.example/apps/{app}.example.yml"
     doc = yaml.safe_load(example.read_text()) if example.exists() else None
@@ -88,6 +125,7 @@ def instance_file(app: str, kubernetes: bool) -> dict:
         if not isinstance(doc.get(key), dict):
             doc[key] = {}
     doc["app"]["gate_instance_key"] = app
+    doc["app"]["gate_instance_name"] = "{{ instance }}"
     doc["routing"]["subdomain"] = f"gate-{app}"
     if app == "immich":
         doc["stack"] = "immich-lxc"
@@ -143,6 +181,44 @@ def self_references() -> list[str]:
             if "{{" in text and "app_config" in text]
 
 
+def file_error_checks(root: Path) -> list[dict]:
+    defaults_dir = root / "error-vars/app-defaults"
+    defaults_dir.mkdir(parents=True)
+    (defaults_dir / "_base.yml").write_text(yaml.safe_dump({"_base_defaults": BASE}))
+    (defaults_dir / "bad-defaults.yml").write_text("app: [\n")
+    (root / "config/apps/bad-instance.yml").write_text("app: [fixture-content-not-for-logs\n")
+    loader = {"ansible.builtin.include_tasks": "../../" + LOADER, "vars": {
+        "load_config_defaults_dir": str(defaults_dir.parent),
+        "load_config_app": "missing-app",
+        "load_config_instance": "missing-instance",
+        "load_config_defaults_required": False,
+    }}
+    tasks = [loader, {"name": "Optional files contribute no previous values",
+                      "ansible.builtin.assert": {"that": [
+                          "_app_defaults == {}", "_instance_config == {}",
+                          "not _load_config_instance_exists",
+                          "app_config.routing.monitor_path == '/'",
+                      ]}}]
+    for overrides, file, reason in (
+        ({"load_config_app": "bad-defaults"}, "bad-defaults.yml", "YAML parse error"),
+        ({"load_config_instance": "bad-instance"}, "bad-instance.yml", "YAML parse error"),
+        ({"load_config_defaults_required": True}, "missing-app.yml", "is missing"),
+        ({"load_config_instance_required": True}, "missing-instance.yml", "is missing"),
+    ):
+        tasks.append({
+            "name": f"Stop immediately for {file}",
+            "block": [
+                {**loader, "vars": loader["vars"] | overrides},
+                {"ansible.builtin.fail": {"msg": "Invalid config passed the loader."}},
+            ],
+            "rescue": [{"ansible.builtin.assert": {"that": [
+                repr(file) + " in ansible_failed_result.msg",
+                repr(reason) + " in ansible_failed_result.msg",
+            ]}}],
+        })
+    return tasks
+
+
 def main() -> int:
     dump = sys.argv[sys.argv.index("--dump") + 1] if "--dump" in sys.argv else None
     if not dump and (bad := self_references()):
@@ -155,6 +231,7 @@ def main() -> int:
         steps = loading_steps(path)
         assert steps, f"{path.name}: no config-loading steps in its first play"
         targets[path.stem] = steps
+    assert CATALOG.keys() <= targets.keys(), "every catalog app needs a Deploy fixture"
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -169,9 +246,12 @@ def main() -> int:
         for app, steps in targets.items():
             for kubernetes in variants(app, steps, dump):
                 instance = f"{app}-k8s" if kubernetes else app
-                (root / f"config/apps/{instance}.yml").write_text(
-                    yaml.safe_dump(instance_file(app, kubernetes)))
+                fixture = instance_file(app, kubernetes)
+                (root / f"config/apps/{instance}.yml").write_text(yaml.safe_dump(fixture))
                 vault["apps"][instance] = {"gate_vault_key": instance}
+                fixture["routing"]["subdomain"] = "gate-target"
+                (root / f"config/apps/{instance}-target.yml").write_text(yaml.safe_dump(fixture))
+                vault["apps"][f"{instance}-target"] = {"gate_vault_key": f"{instance}-target"}
                 if app == "immich":
                     vault["apps"][instance]["gpu_device"] = "old-dedicated-igpu"
                 runs.append({"app": app, "instance": instance})
@@ -180,6 +260,7 @@ def main() -> int:
                 *steps,
                 {"ansible.builtin.copy": {"content": "{{ " + fact + " | to_json }}",
                                           "dest": str(out) + "/{{ instance }}.json"}},
+                *(parity_checks(app, fact) if app in CATALOG and not dump else []),
             ], sort_keys=False))
         playbook = root / "ansible/playbooks/apps/gate-config-loader.yml"
         playbook.write_text(yaml.safe_dump([{
@@ -195,6 +276,7 @@ def main() -> int:
                 {"ansible.builtin.include_tasks": "gate-{{ run.app }}.yml",
                  "vars": {"instance": "{{ run.instance }}"},
                  "loop": runs, "loop_control": {"loop_var": "run"}},
+                *(file_error_checks(root) if not dump else []),
             ],
         }], sort_keys=False))
         env = dict(os.environ, ANSIBLE_CONFIG=str(REPO / "ansible/ansible.cfg"),
@@ -206,6 +288,7 @@ def main() -> int:
         if run.returncode != 0:
             print(run.stdout[-6000:], run.stderr[-3000:])
             return 1
+        assert "fixture-content-not-for-logs" not in run.stdout + run.stderr
 
         results = {}
         failures = []
@@ -254,6 +337,7 @@ def main() -> int:
             print("FAIL", failure)
         if not failures:
             print(f"ok: {len(results)} merged configs match the documented merge")
+            print(f"ok: Backup, Remove and Restore match Deploy for {len(CATALOG)} catalog apps")
         return 1 if failures else 0
 
 

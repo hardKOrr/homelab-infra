@@ -165,11 +165,9 @@ def test_on_demand_playbook_runs_the_deployed_kometa_cronjob():
     play = playbook[0]
     assert play["vars"]["instance"] == "kometa"
 
-    merge = task_named(play["pre_tasks"], "Merge Kometa config and Vaultwarden values")
-    merge_expression = merge["ansible.builtin.set_fact"]["app_config"]
-    assert "_app_defaults.kometa_defaults" in merge_expression
-    assert "_instance_config | default({})" in merge_expression
-    assert "homelabinfra_vault.apps | default({})" in merge_expression
+    loader = task_named(play["pre_tasks"], "Load the Kometa config")
+    assert loader["ansible.builtin.include_tasks"] == "../../tasks/apps/load-config.yml"
+    assert loader["vars"] == {"load_config_app": "kometa"}
     config = task_named(
         play["pre_tasks"], "Read the operator-owned Kometa configuration"
     )

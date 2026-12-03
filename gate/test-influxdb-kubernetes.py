@@ -218,7 +218,7 @@ with tempfile.TemporaryDirectory(prefix="influxdb-client-") as tmp:
     assert run("server-inspect").stdout.strip() == "2 buckets"
 
 # ── Firewall: consumers name InfluxDB by influxdb_host and influxdb_port ───────────────
-access = read("ansible/tasks/database/open-consumer-access.yml")
+access = read("ansible/tasks/database/load-consumer-configs.yml")
 assert "'influxdb']" in access and "_sql_prefix ~ '_host'" in access
 consumer = load("ansible/tasks/database/open-one-consumer-access.yml")
 hosting = next(t["ansible.builtin.set_fact"]["_sql_consumer_k8s"] for t in consumer
@@ -226,8 +226,9 @@ hosting = next(t["ansible.builtin.set_fact"]["_sql_consumer_k8s"] for t in consu
 guest = consumer[-1]["vars"]["_consumer_guest"]
 for method, expected in [("kubernetes", True), ("native", False), ("docker", False),
                          (None, False)]:
-    inputs = {"ansible_facts": {"_sql_consumer_inputs": {"hosting": {"method": method}}}} if method else {}
-    resolved = Templar(loader=DataLoader(), variables={"_sql_consumer_inputs_read": inputs}).template(hosting)
+    configs = {"bookstack": {"hosting": {"method": method}}} if method else {}
+    variables = {"_sql_consumer": "bookstack", "_sql_consumer_configs": configs}
+    resolved = Templar(loader=DataLoader(), variables=variables).template(hosting)
     assert resolved is expected, resolved
     variables = {"_sql_consumer_k8s": resolved, "tag_group_name": "old",
                  "groups": {"old": ["retained-one", "retained-two"] if expected else ["guest"]}}

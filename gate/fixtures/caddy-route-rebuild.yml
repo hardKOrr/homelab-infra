@@ -23,5 +23,8 @@
               sso:
                 provider: none
 
+    - name: Load tagged application configs
+      ansible.builtin.include_tasks: ../../ansible/tasks/wiring/load-caddy-route-configs.yml
+
     - name: Rebuild tagged application routes
       ansible.builtin.include_tasks: ../../ansible/tasks/wiring/rebuild-caddy-routes.yml
