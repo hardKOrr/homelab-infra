@@ -24,7 +24,7 @@
       - "{{ hostvars['localhost']._rm_immich_media_path }}"
   register: _rm_immich_media_mountpoint
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich remove | Refuse to clear a missing or different media mount
   ansible.builtin.assert:
@@ -56,7 +56,7 @@
     chdir: "{{ hostvars['localhost']._rm_immich_media_path }}"
   register: _rm_immich_media_contents
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich remove | Empty its durable media mount as the declared owner
   ansible.builtin.command:
@@ -82,5 +82,5 @@
   args:
     chdir: "{{ hostvars['localhost']._rm_immich_media_path }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _rm_immich_media_contents.stdout | length > 0

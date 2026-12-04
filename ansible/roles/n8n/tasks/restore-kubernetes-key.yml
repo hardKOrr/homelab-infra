@@ -12,7 +12,7 @@
     vault_item_fields:
       encryption_key: "{{ restore_source_encryption_key }}"
     vault_item_secret_fields: [encryption_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: n8n restore | Sync the restored key and target environment
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml

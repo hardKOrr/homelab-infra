@@ -24,7 +24,7 @@
     _n8n_restore_source_backend: >-
       {{ (homelabinfra_infra.databases | default({})).get(
            (restore_source_database | default({})).get('instance', ''), {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: n8n restore | Assert the restore contract
   ansible.builtin.assert:

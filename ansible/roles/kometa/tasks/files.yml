@@ -16,7 +16,7 @@
     label: "{{ item.key }}"
   register: _kometa_files_written
   notify: Restart kometa
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Kometa | Remove a collection file the operator no longer stores
   ansible.builtin.file:

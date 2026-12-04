@@ -16,7 +16,7 @@
                      + [{'name': 'database', 'protocol': 'TCP',
                          'port': app_config.app.database_port | string,
                          'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Open database and mail egress through the cluster alias
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
@@ -29,7 +29,7 @@
 - name: Mautic Kubernetes | Normalize a blank mail encryption setting
   ansible.builtin.set_fact:
     wiring_mail: "{{ wiring_mail | combine({'encryption': wiring_mail.encryption | default('starttls', true)}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Require a mail transport Mautic can enforce
   ansible.builtin.assert:
@@ -44,7 +44,13 @@
     _mautic_admin_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _mautic_admin_password }}
 
 - name: Mautic Kubernetes | Store credentials in the canonical Vaultwarden item
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -64,7 +70,7 @@
       database_user: "{{ app_config.app.database_user }}"
       database_password: "{{ app_config.app.database_password }}"
     vault_item_secret_fields: [admin_password, database_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Sync runtime credentials and the initial config
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -73,7 +79,7 @@
     k8s_secret_data:
       database-password: "{{ app_config.app.database_password }}"
       local.php: "{{ lookup('ansible.builtin.template', 'local.php.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Resolve platform-owned config values
   ansible.builtin.set_fact:
@@ -97,7 +103,7 @@
          ] if wiring_mail.enabled | default(false) | bool else [
            {'key': 'mailer_dsn', 'value': 'smtp://localhost:25'},
          ]) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Render the workload
   ansible.builtin.set_fact:
@@ -159,7 +165,7 @@
       - --force
   delegate_to: "{{ k8s_api_host }}"
   become: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _mautic_k8s_install_result
   failed_when: false
   changed_when: true

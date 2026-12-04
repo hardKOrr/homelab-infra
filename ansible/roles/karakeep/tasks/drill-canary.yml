@@ -18,7 +18,7 @@
     _kk_canary: "p2-canary-karakeep-{{ drill_canary_id }}"
     _kk_owner_item: "{{ instance }}-drill-owner"
     _kk_owner: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-drill-owner', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Karakeep drill canary | Try the stored API key
   ansible.builtin.uri:
@@ -27,7 +27,7 @@
     status_code: [200, 401]
   register: _kk_whoami
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Karakeep drill canary | Require the stored key refused on a fresh instance
   ansible.builtin.assert:
@@ -45,7 +45,7 @@
              else {'email': 'drill-owner@' ~ instance ~ '.invalid',
                    'password': lookup('ansible.builtin.password', '/dev/null', length=32,
                                       chars=['ascii_letters', 'digits'])} }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Stored before signup, so a run that fails after it never loses the password.
     - name: Karakeep drill canary | Store a new drill owner
@@ -72,7 +72,13 @@
         status_code: [200, 401]
       register: _kk_exchange
       changed_when: _kk_exchange.status == 200
-      no_log: true
+      no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _kk_exchange.json.result.data.json.key | default('') }}
 
     - name: Karakeep drill canary | Sign up the owner when it has no account
       ansible.builtin.uri:
@@ -90,7 +96,7 @@
         status_code: [200, 400, 403, 409, 429, 500]
       register: _kk_signup
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _kk_exchange.status == 401
 
     - name: Karakeep drill canary | Require the signup
@@ -114,8 +120,14 @@
             password: "{{ _kk_owner.password }}"
       register: _kk_exchange_new
       changed_when: true
-      no_log: true
+      no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
       when: _kk_exchange.status == 401
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _kk_exchange_new.json.result.data.json.key | default('') }}
 
     - name: Karakeep drill canary | Store the owner's API key
       ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -129,7 +141,7 @@
     - name: Karakeep drill canary | Keep the API key
       ansible.builtin.set_fact:
         _kk_owner: "{{ _kk_owner | combine({'api_key': (_kk_exchange_new if _kk_exchange.status == 401 else _kk_exchange).json.result.data.json.key}) }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Karakeep drill canary | Read and check the canaries
   when: drill_canary_action in ['create', 'verify']
@@ -137,7 +149,7 @@
     - name: Karakeep drill canary | Keep the session
       ansible.builtin.set_fact:
         _kk_headers: "{{ drill_app_headers | combine({'Authorization': 'Bearer ' ~ (_kk_owner.api_key | default('none', true))}) }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Karakeep drill canary | Read the lists and the settings
       ansible.builtin.uri:
@@ -146,7 +158,7 @@
         status_code: [200, 401]
       register: _kk_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [api/v1/lists, api/trpc/users.settings]
 
     - name: Karakeep drill canary | Require the drill owner's API key
@@ -169,7 +181,7 @@
             status_code: [200, 201]
           register: _kk_new
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           loop:
             - {path: lists, body: {name: "{{ _kk_canary }}", icon: "🐤"}}
             - {path: bookmarks, body: {type: link, url: "{{ drill_app_routed_url }}/", title: "{{ _kk_canary }}"}}
@@ -183,7 +195,7 @@
             body: "{{ item.body | default(omit) }}"
             status_code: [200, 204]
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           loop:
             - path: "api/v1/lists/{{ _kk_new.results[0].json.id }}/bookmarks/{{ _kk_new.results[1].json.id }}"
               method: PUT
@@ -197,7 +209,7 @@
         headers: "{{ _kk_headers }}"
       register: _kk_state
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [api/v1/lists, api/trpc/users.settings]
 
     - name: Karakeep drill canary | Keep the canary list
@@ -211,7 +223,7 @@
         headers: "{{ _kk_headers }}"
       register: _kk_marks
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _kk_lists | length == 1
 
     - name: Karakeep drill canary | Require the list, its bookmark and the setting
@@ -235,7 +247,7 @@
         body: "{{ item.body | default(omit) }}"
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - {path: "api/v1/bookmarks/{{ _kk_marks.json.bookmarks[0].id }}", method: DELETE}
         - {path: "api/v1/lists/{{ _kk_lists[0].id }}", method: DELETE}

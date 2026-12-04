@@ -34,7 +34,13 @@
         MediaBrowser Client="homelab-infra-drill", Device="lab-drill",
         DeviceId="lab-drill-{{ instance }}", Version="1.0.0"
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _jfc_auth.json.AccessToken | default('') }}
 
 - name: Jellyfin drill canary | Require the admin sign-in
   ansible.builtin.assert:
@@ -48,7 +54,7 @@
     _jfc_headers: >-
       {{ drill_app_headers | combine({'Authorization': 'MediaBrowser Token="'
          ~ _jfc_auth.json.AccessToken ~ '"'}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Jellyfin drill canary | Read the libraries, users and configuration
   delegate_to: "{{ drill_app_delegate }}"
@@ -57,7 +63,7 @@
     headers: "{{ _jfc_headers }}"
   register: _jfc_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [Library/VirtualFolders, Users, System/Configuration]
 
 - name: Jellyfin drill canary | Keep what the instance holds
@@ -91,7 +97,7 @@
         body: {LibraryOptions: {}}
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _jfc_libraries | length == 0
 
     - name: Jellyfin drill canary | Create the user
@@ -105,7 +111,7 @@
           Name: "{{ _jfc_canary }}"
           Password: "{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}"
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _jfc_users | length == 0
 
     - name: Jellyfin drill canary | Save the setting
@@ -118,7 +124,7 @@
         body: "{{ _jfc_config | combine({'LogFileRetentionDays': _jfc_days}) }}"
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Jellyfin drill canary | Read back after the write
       delegate_to: "{{ drill_app_delegate }}"
@@ -127,7 +133,7 @@
         headers: "{{ _jfc_headers }}"
       register: _jfc_reread
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [Library/VirtualFolders, Users, System/Configuration]
 
     - name: Jellyfin drill canary | Keep what the instance holds after the write
@@ -160,7 +166,7 @@
     status_code: [200, 204, 400, 401, 403, 404, 405, 500]
   register: _jfc_deleted
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - {path: "Library/VirtualFolders?name={{ _jfc_canary | urlencode }}&refreshLibrary=false", method: DELETE}
     - {path: "Users/{{ _jfc_users[0].Id }}", method: DELETE}

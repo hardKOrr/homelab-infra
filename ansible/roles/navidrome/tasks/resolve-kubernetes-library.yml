@@ -23,14 +23,14 @@
   register: _navidrome_findmnt_result
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the existing NFS mount details
   ansible.builtin.set_fact:
     _navidrome_source_mount: >-
       {{ (_navidrome_findmnt_result.stdout | default('{"filesystems":[]}', true) | from_json)
          .filesystems | default([]) | first | default({}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Require the declared media path to use an existing NFS share
   ansible.builtin.assert:
@@ -54,7 +54,7 @@
     _navidrome_nfs_music_subpath: >-
       {{ _navidrome_music_path
          | regex_replace('^' ~ (_navidrome_library_mount.path | regex_escape) ~ '/?', '') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the NFS export path for Navidrome's music subdirectory
   ansible.builtin.set_fact:
@@ -64,7 +64,7 @@
             if _navidrome_nfs_host_subpath | length > 0 else '')
          ~ (('/' ~ _navidrome_nfs_music_subpath.lstrip('/'))
             if _navidrome_nfs_music_subpath | length > 0 else '') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the NFS server IPv4 address for the cluster firewall rule
   ansible.builtin.command:
@@ -77,7 +77,7 @@
   register: _navidrome_nfs_getent
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _navidrome_nfs_server is not ansible.utils.ipv4_address
 
 - name: Publish the NFS server address without exposing mount details
@@ -86,7 +86,7 @@
       {{ _navidrome_nfs_server
          if _navidrome_nfs_server is ansible.utils.ipv4_address
          else ((_navidrome_nfs_getent.stdout_lines | default([]) | first | default('')).split() | first | default('')) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Check NFS service reachability from the existing media mount host
   ansible.builtin.wait_for:
@@ -134,7 +134,7 @@
           | selectattr('sequence', 'defined')
           | map(attribute='sequence') | map('int') | list)
          if homelabinfra_infra.firewall.base.enabled | default(false) | bool else [] }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the NFS egress rule sequence before the base policy
   ansible.builtin.set_fact:
@@ -142,7 +142,7 @@
       {{ (_navidrome_nfs_block_sequences | min - 1)
          if _navidrome_nfs_block_sequences | length > 0
          else (homelabinfra_infra.firewall.sequence | default(1000) | int) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Require a positive NFS exception sequence before the base policy
   ansible.builtin.assert:
@@ -170,4 +170,4 @@
          + [{'name': 'navidrome-music-library', 'protocol': 'TCP',
              'port': '2049', 'destination': _navidrome_nfs_server_ip,
              'sequence': _navidrome_nfs_firewall_sequence | int}] }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

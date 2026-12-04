@@ -21,7 +21,7 @@
       {{ app_config.backup.backup_id | default('', true) or instance }}
     _mautic_backup_root: "{{ app_config.app.data_path | default('') | dirname }}/.pbs-backup-root"
     _application_backup_complete: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic backup | Assert the native recovery contract
   ansible.builtin.assert:

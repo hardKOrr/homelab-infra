@@ -21,7 +21,7 @@
     _im_checksum: 2+qAj1cwi2cbMEb7Zu7yL8AEhL4=
     _im_owner_item: "{{ instance }}-drill-owner"
     _im_owner: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-drill-owner', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich drill canary | Read whether the instance has an admin
   delegate_to: "{{ drill_app_delegate }}"
@@ -47,7 +47,7 @@
              else {'email': 'drill-owner@' ~ instance ~ '.invalid',
                    'password': lookup('ansible.builtin.password', '/dev/null', length=32,
                                       chars=['ascii_letters', 'digits'])} }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Stored before signup, so a run that fails after it never loses the password.
     - name: Immich drill canary | Store a new drill owner
@@ -73,7 +73,7 @@
           password: "{{ _im_owner.password }}"
         status_code: [200, 201]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich drill canary | Read and check the canaries
   when: drill_canary_action in ['create', 'verify']
@@ -91,7 +91,13 @@
         status_code: [200, 201, 400, 401]
       register: _im_login
       changed_when: false
-      no_log: true
+      no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _im_login.json.accessToken | default('') }}
 
     - name: Immich drill canary | Require the drill owner's login
       ansible.builtin.assert:
@@ -101,7 +107,7 @@
     - name: Immich drill canary | Keep the session
       ansible.builtin.set_fact:
         _im_headers: "{{ drill_app_headers | combine({'Authorization': 'Bearer ' ~ _im_login.json.accessToken}) }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Immich drill canary | Read the albums and the system config
       delegate_to: "{{ drill_app_delegate }}"
@@ -110,7 +116,7 @@
         headers: "{{ _im_headers }}"
       register: _im_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [albums, system-config]
 
     - name: Immich drill canary | Write the image, the album and the setting
@@ -152,7 +158,7 @@
             _im_time: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(drill_canary_epoch | int, utc=True) }}"
           register: _im_curl
           changed_when: _im_curl.stdout_lines[-1] == '201'
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Immich drill canary | Remove the image from the requesting host
           delegate_to: "{{ drill_app_delegate }}"
@@ -183,7 +189,7 @@
               assetIds: ["{{ _im_upload.json.id }}"]
             status_code: [200, 201]
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           when: _im_read.results[0].json | selectattr('albumName', 'equalto', _im_canary) | list | length == 0
 
         - name: Immich drill canary | Save the setting
@@ -196,7 +202,7 @@
             body: >-
               {{ _im_read.results[1].json | combine({'server': {'loginPageMessage': _im_canary}}, recursive=True) }}
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Immich drill canary | Read back after the write
           delegate_to: "{{ drill_app_delegate }}"
@@ -205,13 +211,13 @@
             headers: "{{ _im_headers }}"
           register: _im_reread
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           loop: [albums, system-config]
 
         - name: Immich drill canary | Keep the read-back
           ansible.builtin.set_fact:
             _im_read: "{{ _im_reread }}"
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Immich drill canary | Keep the canary album
       ansible.builtin.set_fact:
@@ -229,7 +235,7 @@
         body: {albumIds: ["{{ _im_albums[0].id }}"]}
       register: _im_album
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _im_albums | length == 1
 
     - name: Immich drill canary | Require the album, its image and the setting
@@ -256,7 +262,7 @@
         status_code: [200, 204, 400, 401, 403, 404, 405, 500]
       register: _im_deleted
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - {path: "albums/{{ _im_albums[0].id }}", method: DELETE}
         - path: assets

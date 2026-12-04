@@ -18,7 +18,7 @@
     _he_api: "{{ drill_app_url }}/api"
     _he_owner_item: "{{ instance }}-drill-owner"
     _he_owner: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-drill-owner', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hi.Events drill canary | Sign in as the drill owner
   ansible.builtin.uri:
@@ -32,7 +32,13 @@
     status_code: [200, 401, 422]
   register: _he_login
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _he_login.json.token | default('') }}
 
 - name: Hi.Events drill canary | Require the owner unknown on a fresh instance
   ansible.builtin.assert:
@@ -56,7 +62,7 @@
     - name: Hi.Events drill canary | Keep the drill owner
       ansible.builtin.set_fact:
         _he_owner: "{{ homelabinfra_vault.apps[_he_owner_item] }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Hi.Events drill canary | Create the owner's account
       ansible.builtin.uri:
@@ -74,7 +80,7 @@
           currency_code: USD
         status_code: [200, 201]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Hi.Events drill canary | Sign in as the new owner
       ansible.builtin.uri:
@@ -87,12 +93,18 @@
           password: "{{ _he_owner.password }}"
       register: _he_login_new
       changed_when: false
-      no_log: true
+      no_log: true  # the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _he_login_new.json.token | default('') }}
 
     - name: Hi.Events drill canary | Keep the new owner's session
       ansible.builtin.set_fact:
         _he_login: "{{ _he_login_new }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hi.Events drill canary | Read and check the canaries
   when: drill_canary_action in ['create', 'verify']
@@ -109,7 +121,7 @@
         _he_headers: >-
           {{ drill_app_headers | combine({'Accept': 'application/json',
                'Authorization': 'Bearer ' ~ _he_login.json.token}) }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Hi.Events drill canary | Read the organizers
       ansible.builtin.uri:
@@ -117,7 +129,7 @@
         headers: "{{ _he_headers }}"
       register: _he_list
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Hi.Events drill canary | Keep the canary organizer
       ansible.builtin.set_fact:
@@ -137,7 +149,7 @@
           currency: USD
         status_code: [200, 201]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: >-
         drill_canary_action == 'create'
         and _he_list.json.data | selectattr('name', 'equalto', 'Drill Owner') | list | length == 0
@@ -159,7 +171,7 @@
             status_code: [200, 201]
           register: _he_new_organizer
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Hi.Events drill canary | Create the event
           ansible.builtin.uri:
@@ -176,7 +188,7 @@
             status_code: [200, 201]
           register: _he_new_event
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Hi.Events drill canary | Read the event's ticket category
           ansible.builtin.uri:
@@ -184,7 +196,7 @@
             headers: "{{ _he_headers }}"
           register: _he_categories
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Hi.Events drill canary | Create the free ticket type
           ansible.builtin.uri:
@@ -200,7 +212,7 @@
               product_category_id: "{{ _he_categories.json.data[0].id }}"
             status_code: [200, 201]
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Hi.Events drill canary | Keep the new organizer
           ansible.builtin.set_fact:
@@ -217,7 +229,7 @@
         headers: "{{ _he_headers }}"
       register: _he_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: ['', '/events?per_page=100']
 
     - name: Hi.Events drill canary | Keep the canary event
@@ -231,7 +243,7 @@
         headers: "{{ _he_headers }}"
       register: _he_categories
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _he_events | length == 1
 
     - name: Hi.Events drill canary | Require the event, its ticket and the organizer's currency
@@ -255,7 +267,7 @@
         headers: "{{ _he_headers }}"
         status_code: [200, 202, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - "events/{{ _he_events[0].id }}"
         - "organizers/{{ _he_organizers[0].id }}"

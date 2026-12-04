@@ -20,7 +20,7 @@
       register: _navidrome_nfs_route_probe
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report NFS route presence without private endpoints
       ansible.builtin.debug:
@@ -89,7 +89,7 @@
       register: _navidrome_nfs_probe_mount
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report an NFS probe failure without private endpoints
       ansible.builtin.debug:
@@ -130,7 +130,7 @@
       register: _navidrome_nfs_probe_unmount
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when:
         - _navidrome_nfs_probe_dir.path is defined
         - _navidrome_nfs_probe_mount.rc | default(1) == 0

@@ -14,7 +14,7 @@
     _llm_canary_auth: >-
       {{ drill_app_headers
          | combine({'Authorization': 'Bearer ' ~ homelabinfra_vault.apps[instance].master_key}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: LiteLLM drill canary | Read the teams and the key
   ansible.builtin.uri:
@@ -58,8 +58,15 @@
         body:
           key_alias: "{{ _llm_canary }}"
           team_id: "{{ (_llm_canary_team.json | default(_llm_canary_teams[0] | default({}))).team_id }}"
+      register: _llm_canary_new_key
       changed_when: true
-      no_log: true
+      no_log: true  # the response carries the key minted by this request, so it is unknown to masking until the task after this one registers it
+      when: _llm_canary_keys | length == 0
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _llm_canary_new_key.json.key | default('') }}"
       when: _llm_canary_keys | length == 0
 
     - name: LiteLLM drill canary | Read what was written

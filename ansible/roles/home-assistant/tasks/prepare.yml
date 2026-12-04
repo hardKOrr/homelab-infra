@@ -51,6 +51,6 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _ha_secrets_written
   notify: Restart Home Assistant

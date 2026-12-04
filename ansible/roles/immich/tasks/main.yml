@@ -38,7 +38,7 @@
     _immich_redis_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(app_config.app.redis.instance, {}).password
          | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich | Assert the named PostgreSQL and Redis backends are available
   ansible.builtin.assert:
@@ -115,7 +115,7 @@
       media_path: "{{ _immich_media_path }}"
       gpu_device: "{{ app_config.app.gpu_device | default('') }}"
     vault_item_secret_fields: [database_password, redis_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich | Render runtime environment
   ansible.builtin.template:
@@ -124,7 +124,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Immich
 
 - name: Immich | Render Compose project
@@ -134,7 +134,7 @@
     owner: root
     group: root
     mode: "0640"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Immich
   when: not (immich_native | bool)
 

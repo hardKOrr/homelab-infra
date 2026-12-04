@@ -83,7 +83,14 @@
     _influxdb_credentials_known: >-
       {{ app_config.app.admin_password | default('') | length > 0
          and app_config.app.operator_token | default('') | length > 0 }}
-  no_log: true
+  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _influxdb_admin_password }}"
+      - "{{ _influxdb_operator_token }}"
 
 - name: InfluxDB Kubernetes | Refuse to replace unavailable existing credentials
   ansible.builtin.assert:
@@ -107,7 +114,7 @@
       organization: "{{ app_config.app.organization }}"
       bucket: "{{ app_config.app.bucket }}"
     vault_item_secret_fields: [admin_password, operator_token]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB Kubernetes | Sync the credentials into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -116,7 +123,7 @@
     k8s_secret_data:
       admin-password: "{{ _influxdb_admin_password }}"
       operator-token: "{{ _influxdb_operator_token }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB Kubernetes | Fingerprint the setup values, tuning and credentials
   ansible.builtin.set_fact:
@@ -125,12 +132,12 @@
           app_config.app.bucket, _influxdb_cache_max_memory_mib,
           _influxdb_cache_snapshot_memory_mib, _influxdb_admin_password | hash('sha256'),
           _influxdb_operator_token | hash('sha256')] | to_json | hash('sha256') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB Kubernetes | Render the workload
   ansible.builtin.set_fact:
     _influxdb_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB Kubernetes | Apply the workload manifest
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

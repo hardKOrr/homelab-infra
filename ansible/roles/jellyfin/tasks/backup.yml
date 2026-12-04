@@ -40,7 +40,7 @@
 - name: Jellyfin backup | Record the discovered database path
   ansible.builtin.set_fact:
     _jellyfin_backup_database_path: "{{ _jellyfin_backup_databases.files[0].path }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Jellyfin backup | Stop and archive only Jellyfin
   ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml

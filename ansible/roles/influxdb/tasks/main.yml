@@ -165,7 +165,14 @@
     _influxdb_credentials_known: >-
       {{ app_config.app.admin_password | default('') | length > 0
          and app_config.app.operator_token | default('') | length > 0 }}
-  no_log: true
+  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _influxdb_admin_password }}"
+      - "{{ _influxdb_operator_token }}"
 
 - name: InfluxDB | Refuse to replace unavailable existing credentials
   ansible.builtin.assert:
@@ -190,7 +197,7 @@
       bucket: "{{ app_config.app.bucket }}"
     vault_item_secret_fields: [admin_password, operator_token]
   when: _influxdb_setup_state.json.allowed | bool
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB | Initialize the OSS v2 instance
   ansible.builtin.uri:
@@ -206,7 +213,7 @@
       retentionPeriodSeconds: 0
     status_code: 201
   when: _influxdb_setup_state.json.allowed | bool
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB | Verify the stored operator token
   ansible.builtin.uri:
@@ -215,4 +222,4 @@
       Authorization: "Token {{ _influxdb_operator_token }}"
     status_code: 200
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -9,7 +9,7 @@
     _rm_immich_media_path: >-
       {{ ((app_config.media_storage.mounts | default([]) | first | default({})).path
            | default('') | regex_replace('/+$', '')) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - app_config.hosting.method in ['docker', 'native']
     - delete_data | default(false) | bool

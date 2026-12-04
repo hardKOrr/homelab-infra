@@ -103,7 +103,7 @@
     owner: karakeep
     group: karakeep
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Karakeep
 
 # The install script creates these once; Remove with delete_data deletes them
@@ -154,7 +154,7 @@
     owner: meilisearch
     group: meilisearch
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Karakeep
 
 - name: Karakeep native | Enable and start the services

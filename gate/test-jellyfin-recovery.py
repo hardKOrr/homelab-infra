@@ -197,6 +197,8 @@ def run_hook(hook, stage, port):
         assert len(tasks) == 2
     else:
         tasks = yaml.safe_load((repo / f"ansible/roles/jellyfin/tasks/restore-{hook}.yml").read_text())
+    tasks = [task for task in tasks
+             if not str(task.get("ansible.builtin.include_tasks", "")).endswith("register-secret.yml")]
     for task in tasks:
         task.pop("no_log", None)
         if str(task.get("ansible.builtin.include_tasks", "")).endswith("upsert-item.yml"):

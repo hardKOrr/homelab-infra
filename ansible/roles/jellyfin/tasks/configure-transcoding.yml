@@ -8,7 +8,7 @@
     status_code: 200
   register: _jf_encoding_options_before
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the desired Jellyfin hardware encoding settings
   ansible.builtin.set_fact:
@@ -41,7 +41,7 @@
                ),
              recursive=True
            ) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Save Jellyfin's hardware encoding settings
   ansible.builtin.uri:
@@ -53,7 +53,7 @@
     status_code: 204
   when: _jf_encoding_options_desired != _jf_encoding_options_before.json
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Read Jellyfin's encoding settings back
   ansible.builtin.uri:
@@ -77,7 +77,7 @@
   retries: 10
   delay: 1
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert Jellyfin applied the requested hardware transcoding settings
   ansible.builtin.assert:

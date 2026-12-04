@@ -25,7 +25,7 @@
           'LITELLM_SALT_KEY': _litellm_salt_key,
           'DATABASE_URL': _litellm_database_url}
          | combine(_litellm_provider_secrets | default({})) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: LiteLLM | Read the archived routing ConfigMap during restore reconciliation
   ansible.builtin.command:

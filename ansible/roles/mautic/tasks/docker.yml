@@ -71,7 +71,7 @@
       - "--admin_email={{ app_config.app.admin_user }}@{{ homelabinfra_infra.domain | default('invalid') }}"
       - "--admin_password={{ _mautic_admin_password }}"
       - --force
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: not _mautic_installed_marker.stat.exists
 
 # mautic:install creates the current schema but records only some migrations. The web

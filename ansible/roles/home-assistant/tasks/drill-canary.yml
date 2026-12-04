@@ -14,7 +14,7 @@
     _hac_canary: "p2-canary-ha-{{ drill_canary_id }}"
     _hac_owner_item: "{{ instance }}-drill-owner"
     _hac_owner: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-drill-owner', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Reads the vault, not _hac_owner: a block's condition is checked again before each of its
 # tasks, and the first task sets _hac_owner's password.
@@ -28,7 +28,7 @@
         _hac_owner:
           username: drill-owner
           password: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Stored before onboarding, so a run that fails after it never loses the password.
     - name: Home Assistant drill canary | Store the drill owner

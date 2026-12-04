@@ -23,7 +23,14 @@
     _litellm_salt_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).salt_key
          | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _litellm_master_key }}"
+      - "{{ _litellm_salt_key }}"
 
 - name: LiteLLM | Store stable application keys in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -34,7 +41,7 @@
       master_key: "{{ _litellm_master_key }}"
       salt_key: "{{ _litellm_salt_key }}"
     vault_item_secret_fields: [master_key, salt_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: LiteLLM | Resolve provider keys from the canonical Vaultwarden item
   ansible.builtin.set_fact:
@@ -42,7 +49,7 @@
       {{ _litellm_provider_secrets | default({})
          | combine({item.key: _litellm_vault_app[item.value] | default('', true)}) }}
   loop: "{{ app_config.app.credentials | default({}) | dict2items }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: LiteLLM | Require every named provider key in Vaultwarden
   ansible.builtin.assert:
@@ -75,4 +82,4 @@
 - name: LiteLLM | Build the database connection URL
   ansible.builtin.set_fact:
     _litellm_database_url: "postgresql://{{ app_config.app.database_user }}:{{ app_config.app.database_password }}@{{ app_config.app.database_host }}:{{ app_config.app.database_port }}/{{ app_config.app.database_name }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -15,7 +15,7 @@
       app_key: "{{ restore_source_hi_events_secrets.app_key }}"
       jwt_secret: "{{ restore_source_hi_events_secrets.jwt_secret }}"
     vault_item_secret_fields: [app_key, jwt_secret]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hi.Events restore | Render the carried keys
   ansible.builtin.lineinfile:
@@ -29,4 +29,4 @@
     - {key: JWT_SECRET, value: "{{ restore_source_hi_events_secrets.jwt_secret }}"}
   loop_control:
     label: "{{ item.key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

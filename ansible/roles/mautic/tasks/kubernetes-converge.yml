@@ -17,7 +17,7 @@
   become: true
   register: _mautic_k8s_config
   changed_when: "'MAUTIC_CONFIG_CHANGED' in (_mautic_k8s_config.stdout | default(''))"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic Kubernetes | Restart consumers after a config change
   ansible.builtin.command:

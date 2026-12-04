@@ -120,4 +120,4 @@
            {'key': 'mailer_dsn', 'value': 'smtp://localhost:25'},
          ]) }}
   register: mautic_converge_result
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
