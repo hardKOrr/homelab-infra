@@ -12,16 +12,20 @@ registering must leave no copy of the value in any temporary directory.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
 A credential used as a mapping key must stay masked after YAML quotes it.
+A value the channel reader has received but not yet installed must still be masked.
 """
 
 import base64
+import importlib.util
 import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -265,12 +269,50 @@ def run_playbook(playbook_bin, work, env, playbook, verbose=True):
     )
 
 
+def check_reader_race():
+    """A value the reader has received but not yet installed must still be masked."""
+    spec = importlib.util.spec_from_file_location(
+        "homelab_callback_under_test", REPO / "ansible/callback_plugins/homelab.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    masker = module.SecretMasker()
+    received = threading.Event()
+    install = masker.add
+
+    def slow_add(value, minimum=1):
+        # Pause the reader between receiving a value and installing it.
+        if threading.current_thread().name == "homelab-mask-reader":
+            received.set()
+            time.sleep(1.5)
+        install(value, minimum)
+
+    masker.add = slow_add
+    saved = os.environ.get(module._CHANNEL_ENV)
+    try:
+        masker.open_channel()
+        _, _, fd = os.environ[module._CHANNEL_ENV].partition(":")
+        value = "fixture-in-flight-Hn4"
+        with socket.socket(fileno=os.dup(int(fd))) as sender:
+            sender.send(value.encode())
+        if not received.wait(10):
+            return ["the channel reader never received the in-flight value"]
+        rendered = masker.text(f"render-start {value} render-end")
+    finally:
+        if saved is None:
+            os.environ.pop(module._CHANNEL_ENV, None)
+        else:
+            os.environ[module._CHANNEL_ENV] = saved
+    if rendered != "render-start *** render-end":
+        return [f"a value the reader had received but not installed rendered as {rendered!r}"]
+    return []
+
+
 def main():
     playbook_bin = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
     if not playbook_bin:
         print("FAIL: ansible-playbook not found")
         return 1
-    errors = []
+    errors = check_reader_race()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         temp_roots = [work / "tmp", work / "ansible-local", work / "ansible-remote"]

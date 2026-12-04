@@ -60,6 +60,7 @@ import base64
 import json
 import os
 import re
+import select
 import socket
 import threading
 import time
@@ -157,6 +158,8 @@ class SecretMasker(object):
         self._sender = None
         # The channel reader thread adds values while the main thread masks.
         self._lock = threading.Lock()
+        # Held while a value moves from the channel into the masker; see _drain.
+        self._drain_lock = threading.Lock()
 
     def add(self, value, minimum=1):
         if not isinstance(value, str) or len(value) < minimum:
@@ -216,20 +219,33 @@ class SecretMasker(object):
         reader.start()
 
     def _drain(self):
+        # Wait for a value without holding any lock, then take it and install it under
+        # _drain_lock, so no value is ever received but not yet known to the masker
+        # while a render runs: refresh() takes the same lock.
+        poller = select.poll()
+        poller.register(self._receiver, select.POLLIN)
         while True:
             try:
-                value = self._receiver.recv(_CHANNEL_MAX)
+                events = poller.poll()
             except InterruptedError:
                 continue
             except OSError:
                 return
-            self.add(value.decode('utf-8', 'replace'))
+            if any(mask & (select.POLLERR | select.POLLHUP | select.POLLNVAL) for _, mask in events):
+                return
+            with self._drain_lock:
+                self._take_queued()
 
     def refresh(self):
-        # A value the worker sent just before its result may still sit in the queue; take
-        # it here too, so it is known before the result renders. One datagram per value.
+        # Waits for a value the reader is installing, and takes any still queued, so
+        # every value a worker sent before its result is known before that result renders.
         if self._receiver is None:
             return
+        with self._drain_lock:
+            self._take_queued()
+
+    def _take_queued(self):
+        # One datagram per value. The caller holds _drain_lock.
         while True:
             try:
                 value = self._receiver.recv(_CHANNEL_MAX, socket.MSG_DONTWAIT)
