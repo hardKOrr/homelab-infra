@@ -300,7 +300,7 @@ class SecretMasker(object):
     def render(self, value):
         """A copy for the serializer, with keys masked as well.
 
-        YAML quotes and escapes a key it prints, which the display proxy then cannot
+        YAML quotes and escapes a key it prints, which the display masker cannot
         match, so a key is masked before serialization. The serializer itself reads the
         control keys and a few result keys, and those keep their names.
         """
@@ -338,25 +338,25 @@ class SecretMasker(object):
         return value
 
 
-class _MaskedDisplay(object):
-    """The callback's Display, with every message passed through the masker."""
+def _mask_controller_display(display, masker):
+    """Mask Ansible's shared display, including connection and module diagnostics."""
+    controller_pid = os.getpid()
 
-    _TEXT_METHODS = ('display', 'banner', 'warning', 'deprecated', 'error',
-                     'verbose', 'v', 'vv', 'vvv', 'vvvv', 'vvvvv', 'vvvvvv', 'debug')
-
-    def __init__(self, display, masker):
-        self._wrapped = display
-        self._masker = masker
-
-    def __getattr__(self, name):
-        attr = getattr(self._wrapped, name)
-        if name not in self._TEXT_METHODS:
-            return attr
-        masker = self._masker
-
+    def wrap(method):
         def masked(msg, *args, **kwargs):
-            return attr(masker.text(msg), *args, **kwargs)
+            # Workers forward their display calls to the controller. They must
+            # never touch the masker's locks or registration socket after fork.
+            if os.getpid() == controller_pid:
+                msg = masker.text(msg)
+            return method(msg, *args, **kwargs)
         return masked
+
+    # Mask messages that wrap across lines before formatting. The final display
+    # and log methods also handle Ansible diagnostics sent outside any callback.
+    for name in ('banner', 'warning', 'deprecated', 'error', 'display', '_log'):
+        method = getattr(display, name, None)
+        if method is not None:
+            setattr(display, name, wrap(method))
 
 
 class CallbackModule(DefaultCallback):
@@ -376,7 +376,7 @@ class CallbackModule(DefaultCallback):
         self._masker = SecretMasker()
         self._masker.load_run(os.environ)
         self._masker.open_channel()
-        self._display = _MaskedDisplay(self._display, self._masker)
+        _mask_controller_display(self._display, self._masker)
 
     def _mask(self, result):
         # Mask the result before any method of this callback renders it.

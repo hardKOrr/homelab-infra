@@ -87,6 +87,10 @@ PLAYBOOK = [
                 "loop": "{{ cases }}",
             },
             {
+                "name": "Print the registered secret in a worker diagnostic",
+                "gate_verbose": {"credential": "{{ registered_secret }}"},
+            },
+            {
                 "name": "Fail with every form in stderr",
                 "ansible.builtin.command": {
                     "argv": ["sh", "-c", 'printf "stderr-start %s %s stderr-end\\n" "$1" "$2" >&2; exit 3',
@@ -160,6 +164,18 @@ def main():
     module.exit_json(changed=False, no_target_syslog=bool(module.no_log))
 
 main()
+"""
+
+VERBOSE_ACTION = """
+from ansible.plugins.action import ActionBase
+from ansible.utils.display import Display
+
+class ActionModule(ActionBase):
+    _requires_connection = False
+
+    def run(self, tmp=None, task_vars=None):
+        Display().vvv("diagnostic-start %s diagnostic-end" % self._task.args['credential'])
+        return super().run(tmp, task_vars)
 """
 
 # A test action that reports a structured diff whose mappings use a credential as a key;
@@ -419,6 +435,8 @@ def main():
             root.mkdir()
         (work / "plugins").mkdir()
         (work / "plugins/gate_capture.py").write_text(CAPTURE_CALLBACK, encoding="utf-8")
+        (work / "actions").mkdir()
+        (work / "actions/gate_verbose.py").write_text(VERBOSE_ACTION, encoding="utf-8")
         (work / "vault.json").write_text(json.dumps({
             "apps": {"fixture": {"api_key": SECRETS["contract"], "url": SECRETS["contracturl"],
                                  "username": CONTRACT_USER, "database_host": CONTRACT_HOST}},
@@ -445,6 +463,7 @@ def main():
             "ANSIBLE_REMOTE_TEMP": str(work / "ansible-remote"),
         })
         masked_env = env | {
+            "ANSIBLE_ACTION_PLUGINS": f"{REPO / 'ansible/action_plugins'}:{work / 'actions'}",
             "ANSIBLE_CALLBACK_PLUGINS": f"{REPO / 'ansible/callback_plugins'}:{work / 'plugins'}",
             "ANSIBLE_CALLBACKS_ENABLED": "gate_capture",
             "GATE_CAPTURE": str(work / "capture.jsonl"),
@@ -452,7 +471,8 @@ def main():
             "LAB_MAIL_PASSWORD": SECRETS["seed"],
             "LAB_DNS_API_KEY": SECRETS["seedshort"],
         }
-        run = run_playbook(playbook_bin, work, masked_env, "playbook.yml")
+        run = run_playbook(playbook_bin, work, masked_env, "playbook.yml",
+                           verbose=False, extra=("-vvv",))
         capture = (work / "capture.jsonl").read_text(encoding="utf-8") \
             if (work / "capture.jsonl").exists() else ""
         (work / "cancelled.yml").write_text(yaml.safe_dump(CANCELLED, sort_keys=False),
@@ -511,12 +531,8 @@ def main():
             if (work / "auto.jsonl").exists() else ""
 
         (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
-        (work / "actions").mkdir()
         (work / "actions/gate_diff.py").write_text(DIFF_ACTION, encoding="utf-8")
-        overlap_env = masked_env | {
-            "ANSIBLE_ACTION_PLUGINS": f"{REPO / 'ansible/action_plugins'}:{work / 'actions'}",
-        }
-        overlap = run_playbook(playbook_bin, work, overlap_env, "overlap.yml", verbose=False,
+        overlap = run_playbook(playbook_bin, work, masked_env, "overlap.yml", verbose=False,
                                extra=("--diff",))
 
         (work / "batch.yml").write_text(yaml.safe_dump(BATCH, sort_keys=False), encoding="utf-8")
@@ -536,7 +552,8 @@ def main():
                        f"stderr-start {case['label']} *** stderr-end"):
             if marker not in output:
                 errors.append(f"missing masked message: {marker}")
-    for expected in ("final-start *** final-end", "(item=***)", "HOMELAB_RUN result=FAILED"):
+    for expected in ("final-start *** final-end", "(item=***)", "HOMELAB_RUN result=FAILED",
+                     "diagnostic-start *** diagnostic-end"):
         if expected not in output:
             errors.append(f"missing {expected!r}")
 

@@ -61,7 +61,7 @@ class ActionModule(ActionBase):
                            % CHANNEL_MAX}
         channel = socket.socket(fileno=os.dup(fd))
         try:
-            # The callback drains the channel at every result, so a full queue clears
+            # The callback drains the channel continuously, so a full queue clears
             # quickly; the timeout only stops a run that has lost its callback.
             channel.settimeout(60)
             for payload in payloads:
