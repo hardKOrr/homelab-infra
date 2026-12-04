@@ -59,7 +59,12 @@
 - name: Redis Kubernetes | Resolve the backend password
   ansible.builtin.set_fact:
     _redis_password: "{{ app_config.app.password | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}"
-  no_log: true
+  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the backend password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ [_redis_password, _redis_password | hash('sha256')] }}"
 
 - name: Redis Kubernetes | Store the backend password
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -68,7 +73,7 @@
     vault_item_merge: true
     vault_item_fields: {password: "{{ _redis_password }}"}
     vault_item_secret_fields: [password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis Kubernetes | Sync the credential into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -77,19 +82,19 @@
     k8s_secret_data:
       password: "{{ _redis_password }}"
       password-sha256: "{{ _redis_password | hash('sha256') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis Kubernetes | Fingerprint the configuration and login
   ansible.builtin.set_fact:
     _redis_config_checksum: >-
       {{ [app_config.app.image, _redis_maxmemory_mib, _redis_maxmemory_policy,
           _redis_password | hash('sha256')] | to_json | hash('sha256') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis Kubernetes | Render the workload
   ansible.builtin.set_fact:
     _redis_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis Kubernetes | Apply the workload manifest
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

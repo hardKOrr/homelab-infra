@@ -61,7 +61,7 @@
           value: '"{{ _qbt_password_hash }}"'
       loop_control:
         label: "{{ item.option }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Start the app again
       community.docker.docker_compose_v2:
@@ -111,7 +111,7 @@
     status_code: 200
   register: _qbt_version
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the app identifies itself as qBittorrent
   ansible.builtin.assert:

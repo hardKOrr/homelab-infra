@@ -16,7 +16,12 @@
          | default(lookup('password', '/dev/null length=32 chars=ascii_lowercase,digits'), true) }}
     _sab_k8s_whitelist: >-
       {{ app_config.app.host_whitelist | default([sabnzbd_fqdn, instance], true) }}
-  no_log: true
+  no_log: true  # the key may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _sab_api_key }}"
 
 - name: SABnzbd Kubernetes | Prepare the media volumes
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/prepare-media-volumes.yml
@@ -48,12 +53,12 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       api-key: "{{ _sab_api_key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: SABnzbd Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:
     _sab_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: SABnzbd Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

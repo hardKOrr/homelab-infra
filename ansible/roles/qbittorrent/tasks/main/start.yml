@@ -13,7 +13,7 @@
     group: "{{ app_config.app.pgid | default(1000) }}"
     mode: "0640"
     force: false
-  no_log: true      # the file carries the password hash
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # qBittorrent owns its config after the initial seed, so a template edit alone
 # would never update an existing instance. Check the two firewall-dependent
@@ -37,7 +37,7 @@
     label: "{{ item.option }}"
   check_mode: true
   register: _qbt_peer_ports_check
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Enforce qBittorrent's outgoing peer port settings when they drift
   when: _qbt_peer_ports_check.results | selectattr('changed') | list | length > 0
@@ -64,7 +64,7 @@
           value: "{{ qbittorrent_peer_outgoing_ports_max }}"
       loop_control:
         label: "{{ item.option }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The shared Compose deploy recreates the container when the Compose file changed, in the
 # same up that creates it, so a new install is never restarted mid first boot. Images are

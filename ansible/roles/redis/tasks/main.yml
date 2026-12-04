@@ -70,7 +70,12 @@
   ansible.builtin.set_fact:
     _redis_password: "{{ app_config.app.password | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}"
     _redis_credentials_known: "{{ app_config.app.password | default('') | length > 0 }}"
-  no_log: true
+  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the backend password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ [_redis_password, _redis_password | hash('sha256')] }}"
 
 - name: Redis | Resolve the ACL file path
   ansible.builtin.set_fact:
@@ -139,11 +144,11 @@
     vault_item_fields: {password: "{{ _redis_password }}"}
     vault_item_secret_fields: [password]
   when: not (_redis_credentials_known | bool)
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 - name: Redis | Make backend password available to the template
   ansible.builtin.set_fact:
     app_config: "{{ app_config | combine({'app': {'password': _redis_password}}, recursive=True) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis | Reconcile the default ACL login with Vaultwarden
   ansible.builtin.import_tasks: reconcile-default-user.yml
@@ -192,4 +197,4 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

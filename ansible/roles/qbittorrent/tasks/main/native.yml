@@ -12,7 +12,7 @@
     group: "{{ qbittorrent_service }}"
     mode: "0640"
     force: false
-  no_log: true      # the file carries the password hash
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: qBittorrent native | Check the outgoing peer port settings
   community.general.ini_file:
@@ -30,7 +30,7 @@
     label: "{{ item.option }}"
   check_mode: true
   register: _qbt_peer_ports_check
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # qBittorrent rewrites its config from memory on shutdown, so the file is edited stopped.
 - name: qBittorrent native | Enforce the outgoing peer port settings when they drift
@@ -59,7 +59,7 @@
           value: "{{ qbittorrent_peer_outgoing_ports_max }}"
       loop_control:
         label: "{{ item.option }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: qBittorrent native | Write the systemd unit
   ansible.builtin.template:

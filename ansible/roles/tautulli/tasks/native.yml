@@ -12,7 +12,7 @@
     group: root
     mode: "0600"
   notify: Restart tautulli
-  no_log: true   # the file carries the Plex token and the API key
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Tautulli native | Write the systemd unit
   ansible.builtin.template:
@@ -68,4 +68,4 @@
   retries: "{{ tautulli_http_retries }}"
   delay: "{{ tautulli_http_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

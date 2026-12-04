@@ -9,7 +9,7 @@
     src: "{{ vaultwarden_env_file }}"
   register: _vw_env_current
   failed_when: false
-  no_log: true
+  no_log: true  # the result is the whole environment file in base64, which masking cannot match
   when: not (vaultwarden_kubernetes | bool)
 
 - name: Extract existing admin token hash
@@ -20,7 +20,12 @@
           | map('regex_replace', "^ADMIN_TOKEN=|'", '')
           | first | default(''))
          if _vw_env_current.content is defined else '' }}
-  no_log: true
+  no_log: true  # the hash is read from the file here, so it is unknown to masking until the next task registers it
+
+- name: Register the existing admin token hash for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _existing_admin_hash }}"
 
 # role_path anchors config/ deterministically. playbook_dir would not: it is
 # ansible/playbooks for a bootstrap run and ansible/playbooks/apps for a standalone
@@ -37,7 +42,7 @@
          | default(homelabinfra_config.infrastructure.vaultwarden.admin_token
                    | default(''), true)
          | default(vaultwarden_token_stored, true) }}
-  no_log: true
+  no_log: true  # the token is read here, so it is unknown to masking until it is registered after the generate task
 
 - name: Generate admin token (first bootstrap only)
   ansible.builtin.set_fact:
@@ -46,7 +51,12 @@
   when:
     - _admin_token_plain | length == 0
     - _existing_admin_hash | length == 0
-  no_log: true
+  no_log: true  # the token is generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the admin token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _admin_token_plain }}"
 
 # ── Persist the generated token (slice 013) ───────────────────────────────────
 # This is what collapses the two-pass bootstrap. The token is written to the
@@ -79,7 +89,7 @@
   register: _vw_sink_write
   # Preserve the module result long enough to emit a secret-free actionable failure.
   ignore_errors: true  # noqa: ignore-errors
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _admin_token_generated | default(false)
 
 - name: Report where the admin token was stored
@@ -119,7 +129,7 @@
     VW_TOKEN: "{{ _admin_token_plain }}"
   register: _argon2
   changed_when: false
-  no_log: true
+  no_log: true  # the result is the derived argon2 hash, which masking cannot match until the select task registers it
   when:
     - _admin_token_plain | length > 0
     - not (vaultwarden_kubernetes | bool)
@@ -130,5 +140,10 @@
       {{ (_argon2.stdout | trim)
          if _admin_token_plain | length > 0 and not (vaultwarden_kubernetes | bool)
          else _existing_admin_hash }}
-  no_log: true
+  no_log: true  # the hash is derived here, so it is unknown to masking until the next task registers it
+
+- name: Register the admin token hash for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _admin_token_hash }}"
 

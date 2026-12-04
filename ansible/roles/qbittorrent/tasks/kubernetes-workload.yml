@@ -36,12 +36,12 @@
     k8s_secret_data:
       webui-user: "{{ _qbt_user }}"
       webui-password-hash: "{{ _qbt_password_hash }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: qBittorrent Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:
     _qbt_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: qBittorrent Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

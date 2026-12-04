@@ -87,7 +87,7 @@
     group: "{{ unpackerr_service }}"
     mode: "0640"
   notify: Restart unpackerr
-  no_log: true   # the file carries the Arr API keys
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Unpackerr native | Write the unit drop-in
   ansible.builtin.copy:

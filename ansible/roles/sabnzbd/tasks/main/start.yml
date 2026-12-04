@@ -36,7 +36,7 @@
     src: "{{ _sab_ini }}"
   register: _sab_ini_existing
   failed_when: false
-  no_log: true
+  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
 
 - name: Resolve the API key
   ansible.builtin.set_fact:
@@ -52,7 +52,12 @@
     _sab_vault_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true) }}
-  no_log: true
+  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+
+- name: Register the API key for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _sab_api_key }}"
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 # force: false — seeded once, then SABnzbd's. See the template's header for why
@@ -65,4 +70,4 @@
     group: "{{ app_config.app.pgid | default(1000) }}"
     mode: "0640"
     force: false
-  no_log: true      # the file carries the API key
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

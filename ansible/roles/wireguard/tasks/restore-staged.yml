@@ -14,4 +14,4 @@
   ansible.builtin.command:
     argv: [wg-quick, strip, "{{ recovery_swap_stage }}/data/wg_confs/{{ app_config.app.interface }}.conf"]
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

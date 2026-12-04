@@ -8,7 +8,7 @@
   ansible.builtin.set_fact:
     _redis_target_password: >-
       {{ ((homelabinfra_vault.apps | default({})).get(restore_target, {})).password | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis restore | Describe the target's server step
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml

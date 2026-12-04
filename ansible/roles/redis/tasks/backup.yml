@@ -10,7 +10,7 @@
     _redis_backup_password: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}"
     _redis_backup_writes_paused: false
     _application_backup_complete: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis backup | Require the backend password in Vaultwarden
   ansible.builtin.assert:

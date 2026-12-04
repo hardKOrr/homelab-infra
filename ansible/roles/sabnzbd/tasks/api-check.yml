@@ -33,7 +33,7 @@
   register: _sab_probe
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Success is a 200 that carries a queue. A 200 whose body says `status: false` is a
 # refusal wearing a success code, which is the whole reason this is not a plain
@@ -52,4 +52,4 @@
     _sab_accepted: >-
       {{ (_sab_probe.status | default(0) | int) == 200
          and (_sab_probe.json | default({})).queue is defined }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

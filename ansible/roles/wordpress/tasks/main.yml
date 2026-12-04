@@ -44,7 +44,12 @@
     _wordpress_admin_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the administrator password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _wordpress_admin_password }}"
 
 - name: WordPress | Store application and database credentials in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -64,7 +69,7 @@
       database_user: "{{ app_config.app.database_user }}"
       database_password: "{{ app_config.app.database_password }}"
     vault_item_secret_fields: [admin_password, database_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress | Deploy the Compose project
   ansible.builtin.include_tasks: docker.yml
@@ -95,7 +100,7 @@
   register: _wordpress_core_installed
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress | Refuse an initialized database without its continuity marker
   ansible.builtin.assert:
@@ -121,7 +126,7 @@
             '--allow-root'] }}
   register: _wordpress_core_install
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - not _wordpress_admin_marker.stat.exists
     - _wordpress_core_installed.rc != 0
@@ -147,7 +152,7 @@
     - not _wordpress_admin_marker.stat.exists
     - _wordpress_core_installed.rc != 0
     - _wordpress_core_install.rc | default(1) == 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress | Install and activate the maintained block theme
   ansible.builtin.command:
@@ -204,7 +209,7 @@
   when:
     - not _wordpress_theme_marker.stat.exists
     - _wordpress_core_ready | bool
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The image extracts its core tree on first boot, including the archive's root mode.
 # Reapply the private bind-mount mode now so the first repeat Deploy is unchanged.
