@@ -3,7 +3,8 @@
 
 Runs a real playbook under callback_plugins/homelab.py with three secrets: a vault
 contract field (HOMELABINFRA_VAULT_FILE), a Seed-mode environment secret, and a value
-registered through tasks/register-secret.yml. Each is printed by debug, failed with in
+registered through tasks/register-secret.yml, plus a bare `url` contract field and short
+Seed and registered values. Each is printed by debug, failed with in
 stderr and looped over, in plain, base64, URL-encoded and JSON-escaped form. Every form
 must read *** and the rest of each message must be unchanged.
 """
@@ -26,9 +27,16 @@ SECRETS = {
     "contract": 'fixture-contract-Ab+/="\\é&q=1',
     "seed": 'fixture-seed-Zx9+/"\\&k=v',
     "registered": 'fixture-registered-Qw7+/"\\&r=s',
+    # A bare `url` field is a secret; only suffixed location fields are exempt.
+    "contracturl": "fixture-contract-url-Pz5%",
+    # Values an environment variable or a play names are masked at any length.
+    "seedshort": 'Zq#7"',
+    "registeredshort": "X\\w9%",
 }
-# A contract field that names an account is not a secret and must stay readable.
+REGISTERED = ["registered", "registeredshort"]
+# Contract fields that name an account or a location are not secrets and stay readable.
 CONTRACT_USER = "fixture-contract-user"
+CONTRACT_HOST = "fixture-contract-db-host"
 
 
 def forms(value):
@@ -57,12 +65,12 @@ PLAYBOOK = [
             {
                 "name": "Register the run-obtained secret",
                 "ansible.builtin.include_tasks": str(REPO / "ansible/tasks/register-secret.yml"),
-                "vars": {"register_secret_values": "{{ registered_secret }}"},
+                "vars": {"register_secret_values": "{{ registered_secrets }}"},
             },
             {
                 "name": "Print every form",
                 "ansible.builtin.debug": {
-                    "msg": "debug-start {{ item.label }} {{ item.value }} debug-end user={{ contract_user }}",
+                    "msg": "debug-start {{ item.label }} {{ item.value }} debug-end user={{ contract_user }} host={{ contract_host }}",
                 },
                 "loop": "{{ cases }}",
             },
@@ -146,12 +154,15 @@ def main():
         (work / "plugins").mkdir()
         (work / "plugins/gate_capture.py").write_text(CAPTURE_CALLBACK, encoding="utf-8")
         (work / "vault.json").write_text(json.dumps({
-            "apps": {"fixture": {"api_key": SECRETS["contract"], "username": CONTRACT_USER}},
+            "apps": {"fixture": {"api_key": SECRETS["contract"], "url": SECRETS["contracturl"],
+                                 "username": CONTRACT_USER, "database_host": CONTRACT_HOST}},
         }), encoding="utf-8")
         (work / "cases.yml").write_text(yaml.safe_dump({
             "cases": CASES,
             "registered_secret": SECRETS["registered"],
+            "registered_secrets": [SECRETS[name] for name in REGISTERED],
             "contract_user": CONTRACT_USER,
+            "contract_host": CONTRACT_HOST,
         }), encoding="utf-8")
         (work / "playbook.yml").write_text(yaml.safe_dump(PLAYBOOK, sort_keys=False), encoding="utf-8")
         (work / "register-only.yml").write_text(yaml.safe_dump(REGISTER_ONLY, sort_keys=False),
@@ -169,6 +180,7 @@ def main():
             "GATE_CAPTURE": str(work / "capture.jsonl"),
             "HOMELABINFRA_VAULT_FILE": str(work / "vault.json"),
             "LAB_MAIL_PASSWORD": SECRETS["seed"],
+            "LAB_DNS_API_KEY": SECRETS["seedshort"],
         }
         run = run_playbook(playbook_bin, work, masked_env, "playbook.yml")
         capture = (work / "capture.jsonl").read_text(encoding="utf-8") \
@@ -186,7 +198,7 @@ def main():
     for case in CASES:
         if case["value"] in output:
             errors.append(f"{case['label']} printed unmasked")
-        for marker in (f"debug-start {case['label']} *** debug-end user={CONTRACT_USER}",
+        for marker in (f"debug-start {case['label']} *** debug-end user={CONTRACT_USER} host={CONTRACT_HOST}",
                        f"stderr-start {case['label']} *** stderr-end"):
             if marker not in output:
                 errors.append(f"missing masked message: {marker}")
@@ -195,12 +207,12 @@ def main():
             errors.append(f"missing {expected!r}")
 
     # The registration result itself must never carry the value, to any callback.
-    if '"registered": 1' not in capture:
+    if f'"registered": {len(REGISTERED)}' not in capture:
         errors.append(f"the capture callback saw no registration result: {capture[:300]!r}")
-    for form in forms(SECRETS["registered"]).values():
-        if form in capture or json.dumps(form)[1:-1] in capture:
-            errors.append("a second callback received the registered secret from its registration task")
-            break
+    for name in REGISTERED:
+        if any(form in capture or json.dumps(form)[1:-1] in capture
+               for form in forms(SECRETS[name]).values()):
+            errors.append(f"a second callback received {name} from its registration task")
     if leftovers:
         errors.append(f"the masking store was left behind: {leftovers}")
     plain_output = plain.stdout + plain.stderr
@@ -208,8 +220,9 @@ def main():
         errors.append(f"registration under the default callback failed (rc {plain.returncode})")
     if "Register secret values for masking" not in plain_output:
         errors.append("the default callback did not print the registration task")
-    if SECRETS["registered"] in plain_output or json.dumps(SECRETS["registered"])[1:-1] in plain_output:
-        errors.append("the default callback printed the registered secret")
+    for name in REGISTERED:
+        if SECRETS[name] in plain_output or json.dumps(SECRETS[name])[1:-1] in plain_output:
+            errors.append(f"the default callback printed {name}")
 
     if errors:
         print("\n".join(f"FAIL: {error}" for error in errors))

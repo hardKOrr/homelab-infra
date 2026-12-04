@@ -104,8 +104,9 @@ _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 # Each value is also masked in its base64, URL-encoded and JSON-escaped forms.
 
 _MASK = '***'
-# Shorter values are not credentials this platform creates, and masking them would
-# blank ordinary words and numbers throughout the log.
+# A shorter vault contract value is not a credential this platform creates, and masking
+# it would blank ordinary words and numbers throughout the log. A secret named by an
+# environment variable or registered by a play is masked at any nonempty length.
 _MIN_SECRET = 6
 # Contract fields that name an account or a location: exactly `user` or `username`, or a
 # name ending in one of these suffixes. A bare `url` or `host` field is still a secret.
@@ -128,8 +129,11 @@ def _encoded_forms(value):
     forms.update((quote(value, safe=''), quote(value), quote_plus(value)))
     forms.update((json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]))
     # A multi-line value (a private key) prints one indented line at a time in YAML.
-    forms.update(line.strip() for line in value.splitlines())
-    return {form for form in forms if len(form) >= _MIN_SECRET}
+    # The lines alone are fragments, so short ones would blank unrelated text.
+    if '\n' in value:
+        forms.update(line.strip() for line in value.splitlines()
+                     if len(line.strip()) >= _MIN_SECRET)
+    return {form for form in forms if form}
 
 
 class SecretMasker(object):
@@ -143,8 +147,8 @@ class SecretMasker(object):
         self._store = None
         self._store_offset = 0
 
-    def add(self, value):
-        if not isinstance(value, str) or len(value) < _MIN_SECRET:
+    def add(self, value, minimum=1):
+        if not isinstance(value, str) or len(value) < minimum:
             return
         if value in self._values:
             return
@@ -169,7 +173,7 @@ class SecretMasker(object):
             for value in data:
                 self.add_contract(value, field)
         elif isinstance(data, str) and not _PLAIN_FIELD.search(field):
-            self.add(data)
+            self.add(data, _MIN_SECRET)
 
     def load_run(self, environ):
         path = environ.get('HOMELABINFRA_VAULT_FILE')
