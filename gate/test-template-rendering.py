@@ -874,7 +874,7 @@ def emby_rendering():
     assert setup_state["ansible.builtin.uri"]["status_code"] == [200, 401], (
         "the startup endpoint is public during setup and protected after completion"
     )
-    assert setup_state["no_log"] is True, "startup endpoint response stays private"
+    assert setup_state["no_log"] == "{{ homelabinfra_no_log | default(true) }}", "startup endpoint response stays private"
     wizard_include = task_named(role_tasks, "Complete Emby's first-run wizard")
     assert wizard_include["when"] == "_emby_setup_state.status == 200", (
         "only an unauthenticated startup endpoint runs the setup wizard"
@@ -891,7 +891,7 @@ def emby_rendering():
     assert startup_user_read["ansible.builtin.uri"]["url"] == (
         "{{ _emby_base }}/Startup/User"
     ), "first-run username comes from Emby's Startup/User endpoint"
-    assert startup_user_read["no_log"] is True, "startup account details stay private"
+    assert startup_user_read["no_log"] == "{{ homelabinfra_no_log | default(true) }}", "startup account details stay private"
     startup_user_set = task_named(
         wizard_tasks, "First run | Use Emby's existing administrator account"
     )
