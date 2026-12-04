@@ -24,7 +24,7 @@ LOGIN = {
 
 def run(args, env, stdin=""):
     base = {key: value for key, value in os.environ.items()
-            if not key.startswith(("BW_", "ANSIBLE_VAULT", "LAB_"))}
+            if not key.startswith(("BW_", "ANSIBLE_VAULT", "LAB_", "HOMELABINFRA_VAULT_"))}
     return subprocess.run(args, env=base | env, input=stdin, text=True, capture_output=True,
                           start_new_session=True, check=False)
 
@@ -204,20 +204,31 @@ def check_edge_copy(work: Path) -> None:
     write = [sys.executable, str(helper), "write", str(login)]
     read = [sys.executable, str(helper), "read", str(login)]
 
-    first = run(write, LOGIN | vault | {"HOMELABINFRA_VAULT_JSON": json.dumps(CONTRACT)})
+    snapshot = work / "vault.json"
+    snapshot.write_text(json.dumps(CONTRACT), encoding="utf-8")
+    snapshot.chmod(0o600)
+    snapshot_env = {"HOMELABINFRA_VAULT_FILE": str(snapshot)}
+    first = run(write, LOGIN | vault | snapshot_env)
     assert first.returncode == 0 and first.stdout.strip() == "written", first.stderr
     text = login.read_text(encoding="utf-8")
     assert text.count("!vault |") == 4, "the edge copy must be a fourth inline !vault value"
     assert "pve-token" not in text, "plaintext edge copy in the login file"
-    exported = run(read, vault)
-    echoed = run(["bash", "-c", exported.stdout + 'printf "%s" "$HOMELABINFRA_EDGE_VAULT_JSON"'], {})
-    edge = json.loads(echoed.stdout)
+    edge_output = work / "edge-vault.json"
+    exported = run([*read, str(edge_output)], vault)
+    assert exported.returncode == 0 and exported.stdout.count("export ") == 3, exported.stderr
+    assert "dns-7a" not in exported.stdout
+    assert stat.S_IMODE(edge_output.stat().st_mode) == 0o600
+    edge = json.loads(edge_output.read_text())
     assert set(edge) == {"proxmox", "runner", "reverse_proxy"}, "edge copy must drop app items"
 
     kept = run(write, LOGIN | vault)
     assert kept.stdout.strip() == "unchanged", "a write without a contract must keep the copy"
-    no_runner = run(write, LOGIN | vault | {"HOMELABINFRA_VAULT_JSON": json.dumps({"proxmox": {"a": "b"}})})
+    snapshot.write_text(json.dumps({"proxmox": {"a": "b"}}), encoding="utf-8")
+    no_runner = run(write, LOGIN | vault | snapshot_env)
     assert no_runner.returncode == 1 and "no runner item" in no_runner.stderr
+    snapshot.unlink()
+    missing = run(write, LOGIN | vault | snapshot_env)
+    assert missing.returncode == 1 and "cannot read the runtime contract" in missing.stderr
 
     # bw refuses every login and curl cannot reach /alive: Caddy, and Vaultwarden behind
     # it, are down. A stub ansible-playbook records what the run would have received.
@@ -231,9 +242,25 @@ def check_edge_copy(work: Path) -> None:
     (venv / "bin" / "python3").write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n',
                                           encoding="utf-8")
     record = work / "playbook-env"
+    child_env = work / "child-env"
     (venv / "bin" / "ansible-playbook").write_text(
-        "#!/bin/bash\n"
-        f'printf "%s\\n" "$PROXMOX_API_TOKEN_SECRET" "$HOMELABINFRA_VAULT_JSON" > "{record}"\n',
+        f"#!{sys.executable}\n"
+        "import json, os, signal, stat, subprocess, sys\n"
+        "from pathlib import Path\n"
+        "snapshot = Path(os.environ['HOMELABINFRA_VAULT_FILE'])\n"
+        "assert snapshot.is_absolute()\n"
+        "assert stat.S_IMODE(snapshot.stat().st_mode) == 0o600\n"
+        "assert stat.S_IMODE(snapshot.parent.stat().st_mode) == 0o700\n"
+        f"Path({str(record)!r}).write_text(json.dumps({{\n"
+        "    'proxmox': os.environ['PROXMOX_API_TOKEN_SECRET'],\n"
+        "    'snapshot': json.loads(snapshot.read_text()),\n"
+        "    'path': str(snapshot),\n"
+        "}))\n"
+        f"with open({str(child_env)!r}, 'ab') as log:\n"
+        "    subprocess.run(['env'], stdout=log, check=True)\n"
+        "if os.environ.get('TEST_INTERRUPT') == '1':\n"
+        "    os.kill(os.getppid(), signal.SIGTERM)\n"
+        "sys.exit(int(os.environ.get('TEST_ANSIBLE_STATUS', '0')))\n",
         encoding="utf-8")
     for tool in (stub / "bw", stub / "curl", venv / "bin" / "ansible-playbook",
                  venv / "bin" / "python3"):
@@ -248,6 +275,7 @@ def check_edge_copy(work: Path) -> None:
         "LAB_DOCTOR": "0",
         "LAB_VAULT_OUTAGE_WAIT": "0",
         "BW_SERVER": "https://127.0.0.1:9",
+        "TMPDIR": str(work),
     }
     lab_run = ["bash", str(repo / "ansible" / "scripts" / "lab-run.sh")]
 
@@ -257,13 +285,16 @@ def check_edge_copy(work: Path) -> None:
             record.unlink()
         result = run(lab_run + args, env)
         output = result.stdout + result.stderr
+        assert result.returncode == 0, output
         assert "Vaultwarden edge copy loaded" in result.stdout, output
         assert "did not answer. Vault mode is fail-closed" not in output, output
         assert not any(v in output for v in ("pve-token-5e", "dns-7a")), "lab-run printed a secret"
         assert record.exists(), "an edge run must reach ansible-playbook: " + output
-        seen = record.read_text(encoding="utf-8").split("\n")
-        assert seen[0] == "pve-token-5e", "the edge copy must supply the Proxmox token"
-        assert "app-secret" not in seen[1], "an edge run must not see app credentials"
+        seen = json.loads(record.read_text())
+        assert seen["proxmox"] == "pve-token-5e", "the edge copy must supply the Proxmox token"
+        assert seen["snapshot"] == edge
+        assert not Path(seen["path"]).parent.exists(), "the edge copy must be cleaned up"
+    assert "dns-7a" not in child_env.read_text(), "the edge copy leaked into a child environment"
 
     for args in (["playbooks/maintenance/status.yml"],
                  ["playbooks/apps/remove.yml", "-e", "instance=radarr"]):
@@ -277,24 +308,58 @@ def check_edge_copy(work: Path) -> None:
               "fields": [{"name": key, "value": value} for key, value in fields.items()]}
              for name, fields in (("proxmox", {"api_token_secret": "pve-rotated-6f"}),
                                   ("runner", CONTRACT["runner"]),
-                                  ("vaultwarden", {"admin_token": "vw-admin"}))]
+                                  ("vaultwarden", {"admin_token": "vw-admin"}),
+                                  ("apps/forgejo", CONTRACT["apps"]["forgejo"]))]
     (work / "items.json").write_text(json.dumps(items), encoding="utf-8")
     (stub / "bw").write_text(
         "#!/bin/bash\n"
+        f'env >> "{child_env}"\n'
+        'if [ "$1" = sync ] && [ "${TEST_WRITE_FAILURE:-}" = 1 ]; then\n'
+        '  mkdir "$BITWARDENCLI_APPDATA_DIR/vault.json"\n'
+        'fi\n'
         'case "$1" in unlock) echo session ;; list) cat "' + str(work / "items.json") + '" ;; esac\n',
         encoding="utf-8")
     (stub / "curl").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     refreshed = run(lab_run + ["playbooks/apps/caddy.yml", "-e", "instance=caddy"], env)
+    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     assert "Vaultwarden edge copy refreshed" in refreshed.stdout, refreshed.stdout + refreshed.stderr
-    exported = run(read, vault)
-    assert "pve-rotated-6f" in exported.stdout, "the refresh must store the rotated token"
+    edge_output.unlink()
+    exported = run([*read, str(edge_output)], vault)
+    assert exported.returncode == 0, exported.stderr
+    assert json.loads(edge_output.read_text())["proxmox"]["api_token_secret"] == "pve-rotated-6f"
+
+    # Include a stale legacy environment value to catch leaks even before Ansible starts.
+    ordinary = lab_run + ["playbooks/maintenance/status.yml"]
+    legacy = {
+        "HOMELABINFRA_VAULT_JSON": snapshot_env["HOMELABINFRA_VAULT_FILE"] + "-legacy",
+        "HOMELABINFRA_EDGE_VAULT_JSON": json.dumps(edge),
+    }
+    for options, status in (({}, 0), ({"TEST_ANSIBLE_STATUS": "42"}, 42),
+                            ({"TEST_INTERRUPT": "1"}, 130)):
+        record.unlink()
+        result = run(ordinary, env | legacy | options)
+        assert result.returncode == status, result.stdout + result.stderr
+        seen = json.loads(record.read_text())
+        assert seen["snapshot"]["apps"] == CONTRACT["apps"]
+        assert seen["snapshot"]["runner"] == CONTRACT["runner"]
+        assert not Path(seen["path"]).parent.exists(), "the session must be cleaned up"
+    inherited = child_env.read_text()
+    for secret in ("app-secret-1", "dns-7a", "k3y", *legacy):
+        assert secret not in inherited, "a descendant inherited a contract value or legacy variable"
+
+    record.unlink()
+    failed_write = run(ordinary, env | {"TEST_WRITE_FAILURE": "1"})
+    assert failed_write.returncode != 0 and "could not write the runtime contract" in failed_write.stderr, (
+        failed_write.stdout + failed_write.stderr
+    )
+    assert not record.exists(), "Ansible must not start after a contract write failure"
+    assert not list(work.glob("homelab-bw.*")), "failed preflight must clean up the private session"
 
     # A direct Login File run loads the login from the file and still hands the playbook
     # the LAB_VAULT_PASSWORD value it needs to rewrite that file.
     (venv / "bin" / "ansible-playbook").write_text(
         "#!/bin/bash\n"
         f'printf "%s\\n" "${{LAB_VAULT_PASSWORD:-unset}}" > "{record}"\n', encoding="utf-8")
-    record.unlink()
     direct = run(lab_run + ["playbooks/maintenance/vaultwarden-login-file.yml"], env)
     assert "Vaultwarden login loaded" in direct.stdout, direct.stdout + direct.stderr
     assert record.read_text(encoding="utf-8").strip() == "correct horse", \

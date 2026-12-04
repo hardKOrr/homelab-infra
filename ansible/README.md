@@ -48,6 +48,10 @@ run. The Vaultwarden Login File playbook (`playbooks/maintenance/vaultwarden-log
 rewrites that file, so a direct run of it gets the `LAB_VAULT_PASSWORD` value back after
 the preflight.
 
+The preflight writes the runtime contract to a mode-0600 file inside the run's private
+session directory. Ansible and its local helpers receive the path in
+`HOMELABINFRA_VAULT_FILE`. The session cleanup removes the file.
+
 `LAB_LOG_BRIEF=1` shortens a direct run's log for a reader that pays per line, such as an
 LLM agent: no colour codes, no routine `lab-run` lines, no repeated TLS warning, the config
 check only when it fails, and a TASK banner only for a task that changed something,

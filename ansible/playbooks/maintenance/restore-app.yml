@@ -275,26 +275,56 @@
     # target-specific DNS, SSO, proxy, monitoring and guest records. It is not a cutover:
     # validation above rejected the source route collision and this run never changes the
     # source's identity.
-    - name: Reconcile the restored target's intended connections
-      ansible.builtin.command:
-        argv:
-          - "{{ ansible_playbook_python | dirname }}/ansible-playbook"
-          - -i
-          - "{{ playbook_dir }}/../../inventory/"
-          - "{{ playbook_dir }}/../apps/{{ hostvars['localhost']._ra_app }}.yml"
-          - -e
-          - "instance={{ hostvars['localhost']._ra_target }}"
-          - -e
-          - recovery_isolated=false
-          # Preserve LiteLLM's restored routing ConfigMap during final convergence.
-          - -e
-          - recovery_restore_config=true
-      environment:
-        ANSIBLE_CONFIG: "{{ playbook_dir }}/../../ansible.cfg"
-        # Pass credentials refreshed by provisioning/restore, not the startup snapshot.
-        HOMELABINFRA_VAULT_JSON: "{{ homelabinfra_vault | to_json }}"
-      no_log: true
-      changed_when: true
+    - name: Run reconciliation with the refreshed Vaultwarden contract
+      block:
+        - name: Allocate a private snapshot for the reconciliation playbook
+          ansible.builtin.tempfile:
+            state: file
+            prefix: restore-vault-
+            path: "{{ (_ra_startup_vault | dirname) if _ra_startup_vault else omit }}"
+          vars:
+            _ra_startup_vault: "{{ lookup('ansible.builtin.env', 'HOMELABINFRA_VAULT_FILE') }}"
+          register: _ra_reconcile_vault
+
+        - name: Write the credentials refreshed by provisioning and restore
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - -c
+              - >-
+                import base64, pathlib, sys;
+                pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(sys.stdin.buffer.read()))
+              - "{{ _ra_reconcile_vault.path }}"
+            stdin: "{{ homelabinfra_vault | to_json | b64encode }}"
+            stdin_add_newline: false
+          changed_when: true
+          no_log: true  # Stdin contains the complete Vaultwarden contract.
+
+        - name: Reconcile the restored target's intended connections
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python | dirname }}/ansible-playbook"
+              - -i
+              - "{{ playbook_dir }}/../../inventory/"
+              - "{{ playbook_dir }}/../apps/{{ hostvars['localhost']._ra_app }}.yml"
+              - -e
+              - "instance={{ hostvars['localhost']._ra_target }}"
+              - -e
+              - recovery_isolated=false
+              # Preserve LiteLLM's restored routing ConfigMap during final convergence.
+              - -e
+              - recovery_restore_config=true
+          environment:
+            ANSIBLE_CONFIG: "{{ playbook_dir }}/../../ansible.cfg"
+            HOMELABINFRA_VAULT_FILE: "{{ _ra_reconcile_vault.path }}"
+          no_log: true
+          changed_when: true
+      always:
+        - name: Remove the reconciliation snapshot
+          ansible.builtin.file:
+            path: "{{ _ra_reconcile_vault.path }}"
+            state: absent
+          when: _ra_reconcile_vault.path is defined
       when:
         - hostvars['localhost'].recovery_destination_resolved == 'new'
         - hostvars['localhost']._ra_overwrite | bool

@@ -43,7 +43,8 @@ def check_native_restore_storage_scopes():
     # The second child deploy after a new-target restore must resolve the same way: a
     # relative path depends on the command's working directory, not the playbook's.
     plays = load_playbook(repo / "ansible/playbooks/maintenance/restore-app.yml")
-    reconcile_task = next(task for play in plays for task in play.get("tasks", [])
+    reconcile_task = next(task for play in plays for block in play.get("tasks", [])
+                          for task in block.get("block", [])
                           if task.get("name") == "Reconcile the restored target's intended connections")
     reconcile_argv = reconcile_task["ansible.builtin.command"]["argv"]
     assert reconcile_argv[0] == nested_ansible
