@@ -14,7 +14,6 @@
       register: _ak_auth_flow
       # The assert below prints the status, or the connection error, of a failed lookup.
       failed_when: false
-      no_log: true
 
     - name: Wire Authentik | Look up invalidation flow
       ansible.builtin.uri:
@@ -24,7 +23,6 @@
       register: _ak_inval_flow
       # The assert below prints the status, or the connection error, of a failed lookup.
       failed_when: false
-      no_log: true
 
     - name: Wire Authentik | Require both flow lookups
       ansible.builtin.assert:

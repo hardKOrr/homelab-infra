@@ -1615,7 +1615,7 @@ def vm_clone_keeps_recorded_app_tags_and_notes():
 
 def bazarr_wiring_sends_lowercase_booleans():
     # Bazarr converts only lowercase 'true'/'false'; 'True' fails its type check with 406.
-    block = yaml.safe_load(read("ansible/tasks/app-wiring/bazarr-arr.yml"))[0]["block"]
+    block = next(t for t in yaml.safe_load(read("ansible/tasks/app-wiring/bazarr-arr.yml")) if "block" in t)["block"]
     task = task_named(block, "Bazarr | Apply the connection")
     for ssl, expected in (("False", "false"), ("True", "true")):
         body = render(task["ansible.builtin.uri"]["body"], {

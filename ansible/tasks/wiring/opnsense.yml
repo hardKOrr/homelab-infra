@@ -87,7 +87,6 @@
             status_code: 200
           register: _opn_owner_search
           changed_when: false
-          no_log: true
 
         - name: Wire OPNsense | Search overrides by current hostname
           ansible.builtin.uri:
@@ -103,7 +102,6 @@
             status_code: 200
           register: _opn_hostname_search
           changed_when: false
-          no_log: true
 
         # A login page or malformed JSON must not mean "no existing record": that
         # would let a failed read proceed to addHostOverride and create duplicates.
@@ -180,7 +178,6 @@
              | selectattr('hostname', 'equalto', _opn_hostname)
              | selectattr('domain', 'equalto', _opn_zone)
              | list }}
-      no_log: true
 
     - name: Wire OPNsense | Select current override and build payload
       ansible.builtin.set_fact:
@@ -209,7 +206,6 @@
                'server': _opn_ip,
                'description': _opn_owner_description,
              }} }}
-      no_log: true
 
     - name: Wire OPNsense | Select previous owned overrides
       ansible.builtin.set_fact:
@@ -217,7 +213,6 @@
           {{ _opn_owned_matches
              | rejectattr('uuid', 'equalto', _opn_existing.uuid | default(''))
              | list }}
-      no_log: true
 
     - name: Wire OPNsense | Require UUIDs for owned overrides
       ansible.builtin.assert:
@@ -257,7 +252,6 @@
       register: _opn_add
       when: _opn_existing.uuid is not defined
       changed_when: _opn_existing.uuid is not defined
-      no_log: true
 
     - name: Wire OPNsense | Update drifted host override
       ansible.builtin.uri:
@@ -277,7 +271,6 @@
           _opn_existing.server | default('') != _opn_ip
           or _opn_existing.enabled | default('0') | string != '1'
       changed_when: true
-      no_log: true
 
     - name: Wire OPNsense | Assert the override was saved
       ansible.builtin.assert:
@@ -303,7 +296,6 @@
       loop: "{{ _opn_stale_owned }}"
       register: _opn_delete
       changed_when: true
-      no_log: true
 
     - name: Wire OPNsense | Read the host override after reconciliation
       ansible.builtin.uri:
@@ -320,7 +312,6 @@
         status_code: 200
       register: _opn_verify_search
       changed_when: false
-      no_log: true
 
     - name: Wire OPNsense | Select the verified host override
       ansible.builtin.set_fact:
@@ -328,7 +319,6 @@
           {{ (_opn_verify_search.json.rows | default([]))
              | selectattr('description', 'equalto', _opn_owner_description)
              | list }}
-      no_log: true
 
     - name: Wire OPNsense | Assert exactly one host override is active
       ansible.builtin.assert:
@@ -360,4 +350,3 @@
       when:
         - (_opn_add is not skipped) or (_opn_set is not skipped) or (_opn_delete is not skipped)
       changed_when: true
-      no_log: true

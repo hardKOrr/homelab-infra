@@ -42,7 +42,12 @@
         status_code: [200, 401, 404]
       register: _ph_auth
       changed_when: false
-      no_log: true
+      no_log: true  # the result holds the new session SID, unknown to masking until the task after this one registers it
+
+    - name: Unwire Pihole | Register the new secret for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ _ph_auth.json.session.sid | default('') }}"
 
     - name: Unwire Pihole | Assert a v6 session was granted
       ansible.builtin.assert:
@@ -69,7 +74,6 @@
             status_code: 200
           register: _ph_hosts
           changed_when: false
-          no_log: true
 
         - name: Unwire Pihole | Select records for this FQDN
           ansible.builtin.set_fact:
@@ -86,7 +90,6 @@
             status_code: [200, 204, 404]
           loop: "{{ _ph_matching }}"
           changed_when: true
-          no_log: true
 
         - name: Unwire Pihole | Verify records gone
           ansible.builtin.uri:
@@ -97,7 +100,6 @@
             status_code: 200
           register: _ph_verify
           changed_when: false
-          no_log: true
 
         - name: Unwire Pihole | Assert no record remains for the FQDN
           ansible.builtin.assert:
@@ -117,4 +119,3 @@
             status_code: [200, 204, 401]
           changed_when: false
           failed_when: false
-          no_log: true

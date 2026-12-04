@@ -54,7 +54,6 @@
   loop_control:
     label: "{{ item.key }}"
   when: item.value.app.media_kind | default('') | length > 0
-  no_log: true
 
 - name: Media registry | Build discovered entries
   ansible.builtin.set_fact:

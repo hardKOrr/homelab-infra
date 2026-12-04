@@ -213,7 +213,6 @@
           vars:
             # Uptime Kuma rejects anything below 20 seconds.
             _kuma_interval: "{{ [wiring_interval | default(60) | int, 20] | max }}"
-          no_log: true
 
         - name: Wire Uptime Kuma | Reject duplicate monitors for this instance
           ansible.builtin.assert:
@@ -287,7 +286,6 @@
                  | selectattr('name', 'defined')
                  | selectattr('name', 'equalto', wiring_app_name)
                  | list }}
-          no_log: true
 
         - name: Wire Uptime Kuma | Assert exactly one monitor is active
           ansible.builtin.assert:

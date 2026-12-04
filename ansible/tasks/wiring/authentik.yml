@@ -53,8 +53,7 @@
 # located first and only created or patched when absent or drifted. Silent no-op when
 # the configured SSO provider is not authentik.
 #
-# Authenticated requests carry no_log (they hold the API token); asserts on registered
-# results keep failures diagnosable without printing the token.
+# The API token is masked in run output, so a failed request shows its status and body.
 
 - name: Wire Authentik | Register application per identity mode
   when: homelabinfra_infra.sso.provider | default('none') == 'authentik'

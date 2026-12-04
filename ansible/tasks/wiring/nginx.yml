@@ -38,8 +38,8 @@
 # re-wire never re-issues a certificate. Silent no-op when the configured reverse proxy
 # provider is not nginx.
 #
-# Authenticated requests carry no_log (they hold the JWT);
-# each is followed by an explicit status assert so failures stay diagnosable.
+# The JWT is registered for masking as soon as it is minted, so a failed request shows its
+# status and body.
 
 - name: Wire Nginx | Register proxy host
   when: homelabinfra_infra.reverse_proxy.provider | default('none') == 'nginx'
@@ -150,14 +150,19 @@
         status_code: 200
       register: _npm_login
       when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
-      no_log: true
+      no_log: true  # the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
+
+    - name: Wire Nginx | Register the new secret for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ _npm_login.json.token | default('') }}"
+      when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
 
     - name: Wire Nginx | Select API token
       ansible.builtin.set_fact:
         _npm_token: >-
           {{ homelabinfra_infra.reverse_proxy.token
              | default(_npm_login.json.token | default(''), true) }}
-      no_log: true
 
     - name: Wire Nginx | List existing proxy hosts
       ansible.builtin.uri:
@@ -168,7 +173,6 @@
         status_code: 200
         return_content: true
       register: _npm_hosts
-      no_log: true
 
     - name: Wire Nginx | Locate proxy host for this domain
       ansible.builtin.set_fact:
@@ -222,7 +226,6 @@
       register: _npm_create
       when: _npm_existing.id is not defined
       changed_when: _npm_existing.id is not defined
-      no_log: true
 
     - name: Wire Nginx | Update drifted proxy host
       ansible.builtin.uri:
@@ -243,7 +246,6 @@
           or not (_npm_existing.enabled | default(false))
           or _npm_existing.advanced_config | default('') != _npm_advanced_config
       changed_when: true
-      no_log: true
 
     - name: Wire Nginx | Verify proxy host request succeeded
       ansible.builtin.assert:
@@ -263,7 +265,6 @@
           Authorization: "Bearer {{ _npm_token }}"
         status_code: 200
       register: _npm_verify
-      no_log: true
 
     - name: Wire Nginx | Assert proxy host is routable
       ansible.builtin.assert:

@@ -16,7 +16,6 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_outpost_list
-      no_log: true
 
     - name: Wire Authentik | Select outpost
       ansible.builtin.set_fact:
@@ -44,7 +43,6 @@
         status_code: 200
       when: (_ak_provider_pk | int) not in (_ak_outpost.providers | default([]))
       changed_when: true
-      no_log: true
 
     # The outpost builds every sign-in redirect against config.authentik_host. An
     # empty value (the shipped default of the Embedded Outpost) makes it emit
@@ -71,4 +69,3 @@
         (_ak_outpost.config | default({}, true)).authentik_host
         | default('', true) != _ak_public_url
       changed_when: true
-      no_log: true

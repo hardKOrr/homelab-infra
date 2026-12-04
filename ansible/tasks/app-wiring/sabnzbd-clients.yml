@@ -10,7 +10,6 @@
     status_code: 200
   register: _sab_categories
   changed_when: false
-  no_log: true
 
 - name: SABnzbd clients | Require an authenticated category response
   ansible.builtin.assert:
@@ -37,7 +36,6 @@
     _sab_category not in ((_sab_category_created.json.config | default({})).categories
                          | default([]) | map(attribute='name') | list)
   changed_when: true
-  no_log: true
 
 - name: SABnzbd clients | Register the client in each consumer
   ansible.builtin.include_tasks: arr-download-client.yml

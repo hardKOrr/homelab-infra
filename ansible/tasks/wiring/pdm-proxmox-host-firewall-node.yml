@@ -10,7 +10,6 @@
   delegate_to: "{{ pdm_config.proxmox.node }}"
   register: _pdm_host_firewall_read
   changed_when: false
-  no_log: true
 
 - name: PDM host firewall | Select owned API rules
   ansible.builtin.set_fact:
@@ -21,7 +20,6 @@
          | list }}
   vars:
     _pdm_host_firewall_comment: "homelab-infra: {{ instance }} pdm-proxmox-api"
-  no_log: true
 
 - name: PDM host firewall | Find exact desired API rule
   ansible.builtin.set_fact:
@@ -44,13 +42,11 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ matches | to_json }}
-  no_log: true
 
 - name: PDM host firewall | Decide whether rules need repair
   ansible.builtin.set_fact:
     _pdm_host_firewall_reconcile: >-
       {{ _pdm_host_firewall_owned | length != 1 or _pdm_host_firewall_exact | length != 1 }}
-  no_log: true
 
 - name: PDM host firewall | Remove stale or duplicate owned rules
   ansible.builtin.include_tasks: ../proxmox/pdm-host-firewall-delete-rule.yml
@@ -83,4 +79,3 @@
   delegate_to: "{{ pdm_config.proxmox.node }}"
   changed_when: true
   when: _pdm_host_firewall_reconcile | bool
-  no_log: true

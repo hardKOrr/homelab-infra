@@ -29,6 +29,12 @@
 # client refuses to save without one. Record the pair as skipped, not failed; the
 # next run registers it once Deemix has an ARL. Decided once here: mw_client is
 # `item.0.value` from the caller, which the loops inside the block would shadow.
+# Keys the media registry discovered on a guest are unknown to masking until registered.
+- name: Download client | Register the API keys for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ [mw_arr.api_key | default(''), mw_client.api_key | default('')] }}"
+
 - name: Download client | Decide whether {{ mw_client_name }} can be registered
   ansible.builtin.set_fact:
     _mw_skip_no_arl: >-
@@ -64,7 +70,6 @@
         timeout: 15
       register: _mw_clients
       changed_when: false
-      no_log: true
 
     - name: Download client | Read the client schema
       ansible.builtin.uri:
@@ -75,7 +80,6 @@
         timeout: 15
       register: _mw_schema_all
       changed_when: false
-      no_log: true
 
     # ── Locating the record ───────────────────────────────────────────────────
     # By name first, then by the address the client is configured at. An estate
@@ -108,7 +112,6 @@
       loop_control:
         label: "{{ item.name | default('') }}"
       when: item.fields is defined
-      no_log: true
 
     - name: Download client | Select the existing entry
       ansible.builtin.set_fact:
@@ -125,7 +128,6 @@
              | map('regex_replace', '[/?#].*$', '') | map('lower') | list }}
         _mw_hits: "{{ _mw_identities | select('in', _mw_by_address.keys() | list) | list }}"
         _mw_addressed: "{{ _mw_by_address[_mw_hits | first] if _mw_hits | length > 0 else {} }}"
-      no_log: true
 
     - name: Download client | Assert the app supports this client
       ansible.builtin.assert:
@@ -171,7 +173,6 @@
           {{ (_mw_schema.fields | rejectattr('name', 'in', _mw_values.keys() | list)
               | selectattr('value', 'defined') | list)
              + (_mw_values | dict2items(key_name='name', value_name='value')) }}
-      no_log: true
 
     - name: Download client | Detect drift
       ansible.builtin.set_fact:
@@ -191,7 +192,6 @@
           {{ _mw_wanted | dict2items
              | rejectattr('key', 'in', ['apiKey', 'password', 'arl'])
              | items2dict }}
-      no_log: true
 
     - name: Download client | Create the client
       ansible.builtin.uri:
@@ -203,7 +203,6 @@
         status_code: [200, 201]
       when: _mw_existing.id is not defined
       changed_when: _mw_existing.id is not defined
-      no_log: true
 
     - name: Download client | Update the drifted client
       ansible.builtin.uri:
@@ -215,7 +214,6 @@
         status_code: [200, 202]
       when: _mw_drifted | bool
       changed_when: true
-      no_log: true
 
     - name: Download client | Record the result
       ansible.builtin.set_fact:

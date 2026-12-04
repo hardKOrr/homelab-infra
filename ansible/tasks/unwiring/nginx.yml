@@ -56,14 +56,19 @@
         status_code: 200
       register: _npm_login
       when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
-      no_log: true
+      no_log: true  # the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
+
+    - name: Unwire Nginx | Register the new secret for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ _npm_login.json.token | default('') }}"
+      when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
 
     - name: Unwire Nginx | Select API token
       ansible.builtin.set_fact:
         _npm_token: >-
           {{ homelabinfra_infra.reverse_proxy.token
              | default(_npm_login.json.token | default(''), true) }}
-      no_log: true
 
     - name: Unwire Nginx | List existing proxy hosts
       ansible.builtin.uri:
@@ -73,7 +78,6 @@
           Authorization: "Bearer {{ _npm_token }}"
         status_code: 200
       register: _npm_hosts
-      no_log: true
 
     - name: Unwire Nginx | Locate proxy host for this domain
       ansible.builtin.set_fact:
@@ -92,7 +96,6 @@
       register: _npm_delete
       when: _npm_existing.id is defined
       changed_when: _npm_existing.id is defined
-      no_log: true
 
     - name: Unwire Nginx | Verify proxy host gone
       ansible.builtin.uri:
@@ -102,7 +105,6 @@
           Authorization: "Bearer {{ _npm_token }}"
         status_code: 200
       register: _npm_verify
-      no_log: true
 
     - name: Unwire Nginx | Assert no proxy host serves the domain
       ansible.builtin.assert:

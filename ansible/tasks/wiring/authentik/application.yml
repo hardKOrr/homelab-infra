@@ -29,7 +29,6 @@
   register: _ak_app_list
   # The assert below prints the status, or the connection error, of a failed lookup.
   failed_when: false
-  no_log: true
 
 - name: Wire Authentik | Require the application list
   ansible.builtin.assert:
@@ -60,7 +59,6 @@
                    else {'provider': none})
          | combine({'policy_engine_mode': 'any'}
                    if _ak_auth_usernames | length > 0 else {}) }}
-  no_log: true
 
 - name: Wire Authentik | Reject duplicate application slugs
   ansible.builtin.assert:
@@ -80,7 +78,6 @@
     status_code: 201
   when: _ak_app.slug is not defined
   changed_when: _ak_app.slug is not defined
-  no_log: true
 
 - name: Wire Authentik | Update drifted application
   ansible.builtin.uri:
@@ -99,7 +96,6 @@
       or (_ak_auth_usernames | length > 0
           and (_ak_app.policy_engine_mode | default('any') | lower) != 'any')
   changed_when: true
-  no_log: true
 
 - name: Wire Authentik | Read applications after reconciliation
   ansible.builtin.uri:
@@ -108,7 +104,6 @@
     headers: "{{ _ak_headers }}"
     status_code: 200
   register: _ak_app_verify
-  no_log: true
 
 - name: Wire Authentik | Assert exactly one application is active
   ansible.builtin.assert:
@@ -129,4 +124,3 @@
     headers: "{{ _ak_headers }}"
     status_code: 200
   register: _ak_app_final
-  no_log: true

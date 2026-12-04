@@ -231,7 +231,6 @@
              | selectattr('@id', 'defined')
              | selectattr('@id', 'equalto', _caddy_route_id)
              | list }}
-      no_log: true
 
     - name: Wire Caddy | Reject duplicate routes for this instance
       ansible.builtin.assert:
@@ -260,7 +259,6 @@
                    | selectattr('host', 'defined')
                    | map(attribute='host') | flatten | unique | list)
                   if _caddy_existing.status == 200 else [])}) }}
-      no_log: true
 
     - name: Wire Caddy | Create route
       ansible.builtin.include_tasks: ../caddy/admin.yml
