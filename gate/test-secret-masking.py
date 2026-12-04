@@ -47,8 +47,10 @@ SECRETS = {
     # A composite credential, as a Basic-auth header carries it: the encoding of
     # username:password is not derivable from the password's own base64.
     "registeredbasic": "Basic " + base64.b64encode(b"admin:fixture-basic-Hk3+/").decode(),
+    # A salted password hash from `openssl passwd -6`, which no registered password yields.
+    "registeredhash": "$6$Xk2mQ9$fixtureHashAb+/9.Zq0wE7rT",
 }
-REGISTERED = ["registered", "registeredshort", "registeredbasic"]
+REGISTERED = ["registered", "registeredshort", "registeredbasic", "registeredhash"]
 # Contract fields that name an account or a location are not secrets and stay readable.
 CONTRACT_USER = "fixture-contract-user"
 CONTRACT_HOST = "fixture-contract-db-host"
