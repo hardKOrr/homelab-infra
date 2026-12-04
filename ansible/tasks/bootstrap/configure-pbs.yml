@@ -294,7 +294,7 @@
         validate_certs: false
       vars:
         _ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # body holds base64 of "Bearer <token>", an encoding masking does not cover
       when: >-
         _pbs_webhooks.json.data
         | map(attribute='name') | list
