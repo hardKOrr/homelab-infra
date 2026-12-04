@@ -28,7 +28,13 @@
         _hac_owner:
           username: drill-owner
           password: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # the password may be generated here, so it is unknown to masking until the task after this one registers it
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _hac_owner.password }}
 
     # Stored before onboarding, so a run that fails after it never loses the password.
     - name: Home Assistant drill canary | Store the drill owner
