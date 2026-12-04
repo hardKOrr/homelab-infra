@@ -5,7 +5,7 @@ Runs the task's real image-resolve step, then writes the task's own Compose temp
 to a temp file. Checks: config's image and tag win; absent config gives the defaults
 from vars/homelabinfra-defaults.yml (the maintained fork); the opt-in label variable stays.
 """
-import subprocess, tempfile
+import os, subprocess, tempfile
 from pathlib import Path
 import yaml
 
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as t:
                            {"ansible.builtin.copy": {"dest": str(out), "content": write}}]}]
         path = Path(t) / f"{case}.yml"
         path.write_text(yaml.safe_dump(play))
-        p = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(path)],
+        p = subprocess.run([os.environ.get("GATE_ANSIBLE_PLAYBOOK", "ansible-playbook"), "-i", "localhost,", "-c", "local", str(path)],
                            capture_output=True, text=True, cwd=R / "ansible")
         assert p.returncode == 0, f"{case}\n{p.stdout}\n{p.stderr}"
         text = out.read_text()
