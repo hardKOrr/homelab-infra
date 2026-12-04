@@ -56,13 +56,11 @@ DOCUMENTATION = '''
       - set as stdout in configuration
 '''
 
-import atexit
 import base64
 import json
 import os
 import re
-import shutil
-import tempfile
+import socket
 import time
 from urllib.parse import quote, quote_plus
 
@@ -97,10 +95,10 @@ _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 #     except fields that name an account or a location (_PLAIN_FIELD),
 #   - the Seed-mode and control-plane secrets lab-run.sh exports (_SECRET_ENV),
 #   - every value a run registers through tasks/register-secret.yml. Its action plugin
-#     (action_plugins/register_secret.py) appends the value to a private store this
-#     callback creates and names in _STORE_ENV; the callback reads the store before it
-#     prints anything. The value never travels in a task result, which every enabled
-#     callback receives its own copy of.
+#     (action_plugins/register_secret.py) sends the value over an in-memory channel
+#     this callback opens and names in _CHANNEL_ENV; the callback drains the channel
+#     before it prints anything. The value never travels in a task result, which every
+#     enabled callback receives its own copy of, and never touches disk.
 # Each value is also masked in its base64, URL-encoded and JSON-escaped forms.
 
 _MASK = '***'
@@ -117,7 +115,9 @@ _SECRET_ENV = (
     'BW_CLIENTSECRET', 'BW_PASSWORD', 'BW_SESSION', 'RUNDECK_API_TOKEN',
     'LAB_VAULT_PASSWORD',
 )
-_STORE_ENV = 'HOMELABINFRA_MASK_STORE'
+_CHANNEL_ENV = 'HOMELABINFRA_MASK_CHANNEL'
+# The largest value the channel carries; register_secret.py refuses a longer one.
+_CHANNEL_MAX = 65536
 
 
 def _encoded_forms(value):
@@ -143,9 +143,8 @@ class SecretMasker(object):
         self._values = set()
         self._forms = set()
         self._compiled = None
-        self._store_dir = None
-        self._store = None
-        self._store_offset = 0
+        self._receiver = None
+        self._sender = None
 
     def add(self, value, minimum=1):
         if not isinstance(value, str) or len(value) < minimum:
@@ -186,39 +185,27 @@ class SecretMasker(object):
         for name in _SECRET_ENV:
             self.add(environ.get(name, ''))
 
-    def open_store(self):
-        # Created before any worker forks, so every worker inherits the variable. The
-        # directory is private to this user and removed when the run ends.
-        self._store_dir = tempfile.mkdtemp(prefix='homelab-mask.')
-        self._store = os.path.join(self._store_dir, 'registered.jsonl')
-        os.environ[_STORE_ENV] = self._store
-        atexit.register(self.close_store)
-
-    def close_store(self):
-        if self._store_dir:
-            shutil.rmtree(self._store_dir, ignore_errors=True)
-            self._store_dir = None
-            self._store = None
+    def open_channel(self):
+        # An in-memory datagram socket pair, made before any worker forks so every
+        # worker inherits the sending end. Nothing is written to disk, and the kernel
+        # frees any unread value when this process ends, however it ends. The variable
+        # carries this process's pid, so a worker forked by another run ignores it.
+        self._receiver, self._sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self._receiver.setblocking(False)
+        os.environ[_CHANNEL_ENV] = '%d:%d' % (os.getpid(), self._sender.fileno())
 
     def refresh(self):
-        # Learn the values registered since the last read; only whole lines count.
-        if not self._store:
+        # Learn the values registered since the last read: one datagram per value.
+        if self._receiver is None:
             return
-        try:
-            if os.path.getsize(self._store) <= self._store_offset:
-                return
-            with open(self._store, 'rb') as handle:
-                handle.seek(self._store_offset)
-                chunk = handle.read()
-        except OSError:
-            return
-        complete = chunk[:chunk.rfind(b'\n') + 1]
-        self._store_offset += len(complete)
-        for line in complete.decode('utf-8', 'replace').splitlines():
+        while True:
             try:
-                self.add(json.loads(line))
-            except ValueError:
-                pass
+                value = self._receiver.recv(_CHANNEL_MAX)
+            except (BlockingIOError, InterruptedError):
+                return
+            except OSError:
+                return
+            self.add(value.decode('utf-8', 'replace'))
 
     def text(self, value):
         self.refresh()
@@ -281,7 +268,7 @@ class CallbackModule(DefaultCallback):
         self._pending_banner = None
         self._masker = SecretMasker()
         self._masker.load_run(os.environ)
-        self._masker.open_store()
+        self._masker.open_channel()
         self._display = _MaskedDisplay(self._display, self._masker)
 
     def _mask(self, result):

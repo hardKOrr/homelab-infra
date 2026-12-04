@@ -7,15 +7,19 @@ registered through tasks/register-secret.yml, plus a bare `url` contract field a
 Seed and registered values. Each is printed by debug, failed with in
 stderr and looped over, in plain, base64, URL-encoded and JSON-escaped form. Every form
 must read *** and the rest of each message must be unchanged.
+Registration must hand no value to another callback, and a run terminated after
+registering must leave no copy of the value in any temporary directory.
 """
 
 import base64
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -134,6 +138,62 @@ REGISTER_ONLY = [
 ]
 
 
+# Registers, then waits to be terminated the way lab-run.sh cancels a run (SIGTERM).
+CANCELLED = [
+    {
+        "name": "Registration in a cancelled run",
+        "hosts": "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "vars_files": ["cases.yml"],
+        "tasks": [
+            PLAYBOOK[0]["tasks"][0],
+            {"name": "Wait to be cancelled", "ansible.builtin.command": {"argv": ["sleep", "120"]}},
+        ],
+    }
+]
+
+
+def cancel_run(playbook_bin, work, env):
+    """Terminate a run once it has registered its secrets; return its output."""
+    log = work / "cancel.log"
+    with open(log, "w") as stream:
+        proc = subprocess.Popen(
+            [playbook_bin, "-i", "localhost,", str(work / "cancelled.yml")],
+            env=env, cwd=work, stdin=subprocess.DEVNULL, stdout=stream,
+            stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        try:
+            deadline = time.time() + 120
+            while time.time() < deadline and proc.poll() is None:
+                if "TASK [Wait to be cancelled]" in log.read_text(encoding="utf-8"):
+                    break
+                time.sleep(0.5)
+            proc.terminate()
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                pass
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            proc.wait()
+    return log.read_text(encoding="utf-8")
+
+
+def files_holding(roots, values):
+    """Every file under roots that holds one of values, in plain or JSON-escaped form."""
+    needles = {form.encode() for value in values for form in (value, json.dumps(value)[1:-1])}
+    found = []
+    for root in roots:
+        for path in Path(root).rglob("*"):
+            if path.is_file() and any(needle in path.read_bytes() for needle in needles):
+                found.append(str(path.relative_to(root.parent)))
+    return found
+
+
 def run_playbook(playbook_bin, work, env, playbook):
     return subprocess.run(
         [playbook_bin, "-v", "-i", "localhost,", str(work / playbook)],
@@ -150,7 +210,9 @@ def main():
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        (work / "tmp").mkdir()
+        temp_roots = [work / "tmp", work / "ansible-local", work / "ansible-remote"]
+        for root in temp_roots:
+            root.mkdir()
         (work / "plugins").mkdir()
         (work / "plugins/gate_capture.py").write_text(CAPTURE_CALLBACK, encoding="utf-8")
         (work / "vault.json").write_text(json.dumps({
@@ -173,6 +235,8 @@ def main():
             "ANSIBLE_CONFIG": str(REPO / "ansible/ansible.cfg"),
             "ANSIBLE_NOCOLOR": "1",
             "TMPDIR": str(work / "tmp"),
+            "ANSIBLE_LOCAL_TEMP": str(work / "ansible-local"),
+            "ANSIBLE_REMOTE_TEMP": str(work / "ansible-remote"),
         })
         masked_env = env | {
             "ANSIBLE_CALLBACK_PLUGINS": f"{REPO / 'ansible/callback_plugins'}:{work / 'plugins'}",
@@ -185,7 +249,10 @@ def main():
         run = run_playbook(playbook_bin, work, masked_env, "playbook.yml")
         capture = (work / "capture.jsonl").read_text(encoding="utf-8") \
             if (work / "capture.jsonl").exists() else ""
-        leftovers = sorted(path.name for path in (work / "tmp").glob("homelab-mask.*"))
+        (work / "cancelled.yml").write_text(yaml.safe_dump(CANCELLED, sort_keys=False),
+                                            encoding="utf-8")
+        cancelled = cancel_run(playbook_bin, work, masked_env)
+        leftovers = files_holding(temp_roots, [SECRETS[name] for name in REGISTERED])
 
         plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
@@ -213,8 +280,13 @@ def main():
         if any(form in capture or json.dumps(form)[1:-1] in capture
                for form in forms(SECRETS[name]).values()):
             errors.append(f"a second callback received {name} from its registration task")
+    if "TASK [Wait to be cancelled]" not in cancelled:
+        errors.append("the cancelled run never reached the task after registration")
     if leftovers:
-        errors.append(f"the masking store was left behind: {leftovers}")
+        errors.append(f"a registered secret survived the cancelled run in: {leftovers}")
+    for name in REGISTERED:
+        if SECRETS[name] in cancelled:
+            errors.append(f"the cancelled run printed {name}")
     plain_output = plain.stdout + plain.stderr
     if plain.returncode != 0:
         errors.append(f"registration under the default callback failed (rc {plain.returncode})")
