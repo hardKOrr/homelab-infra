@@ -17,4 +17,4 @@
   register: _fw_apply
   changed_when: true
   failed_when: _fw_apply.json.status | default('error') | trim | lower == 'error'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

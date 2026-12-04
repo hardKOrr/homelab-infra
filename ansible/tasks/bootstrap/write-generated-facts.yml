@@ -58,7 +58,6 @@
 - name: Generated facts | Initialize output data
   ansible.builtin.set_fact:
     _generated_facts_data: "{{ generated_facts_data }}"
-  no_log: true
 
 # Ansible templates mapping values but keeps this dynamic mapping key literal. App
 # consumers look up the service by its named instance, so normalize that one key
@@ -76,7 +75,6 @@
     - _generated_facts_data is mapping
     - instance is defined
     - "('{' ~ '{ instance }' ~ '}') in _generated_facts_data"
-  no_log: true
 
 - name: Generated facts | Reject credential-shaped fields
   ansible.builtin.command:
@@ -87,7 +85,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Estate scoping mirrors tasks/resolve-estate.yml: a multi-estate map has one explicit
 # default; a single estate is unambiguous without the marker.
@@ -270,7 +268,6 @@
                    if _generated_facts_estate | length > 0
                    else {generated_facts_service: _generated_facts_data},
                    recursive=True) }}
-  no_log: true
 
 # The wiring plays run on localhost, but an app playbook that records facts from a
 # guest play would otherwise leave localhost stale. Mirrors the publish in
@@ -287,5 +284,4 @@
   delegate_to: localhost
   delegate_facts: true
   become: false
-  no_log: true
   when: inventory_hostname != 'localhost'

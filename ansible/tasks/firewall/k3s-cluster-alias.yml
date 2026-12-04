@@ -8,7 +8,7 @@
 #   firewall_k3s_nodes        — cluster node declarations, required for present
 #
 # Only an alias with the exact homelab-infra description is managed. Every API request
-# is no_log so OPNsense credentials and response bodies stay out of job output.
+# passes the masked-output switch (`homelabinfra_no_log`) so credentials stay out of job output.
 
 - name: Firewall account | Ensure the owned API credential before firewall access
   ansible.builtin.include_tasks: ../wiring/opnsense-firewall-account.yml
@@ -77,11 +77,11 @@
     validate_certs: "{{ _k3s_firewall_validate | bool }}"
     body_format: json
     body: "{{ {'current': 1, 'rowCount': 1000, 'searchPhrase': firewall_k3s_alias_name} }}"
-    # Let an ACL denial reach the assert below; no_log would hide the status here.
+    # Let an ACL denial reach the assert below; the status stays visible here.
     status_code: [200, 401, 403]
   register: _k3s_firewall_alias_search
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: k3s firewall alias | Validate the alias search response
   ansible.builtin.assert:
@@ -150,7 +150,7 @@
   failed_when:
     - _k3s_firewall_alias_add.status not in [401, 403]
     - _k3s_firewall_alias_add.json.result | default('') != 'saved'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - firewall_k3s_alias_state == 'present'
     - _k3s_firewall_alias_matches | length == 0
@@ -171,7 +171,7 @@
   failed_when:
     - _k3s_firewall_alias_set.status not in [401, 403]
     - _k3s_firewall_alias_set.json.result | default('') != 'saved'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - firewall_k3s_alias_state == 'present'
     - _k3s_firewall_alias_matches | length == 1
@@ -193,7 +193,7 @@
   failed_when:
     - _k3s_firewall_alias_delete.status not in [401, 403]
     - _k3s_firewall_alias_delete.json.result | default('') not in ['deleted', 'saved']
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - firewall_k3s_alias_state == 'absent'
     - _k3s_firewall_alias_matches | length == 1
@@ -214,11 +214,10 @@
   failed_when:
     - _k3s_firewall_alias_reload.status not in [401, 403]
     - _k3s_firewall_alias_reload.json.status | default('') != 'ok'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _k3s_firewall_alias_changed | bool
 
-# The writes above let a 401/403 through so this assert can name the status; no_log
-# hides it on the write tasks themselves.
+# The writes above let a 401/403 through so this assert can name the status.
 - name: k3s firewall alias | Refuse an ACL denial on an alias write
   ansible.builtin.assert:
     that:

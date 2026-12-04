@@ -136,7 +136,7 @@
     update: true
     memory: "{{ _egr_balloon_memory_mib | int }}"
     balloon: "{{ _egr_balloon_requested | int }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _egr_vmtype == 'qemu'
     - _egr_balloon_requested is not none

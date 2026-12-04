@@ -17,12 +17,10 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_final_cluster_status_read
   changed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Save final cluster membership
   ansible.builtin.set_fact:
     _pve_fw_cluster_status: "{{ _pve_fw_final_cluster_status_read.stdout | from_json }}"
-  no_log: true
 
 - name: Proxmox host firewall | Plan and verify final API state
   ansible.builtin.include_tasks: ../plan-host-firewall-state.yml
@@ -62,7 +60,7 @@
   loop_control:
     label: Proxmox node API access
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Verify NFS mounts on compute nodes
   ansible.builtin.command:
@@ -78,7 +76,6 @@
   register: _pve_fw_nfs_mounts
   changed_when: false
   when: homelabinfra_config.proxmox.firewall.storage_clients | default([]) | length > 0
-  no_log: true
 
 - name: Proxmox host firewall | Require an NFS mount on each compute node
   ansible.builtin.assert:
@@ -99,7 +96,6 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_quorum
   changed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Require quorum before cancelling rollback
   ansible.builtin.assert:
@@ -118,7 +114,6 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_options_before_rollback_cancel
   changed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Keep the baseline enabled before cancelling rollback
   ansible.builtin.assert:
@@ -141,7 +136,6 @@
   failed_when: false
   when:
     - _pve_fw_initial_plan.changed | bool or _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
 
 - name: Proxmox host firewall | Require rollback timer before cancellation
   ansible.builtin.assert:
@@ -164,7 +158,7 @@
   failed_when: _pve_fw_rollback_stop.rc not in [0, 5]
   when:
     - _pve_fw_initial_plan.changed | bool or _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Read rollback unit activity after cancellation
   ansible.builtin.command:
@@ -184,7 +178,6 @@
   failed_when: false
   when:
     - _pve_fw_initial_plan.changed | bool or _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
 
 - name: Proxmox host firewall | Require rollback units inactive after cancellation
   ansible.builtin.assert:
@@ -210,7 +203,6 @@
   changed_when: false
   when:
     - _pve_fw_initial_plan.changed | bool or _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
 
 - name: Proxmox host firewall | Keep the baseline enabled after rollback cancellation
   ansible.builtin.assert:

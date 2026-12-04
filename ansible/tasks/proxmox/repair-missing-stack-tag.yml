@@ -67,14 +67,12 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _repair_inventory
   changed_when: false
-  no_log: true
 
 - name: Resolve exact current targets
   ansible.builtin.set_fact:
     _repair_guests: "{{ _repair_inventory.stdout | from_json | selectattr('vmid', 'in', _repair_vmids) | list }}"
     _repair_expected_name: "stack-{{ _repair_stack_id }}"
     _repair_expected_tag: "_.stack+{{ _repair_stack_id }}"
-  no_log: true
 
 - name: Require every requested guest to exist exactly once
   ansible.builtin.assert:
@@ -105,7 +103,6 @@
   loop: "{{ _repair_guests }}"
   register: _repair_configs
   changed_when: false
-  no_log: true
 
 - name: Refuse locked, unowned, or differently named guest configurations
   ansible.builtin.assert:
@@ -157,7 +154,6 @@
         mode: '0600'
       delegate_to: "{{ homelabinfra_config.proxmox.node }}"
       loop: "{{ _repair_configs.results }}"
-      no_log: true
 
     - name: Add only the reviewed tag with a configuration concurrency check
       ansible.builtin.command:
@@ -178,7 +174,6 @@
       loop: "{{ _repair_configs.results }}"
       when: _repair_expected_tag not in (_cfg.tags | default('', true)).split(';')
       changed_when: true
-      no_log: true
 
     - name: Read back every target configuration
       ansible.builtin.command:
@@ -187,7 +182,6 @@
       loop: "{{ _repair_guests }}"
       register: _repair_after
       changed_when: false
-      no_log: true
 
     - name: Verify the requested tag was the only configuration change
       ansible.builtin.assert:

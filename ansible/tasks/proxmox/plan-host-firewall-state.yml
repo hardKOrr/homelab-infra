@@ -22,9 +22,7 @@
       } | to_json }}
   register: _pve_fw_plan_command
   changed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Save the baseline plan
   ansible.builtin.set_fact:
     _pve_fw_plan: "{{ _pve_fw_plan_command.stdout | from_json }}"
-  no_log: true

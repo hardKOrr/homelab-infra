@@ -53,7 +53,6 @@
     _destroy_lxc_live_tags: >-
       {{ (_destroy_lxc_config.stdout | from_json).tags | default('', true)
          | split(';') | reject('equalto', '') | list }}
-  no_log: true
 
 - name: Destroy owned LXC | Require current lab ownership and an unshared guest
   ansible.builtin.assert:

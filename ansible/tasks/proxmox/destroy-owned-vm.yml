@@ -60,7 +60,6 @@
     _destroy_vm_live_tags: >-
       {{ (_destroy_vm_config.stdout | from_json).tags | default('', true)
          | split(';') | reject('equalto', '') | list }}
-  no_log: true
 
 - name: Destroy owned VM | Require current lab ownership and matching managed tags
   ansible.builtin.assert:

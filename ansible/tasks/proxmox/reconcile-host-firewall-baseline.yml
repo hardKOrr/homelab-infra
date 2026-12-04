@@ -7,7 +7,6 @@
   ansible.builtin.include_tasks:
     file: register-nodes.yml
     apply:
-      no_log: true
 
 - name: Proxmox host firewall | Read current cluster membership
   ansible.builtin.command:
@@ -20,12 +19,10 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_cluster_status_read
   changed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Save current cluster membership
   ansible.builtin.set_fact:
     _pve_fw_cluster_status: "{{ _pve_fw_cluster_status_read.stdout | from_json }}"
-  no_log: true
 
 # The first plan validates the config and obtains the live member list. No changes are
 # possible until all current members, addresses and storage targets have been checked.
@@ -35,7 +32,6 @@
 - name: Proxmox host firewall | Save current cluster members
   ansible.builtin.set_fact:
     _pve_fw_members: "{{ _pve_fw_plan.members }}"
-  no_log: true
 
 - name: Proxmox host firewall | Read current API state
   ansible.builtin.include_tasks: read-host-firewall-state.yml
@@ -46,7 +42,6 @@
 - name: Proxmox host firewall | Save the initial reconciliation plan
   ansible.builtin.set_fact:
     _pve_fw_initial_plan: "{{ _pve_fw_plan }}"
-  no_log: true
 
 - name: Proxmox host firewall | Check for an existing rollback timer
   ansible.builtin.command:
@@ -59,7 +54,6 @@
   register: _pve_fw_rollback_timer_status
   changed_when: false
   failed_when: false
-  no_log: true
 
 - name: Proxmox host firewall | Read an existing rollback action
   ansible.builtin.command:
@@ -73,7 +67,6 @@
   register: _pve_fw_rollback_action
   changed_when: false
   when: _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
 
 - name: Proxmox host firewall | Verify an existing rollback disables the datacenter firewall
   ansible.builtin.assert:
@@ -94,7 +87,6 @@
   when:
     - _pve_fw_initial_plan.changed | bool
     - _pve_fw_rollback_timer_status.rc == 0
-  no_log: true
 
 - name: Proxmox host firewall | Arm the ten-minute rollback before any changes
   ansible.builtin.command:
@@ -112,7 +104,6 @@
   when:
     - _pve_fw_initial_plan.changed | bool
     - _pve_fw_rollback_timer_status.rc != 0
-  no_log: true
 
 - name: Proxmox host firewall | Add the baseline, remove stale rules and enable the policy
   ansible.builtin.import_tasks: reconcile-host-firewall-baseline/apply.yml
