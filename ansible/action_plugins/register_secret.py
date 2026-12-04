@@ -65,7 +65,9 @@ class ActionModule(ActionBase):
             # quickly; the timeout only stops a run that has lost its callback.
             channel.settimeout(60)
             for payload in payloads:
-                channel.send(payload)
+                # A datagram arrives whole or not at all; anything else fails the task.
+                if channel.send(payload) != len(payload):
+                    raise OSError("the masking channel accepted part of a value")
         except OSError as error:
             return {**result, "failed": True,
                     "msg": "could not register secrets for masking: %s" % error}
