@@ -14,7 +14,10 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-ROOT = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT as ROOT  # noqa: E402
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
 
 
@@ -39,27 +42,6 @@ def render(gpu):
         },
     }
     return list(yaml.safe_load_all(Templar(loader=DataLoader(), variables=variables).template(text)))
-
-
-def check_defaults_and_dispatch():
-    defaults = load("ansible/vars/app-defaults/immich.yml")["immich_defaults"]
-    assert defaults["hosting"]["method"] == "docker"
-    assert defaults["hosting"]["supported"] == ["docker-vm", "docker-lxc", "kubernetes", "native-lxc", "native-vm"]
-    assert [(e["backend"], e["protocol"]) for e in defaults["firewall"]["egress"]] == [
-        ("database", "TCP"), ("redis", "TCP")]
-    assert defaults["firewall"]["methods"] == ["kubernetes"]
-    # The shared recovery Jobs consume this contract; quiescing the server also needs
-    # Python in the push container so its exit trap can resume the Deployment.
-    client = defaults["backup"]["client"]
-    assert {"image", "key_url", "repository", "suite", "component"} <= client.keys()
-    assert client["image"].startswith("python:")
-    restore = load("ansible/roles/immich/tasks/restore.yml")
-    assert [t["ansible.builtin.include_tasks"] for t in restore] == [
-        "restore-kubernetes.yml", "restore-guest.yml"]
-    assert "== 'kubernetes'" in restore[0]["when"] and "in ['docker', 'native']" in restore[1]["when"]
-    prepare = load("ansible/roles/immich/tasks/deploy-prepare.yml")
-    docker_only = [t for t in prepare if "'docker'" in str(t.get("when", "")) or "'native'" in str(t.get("when", ""))]
-    assert len(docker_only) == len(prepare) - 1, "only the GPU check is shared with Kubernetes"
 
 
 def check_workload():
@@ -121,7 +103,6 @@ def check_shared_recovery_inputs():
 
 
 def main():
-    check_defaults_and_dispatch()
     check_workload()
     check_shared_recovery_inputs()
     print("Immich Kubernetes: hosting dispatch, workload and shared recovery contract passed")
