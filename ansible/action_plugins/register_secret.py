@@ -37,6 +37,18 @@ def channel_fd():
     return int(fd)
 
 
+def leaves(value):
+    """Every string or number inside nested lists and mappings (mapping keys are not values)."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from leaves(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from leaves(item)
+    elif isinstance(value, (str, bytes)):
+        yield value
+
+
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _requires_connection = False
@@ -46,9 +58,13 @@ class ActionModule(ActionBase):
         values = self._task.args.get("values")
         if values is None:
             values = []
-        elif isinstance(values, (str, bytes)) or not isinstance(values, (list, tuple)):
+        elif not isinstance(values, (list, tuple)):
             values = [values]
-        values = [str(value) for value in values if value is not None and str(value)]
+        # A nested list or mapping contributes its string leaves; a plain item is itself.
+        flat = []
+        for item in values:
+            flat.extend(leaves(item) if isinstance(item, (dict, list, tuple)) else [item])
+        values = [str(value) for value in flat if value is not None and str(value)]
 
         fd = channel_fd()
         if fd is None:

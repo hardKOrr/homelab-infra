@@ -52,7 +52,7 @@
       {{ _caddy_dns_domains | map(attribute='dns_challenge') | select('mapping') | map('dict2items') | flatten
                | rejectattr('key', 'in', ['provider', 'resolvers', 'ttl', 'propagation_delay',
                                          'propagation_timeout', 'override_domain'])
-               | selectattr('value', 'string') | map(attribute='value') | list }}
+               | map(attribute='value') | list }}
 
 - name: Validate DNS-challenge configuration
   ansible.builtin.assert:

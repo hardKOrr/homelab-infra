@@ -245,6 +245,7 @@ OVERLAP = [
 # One host, one registration task, far more values than the kernel's datagram queue holds
 # (about 70 small ones): the callback must drain them while the task is still sending.
 BATCH_SECRETS = [f"fixture-batch-{index:04d}-Kd8" for index in range(300)]
+NESTED_SECRET = "fixture-nested-Pw3"
 BATCH = [
     {
         "name": "A registration batch larger than the channel queue",
@@ -255,11 +256,11 @@ BATCH = [
             {
                 "name": "Register a large batch",
                 "ansible.builtin.include_tasks": str(REPO / "ansible/tasks/register-secret.yml"),
-                "vars": {"register_secret_values": BATCH_SECRETS},
+                "vars": {"register_secret_values": BATCH_SECRETS + [{"config": {"example.test": {"password": NESTED_SECRET}}}]},
             },
             {
                 "name": "Print the last value of the batch",
-                "ansible.builtin.debug": {"msg": f"batch-start {BATCH_SECRETS[-1]} batch-end"},
+                "ansible.builtin.debug": {"msg": f"batch-start {BATCH_SECRETS[-1]} {NESTED_SECRET} batch-end"},
             },
         ],
     }
@@ -576,7 +577,8 @@ def main():
     if batch.returncode != 0 or batch_seconds > 45:
         errors.append(f"registering {len(BATCH_SECRETS)} values in one task failed "
                       f"(rc {batch.returncode}, {batch_seconds:.0f}s)")
-    if "batch-start *** batch-end" not in batch_output or BATCH_SECRETS[-1] in batch_output:
+    if "batch-start *** *** batch-end" not in batch_output or BATCH_SECRETS[-1] in batch_output \
+            or NESTED_SECRET in batch_output:
         errors.append("the last value of a large registration batch printed unmasked")
     if "multi-threaded" in output + batch_output:
         errors.append("the channel reader thread made Python warn about fork")
