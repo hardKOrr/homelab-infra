@@ -35,7 +35,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - _database_role_status.stdout | trim == 'missing'
 
@@ -53,7 +53,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - _database_role_status.stdout | trim != 'missing'
     - (_database_role_status.stdout | trim == 'true') != (database_provision_config.postgresql_superuser | default(false) | bool)
@@ -72,7 +72,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - _database_role_status.stdout | trim != 'missing'
     - _database_existing_password | length == 0 or _database_credential_action == 'rotate'
@@ -90,7 +90,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   changed_when: false
   register: _database_exists
 
@@ -106,7 +106,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - _database_exists.stdout | trim != '1'
 
@@ -138,7 +138,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   changed_when: false
   register: _database_vector_extension_exists
   when:
@@ -156,7 +156,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   changed_when: true
   when:
     - "'vector' in (database_provision_config.extensions | default([]))"
@@ -178,7 +178,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   changed_when: false
   register: _database_earthdistance_extension_exists
   when:
@@ -196,7 +196,7 @@
   delegate_to: database_backend_target
   become: true
   become_user: postgres
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
   changed_when: true
   when:
     - "'earthdistance' in (database_provision_config.extensions | default([]))"

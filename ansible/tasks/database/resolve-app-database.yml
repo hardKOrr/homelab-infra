@@ -146,7 +146,7 @@
         {{ {'postgresql': 'docker.io/library/postgres:' ~ _server_version ~ '-alpine',
             'mariadb': 'docker.io/library/mariadb:' ~ _server_version,
             'mysql': 'docker.io/library/mysql:' ~ _server_version}[database_app_config.provider] }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database target | Assert the server version was read
   ansible.builtin.assert:

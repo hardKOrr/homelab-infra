@@ -78,7 +78,7 @@
           describe: >-
             {{ database_app_target.provider }} database {{ database_app_target.name }} on
             {{ database_app_target.instance }}
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database recovery step | Resolve the in-namespace MySQL server
   when: k8s_database_step_source == 'namespace-mysql'
@@ -111,7 +111,7 @@
           describe: >-
             database {{ k8s_database_step_config.app.database.name }} on
             {{ k8s_database_step_instance }}-db
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database recovery step | Resolve the server in this namespace
   when: k8s_database_step_source == 'namespace-server'
@@ -150,7 +150,7 @@
             the whole {{ {'mariadb': 'MariaDB', 'mysql': 'MySQL', 'postgresql': 'PostgreSQL', 'redis': 'Redis', 'influxdb': 'InfluxDB'}[_kds_engine] }}
             server {{ k8s_database_step_instance }}
             ({{ {'postgresql': 'every database and role', 'redis': 'every key and ACL user', 'influxdb': 'every bucket, user and token'}.get(_kds_engine, 'every schema and grant') }})
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database recovery step | Require the database login
   ansible.builtin.assert:
@@ -200,7 +200,7 @@
       inspect: |
         echo "=== {{ _kds.describe }}, which a restore would replace ==="
         sh /etc/recovery-credentials/database-client.sh server-inspect
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database recovery step | Describe the step
   when: k8s_database_step_source != 'namespace-server'
@@ -242,4 +242,4 @@
       inspect: |
         echo "=== {{ _kds.describe | trim }}, which a restore would replace ==="
         sh /etc/recovery-credentials/database-client.sh inspect
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.

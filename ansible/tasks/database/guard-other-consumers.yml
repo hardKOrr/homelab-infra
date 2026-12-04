@@ -38,7 +38,7 @@
           | selectattr('value.database_name', 'equalto', database_consumers_target.name) | list)
          + (_other_ports | from_json | selectattr('value.database_user', 'defined')
           | selectattr('value.database_user', 'equalto', database_consumers_target.role) | list) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Database consumers | Refuse a database or login another application uses
   ansible.builtin.assert:
