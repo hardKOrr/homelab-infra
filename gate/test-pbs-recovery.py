@@ -287,7 +287,7 @@ legacy_guard = task(register_tasks, "PBS datastore reuse | Require an empty lega
 assert "stat.size" in str(legacy_guard["ansible.builtin.assert"]["that"])
 legacy_verify = task(register_tasks, "PBS datastore reuse | Verify the retained chunk store for legacy registration")
 assert "verify-reused-datastore.py" in str(legacy_verify["ansible.builtin.script"])
-assert legacy_verify["no_log"] is True
+assert legacy_verify["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
 legacy_register = task(register_tasks, "PBS datastore reuse | Write the legacy registration without touching backup data")
 assert legacy_register["ansible.builtin.copy"]["dest"] == "/etc/proxmox-backup/datastore.cfg"
 assert legacy_register["ansible.builtin.copy"]["owner"] == "root"

@@ -18,7 +18,7 @@
       port: >-
         {{ (homelabinfra_infra.databases | default({})).get(
              app_config.app.redis.instance | default(''), {}).port | default(0) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Plane stores its two owned paths below /opt/<instance>. Normalize those paths for
 # a new target without changing the source config or putting secrets in the plan.

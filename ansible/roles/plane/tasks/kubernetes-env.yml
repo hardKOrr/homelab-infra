@@ -52,7 +52,7 @@
            'object_storage_access_key': _plane_object_storage_access_key,
            'object_storage_secret_key': _plane_object_storage_secret_key
          }) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane Kubernetes | Sync the runtime environment
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -60,4 +60,4 @@
     instance: "{{ _plane_k8s_env_target_instance }}"
     k8s_secret_name: "{{ _plane_k8s_env_target_instance }}-env"
     k8s_secret_data: "{{ _plane_k8s_env }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

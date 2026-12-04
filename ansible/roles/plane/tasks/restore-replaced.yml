@@ -6,7 +6,7 @@
     src: "{{ recovery_swap_stage }}/redis/dump.rdb"
     dest: "{{ _plane_restore_controller.path }}/restored.rdb"
     flat: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane restore | Install the point's Redis dataset
   ansible.builtin.include_tasks: restore-redis-install.yml

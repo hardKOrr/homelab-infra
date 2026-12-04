@@ -17,7 +17,7 @@
       {{ drill_app_headers | combine({'Authorization': 'Basic ' ~
            ((app_config.app.admin_user | default('admin')) ~ ':'
             ~ observability_stored.admin_password) | b64encode}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Observability drill canary | Read the folder, dashboard and alert rule
   ansible.builtin.uri:

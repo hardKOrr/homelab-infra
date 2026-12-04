@@ -173,7 +173,7 @@
   delegate_to: "{{ hostvars['localhost']._pbs_disk_node }}"
   register: _pbs_disk_active_config_after
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - app_config.proxmox.vm.datastore_disk is defined
 

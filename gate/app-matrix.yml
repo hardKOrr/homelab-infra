@@ -2488,6 +2488,7 @@ observability:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -2507,6 +2508,7 @@ observability:
     - tasks/kubernetes/open-app-access.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -2536,6 +2538,7 @@ observability:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -2569,6 +2572,7 @@ odoo:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/mail/resolve-mail.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -2589,6 +2593,7 @@ odoo:
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/mail/resolve-mail.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -2619,6 +2624,7 @@ odoo:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/mail/resolve-mail.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -2739,6 +2745,7 @@ open-webui:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/backup/resolve-pbs-target.yml
@@ -2761,6 +2768,7 @@ open-webui:
     - tasks/kubernetes/open-app-access.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -2790,6 +2798,7 @@ open-webui:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/backup/resolve-pbs-target.yml
@@ -2828,6 +2837,7 @@ plane:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/resolve-pbs-target.yml
     - tasks/database/resolve-app-database.yml
@@ -2850,6 +2860,7 @@ plane:
     - tasks/kubernetes/open-app-access.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -2881,6 +2892,7 @@ plane:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/resolve-pbs-target.yml
     - tasks/database/resolve-app-database.yml
@@ -2919,6 +2931,7 @@ plex:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -2941,6 +2954,7 @@ plex:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/bitwarden/upsert-item.yml
@@ -2969,6 +2983,7 @@ plex:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/apps/restart.yml
     - tasks/bitwarden/upsert-item.yml
@@ -2986,6 +3001,7 @@ plex:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes:
     - tasks/kubernetes/recovery-restore.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     native: [tasks/recovery/restore-swap.yml]
 postgresql:
@@ -3020,6 +3036,7 @@ postgresql:
     - tasks/database/open-consumer-access.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml

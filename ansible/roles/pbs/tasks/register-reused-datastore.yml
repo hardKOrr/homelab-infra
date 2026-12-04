@@ -101,7 +101,7 @@
     executable: python3
   register: _pbs_reuse_legacy_store
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _pbs_reuse_registered | length == 0
     - not (_pbs_reuse_native_supported | bool)

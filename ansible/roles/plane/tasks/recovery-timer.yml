@@ -87,7 +87,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _plane_backup_timer_enabled | default(false) | bool
 
 - name: Plane | Ensure cron is available for its recovery timer

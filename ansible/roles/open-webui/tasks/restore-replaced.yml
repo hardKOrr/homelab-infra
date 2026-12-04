@@ -16,7 +16,7 @@
       instance: "{{ _open_webui_restore_target }}"
       secret_key: "{{ restore_source_open_webui_secret_key }}"
     vault_item_secret_fields: [secret_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Open WebUI restore | Render the carried application key
   ansible.builtin.lineinfile:
@@ -24,4 +24,4 @@
     regexp: '^WEBUI_SECRET_KEY='
     line: "WEBUI_SECRET_KEY={{ restore_source_open_webui_secret_key }}"
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

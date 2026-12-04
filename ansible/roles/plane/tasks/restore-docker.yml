@@ -40,7 +40,7 @@
     _plane_restore_target_secrets: >-
       {{ (homelabinfra_vault.apps | default({})).get(restore_target, {})
          | dict2items | selectattr('key', 'in', _plane_restore_secret_fields) | items2dict }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane restore | Assert the application-consistent recovery contract
   ansible.builtin.assert:

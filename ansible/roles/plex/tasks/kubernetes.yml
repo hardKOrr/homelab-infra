@@ -24,7 +24,7 @@
     _plex_base: "http://{{ k8s_cluster_facts.ingress_vip }}"
     _plex_headers: "{{ {'Host': _deploy_fqdn} }}"
     _plex_k8s_prefs_path: "{{ plex_k8s_state_path }}/Preferences.xml"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex Kubernetes | Assert the advertised Plex URL includes a port
   ansible.builtin.assert:
@@ -86,14 +86,20 @@
   register: _plex_k8s_existing
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
   when: _plex_k8s_running.rc == 0
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_plex_k8s_existing.stdout | default('')) | regex_findall('PlexOnlineToken="([^"]+)"') }}
 
 - name: Plex Kubernetes | Resolve whether Plex has a server token
   ansible.builtin.set_fact:
     _plex_claimed: >-
       {{ _plex_k8s_existing.stdout | default('') is search('PlexOnlineToken="[^"]+"') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex Kubernetes | Require a Vaultwarden claim token for an unclaimed Plex server
   ansible.builtin.assert:
@@ -141,7 +147,7 @@
 - name: Plex Kubernetes | Extract the Plex server token for media consumers
   ansible.builtin.set_fact:
     _plex_server_token: "{{ _plex_prefs_text | regex_findall('PlexOnlineToken=\"([^\"]+)\"') | first | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex Kubernetes | Assert Plex exchanged the claim token for a server token
   ansible.builtin.assert:
@@ -160,7 +166,7 @@
     vault_item_fields:
       token: "{{ _plex_server_token }}"
     vault_item_secret_fields: [token]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Apply the claimed workload in this run so the pod leaves the claim environment now and a
 # repeat Deploy finds nothing to change; the spent token's Secret goes with it.

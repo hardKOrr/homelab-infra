@@ -17,7 +17,7 @@
   retries: 60
   delay: 5
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense | Avoid the pinned release's large TLS response corruption
   ansible.builtin.include_tasks: tunables.yml
@@ -26,7 +26,7 @@
   ansible.builtin.set_fact:
     _opn_original_infra: "{{ homelabinfra_infra }}"
     _opn_original_config: "{{ homelabinfra_config }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense | Build an instance-scoped reconciliation registry
   ansible.builtin.set_fact:
@@ -37,7 +37,7 @@
                         'validate_certs': app_config.bootstrap.validate_certs}, recursive=True),
            'dns': _opn_original_infra.dns | combine({'host': app_config.bootstrap.lan_address,
                    'validate_certs': app_config.bootstrap.validate_certs}, recursive=True)}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense | Reconcile only this appliance
   block:
@@ -61,4 +61,4 @@
     - name: OPNsense | Restore the estate registry after scoped reconciliation
       ansible.builtin.set_fact:
         homelabinfra_infra: "{{ homelabinfra_infra | combine(_opn_original_infra, recursive=True) }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

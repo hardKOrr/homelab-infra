@@ -83,7 +83,7 @@
     mode: "0400"
   vars:
     odoo_data_dir: "{{ odoo_native_data_dir }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart odoo
 
 - name: Odoo native | Enable and start Odoo
@@ -111,7 +111,7 @@
       - "{{ _odoo_modules }}"
   register: _odoo_database_modules
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo native | Initialize or extend the CRM module set
   ansible.builtin.command:
@@ -127,7 +127,7 @@
     _odoo_database_modules.stdout | trim != 'ready'
     or _odoo_modules_current.content is not defined
     or (_odoo_modules_current.content | b64decode | trim) != _odoo_modules
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo native | Record completed module set
   ansible.builtin.copy:

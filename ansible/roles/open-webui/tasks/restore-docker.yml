@@ -28,7 +28,7 @@
     _open_webui_restore_target_secret_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(restore_target | default(instance, true), {}).secret_key
          | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Open WebUI restore | Validate backup group identifiers
   ansible.builtin.assert:

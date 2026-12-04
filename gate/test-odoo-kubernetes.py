@@ -86,7 +86,7 @@ def main():
     probe = next(t for t in docker if t["name"] == "Odoo | Read database module readiness")
     initialize = next(t for t in docker if t["name"] == "Odoo | Initialize or extend the CRM module set")
     assert "_odoo_database_modules.stdout | trim != 'ready'" in initialize["when"]
-    assert probe["changed_when"] is False and probe["no_log"] is True
+    assert probe["changed_when"] is False and probe["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     assert "database-module-readiness.py" in probe["ansible.builtin.command"]["argv"][-3]
     script = (ROLE / "files/database-module-readiness.py").read_text()
     with tempfile.TemporaryDirectory(prefix="odoo-database-probe-") as directory:

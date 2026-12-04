@@ -8,7 +8,7 @@
     pbs_token_id: "{{ _pbs_token_id }}"
     pbs_token_secret: "{{ _pbs_token_secret }}"
     pbs_token_rotated: "{{ not (_pbs_token_usable | bool) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Report a rotated API token
   ansible.builtin.debug:

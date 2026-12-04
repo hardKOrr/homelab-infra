@@ -25,7 +25,7 @@
     _pxc_headers: >-
       {{ drill_app_headers | combine({'X-Plex-Token': homelabinfra_vault.media[instance].token,
                                       'Accept': 'application/json'}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex drill canary | Read the libraries and the settings
   delegate_to: "{{ drill_app_delegate }}"
@@ -35,7 +35,7 @@
     status_code: [200, 401]
   register: _pxc_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [library/sections, ":/prefs"]
 
 - name: Plex drill canary | Require the server token
@@ -111,7 +111,7 @@
         status_code: [200, 201, 400, 500]
       register: _pxc_created
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _pxc_sections | length == 0
 
     - name: Plex drill canary | Require the library
@@ -129,7 +129,7 @@
         headers: "{{ _pxc_headers }}"
       register: _pxc_listed
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # The scan starts when the library is created; it finds the one test video.
     - name: Plex drill canary | Wait for the scan to find the item
@@ -146,7 +146,7 @@
       delay: 5
       failed_when: false
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Plex drill canary | Require the item
       ansible.builtin.assert:
@@ -164,7 +164,7 @@
         headers: "{{ _pxc_headers }}"
       register: _pxc_written
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - path: ":/scrobble?identifier=com.plexapp.plugins.library&key={{ _pxc_items.json.MediaContainer.Metadata[0].ratingKey }}"
           method: GET
@@ -179,7 +179,7 @@
     headers: "{{ _pxc_headers }}"
   register: _pxc_now
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [library/sections, ":/prefs"]
   when: drill_canary_action in ['create', 'verify']
 
@@ -200,7 +200,7 @@
     headers: "{{ _pxc_headers }}"
   register: _pxc_check
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_canary_action in ['create', 'verify'] and _pxc_sections | length == 1
 
 - name: Plex drill canary | Require the library, its watched item and the name
@@ -227,7 +227,7 @@
     status_code: [200, 204, 400, 401, 404, 500]
   register: _pxc_deleted
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - {path: "library/sections/{{ _pxc_sections[0].key }}", method: DELETE}
     - {path: ":/prefs?FriendlyName=", method: PUT}

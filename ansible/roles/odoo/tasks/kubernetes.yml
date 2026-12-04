@@ -14,7 +14,7 @@
                      + [{'name': 'odoo-database', 'protocol': 'TCP',
                          'port': app_config.app.database_port | string,
                          'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo Kubernetes | Open database and mail egress through the cluster node alias
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
@@ -39,7 +39,13 @@
     _odoo_admin_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the password is generated here, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _odoo_admin_password }}
 
 - name: Odoo | Store credentials in the canonical Vaultwarden item
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -59,7 +65,7 @@
       database_password: "{{ app_config.app.database_password }}"
       filestore_path: "{{ app_config.app.filestore_path }}"
     vault_item_secret_fields: [admin_password, database_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo | Validate requested Community modules
   ansible.builtin.assert:
@@ -75,7 +81,7 @@
 - name: Odoo Kubernetes | Render private runtime configuration
   ansible.builtin.set_fact:
     _odoo_k8s_config: "{{ lookup('ansible.builtin.template', 'odoo.conf.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo Kubernetes | Sync private runtime configuration
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -83,7 +89,7 @@
     k8s_secret_name: "{{ instance }}-config"
     k8s_secret_data:
       odoo.conf: "{{ _odoo_k8s_config }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

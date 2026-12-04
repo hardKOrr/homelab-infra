@@ -15,7 +15,7 @@
   register: _pbs_final_mount
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Confirm the final path is unmounted or uses this disk
   ansible.builtin.assert:
@@ -57,7 +57,7 @@
   register: _pbs_stage_mount
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_final_mount.rc != 0
 
 # Once a disk is mounted at a path, that path is the filesystem's root and PBS owns its
@@ -102,7 +102,7 @@
   when:
     - _pbs_final_mount.rc != 0
     - _pbs_stage_mount.rc != 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Inspect old and staged datastore contents
   ansible.builtin.stat:

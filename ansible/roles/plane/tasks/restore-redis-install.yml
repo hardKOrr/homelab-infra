@@ -33,7 +33,7 @@
     flat: true
   delegate_to: plane_redis_restore_target
   when: _plane_restore_live_rdb.stat.exists
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane restore | Install the point's Redis RDB
   ansible.builtin.copy:

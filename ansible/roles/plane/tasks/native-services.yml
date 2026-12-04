@@ -87,7 +87,7 @@
       - manage.py
       - migrate
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane native services | Enable and start every service
   ansible.builtin.systemd:

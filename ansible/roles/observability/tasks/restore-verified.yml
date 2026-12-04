@@ -50,7 +50,7 @@
   register: _observability_restore_password_reset
   changed_when: true
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The call above hides its result; this prints how it ended.
 - name: Observability restore | Require the administrator password reset

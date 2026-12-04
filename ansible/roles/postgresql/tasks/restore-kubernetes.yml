@@ -9,7 +9,7 @@
   ansible.builtin.set_fact:
     _postgresql_target_password: >-
       {{ ((homelabinfra_vault.apps | default({})).get(restore_target, {})).superuser_password | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PostgreSQL restore | Describe the target's server step
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml

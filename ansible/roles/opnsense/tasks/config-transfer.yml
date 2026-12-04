@@ -15,7 +15,7 @@
   changed_when: opn_transfer_action == 'restore'
   register: _opn_transfer
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense recovery | Check the sanitized transfer result
   ansible.builtin.assert:

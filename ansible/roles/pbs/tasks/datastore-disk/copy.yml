@@ -47,7 +47,7 @@
     - _pbs_final_mount.rc != 0
     - _pbs_source_has_chunks | default(false) | bool
     - pbs_datastore_disk_mode == 'create'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Preserve datastore root ownership and mode
   ansible.builtin.file:
@@ -85,7 +85,7 @@
     - _pbs_final_mount.rc != 0
     - _pbs_source_has_chunks | default(false) | bool
     - pbs_datastore_disk_mode == 'create'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Unmount the staging path after verification
   ansible.builtin.command:
@@ -95,4 +95,4 @@
   when:
     - _pbs_final_mount.rc != 0
     - _pbs_stage_mount.rc == 0 or _pbs_stage_mount_command.changed | default(false)
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

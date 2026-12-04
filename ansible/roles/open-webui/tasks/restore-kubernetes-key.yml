@@ -13,7 +13,7 @@
       instance: "{{ restore_target }}"
       secret_key: "{{ restore_source_open_webui_secret_key }}"
     vault_item_secret_fields: [secret_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Open WebUI Kubernetes restore | Sync the carried key into the target namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -22,4 +22,4 @@
     k8s_secret_name: "{{ restore_target }}-key"
     k8s_secret_data:
       WEBUI_SECRET_KEY: "{{ restore_source_open_webui_secret_key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -100,7 +100,13 @@
     src: "{{ observability_env_file }}"
   register: _observability_env_current
   failed_when: false
-  no_log: true
+  no_log: true  # the file content holds secrets masking does not know yet, so the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _observability_env_current.content | default('') }}
 
 - name: Parse the existing compose environment
   ansible.builtin.set_fact:
@@ -109,7 +115,13 @@
               | select('match', '^[A-Z_]+=')
               | map('split', '=', 1))
          if _observability_env_current.content is defined else {} }}
-  no_log: true
+  no_log: true  # the parsed values are separate secrets masking does not know yet, so the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _observability_env_existing }}
 
 - name: Resolve the Grafana admin password
   ansible.builtin.set_fact:
@@ -118,7 +130,13 @@
          | default(_observability_env_existing.GF_ADMIN_PASSWORD
                    | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true),
                    true) }}
-  no_log: true
+  no_log: true  # the password is generated here, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _observability_admin_password }}
 
 - name: Store the Grafana password before applying it
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -144,7 +162,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _obs_env_written
   notify: Restart observability
 
@@ -222,4 +240,4 @@
     observability_scrape_target_count: "{{ _observability_node_targets | length }}"
   vars:
     _observability_host: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

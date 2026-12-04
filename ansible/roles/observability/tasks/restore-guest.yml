@@ -21,13 +21,13 @@
   ansible.builtin.set_fact:
     _observability_restore_target_backup_id: >-
       {{ restore_target_backup_id | default(app_config.backup.backup_id | default('', true) or instance, true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Observability restore | Resolve the target recovery-point group
   ansible.builtin.set_fact:
     _observability_restore_target_group: "host/{{ _observability_restore_target_backup_id }}"
   when: restore_overwrite | bool
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Observability restore | Require an independent pre-restore point for an existing target
   ansible.builtin.assert:

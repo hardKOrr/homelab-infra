@@ -11,9 +11,9 @@
         {'key': 'dns', 'value': homelabinfra_vault.dns.api_secret}] }}
   register: _opn_hash_results
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense | Collect the bootstrap password hashes
   ansible.builtin.set_fact:
     _opn_boot_hashes: "{{ dict(_opn_hash_results.results | map(attribute='item.key') | zip(_opn_hash_results.results | map(attribute='stdout'))) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

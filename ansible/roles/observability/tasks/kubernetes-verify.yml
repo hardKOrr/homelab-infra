@@ -75,7 +75,7 @@
   delay: 3
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Observability Kubernetes verify | Assert Grafana can query Prometheus
   ansible.builtin.assert:
