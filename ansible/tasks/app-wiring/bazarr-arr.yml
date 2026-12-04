@@ -44,7 +44,7 @@
         timeout: 15
       register: _mw_settings
       changed_when: false
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # the settings hold Bazarr's stored keys, which may differ from any key masking knows
 
     - name: Bazarr | Build the wanted connection
       ansible.builtin.set_fact:

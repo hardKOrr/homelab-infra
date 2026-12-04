@@ -47,6 +47,12 @@
     loop_var: _mw_instance_path
     label: "{{ _mw_instance_path | basename }}"
 
+# An instance file can carry app.api_key; masking knows it only once registered.
+- name: Media registry | Register the authored API keys for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ _mw_authored_configs.values() | map(attribute='app.api_key', default='') | list }}"
+
 - name: Media registry | Collect instance files declaring app.media_kind
   ansible.builtin.set_fact:
     _mw_candidates: "{{ _mw_candidates | combine({item.key: item.value}) }}"
@@ -54,6 +60,7 @@
   loop_control:
     label: "{{ item.key }}"
   when: item.value.app.media_kind | default('') | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Build discovered entries
   ansible.builtin.set_fact:
