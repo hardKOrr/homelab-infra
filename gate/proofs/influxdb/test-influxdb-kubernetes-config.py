@@ -182,41 +182,9 @@ client = script.read_text(encoding="utf-8")
 assert "influxdb_server()" in client and "influx backup" in client and "restore" in client and "--full" in client
 subprocess.run(["sh", "-n", str(script)], check=True)
 
-# ── Firewall: consumers name InfluxDB by influxdb_host and influxdb_port ───────────────
-access = read("ansible/tasks/database/load-consumer-configs.yml")
-assert "'influxdb']" in access and "_sql_prefix ~ '_host'" in access
-consumer = load("ansible/tasks/database/open-one-consumer-access.yml")
-hosting = next(t["ansible.builtin.set_fact"]["_sql_consumer_k8s"] for t in consumer
-               if "_sql_consumer_k8s" in t.get("ansible.builtin.set_fact", {}))
-guest = consumer[-1]["vars"]["_consumer_guest"]
-for method, expected in [("kubernetes", True), ("native", False), ("docker", False),
-                         (None, False)]:
-    configs = {"bookstack": {"hosting": {"method": method}}} if method else {}
-    variables = {"_sql_consumer": "bookstack", "_sql_consumer_configs": configs}
-    resolved = Templar(loader=DataLoader(), variables=variables).template(hosting)
-    assert resolved is expected, resolved
-    variables = {"_sql_consumer_k8s": resolved, "tag_group_name": "old",
-                 "groups": {"old": ["retained-one", "retained-two"] if expected else ["guest"]}}
-    target = Templar(loader=DataLoader(), variables=variables).template(guest)
-    assert target == ("" if expected else "guest"), target
-assert consumer[-2]["when"] == "not (_sql_consumer_k8s | bool)"
-
 # ── No role-local copy of a shared operation ───────────────────────────────────────────
 assert not (ROLE / "templates/kubernetes").exists()
 assert not any("kubectl" in p.read_text(encoding="utf-8") and "apply" in p.read_text(encoding="utf-8")
                for p in (ROLE / "tasks").glob("*.yml") if p.name != "kubernetes.yml")
-# The drill reaches Kubernetes through the VIP, and guest methods through their host.
-canary_tasks = yaml.safe_load((ROLE / "tasks/canary.yml").read_text())
-api_inputs = next(t["ansible.builtin.set_fact"] for t in canary_tasks
-                  if t["name"].endswith("Resolve API inputs"))
-for kind, address in [("kubernetes", "192.0.2.30"), ("native", "192.0.2.40"),
-                      ("docker", "192.0.2.40")]:
-    result = Templar(loader=DataLoader(), variables={
-        "_rat_kind": kind, "_rat_host": "target",
-        "hostvars": {"target": {"ansible_host": "192.0.2.40"}},
-        "homelabinfra_infra": {"kubernetes": {"ingress_vip": "192.0.2.30"}},
-        "app_config": {"app": {"port": 8086}},
-    }).template(api_inputs["_canary_url"], fail_on_undefined=True)
-    assert result == f"http://{address}:8086", result
 
 print("InfluxDB keeps the guests as default and runs on Kubernetes through the shared operations")

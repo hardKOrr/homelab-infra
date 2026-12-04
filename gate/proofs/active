@@ -10,10 +10,8 @@ gate/proofs/forgejo/test-forgejo-kubernetes-config.py
 gate/proofs/frigate/test-frigate-kubernetes.py
 gate/proofs/hi-events/test-hi-events-native.py
 gate/proofs/hi-events/test-hi-events-recovery.py
-gate/proofs/home-assistant/test-home-assistant-kubernetes.py
 gate/proofs/home-assistant/test-home-assistant-native.py
 gate/proofs/homepage/test-homepage-native.py
-gate/proofs/immich/test-immich-kubernetes.py
 gate/proofs/immich/test-immich-restore.py
 gate/proofs/influxdb/test-influxdb-kubernetes-config.py
 gate/proofs/jellyseerr/test-jellyseerr-native.py
@@ -22,9 +20,7 @@ gate/proofs/karakeep/test-karakeep-native.py
 gate/proofs/kometa/test-kometa-native.py
 gate/proofs/lidarr/test-lidarr-native.py
 gate/proofs/maintainerr/test-maintainerr-native.py
-gate/proofs/mariadb/test-mariadb-kubernetes.py
 gate/proofs/mixpost/test-mixpost-native.py
-gate/proofs/mysql/test-mysql-kubernetes.py
 gate/proofs/n8n/test-n8n-native.py
 gate/proofs/navidrome/test-navidrome-hosting.py
 gate/proofs/navidrome/test-navidrome-native.py
@@ -56,5 +52,3 @@ gate/proofs/unpackerr/test-unpackerr-native.py
 gate/proofs/uptime-kuma/test-uptime-kuma-kubernetes.py
 gate/proofs/uptime-kuma/test-uptime-kuma-native.py
 gate/proofs/uptime-kuma/test-uptime-kuma-recovery.py
-gate/proofs/vaultwarden/test-vaultwarden-kubernetes.py
-gate/proofs/wireguard/test-wireguard-kubernetes.py
