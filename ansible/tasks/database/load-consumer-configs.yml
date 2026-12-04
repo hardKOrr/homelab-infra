@@ -17,7 +17,7 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ found | to_json | from_json }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: SQL consumers | Initialize consumer configuration
   ansible.builtin.set_fact:

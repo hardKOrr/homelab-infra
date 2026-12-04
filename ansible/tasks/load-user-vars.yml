@@ -71,7 +71,7 @@
     _luv_vault_live: "{{ hostvars['localhost'].homelabinfra_vault | default({}) }}"
     _luv_vault_runtime: >-
       {{ _luv_vault_snapshot | combine(_luv_vault_live, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Load homelabinfra defaults
   ansible.builtin.include_vars:
@@ -128,7 +128,7 @@
       {{ {'infrastructure': {'reverse_proxy': {'dns_challenge': {
            'api_token': _env_cf_token}}}}
          if _env_cf_token | length > 0 else {} }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Overlay canonical reverse-proxy secrets into authored provider shape
   ansible.builtin.set_fact:
@@ -139,7 +139,7 @@
   when:
     - homelabinfra_vault.reverse_proxy.dns_api_token | default('') | length > 0
     - lookup('env', 'CLOUDFLARE_API_TOKEN') | default('', true) | length == 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The authored DNS block is the ONLY declaration of which DNS provider serves the lab,
 # and until 2026-08-15 it never reached the thing that reads it. Wiring reads
@@ -161,7 +161,7 @@
          | combine({'dns': (_config_infrastructure | default({})).dns | default({}, true)
                            | combine(homelabinfra_infra.dns | default({}, true))}) }}
   when: ((_config_infrastructure | default({})).dns | default({}, true)) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The Seed-mode source of the DNS provider's RECORD-WIRING credential, exactly as
 # CLOUDFLARE_API_TOKEN is the Seed-mode source of the ACME DNS-01 credential above.
@@ -195,7 +195,7 @@
   when: >-
     (lookup('env', 'LAB_DNS_API_KEY') | default('', true) | length > 0)
     or (lookup('env', 'LAB_DNS_API_SECRET') | default('', true) | length > 0)
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The firewall provider follows the DNS shape: config/infrastructure.yml `firewall:`
 # declares provider, host and interface map; the homelab-infra/firewall vault item
@@ -208,7 +208,7 @@
          | combine({'firewall': (_config_infrastructure | default({})).firewall | default({}, true)
                                 | combine(homelabinfra_infra.firewall | default({}, true))}) }}
   when: ((_config_infrastructure | default({})).firewall | default({}, true)) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Overlay the authored mail provider onto the registry
   ansible.builtin.set_fact:
@@ -217,7 +217,7 @@
          | combine({'mail': (_config_infrastructure | default({})).mail | default({}, true)
                             | combine(homelabinfra_infra.mail | default({}, true))}) }}
   when: ((_config_infrastructure | default({})).mail | default({}, true)) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Same Seed-mode shape as the DNS record-wiring credential above: mail is always an
 # external relay, so there is nothing for a baseline-service bootstrap play to write,
@@ -237,7 +237,7 @@
   vars:
     _env_mail_password: "{{ lookup('env', 'LAB_MAIL_PASSWORD') | default('', true) }}"
   when: lookup('env', 'LAB_MAIL_PASSWORD') | default('', true) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Overlay canonical DNS secrets into authored provider shape
   ansible.builtin.set_fact:
@@ -277,4 +277,4 @@
       {%- endfor -%}
       {{ result | to_json }}
     _vault_estate_domains: "{{ _vault_estate_domains_json | from_json }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

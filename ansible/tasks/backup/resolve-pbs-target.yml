@@ -37,7 +37,7 @@
          and (_pbs.api_token_secret | default('') | length > 0) }}
   vars:
     _pbs: "{{ (homelabinfra_infra | default({})).backups | default({}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: k8s pbs | Resolve the PBS connection
   when: k8s_pbs_available | bool
@@ -65,7 +65,7 @@
       until: _k8s_pbs_certs.status | default(0) == 200
       failed_when: false
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # The declared backup provider is unreachable, which is not the same thing as a lab
     # that chose not to have one. Said in full here because the caller's next move —
@@ -97,4 +97,4 @@
       vars:
         _datastore: >-
           {{ (k8s_pbs_datastore_override | default('', true)) or _pbs.datastore }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -22,7 +22,7 @@
     _dso_api: "{{ (homelabinfra_infra.sso | default({})).host | default('') }}/api/v3"
     _dso_headers:
       Authorization: "Bearer {{ (homelabinfra_infra.sso | default({})).token | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Drill SSO owner | Require Authentik as the SSO provider
   ansible.builtin.assert:
@@ -48,7 +48,7 @@
 - name: Drill SSO owner | Keep the drill owner
   ansible.builtin.set_fact:
     _dso_owner: "{{ homelabinfra_vault.apps[_dso_item] }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Drill SSO owner | Find the account and the access group
   ansible.builtin.uri:
@@ -58,7 +58,7 @@
   register: _dso_read
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - "core/users/?username={{ _dso_item | urlencode }}"
     - "core/groups/?name={{ _dso_group | urlencode }}"
@@ -93,7 +93,7 @@
   register: _dso_created
   changed_when: true
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _dso_read.results[0].json.results | length == 0
 
 - name: Drill SSO owner | Require the account created
@@ -122,7 +122,7 @@
   register: _dso_activated
   changed_when: true
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: &dso_inactive >-
     not (_dso_user.is_active | default(false))
     or _dso_read.results[1].json.results[0].pk not in (_dso_user.groups | default([]))
@@ -146,7 +146,7 @@
   register: _dso_password
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Drill SSO owner | Require the password set
   ansible.builtin.assert:

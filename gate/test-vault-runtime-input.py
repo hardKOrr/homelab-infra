@@ -106,7 +106,7 @@ def main():
             assert templar.template(load_task["ansible.builtin.set_fact"]["homelabinfra_vault"]) == live_vault
         with patch.dict("os.environ", {"HOMELABINFRA_VAULT_FILE": ""}):
             assert templar.template(load_task["ansible.builtin.set_fact"]["homelabinfra_vault"]) == {}
-    assert reconcile_task["no_log"] is True
+    assert "homelabinfra_no_log" in str(reconcile_task["no_log"])
     print("Vault runtime stdin and snapshot input checks passed")
 
 

@@ -21,7 +21,7 @@
         decommission_confirmation: "{{ _dc_request.decommission_confirmation | default('') }}"
         decommission_retention: "{{ _dc_request.decommission_retention | default('') }}"
       when: decommission_request_file is defined
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Decommission | Load platform configuration
       ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml

@@ -134,7 +134,7 @@
   ansible.builtin.set_fact:
     _dbc_auth: >-
       AUTH {{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_database_engine == 'redis'
 
 - name: Database canary | Run the action

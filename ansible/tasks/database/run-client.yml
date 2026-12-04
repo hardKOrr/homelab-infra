@@ -36,7 +36,7 @@
     DB_NAME: "{{ database_app_target.name }}"
     DB_USER: "{{ database_app_target.role }}"
     DB_PASSWORD: "{{ database_client_password | default('', true) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _database_client_result
   failed_when: false
   changed_when: database_client_action != 'verify'

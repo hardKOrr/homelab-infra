@@ -34,11 +34,11 @@
       delegate_to: "{{ homelabinfra_config.proxmox.node }}"
       register: _repair_inventory
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
     - name: Resolve exact current targets
       ansible.builtin.set_fact:
         _repair_guests: "{{ _repair_inventory.stdout | from_json | selectattr('vmid', 'in', _repair_vmids) | list }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
     - name: Require every requested guest to exist exactly once
       ansible.builtin.assert:
         that: _repair_guests | length == _repair_vmids | length
@@ -59,7 +59,7 @@
       loop: "{{ _repair_guests }}"
       register: _repair_configs
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
     - name: Refuse recorded applications or active guest operations
       ansible.builtin.assert:
         that:
@@ -95,7 +95,7 @@
             mode: '0600'
           delegate_to: "{{ homelabinfra_config.proxmox.node }}"
           loop: "{{ _repair_configs.results }}"
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
         - name: Remove only the named tag with a configuration concurrency check
           ansible.builtin.command:
             argv:
@@ -112,7 +112,7 @@
           loop: "{{ _repair_configs.results }}"
           when: "'_' ~ repair_instance in _cfg.tags.split(';')"
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
         - name: Read back every target configuration
           ansible.builtin.command:
             argv: [pvesh, get, "/nodes/{{ item.node }}/lxc/{{ item.vmid }}/config", --output-format, json]
@@ -120,7 +120,7 @@
           loop: "{{ _repair_guests }}"
           register: _repair_after
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
         - name: Verify only the reviewed orphan tag changed
           ansible.builtin.assert:
             that:

@@ -39,11 +39,11 @@
     stdin: "{{ database_backend_sql }}"
   delegate_to: "{{ k8s_api_host }}"
   become: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
   register: _database_backend_sql_result
 
 - name: Backend SQL | Return the output
   ansible.builtin.set_fact:
     database_backend_stdout: "{{ _database_backend_sql_result.stdout }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

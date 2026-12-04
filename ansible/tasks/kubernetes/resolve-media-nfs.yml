@@ -25,7 +25,7 @@
   register: _k8s_media_findmnt
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: "{{ k8s_media_mounts }}"
   loop_control:
     label: "{{ item.path }}"
@@ -51,7 +51,7 @@
   become: true
   register: _k8s_media_getent
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: >-
     {{ _k8s_media_findmnt.results
        | map(attribute='stdout') | map('from_json')
@@ -89,7 +89,7 @@
                               'export': export if export | length > 0 else '/'}) -%}
       {%- endfor -%}
       {{ out }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Kubernetes media NFS | Resolve the egress sequence before the base block policy
   ansible.builtin.set_fact:
@@ -127,4 +127,4 @@
                                 'sequence': _k8s_media_sequence | int}) -%}
       {%- endfor -%}
       {{ rules }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

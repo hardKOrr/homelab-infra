@@ -61,7 +61,7 @@
             content: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}) | to_json }}"
             dest: "{{ _bc_run }}/secrets.json"
             mode: "0600"
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Run browser-check.js
           ansible.builtin.command:

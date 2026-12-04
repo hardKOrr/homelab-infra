@@ -55,7 +55,7 @@
       {%- endif -%}
       {%- endfor -%}
       {{ found }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Backend consumers | Refuse while another app keeps its data here
   ansible.builtin.assert:

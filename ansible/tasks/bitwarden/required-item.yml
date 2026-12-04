@@ -12,7 +12,7 @@
       {{ (homelabinfra_vault.media[vault_required_item.split('/', 2)[2]]
           if vault_required_item is match('^homelab-infra/media/')
           else homelabinfra_vault[vault_required_item.split('/', 1)[1]]) | default({}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Vault | Assert required item fields are populated
   ansible.builtin.assert:

@@ -18,7 +18,7 @@
     _ak_probe: {}
     kuma_session_ready: false
     kuma_call_ok: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Decommission | Resolve deployment estate
   ansible.builtin.include_tasks: ../resolve-estate.yml

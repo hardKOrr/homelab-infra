@@ -83,7 +83,7 @@
              | regex_search('<ApiKey>([^<]+)</ApiKey>', '\1')
              | default([], true) | join('') }}
       when: _mw_config_xml.content is defined
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Record an unreadable config.xml
       ansible.builtin.include_tasks: ../../tasks/report-degradation.yml
@@ -152,7 +152,7 @@
         vault_item_secret_fields: [api_key]
       loop: "{{ groups['media_discover'] | default([]) }}"
       when: hostvars[item].mw_api_key | default('') | length > 0
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Play 2 ran on the app guests; its findings live in their hostvars.
     - name: Fold discovered API keys back into the registry
@@ -163,7 +163,7 @@
                               | combine({'api_key': hostvars[item].mw_api_key})}) }}
       loop: "{{ groups['media_discover'] | default([]) }}"
       when: hostvars[item].mw_api_key | default('') | length > 0
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report the resolved media stack
       ansible.builtin.debug:

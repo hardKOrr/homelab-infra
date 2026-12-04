@@ -87,7 +87,7 @@
   register: _cw_opn
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _cw_dns == 'opnsense'
 
 - name: Count wiring | Count OPNsense host overrides
@@ -153,7 +153,7 @@
   register: _cw_ak
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _cw_sso == 'authentik'
 
 - name: Count wiring | Count Authentik objects

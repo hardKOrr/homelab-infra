@@ -70,7 +70,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -87,7 +87,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -98,7 +98,7 @@
     homelabinfra_infra: >-
       {{ homelabinfra_infra
          | combine(_ra_refreshed_vault_runtime.stdout | from_json, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool

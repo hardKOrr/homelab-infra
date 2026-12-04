@@ -54,7 +54,7 @@
     fail_msg: Kubernetes media share volume names and mount paths must be unique.
 
 - name: Kubernetes media volumes | Build NFS volumes and container mounts
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   ansible.builtin.set_fact:
     k8s_media_volumes: >-
       {%- set volumes = [] -%}

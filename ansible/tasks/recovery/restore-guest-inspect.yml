@@ -111,7 +111,7 @@
   register: _rg_artifact_config
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _rg_execute | bool
 
 - name: Require artifact credentials and decryption material
@@ -136,7 +136,7 @@
   delegate_to: "{{ _rg_target_node }}"
   register: _rg_existing_config
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _rg_destination == 'existing'
 

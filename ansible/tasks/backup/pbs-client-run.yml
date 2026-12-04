@@ -77,7 +77,7 @@
       register: _pbs_client_run_result
       failed_when: false
       changed_when: pbs_client_changes | default(false) | bool
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
   always:
     - name: PBS client | Remove this run's script directory
       ansible.builtin.file:
@@ -98,4 +98,4 @@
 - name: PBS client | Publish the client output
   ansible.builtin.set_fact:
     pbs_client_output: "{{ _pbs_client_run_result.stdout | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

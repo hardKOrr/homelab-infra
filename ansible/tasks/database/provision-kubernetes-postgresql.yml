@@ -28,7 +28,7 @@
       {% endif %}
       SELECT 'CREATE DATABASE {{ _kpg_name }} OWNER {{ _kpg_role }}'
         WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '{{ _kpg_name }}') \gexec
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database | Create the requested extensions in the application database
   ansible.builtin.include_tasks: backend-psql.yml
@@ -43,4 +43,4 @@
       CREATE EXTENSION IF NOT EXISTS earthdistance CASCADE;
       {% endif %}
   when: database_provision_config.extensions | default([]) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -10,7 +10,7 @@
 - name: Decommission | Select the instance for namespace removal
   ansible.builtin.set_fact:
     instance: "{{ decommission_app.instance }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Decommission | Preserve independently retained Kubernetes volumes
   when: app_config.hosting.method | default('') == 'kubernetes'

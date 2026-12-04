@@ -250,7 +250,7 @@
       ansible.builtin.set_fact:
         k8s_cluster_token: >-
           {{ hostvars[hostvars['localhost'].k8s_first_node].k3s_node_token | default('') }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
   tasks:
     - name: Install k3s
@@ -383,7 +383,7 @@
       delegate_to: "{{ hostvars['localhost'].k8s_first_node }}"
       become: true
       register: _k3s_kubeconfig_raw
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # The file k3s writes points at 127.0.0.1, which is correct on the node and useless
     # anywhere else. The stored copy is addressed at the founding node so it works from
@@ -400,7 +400,7 @@
         vault_item_secret_fields:
           - join_token
           - kubeconfig
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Topology only — addresses, the ingress VIP, the storage class and the failure-domain
     # mode. No credential goes into generated facts; consumers read the kubeconfig from

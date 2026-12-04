@@ -206,7 +206,7 @@
       ansible.builtin.set_fact:
         homelabinfra_infra: "{{ hostvars['localhost'].homelabinfra_infra }}"
         homelabinfra_vault: "{{ hostvars['localhost'].homelabinfra_vault }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # The role sets the generic completion fact only once its restore and health check are
     # done, so the notification and degradation gate below cover every Docker or native role.
@@ -317,7 +317,7 @@
           environment:
             ANSIBLE_CONFIG: "{{ playbook_dir }}/../../ansible.cfg"
             HOMELABINFRA_VAULT_FILE: "{{ _ra_reconcile_vault.path }}"
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           changed_when: true
       always:
         - name: Remove the reconciliation snapshot
