@@ -120,6 +120,6 @@ for i in "${!all_suites[@]}"; do
     [ $(( i % shard_n + 1 )) -eq "$shard_k" ] && suites+=("${all_suites[$i]}")
 done
 echo "Running ${#suites[@]} of ${#all_suites[@]} logic suites (shard $shard) with $jobs parallel job(s)."
-printf '%s\n' "${suites[@]}" | xargs -P "$jobs" -I{} bash -c 'gate_suite_one "$@"' _ {}
+printf '%s\0' "${suites[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'gate_suite_one "$@"' _ {}
 gate_report "${suites[@]}"
 exit $rc

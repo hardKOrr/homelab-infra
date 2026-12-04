@@ -4,7 +4,7 @@ A proof is a `test-*.py` or `test-*.sh` file that shows one work item does what 
 `gate/proofs/active` lists the proofs the test gate runs now, one path per line relative to
 the repository root (blank lines and `#` lines are ignored); lint rejects an entry that is
 not such a file inside this directory. A proof finds the repository root with
-`repo_root` from [`gate/repo_root.py`](../repo_root.py), whatever its depth.
+`ROOT` from [`gate/repo_root.py`](../repo_root.py), whatever its depth; the import snippet is in that file.
 
 - A worker writes proofs of its work in `gate/proofs/<work-item>/`; the existing suites
   migrated by #1033 use `gate/proofs/<app>/`.

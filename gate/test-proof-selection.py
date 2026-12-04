@@ -17,9 +17,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from repo_root import repo_root  # noqa: E402
-
-ROOT = repo_root(__file__)
+from repo_root import ROOT  # noqa: E402
 SHARDS = 3
 
 
@@ -36,6 +34,16 @@ def build(tmp: Path) -> Path:
     (tree / "gate/test-perm.sh").write_text("#!/bin/bash\n" + marker)
     for name in ("a", "b", "c", "d"):
         (tree / f"gate/proofs/w1/test-{name}.sh").write_text("#!/bin/bash\n" + marker)
+    (tree / "gate/proofs/w1/test-owner's.sh").write_text("#!/bin/bash\n" + marker)
+    (tree / "gate/proofs/gate").mkdir()
+    shutil.copy(ROOT / "gate/repo_root.py", tree / "gate/repo_root.py")
+    (tree / "gate/proofs/gate/test-nested.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents"
+        ' if (p / "repo_root.py").is_file())))\n'
+        "from repo_root import ROOT\n"
+        f"assert (ROOT / 'gate/test.sh').is_file(), ROOT\n"
+        "open(__import__('os').environ['RUNLOG'], 'a').write('nested\\n')\n")
     (tree / "gate/proofs/w1/test-bad.sh").write_text("#!/bin/bash\n" + marker + "exit 1\n")
     (tree / "gate/proofs/w1/notes.txt").write_text("x\n")
     (tree / "outside.sh").write_text("#!/bin/bash\n")
@@ -87,11 +95,12 @@ def main() -> int:
         (tree / "gate/proofs/active").unlink()
         expect(check(tree).returncode == 0, "missing active passes lint")
 
-        dup = ("gate/proofs/w1/test-a.sh\n# c\n\ngate/proofs/w1/test-b.sh\n"
+        dup = ("gate/proofs/w1/test-owner's.sh\ngate/proofs/gate/test-nested.py\ngate/proofs/w1/test-a.sh\n# c\n\ngate/proofs/w1/test-b.sh\n"
                "gate/proofs/w1/../w1/test-a.sh\ngate/proofs/w1/test-c.sh\n"
                "gate/proofs/w1/test-d.sh\ngate/proofs/w1/test-b.sh\n")
         codes, ran = run_all(tree, dup, tmp)
-        want = sorted([perm] + [f"gate/proofs/w1/test-{n}.sh" for n in "abcd"])
+        want = sorted([perm, "gate/proofs/w1/test-owner's.sh", "nested"]
+                      + [f"gate/proofs/w1/test-{n}.sh" for n in "abcd"])
         expect(set(codes) == {0} and ran == want, f"each proof once across shards: {codes} {ran}")
 
         invalid = ["gate/proofs/w1/missing.sh", "gate/proofs/w1/notes.txt", "outside.sh",

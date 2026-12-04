@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from repo_root import repo_root  # noqa: E402
+from repo_root import ROOT  # noqa: E402
 
 
 def entries(root: Path):
@@ -38,7 +38,7 @@ def entries(root: Path):
 
 def main(argv: list[str]) -> int:
     mode = argv[1] if len(argv) > 1 else ""
-    root = Path(argv[2]).resolve() if len(argv) > 2 else repo_root(__file__)
+    root = Path(argv[2]).resolve() if len(argv) > 2 else ROOT
     if mode == "list":
         seen = set()
         for _, _, path, error in entries(root):
