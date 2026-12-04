@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import copy
 import re
+import shlex
 import sys
 import uuid
 from pathlib import Path
@@ -545,6 +546,26 @@ def classify() -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     return groups, names, templates
 
 
+def check_option_transport(job: dict, filename: str) -> None:
+    for command in job.get("sequence", {}).get("commands", []):
+        for field in ("script", "scriptargs", "exec"):
+            script = command.get(field, "")
+            if re.search(r"@option\.[^@\n]+@|\$\{option\.[^}\n]+}", script):
+                raise ValueError(f"{filename}: read job options from RD_OPTION_*")
+            if "lab-run" not in script:
+                continue
+            lexer = shlex.shlex(script, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            if any(
+                token == "-e" or token.startswith(("-e@", "--extra-vars"))
+                or re.match(r"-e[^=]*=", token)
+                for token in lexer
+            ):
+                raise ValueError(
+                    f"{filename}: use lab-run --option or --instance-option for job variables"
+                )
+
+
 def check_tree(job_directory: Path) -> None:
     groups, names, templates = classify()
     applications = load_applications()
@@ -627,6 +648,7 @@ def render(job_path: Path) -> list[dict]:
             set_application_options(jobs[0], app, estate_context())
 
     for job in jobs:
+        check_option_transport(job, job_path.name)
         scripts = "\n".join(
             command.get("script", "")
             for command in job.get("sequence", {}).get("commands", [])

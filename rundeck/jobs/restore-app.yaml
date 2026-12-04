@@ -94,35 +94,33 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "app=%SLUG%")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
           if [ -n "${RD_OPTION_METHOD:-}" ]; then
-            ARGS+=(-e "method=$RD_OPTION_METHOD")
+            ARGS+=(--option method "$RD_OPTION_METHOD")
           fi
           : "${RD_OPTION_DESTINATION:?destination is required}"
-          ARGS+=(-e "destination=$RD_OPTION_DESTINATION")
+          ARGS+=(--option destination "$RD_OPTION_DESTINATION")
           if [ -n "${RD_OPTION_TARGET:-}" ]; then
-            ARGS+=(-e "target=$RD_OPTION_TARGET")
+            ARGS+=(--instance-option target "$RD_OPTION_TARGET")
           fi
           if [ -n "${RD_OPTION_RECOVERY_POINT:-}" ]; then
-            ARGS+=(-e "recovery_point=$RD_OPTION_RECOVERY_POINT")
+            ARGS+=(--option recovery_point "$RD_OPTION_RECOVERY_POINT")
           fi
           if [ -n "${RD_OPTION_BACKUP_DATASTORE:-}" ]; then
-            ARGS+=(-e "backup_datastore=$RD_OPTION_BACKUP_DATASTORE")
+            ARGS+=(--option backup_datastore "$RD_OPTION_BACKUP_DATASTORE")
           fi
           if [ -n "${RD_OPTION_PRE_RESTORE_POINT:-}" ]; then
-            ARGS+=(-e "pre_restore_point=$RD_OPTION_PRE_RESTORE_POINT")
+            ARGS+=(--option pre_restore_point "$RD_OPTION_PRE_RESTORE_POINT")
           fi
           # Keep the old option additive for callers and imported jobs during transition.
           if [ -n "${RD_OPTION_SNAPSHOT:-}" ]; then
-            ARGS+=(-e "snapshot=$RD_OPTION_SNAPSHOT")
+            ARGS+=(--option snapshot "$RD_OPTION_SNAPSHOT")
           fi
           : "${RD_OPTION_OVERWRITE:?overwrite is required}"
-          ARGS+=(-e "overwrite=$RD_OPTION_OVERWRITE")
+          ARGS+=(--option overwrite "$RD_OPTION_OVERWRITE")
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.

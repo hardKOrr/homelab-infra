@@ -2,7 +2,7 @@
 # lab-run.sh — the one entry point every Rundeck job step calls.
 #
 #   lab-run playbooks/bootstrap.yml
-#   lab-run playbooks/apps/remove.yml -e instance=radarr -e delete_data=false
+#   lab-run playbooks/apps/remove.yml --instance-option instance radarr --option delete_data false
 #
 # It does, in order:
 #   1. resolves the checkout, the ansible venv and the tracked branch from
@@ -16,7 +16,8 @@
 #   5. runs ansible-playbook through with-proxmox-env.sh, which exports the
 #      PROXMOX_API_* environment the community.proxmox dynamic inventory reads
 #
-# Job files therefore carry a playbook name and its arguments and nothing else.
+# Job files pass literal strings with --option <var> <value> or, for names
+# validated before preflight, --instance-option <var> <value>.
 # Path policy lives here, in one file: the lesson of commit 059316a,
 # where one wrapper bug failed all 15 jobs identically and one wrapper fix
 # repaired them all.
@@ -67,6 +68,32 @@ die() { printf '\033[1;31m[lab-run] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 _lab_source="$(readlink -f -- "${BASH_SOURCE[0]}")"
 _self_repo="$(cd -- "$(dirname -- "$_lab_source")/../.." && pwd -P)"
 
+playbook="$1"; shift
+_lab_options=()
+_lab_ansible_args=()
+_lab_arg_app=""
+_lab_arg_instance=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --option|--instance-option)
+      [ "$#" -ge 3 ] || die "$1 requires a variable name and a value"
+      _lab_options+=("$1" "$2" "$3")
+      case "$2" in
+        app) _lab_arg_app="$3" ;;
+        instance) _lab_arg_instance="$3" ;;
+      esac
+      shift 3 ;;
+    *)
+      # Keep recognizing the original CLI form for the Caddy recovery path.
+      case "$1" in
+        app=*) _lab_arg_app="${1#app=}" ;;
+        instance=*) _lab_arg_instance="${1#instance=}" ;;
+      esac
+      _lab_ansible_args+=("$1")
+      shift ;;
+  esac
+done
+
 # ── Resolve configuration ─────────────────────────────────────────────────────
 # The env file is written once at bootstrap and is the only place a path lives on
 # the host. Values already in the environment win, so a job or an operator can
@@ -95,6 +122,14 @@ if [ -r "$LAB_ENV_FILE" ]; then
     _key="${_line%%=*}"
     [ -n "${!_key:-}" ] || eval "export $_line"
   done <<< "$_lab_tls_env"
+fi
+
+_lab_option_args=()
+if [ "${#_lab_options[@]}" -gt 0 ]; then
+  _lab_option_python="${LAB_VENV:-/opt/homelab-ansible}/bin/python3"
+  [ -x "$_lab_option_python" ] || _lab_option_python=python3
+  _lab_option_vars="$(cd "$_self_repo/ansible" && "$_lab_option_python" -m scripts.job_options "${_lab_options[@]}")" || exit 1
+  _lab_option_args=(--extra-vars "$_lab_option_vars")
 fi
 
 # These files are a bounded Seed-mode bridge only. After the marker exists they are never
@@ -190,7 +225,6 @@ fi
 cd "$LAB_REPO/ansible"
 
 # ── Seed/cutover guard and Vaultwarden preflight ──
-playbook="$1"
 _lab_seed_allowed=0
 _lab_recovery=0
 case "$playbook" in
@@ -209,13 +243,6 @@ _lab_edge_run=0
 case "$playbook" in
   playbooks/apps/caddy.yml) _lab_edge_run=1 ;;
   playbooks/apps/remove.yml)
-    _lab_arg_app=""; _lab_arg_instance=""
-    for _arg in "${@:2}"; do
-      case "$_arg" in
-        app=*) _lab_arg_app="${_arg#app=}" ;;
-        instance=*) _lab_arg_instance="${_arg#instance=}" ;;
-      esac
-    done
     if [ "${_lab_arg_app:-$_lab_arg_instance}" = caddy ]; then _lab_edge_run=1; fi ;;
 esac
 
@@ -492,15 +519,15 @@ _lab_refresh_instance_lists() {
 _lab_refresh_instance_lists
 
 # ── Run ───────────────────────────────────────────────────────────────────────
-playbook="$1"; shift
 [ -f "$playbook" ] || die "playbook not found: $LAB_REPO/ansible/$playbook"
 
-log_detail "ansible-playbook $playbook $*"
+log_detail "ansible-playbook $playbook ${_lab_ansible_args[*]}"
 # Recovery runs without the Proxmox wrapper for the same reason it runs without the
 # doctor: it reaches no Proxmox API and cannot resolve a token when the vault is down,
 # which is when it runs. Every other playbook goes through the wrapper, which resolves
 # the connection and fails loudly if it cannot.
 _lab_run_status=0
+set -- "${_lab_ansible_args[@]}" "${_lab_option_args[@]}"
 if [ "$_lab_recovery" = "1" ]; then
   "$ANSIBLE_PLAYBOOK" -i inventory/ "$playbook" "$@" || _lab_run_status=$?
 elif [ -n "$_vault_tmp" ]; then

@@ -46,17 +46,15 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           #
           # `stack` is not an option: the playbook resolves the effective instance config,
           # including a per-instance stack override, through resolve-app-target.yml.
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "container=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "app=%SLUG%")
+          ARGS+=(--instance-option container "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
           if [ -n "${RD_OPTION_IMAGE_TAG:-}" ]; then
-            ARGS+=(-e "image_tag=$RD_OPTION_IMAGE_TAG")
+            ARGS+=(--option image_tag "$RD_OPTION_IMAGE_TAG")
           fi
 
           # lab-run runs config-doctor and execs

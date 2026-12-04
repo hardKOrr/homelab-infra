@@ -28,4 +28,4 @@
           #!/bin/bash
           set -euo pipefail
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          exec lab-run playbooks/apps/opnsense.yml -e "instance=$RD_OPTION_INSTANCE"
+          exec lab-run playbooks/apps/opnsense.yml --instance-option instance "$RD_OPTION_INSTANCE"

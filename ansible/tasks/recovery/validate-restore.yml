@@ -55,8 +55,8 @@
 - name: Recovery | Assert instance names are safe and exact
   ansible.builtin.assert:
     that:
-      - recovery_source_instance | string is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
-      - recovery_target_instance | string is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - recovery_source_instance is valid_instance_name
+      - recovery_target_instance is valid_instance_name
     fail_msg: >-
       Restore source and target names must use letters, digits, '.', '_' or '-' and must
       start with a letter or digit; no derived or partial target is accepted.

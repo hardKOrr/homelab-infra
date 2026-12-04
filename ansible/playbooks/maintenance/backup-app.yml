@@ -44,7 +44,7 @@
 
     - name: Assert instance name is provided
       ansible.builtin.assert:
-        that: instance is defined and instance | length > 0
+        that: instance is defined and instance is valid_instance_name
         fail_msg: "Provide the instance to back up: -e instance=mixpost"
 
     - name: Publish the application backup dispatch across plays

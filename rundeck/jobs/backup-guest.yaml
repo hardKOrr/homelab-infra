@@ -55,6 +55,6 @@
           #!/bin/bash
           set -euo pipefail
           exec lab-run playbooks/maintenance/backup-guest.yml \
-            -e "method=${RD_OPTION_METHOD:?method is required}" \
-            -e "vmid=${RD_OPTION_VMID:?vmid is required}" \
-            -e "backup_storage=${RD_OPTION_BACKUP_STORAGE:?backup storage is required}"
+            --option method "${RD_OPTION_METHOD:?method is required}" \
+            --option vmid "${RD_OPTION_VMID:?vmid is required}" \
+            --option backup_storage "${RD_OPTION_BACKUP_STORAGE:?backup storage is required}"

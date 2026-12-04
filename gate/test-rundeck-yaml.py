@@ -149,8 +149,8 @@ def check_jobs_and_instances(work):
     )
     rollback_script = rollback_radarr["sequence"]["commands"][0]["script"]
     assert (
-        "app=radarr" in rollback_script and "stack=" not in rollback_script
-    ), "'app=radarr' in rollback_script and 'stack=' not in rollback_script"
+        '--option app "radarr"' in rollback_script and "--option stack " not in rollback_script
+    ), "Rollback must carry the catalog app and resolve its stack from config"
     # Restart and Tail work on Kubernetes, so a Kubernetes-default app has them; the k3s
     # cluster is node VMs, not one guest, and an ISO appliance has no guest interface.
     restart_names = {
@@ -174,7 +174,7 @@ def check_jobs_and_instances(work):
         assert job["uuid"] == job["id"] == entry["deploy_uuid"], slug
         script = job["sequence"]["commands"][0]["script"]
         assert f"lab-run playbooks/apps/{slug}.yml" in script, slug
-        assert '"instance=$RD_OPTION_INSTANCE"' in script, slug
+        assert '--instance-option instance "$RD_OPTION_INSTANCE"' in script, slug
     multi_estate.write_text(
         "domains:\n  personal: {domain: personal.example.test}\n  foxglove: {domain: foxglove.example.test}\n",
         encoding="utf-8",

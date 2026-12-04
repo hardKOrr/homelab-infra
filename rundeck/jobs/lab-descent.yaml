@@ -65,17 +65,15 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           ARGS=()
-          ARGS+=(-e "disarm=${RD_OPTION_DISARM:-false}")
-          ARGS+=(-e "stagger=${RD_OPTION_STAGGER:-15}")
-          ARGS+=(-e "drain=${RD_OPTION_DRAIN:-180}")
+          ARGS+=(--option disarm "${RD_OPTION_DISARM:-false}")
+          ARGS+=(--option stagger "${RD_OPTION_STAGGER:-15}")
+          ARGS+=(--option drain "${RD_OPTION_DRAIN:-180}")
           # `if` rather than `[ ... ] && ...`: under `set -e` a failing test at the end
           # of an && list exits the whole step, so an empty optional field would abort
           # the job instead of simply being left out.
-          if [ -n "${RD_OPTION_CONFIRM:-}" ]; then ARGS+=(-e "confirm=$RD_OPTION_CONFIRM"); fi
-          if [ -n "${RD_OPTION_AT:-}" ]; then ARGS+=(-e "at=$RD_OPTION_AT"); fi
+          if [ -n "${RD_OPTION_CONFIRM:-}" ]; then ARGS+=(--option confirm "$RD_OPTION_CONFIRM"); fi
+          if [ -n "${RD_OPTION_AT:-}" ]; then ARGS+=(--option at "$RD_OPTION_AT"); fi
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.

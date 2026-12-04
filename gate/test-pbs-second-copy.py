@@ -135,8 +135,7 @@ backup_datastore_option = next(
 )
 assert backup_datastore_option["required"] is False
 restore_script = restore_job["sequence"]["commands"][0]["script"]
-assert "RD_OPTION_BACKUP_DATASTORE" in restore_script
-assert 'backup_datastore=$RD_OPTION_BACKUP_DATASTORE' in restore_script
+assert '--option backup_datastore "$RD_OPTION_BACKUP_DATASTORE"' in restore_script
 
 restore_guest_job = load_yaml("rundeck/jobs/restore-guest.yaml")[0]
 guest_storage = next(

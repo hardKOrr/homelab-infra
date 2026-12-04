@@ -34,5 +34,5 @@
           : "${RD_OPTION_LOG_PATH:?log_path is required}"
           : "${RD_OPTION_PLEX_LOG_HOST:?plex_log_host is required}"
           exec lab-run playbooks/stacks/troubleshoot-plex-client.yml \
-            -e "plex_log_path=$RD_OPTION_LOG_PATH" \
-            -e "plex_log_host=$RD_OPTION_PLEX_LOG_HOST"
+            --option plex_log_path "$RD_OPTION_LOG_PATH" \
+            --option plex_log_host "$RD_OPTION_PLEX_LOG_HOST"

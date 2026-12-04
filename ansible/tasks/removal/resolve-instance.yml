@@ -10,7 +10,7 @@
 
 - name: Assert instance name provided
   ansible.builtin.assert:
-    that: instance is defined and instance | length > 0
+    that: instance is defined and instance is valid_instance_name
     fail_msg: "Pass the app instance name: -e instance=<name> (e.g. radarr-4k)"
 
 - name: Load the app config

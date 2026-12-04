@@ -280,7 +280,9 @@ def check_edge_copy(work: Path) -> None:
     lab_run = ["bash", str(repo / "ansible" / "scripts" / "lab-run.sh")]
 
     for args in (["playbooks/apps/caddy.yml", "-e", "instance=caddy"],
-                 ["playbooks/apps/remove.yml", "-e", "instance=edge", "-e", "app=caddy"]):
+                 ["playbooks/apps/remove.yml", "-e", "instance=edge", "-e", "app=caddy"],
+                 ["playbooks/apps/remove.yml", "--instance-option", "instance", "edge",
+                  "--option", "app", "caddy"]):
         if record.exists():
             record.unlink()
         result = run(lab_run + args, env)

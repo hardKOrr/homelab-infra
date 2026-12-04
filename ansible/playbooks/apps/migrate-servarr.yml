@@ -136,9 +136,9 @@
     - name: Read the source app's root folders
       ansible.builtin.shell: |
         set -euo pipefail
-        key=$(grep -o '<ApiKey>[^<]*</ApiKey>' "{{ source_config_path }}/config.xml" \
+        key=$(grep -o '<ApiKey>[^<]*</ApiKey>' -- {{ (source_config_path ~ "/config.xml") | quote }} \
               | sed 's/<[^>]*>//g')
-        port=$(grep -o '<Port>[^<]*</Port>' "{{ source_config_path }}/config.xml" \
+        port=$(grep -o '<Port>[^<]*</Port>' -- {{ (source_config_path ~ "/config.xml") | quote }} \
                | sed 's/<[^>]*>//g' | head -1)
         curl -sf -H "X-Api-Key: $key" \
           "http://localhost:${port}/api/v3/rootfolder" 2>/dev/null \
@@ -174,7 +174,7 @@
     - name: Read the port the source app serves on
       ansible.builtin.shell: |
         set -euo pipefail
-        grep -o '<Port>[^<]*</Port>' "{{ source_config_path }}/config.xml" \
+        grep -o '<Port>[^<]*</Port>' -- {{ (source_config_path ~ "/config.xml") | quote }} \
           | sed 's/<[^>]*>//g' | head -1
       args:
         executable: /bin/bash

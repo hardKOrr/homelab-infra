@@ -44,11 +44,9 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           : "${RD_OPTION_INSTANCE:?instance is required}"
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.
           exec lab-run playbooks/apps/%SLUG%.yml \
-            -e "instance=$RD_OPTION_INSTANCE" \
-            -e "recovery_isolated=${RD_OPTION_RECOVERY_ISOLATED:-false}"
+            --instance-option instance "$RD_OPTION_INSTANCE" \
+            --option recovery_isolated "${RD_OPTION_RECOVERY_ISOLATED:-false}"

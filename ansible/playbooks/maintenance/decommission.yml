@@ -6,6 +6,23 @@
   become: false
   gather_facts: false
   pre_tasks:
+    - name: Decommission | Read the private operator request
+      ansible.builtin.include_vars:
+        file: "{{ decommission_request_file }}"
+        name: _dc_request
+      when: decommission_request_file is defined
+
+    - name: Decommission | Use only the request fields the playbook accepts
+      ansible.builtin.set_fact:
+        decommission_phase: "{{ _dc_request.decommission_phase | default('plan') }}"
+        decommission_node: "{{ _dc_request.decommission_node }}"
+        decommission_runner_vmid: "{{ _dc_request.decommission_runner_vmid }}"
+        decommission_apps: "{{ _dc_request.decommission_apps }}"
+        decommission_confirmation: "{{ _dc_request.decommission_confirmation | default('') }}"
+        decommission_retention: "{{ _dc_request.decommission_retention | default('') }}"
+      when: decommission_request_file is defined
+      no_log: true
+
     - name: Decommission | Load platform configuration
       ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
 
@@ -27,6 +44,13 @@
           - decommission_apps is not mapping
         fail_msg: Supply the creation node, exact runner VMID, and complete app/instance declaration in a private extra-vars file.
 
+    - name: Decommission | Validate consumer coverage before any unwiring
+      ansible.builtin.assert:
+        that:
+          - item.instance is valid_instance_name
+          - item.app is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+      loop: "{{ decommission_apps }}"
+
   tasks:
     - name: Decommission | Collect read-only ownership plan
       ansible.builtin.script:
@@ -43,13 +67,6 @@
     - name: Decommission | Bind consumer declarations to the private plan
       ansible.builtin.set_fact:
         _dc_manifest: "{{ (_dc_plan.stdout | from_json).plan | combine({'consumers': decommission_apps}, recursive=True) }}"
-
-    - name: Decommission | Validate consumer coverage before any unwiring
-      ansible.builtin.assert:
-        that:
-          - item.instance is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
-          - item.app is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
-      loop: "{{ decommission_apps }}"
 
     - name: Decommission | Require every recorded workload to have an explicit declaration
       ansible.builtin.assert:

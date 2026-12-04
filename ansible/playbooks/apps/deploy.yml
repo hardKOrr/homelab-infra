@@ -36,7 +36,7 @@
       ansible.builtin.assert:
         that:
           - app is defined and app is match('^[a-z0-9-]+$')
-          - instance is defined and instance is match('^[A-Za-z0-9_.-]+$')
+          - instance is defined and instance is valid_instance_name
         fail_msg: >-
           Provide the app and a safe instance name: -e instance=<name>, through
           playbooks/apps/<app>.yml or with -e app=<app>.

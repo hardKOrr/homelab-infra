@@ -15,7 +15,7 @@
       ansible.builtin.assert:
         that:
           - instance is defined
-          - (instance | default('')) is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          - (instance | default('')) is valid_instance_name
           - confirm | default('') == 'REMOVE-K3S-CLUSTER'
         fail_msg: >-
           Select a cluster instance and set confirm=REMOVE-K3S-CLUSTER. Remove permanently

@@ -38,4 +38,4 @@
           set -euo pipefail
           export LAB_SEED_MODE=1
           exec lab-run playbooks/maintenance/vaultwarden-recovery.yml \
-            -e vault_recovery_confirm='@option.confirm@'
+            --option vault_recovery_confirm "${RD_OPTION_CONFIRM:?confirm is required}"

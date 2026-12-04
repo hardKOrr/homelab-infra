@@ -47,14 +47,12 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "app=%SLUG%")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
           : "${RD_OPTION_LINES:?lines is required}"
-          ARGS+=(-e "lines=$RD_OPTION_LINES")
+          ARGS+=(--option lines "$RD_OPTION_LINES")
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.

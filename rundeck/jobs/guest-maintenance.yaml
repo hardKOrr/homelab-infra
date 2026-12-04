@@ -56,11 +56,9 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           ARGS=()
-          ARGS+=(-e "dry_run=${RD_OPTION_DRY_RUN:-false}")
-          ARGS+=(-e "force=${RD_OPTION_FORCE:-false}")
+          ARGS+=(--option dry_run "${RD_OPTION_DRY_RUN:-false}")
+          ARGS+=(--option force "${RD_OPTION_FORCE:-false}")
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.
