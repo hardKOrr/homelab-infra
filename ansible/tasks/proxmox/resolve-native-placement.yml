@@ -121,6 +121,7 @@
            'node': _native_guest_node,
            'storage': _native_guest_storage
          }}, recursive=True) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Native guest | Refuse a guest type change for an existing instance
   ansible.builtin.assert:

@@ -10,6 +10,7 @@
   delegate_to: "{{ pdm_config.proxmox.node }}"
   register: _pdm_host_firewall_current_read
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PDM host firewall | Select current rule at the saved position
   ansible.builtin.set_fact:
@@ -18,6 +19,7 @@
          | selectattr('pos', 'defined')
          | selectattr('pos', 'equalto', pdm_firewall_owned_rule.pos | int)
          | list }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PDM host firewall | Verify rule is still owned before deleting
   ansible.builtin.assert:
@@ -37,3 +39,4 @@
             if _pdm_host_firewall_current_rule[0].digest | default('') | length > 0 else []) }}
   delegate_to: "{{ pdm_config.proxmox.node }}"
   changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

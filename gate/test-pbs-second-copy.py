@@ -113,7 +113,7 @@ assert remove_stale_uri["body"] == {"delete": "{{ item }}"}
 assert remove_stale_keep["loop"] == "{{ _pbs_second_copy_stale_keep_keys }}"
 create_sync = task(copy_tasks, "PBS second copy | Create scheduled local sync job")
 assert "config/sync" in create_sync["ansible.builtin.uri"]["url"]
-assert create_sync["no_log"] is True
+assert "homelabinfra_no_log" in str(create_sync["no_log"])
 identity_guard = task(copy_tasks, "PBS second copy | Validate local sync-job identity")
 assert "remote" in str(identity_guard["ansible.builtin.assert"]["that"])
 assert task(copy_tasks, "PBS second copy | Create datastore")

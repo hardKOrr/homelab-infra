@@ -307,6 +307,7 @@
   ansible.builtin.set_fact:
     _fw_base_rules_backup_id: "{{ _fw_base_rules_backup_list.json['items'][0].id }}"
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_rules_changed | bool
 
 - name: Firewall base | Reconcile owned aliases and rules with backup rollback
@@ -348,6 +349,7 @@
   ansible.builtin.set_fact:
     _fw_base_legacy_backup_id: "{{ _fw_base_legacy_backup_list.json['items'][0].id }}"
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_legacy_changed | bool
 
 - name: Firewall base | Delete legacy rules after owned rules verify

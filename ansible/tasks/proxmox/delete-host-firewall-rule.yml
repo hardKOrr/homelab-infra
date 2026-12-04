@@ -84,3 +84,4 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_delete_result
   changed_when: (_pve_fw_delete_result.stdout | from_json).deleted | bool
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

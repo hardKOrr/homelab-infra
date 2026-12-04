@@ -178,7 +178,7 @@ assert "avoid_vmid_source_ip == avoid_vmid_current_ip" in str(
 assert "recursive=True" in str(
     task(avoid_vmid_tasks, "PBS VMID | Set the free ID in config")["ansible.builtin.set_fact"]
 )
-assert task(avoid_vmid_tasks, "PBS VMID | Find a free ID for an IP-derived collision")["no_log"] is True
+assert "homelabinfra_no_log" in str(task(avoid_vmid_tasks, "PBS VMID | Find a free ID for an IP-derived collision").get("no_log"))
 vmid_helper = ROOT / "ansible/files/proxmox/find-free-vmid.py"
 vmid_spec = importlib.util.spec_from_file_location("find_free_vmid", vmid_helper)
 find_free_vmid = importlib.util.module_from_spec(vmid_spec)
@@ -195,7 +195,7 @@ assert any("_pbs_disk_source_vmid" in arg for arg in allocate_argv)
 assert "vm-{{ _pbs_disk_source_vmid }}-disk-{{ _pbs_disk_index }}" in allocate_argv
 active_config = task(ensure_disk, "PBS disk | Read active target VM configuration from PVE")
 assert active_config["ansible.builtin.command"]["argv"][-1] == "--current"
-assert active_config["no_log"] is True
+assert "homelabinfra_no_log" in str(active_config.get("no_log"))
 assert "_pbs_disk_restart_required" in str(task(ensure_disk, "PBS disk | Find the exact retained volume")["ansible.builtin.set_fact"])
 disk_identity_guard = task(ensure_disk, "PBS disk | Validate the retained volume declaration")
 assert "pbs_disk_config.source_vmid is defined" in str(disk_identity_guard["ansible.builtin.assert"]["that"])
@@ -336,7 +336,7 @@ assert running_backups["ansible.builtin.command"]["argv"] == [
     "pvesh", "get", "/cluster/tasks", "--output-format", "json"
 ]
 assert running_backups["delegate_to"] == "{{ homelabinfra_config.proxmox.node }}"
-assert running_backups["no_log"] is True
+assert "homelabinfra_no_log" in str(running_backups.get("no_log"))
 assert running_backups["changed_when"] is False
 assert running_backups["failed_when"] is False
 assert running_backups["become"] is False
@@ -346,7 +346,7 @@ assert "_pbs_backup_tasks_before_storage_replacement.rc" in str(query_guard["ans
 assert "error_class" in query_guard["ansible.builtin.assert"]["fail_msg"]
 running_tasks = task(configure, "PBS | Resolve running PVE backup tasks before replacing the storage entry")
 assert "selectattr('type', 'equalto', 'vzdump')" in str(running_tasks["ansible.builtin.set_fact"])
-assert running_tasks["no_log"] is True
+assert "homelabinfra_no_log" in str(running_tasks.get("no_log"))
 active_backup_guard = task(configure, "PBS | Refuse to replace the storage entry during a backup")
 assert "_pbs_running_backup_tasks | length == 0" in str(active_backup_guard["ansible.builtin.assert"]["that"])
 remove_old_storage = task(configure, "PBS | Remove the old PVE storage endpoint")

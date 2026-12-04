@@ -29,6 +29,7 @@
   delegate_to: "{{ proxmox_ha_node }}"
   register: _proxmox_ha_vm_config_raw
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: VM HA | Resolve the live VM ownership tags
   ansible.builtin.set_fact:
@@ -36,6 +37,7 @@
     _proxmox_ha_vm_tags: >-
       {{ (_proxmox_ha_vm_config_raw.stdout | from_json).tags | default('', true)
          | split(';') | reject('equalto', '') | list }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: VM HA | Require the exact lab-owned VM
   ansible.builtin.assert:
@@ -57,6 +59,7 @@
   delegate_to: "{{ proxmox_ha_node }}"
   register: _proxmox_ha_storage_raw
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: proxmox_ha_enabled | default(false) | bool
 
 - name: VM HA | Resolve the VM disks
@@ -67,6 +70,7 @@
          | rejectattr('value', 'match', '^none(?:,|$)')
          | rejectattr('value', 'search', '(^|,)(cdrom|media=cdrom)(,|$)') | list }}
     _proxmox_ha_storage: "{{ _proxmox_ha_storage_raw.stdout | from_json }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: proxmox_ha_enabled | default(false) | bool
 
 - name: VM HA | Require each VM disk to use configured shared storage
@@ -106,6 +110,7 @@
   delegate_to: "{{ proxmox_ha_node }}"
   register: _proxmox_ha_resources_raw
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: VM HA | Resolve this VM's HA resource
   ansible.builtin.set_fact:
@@ -116,6 +121,7 @@
       {{ (_proxmox_ha_resources_raw.stdout | from_json
           | selectattr('sid', 'equalto', 'vm:' ~ (proxmox_ha_vmid | string))
           | list | first | default({})) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: VM HA | Refuse to take over an HA resource owned elsewhere
   ansible.builtin.assert:
@@ -198,6 +204,7 @@
   delegate_to: "{{ proxmox_ha_node }}"
   register: _proxmox_ha_resources_after_raw
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: >-
     (proxmox_ha_enabled | default(false) | bool)
     or (_proxmox_ha_resource.comment | default('') == _proxmox_ha_owner_comment)

@@ -115,6 +115,7 @@
       {% endraw %}
               If a container broke after this update, run the "Rollback Container" job with the container name and its previous image tag.
       {% endif %}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Watchtower | Start via docker compose
   community.docker.docker_compose_v2:

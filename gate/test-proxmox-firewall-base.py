@@ -188,7 +188,7 @@ def api_health_check_uses_configured_token():
               "homelabinfra_config.proxmox.api_user",
               "homelabinfra_config.proxmox.api_token_id",
               "homelabinfra_config.proxmox.api_token_secret")), True)
-    check("API token is hidden from Ansible output", uri_tasks[0].get("no_log"), True)
+    check("API token is hidden from Ansible output", "homelabinfra_no_log" in str(uri_tasks[0].get("no_log")), True)
 
 
 def quorum_guard_accepts_aligned_output():

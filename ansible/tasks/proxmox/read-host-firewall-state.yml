@@ -10,6 +10,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_cluster_options_read
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Read datacenter rules
   ansible.builtin.command:
@@ -22,6 +23,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_cluster_rules_read
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Read node rules
   ansible.builtin.command:
@@ -37,6 +39,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_node_rules_read
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Read node options
   ansible.builtin.command:
@@ -52,6 +55,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _pve_fw_node_options_read
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Assemble current node rules
   ansible.builtin.set_fact:
@@ -63,6 +67,7 @@
       {%- set _ = result.update({item.item: item.stdout | from_json}) -%}
       {%- endfor -%}
       {{ result | to_json }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Assemble current node options
   ansible.builtin.set_fact:
@@ -74,8 +79,10 @@
       {%- set _ = result.update({item.item: item.stdout | from_json}) -%}
       {%- endfor -%}
       {{ result | to_json }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Proxmox host firewall | Save current datacenter state
   ansible.builtin.set_fact:
     _pve_fw_cluster_options: "{{ _pve_fw_cluster_options_read.stdout | from_json }}"
     _pve_fw_cluster_rules: "{{ _pve_fw_cluster_rules_read.stdout | from_json }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

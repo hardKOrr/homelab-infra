@@ -386,6 +386,7 @@
   changed_when: false
   failed_when: false
   become: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_storage_endpoint_changed | bool
 
 - name: PBS | Require the PVE backup task query to succeed
@@ -414,6 +415,7 @@
       {{ _pbs_backup_tasks_before_storage_replacement.stdout | from_json
          | selectattr('type', 'equalto', 'vzdump')
          | selectattr('endtime', 'undefined') | list }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_storage_endpoint_changed | bool
 
 - name: PBS | Refuse to replace the storage entry during a backup
@@ -434,6 +436,7 @@
   register: _pbs_pve_status_before
   changed_when: false
   failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _pbs_existing_storage | length == 1
     - not (_pbs_storage_endpoint_changed | bool)
@@ -463,6 +466,7 @@
     method: DELETE
     headers: "{{ _pve_headers }}"
     validate_certs: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_storage_endpoint_changed | bool
 
 - name: PBS | Register PBS as a PVE storage backend
@@ -508,6 +512,7 @@
     headers: "{{ _pve_headers }}"
     validate_certs: false
   register: _pbs_storages_after_repair
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS | Require one storage entry at the expected endpoint and datastore
   ansible.builtin.assert:
@@ -554,6 +559,7 @@
     and (_pbs_pve_status_after.json.data.active | default(0) | int == 1)
   retries: 12
   delay: 5
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS | Require the PVE storage backend to be active
   ansible.builtin.assert:
@@ -611,6 +617,7 @@
     method: DELETE
     headers: "{{ _pbs_headers }}"
     validate_certs: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - not (pbs_second_copy.enabled | default(false) | bool)
     - _pbs_second_copy_disabled_jobs | length == 1

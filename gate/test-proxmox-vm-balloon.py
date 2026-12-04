@@ -117,7 +117,7 @@ assert ensure_validation < ensure_update
 assert ensure_update_args["update"] is True
 assert ensure_update_args["memory"] == "{{ _egr_balloon_memory_mib | int }}"
 assert ensure_update_args["balloon"] == "{{ _egr_balloon_requested | int }}"
-assert ensure[ensure_update]["no_log"] is True
+assert "homelabinfra_no_log" in str(ensure[ensure_update]["no_log"])
 assert "_egr_guest_config_data.balloon" in str(ensure[ensure_update]["when"])
 assert "_egr_guest_config_data.memory" in str(ensure[ensure_update]["when"])
 assert "_egr_balloon_requested is not none" in str(ensure[ensure_update]["when"])
