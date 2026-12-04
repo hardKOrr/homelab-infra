@@ -133,6 +133,23 @@ class CallbackModule(CallbackBase):
     v2_runner_on_ok = v2_runner_on_failed = v2_runner_item_on_ok = _keep
 """
 
+# A notification callback that needs no enabling, so Ansible loads it from the plugin path
+# with callbacks_enabled unset. It records the failed credential request it is handed.
+AUTO_CALLBACK = """
+import json, os
+from ansible.plugins.callback import CallbackBase
+
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = 'notification'
+    CALLBACK_NAME = 'gate_auto'
+
+    def v2_runner_on_failed(self, result, ignore_errors=False):
+        if result._task.get_name() == 'Send the credential':
+            with open(os.environ['GATE_AUTO_CAPTURE'], 'a') as handle:
+                handle.write(json.dumps(result._result, default=str) + '\\n')
+"""
+
 # A test action that reports a structured diff whose mappings use a credential as a key;
 # _get_diff serializes those through _serialize_diff, not _dump_results.
 DIFF_ACTION = """
@@ -413,6 +430,8 @@ def main():
         plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
 
+        (work / "autoplugins").mkdir()
+        (work / "autoplugins/gate_auto.py").write_text(AUTO_CALLBACK, encoding="utf-8")
         (work / "credential.yml").write_text(yaml.safe_dump(CREDENTIAL_TASK, sort_keys=False),
                                              encoding="utf-8")
         sole_env = {key: value for key, value in masked_env.items()
@@ -422,7 +441,18 @@ def main():
             "masking callback plus another": run_playbook(playbook_bin, work, masked_env,
                                                           "credential.yml"),
             "default callback": run_playbook(playbook_bin, work, plain_env, "credential.yml"),
+            # No callbacks_enabled, yet Ansible loads a notification plugin that does not
+            # need enabling and so sees the raw result.
+            "masking callback plus an auto-loaded one": run_playbook(
+                playbook_bin, work, sole_env | {
+                    "ANSIBLE_CALLBACK_PLUGINS":
+                        f"{REPO / 'ansible/callback_plugins'}:{work / 'autoplugins'}",
+                    "GATE_AUTO_CAPTURE": str(work / "auto.jsonl")},
+                "credential.yml"),
         }
+
+        auto = (work / "auto.jsonl").read_text(encoding="utf-8") \
+            if (work / "auto.jsonl").exists() else ""
 
         (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
         (work / "actions").mkdir()
@@ -509,10 +539,17 @@ def main():
     alone = credential["masking callback alone"]
     if "***" not in alone.stdout + alone.stderr or "censored" in alone.stdout + alone.stderr:
         errors.append("the masking callback alone should show the failed request with the key as ***")
-    for label in ("masking callback plus another", "default callback"):
+    for label in ("masking callback plus another", "default callback",
+                  "masking callback plus an auto-loaded one"):
         outcome = credential[label]
         if "censored" not in outcome.stdout + outcome.stderr:
             errors.append(f"credential task under the {label} should keep no_log")
+
+    if not auto:
+        errors.append("the auto-loaded callback was never handed the failed request")
+    for form in forms(registered_value).values():
+        if form in auto:
+            errors.append("an auto-loaded callback received the key in the failed request result")
 
     if errors:
         print("\n".join(f"FAIL: {error}" for error in errors))

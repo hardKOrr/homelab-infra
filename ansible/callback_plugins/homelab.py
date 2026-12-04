@@ -68,6 +68,7 @@ from urllib.parse import quote, quote_plus
 
 from ansible import constants as C
 from ansible import context
+from ansible.plugins.loader import callback_loader
 from ansible.plugins.callback.default import CallbackModule as DefaultCallback
 from ansible.playbook.task_include import TaskInclude
 from ansible.utils.display import get_text_width
@@ -148,6 +149,22 @@ def _encoded_forms(value):
     return {form for form in forms if form}
 
 
+def _other_callbacks_can_run():
+    # Mirrors TaskQueueManager.load_callbacks: besides the stdout plugin it loads every
+    # callback it finds on the plugin paths that does not need enabling, and every one
+    # listed in callbacks_enabled (a collection name may not appear in the listing, so
+    # any entry counts).
+    if C.CALLBACKS_ENABLED:
+        return True
+    for plugin in callback_loader.all(class_only=True):
+        if getattr(plugin, 'CALLBACK_TYPE', '') == 'stdout':
+            continue
+        if not getattr(plugin, 'CALLBACK_NEEDS_ENABLED',
+                       getattr(plugin, 'CALLBACK_NEEDS_WHITELIST', False)):
+            return True
+    return False
+
+
 class SecretMasker(object):
     """Replaces every known secret value, in any of its printed forms, with ***."""
 
@@ -214,7 +231,7 @@ class SecretMasker(object):
         # Tasks that drop `no_log` read this to know their result is masked everywhere it
         # goes. It holds only while this is the one callback: every other enabled callback
         # gets its own unmasked copy of each result.
-        if C.CALLBACKS_ENABLED:
+        if _other_callbacks_can_run():
             os.environ.pop(_MASKED_ENV, None)
         else:
             os.environ[_MASKED_ENV] = '1'
