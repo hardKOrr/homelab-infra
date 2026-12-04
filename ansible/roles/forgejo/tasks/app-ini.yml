@@ -47,7 +47,7 @@
       - "{{ forgejo_restore_paths | default(false) | bool }}"
   register: _forgejo_storage_paths
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo | List the managed app.ini settings
   ansible.builtin.set_fact:
@@ -73,7 +73,7 @@
       - {section: log, option: ROOT_PATH, value: "{{ (_forgejo_storage_paths.stdout | from_json).log }}"}
       - {section: actions, option: ENABLED, value: "true"}
       - {section: actions, option: DEFAULT_ACTIONS_URL, value: "https://data.forgejo.org"}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo | Write the managed app.ini settings
   community.general.ini_file:
@@ -88,5 +88,5 @@
   loop: "{{ _forgejo_ini_settings }}"
   loop_control:
     label: "{{ item.section | default('DEFAULT', true) }}.{{ item.option }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Forgejo

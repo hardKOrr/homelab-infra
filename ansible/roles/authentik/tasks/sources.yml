@@ -110,7 +110,12 @@
       loop: "{{ _ak_src_oauth }}"
       loop_control:
         label: "{{ item.slug }}"
-      no_log: true
+      no_log: true  # the secrets are read here, so they are unknown to masking until the task after this one registers them
+
+    - name: Sources | Register the client secrets for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _ak_src_secrets.values() | list }}"
 
     - name: Sources | Assert every client secret is present
       ansible.builtin.assert:
@@ -134,7 +139,7 @@
         - flows/instances/
         - sources/oauth/
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Sources | Index flows by slug and sources by slug
       ansible.builtin.set_fact:
@@ -179,7 +184,7 @@
         label: "{{ item.slug }}"
       when: item.slug not in _ak_src_index
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # The secret is in the body but not in the comparison: Authentik never returns
     # it, so it can neither confirm nor contradict drift. Everything comparable
@@ -203,4 +208,4 @@
         - item.slug in _ak_src_index
         - (_ak_src_index[item.slug] | combine(_ak_src_comparable)) != _ak_src_index[item.slug]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

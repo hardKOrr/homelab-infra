@@ -19,7 +19,7 @@
         + [{'name': 'forgejo-database', 'protocol': 'TCP',
             'port': app_config.app.database_port | string,
             'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
 
 - name: Forgejo Kubernetes | Open access through the cluster node alias
@@ -35,14 +35,14 @@
 - name: Forgejo Kubernetes | Render application environment
   ansible.builtin.set_fact:
     _forgejo_k8s_env: "{{ dict(lookup('ansible.builtin.template', 'forgejo.env.j2').splitlines() | reject('match', '^#|^$') | map('split', '=', 1)) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Kubernetes | Sync application environment
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
   vars:
     k8s_secret_name: "{{ instance }}-env"
     k8s_secret_data: "{{ _forgejo_k8s_env }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Kubernetes | Validate the SSH node port
   ansible.builtin.assert:
@@ -96,7 +96,7 @@
   delegate_to: "{{ k8s_api_host }}"
   become: true
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: >-
     _forgejo_admins.stdout is not search('(?m)^\d+\s+' ~ (app_config.app.admin_user | regex_escape) ~ '\s')
 
@@ -110,7 +110,7 @@
     force_basic_auth: true
     status_code: 200
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Kubernetes | Keep a working admin API token
   ansible.builtin.include_tasks: admin-token.yml

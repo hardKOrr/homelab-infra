@@ -37,7 +37,7 @@
   retries: 30
   delay: 5
   changed_when: false
-  no_log: true
+  no_log: true  # the file holds the runner's credentials, so they are unknown to masking until the registration in reconcile-registration.yml
   when: _forgejo_runner_k8s_deployment.stdout | length > 0
 
 - name: Forgejo Runner | Expose the saved files in the same shape as a host read
@@ -47,4 +47,4 @@
     _forgejo_runner_registration_record_file:
       content: "{{ (_forgejo_runner_k8s_files.stdout.split('@@FILE@@\n')[2] | trim or '{}') | b64encode }}"
   when: _forgejo_runner_k8s_deployment.stdout | length > 0
-  no_log: true
+  no_log: true  # the file holds the runner's credentials, so they are unknown to masking until the registration in reconcile-registration.yml

@@ -23,7 +23,7 @@
     _forgejo_restore_source_backend: >-
       {{ (homelabinfra_infra.databases | default({})).get(
            (restore_source_database | default({})).get('instance', ''), {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo restore | Assert the recovery contract
   ansible.builtin.assert:

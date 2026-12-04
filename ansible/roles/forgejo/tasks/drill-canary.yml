@@ -16,7 +16,7 @@
     _fj_api: "{{ drill_app_url }}/api/v1"
     _fj_user: "{{ app_config.app.admin_user }}"
     _fj_password: "{{ homelabinfra_vault.apps[instance].admin_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo drill canary | Read the repository
   ansible.builtin.uri:
@@ -28,7 +28,7 @@
     status_code: [200, 404]
   register: _fj_repo
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo drill canary | Write the repository, its commit and issue, and the setting
   when: drill_canary_action == 'create' and _fj_repo.status == 404
@@ -45,7 +45,7 @@
         body: {name: "{{ _fj_canary }}", private: true, auto_init: false}
         status_code: 201
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Forgejo drill canary | Commit README.md and open the issue
       ansible.builtin.uri:
@@ -59,7 +59,7 @@
         body: "{{ item.body }}"
         status_code: 201
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - path: contents/README.md
           body: {content: "{{ _fj_canary_text | b64encode }}", message: "{{ _fj_canary }}"}
@@ -77,7 +77,7 @@
     body_format: json
     body: {hide_activity: true}
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_canary_action == 'create'
 
 - name: Forgejo drill canary | Read the commit, the issues and the setting
@@ -90,7 +90,7 @@
     status_code: [200, 404]
   register: _fj_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - "repos/{{ _fj_user }}/{{ _fj_canary }}/contents/README.md"
     - "repos/{{ _fj_user }}/{{ _fj_canary }}/commits?limit=10"
@@ -143,7 +143,7 @@
     body: "{{ item.body | default(omit) }}"
     status_code: [200, 204]
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - {path: "repos/{{ _fj_user }}/{{ _fj_canary }}", method: DELETE}
     - {path: user/settings, method: PATCH, body: {hide_activity: false}}

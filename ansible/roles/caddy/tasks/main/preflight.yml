@@ -12,7 +12,7 @@
     estates: "{{ _caddy_public_dns_enabled_estates }}"
   register: _caddy_public_dns_preflight
   when: _caddy_public_dns_enabled_estates | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Refuse unsafe public DNS preflight results
   ansible.builtin.assert:

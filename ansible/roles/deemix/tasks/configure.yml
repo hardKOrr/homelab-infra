@@ -17,12 +17,12 @@
   ansible.builtin.slurp:
     src: "{{ app_config.app.config_path }}/config.json"
   register: _dmx_settings_raw
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Parse the current Deemix settings
   ansible.builtin.set_fact:
     _dmx_settings: "{{ _dmx_settings_raw.content | b64decode | from_json }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Require Deemix settings to be a JSON object
   ansible.builtin.assert:
@@ -38,7 +38,7 @@
     mode: "0640"
   when: not (_dmx_settings.createSingleFolder | default(false) | bool)
   notify: Apply Deemix settings
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Apply the Lidarr-compatible Deemix setting
   ansible.builtin.meta: flush_handlers
@@ -70,7 +70,7 @@
   register: _dmx_login
   changed_when: false
   when: _dmx_arl | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Require Deemix to authenticate the stored ARL
   ansible.builtin.assert:

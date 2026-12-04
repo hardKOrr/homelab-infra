@@ -18,7 +18,7 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       runner-token: "{{ _forgejo_runner_token }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:

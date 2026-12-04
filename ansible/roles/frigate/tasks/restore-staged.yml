@@ -28,4 +28,3 @@
         sys.exit(0 if result == 'ok' else 1)
       - "{{ recovery_swap_stage }}/data/frigate.db"
   changed_when: false
-  no_log: true

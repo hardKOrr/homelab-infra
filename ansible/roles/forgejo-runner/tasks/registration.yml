@@ -10,8 +10,6 @@
       Authorization: "token {{ _forgejo_runner_admin_token }}"
     status_code: [200, 401, 403, 404]
   register: _forgejo_runner_token_api
-  changed_when: false
-  no_log: true
   vars:
     _forgejo_runner_admin_token: >-
       {{ (homelabinfra_vault.apps | default({})).get(app_config.app.forgejo.instance, {}).admin_api_token
@@ -19,6 +17,13 @@
   when:
     - app_config.app.registration_scope | default('admin') == 'admin'
     - _forgejo_runner_admin_token | length > 0
+  changed_when: false
+  no_log: true  # the response carries a registration token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Forgejo Runner | Register the registration token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_forgejo_runner_token_api.json | default({})).token | default('') }}"
 
 - name: Forgejo Runner | Report a registration token Forgejo would not give
   ansible.builtin.debug:
@@ -36,7 +41,7 @@
          if _forgejo_runner_token_api is not skipped and _forgejo_runner_token_api.status == 200
          else ((homelabinfra_vault.apps | default({})).get(instance, {}).runner_token
                | default('', true)) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner | Assert the registration token is from Vaultwarden
   ansible.builtin.assert:
@@ -62,4 +67,4 @@
       runner_name: "{{ app_config.app.runner_name }}"
       runner_token: "{{ _forgejo_runner_token }}"
     vault_item_secret_fields: [runner_token]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

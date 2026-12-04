@@ -115,7 +115,7 @@
     # role default's own name is a recursive reference and fails at runtime.
     authentik_admin_username: "{{ authentik_admin_user }}"
     authentik_admin_password: "{{ _authentik_admin_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # ── Record the deployed version ───────────────────────────────────────────────
 - name: Ensure facts.d directory exists

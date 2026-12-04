@@ -73,7 +73,7 @@
         status_code: 200
       register: _ak_flow_list
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Flows | Index existing flows by slug
       ansible.builtin.set_fact:

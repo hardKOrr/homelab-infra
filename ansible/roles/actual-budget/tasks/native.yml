@@ -139,7 +139,7 @@
   vars:
     actual_budget_reset_password: "{{ _actual_budget_server_password }}"
   when: not _actual_budget_password_marker.stat.exists
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Actual Budget | Verify the provisioned native login
   ansible.builtin.uri:
@@ -155,7 +155,7 @@
     or _actual_budget_native_login.json.status | default('') != 'ok'
     or _actual_budget_native_login.json.data.token | default('') | length == 0
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries a session token minted by this request
 
 - name: Actual Budget | Record native password initialization
   ansible.builtin.copy:

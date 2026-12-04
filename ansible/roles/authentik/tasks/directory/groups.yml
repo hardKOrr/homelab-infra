@@ -15,7 +15,7 @@
     status_code: 200
   register: _ak_dir_group_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Index existing groups by name
   ansible.builtin.set_fact:
@@ -55,7 +55,7 @@
     label: "{{ item.name }}"
   when: item.name not in _ak_dir_group_index
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Update declared groups that drifted
   ansible.builtin.uri:
@@ -78,7 +78,7 @@
       or (_ak_dir_group_index[item.name].attributes | default({}, true))
          != (item.attributes | default({}, true))
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Re-read: groups just created have pks nothing has seen yet, and parenting and
 # membership below both resolve names through this index.
@@ -90,7 +90,7 @@
     status_code: 200
   register: _ak_dir_group_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Re-index groups by name
   ansible.builtin.set_fact:
@@ -117,4 +117,4 @@
     (_ak_dir_group_index[item.name].parent | default(''))
     != _ak_dir_group_index[item.parent].pk
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -75,7 +75,7 @@
   when:
     - _caddy_public_dns_enabled_estates | length > 0
     - _caddy_public_dns_preflight.records_to_mark | default([]) | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Report a safe public DNS ownership comment failure
   ansible.builtin.assert:

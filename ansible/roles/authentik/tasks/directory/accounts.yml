@@ -22,14 +22,14 @@
     status_code: 200
   register: _ak_dir_user_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Index existing accounts by username
   ansible.builtin.set_fact:
     _ak_dir_user_index: >-
       {{ dict((_ak_dir_user_list.json.results | default([]) | map(attribute='username') | list)
               | zip(_ak_dir_user_list.json.results | default([]))) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Accounts needing a password: the ones being created, plus the ones whose
 # declaration asks for a rotation. An existing account nobody asked to rotate
@@ -43,7 +43,7 @@
          + (_ak_dir_users | selectattr('username', 'in', _ak_dir_user_index.keys() | list)
             | selectattr('rotate_password', 'defined')
             | selectattr('rotate_password') | list) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Generate a password for each of them
   ansible.builtin.set_fact:
@@ -51,7 +51,12 @@
       {{ _ak_dir_passwords | default({})
          | combine({item: lookup('password', '/dev/null length=28 chars=ascii_letters,digits')}) }}
   loop: "{{ _ak_dir_password_targets | map(attribute='username') | list }}"
-  no_log: true
+  no_log: true  # the passwords are generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Directory | Register the generated passwords for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_ak_dir_passwords | default({})).values() | list }}"
 
 # Stored before it is applied, and merged into the estate's canonical item so
 # the token, admin password and database credentials already there survive.
@@ -65,7 +70,7 @@
   loop: "{{ _ak_dir_passwords | default({}) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Create declared accounts
   ansible.builtin.uri:
@@ -87,7 +92,7 @@
   loop_control:
     label: "{{ item.username }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Directory | Update declared accounts that drifted
   ansible.builtin.uri:
@@ -120,7 +125,7 @@
        != (item.groups | default([]) | map('extract', _ak_dir_group_index, 'pk')
            | map('string') | sort | list)
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Re-read so the password calls below address accounts created moments ago.
 - name: Directory | Re-list accounts after creating them
@@ -131,7 +136,7 @@
     status_code: 200
   register: _ak_dir_user_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _ak_dir_passwords | default({}) | length > 0
 
 - name: Directory | Re-index accounts by username
@@ -139,7 +144,7 @@
     _ak_dir_user_index: >-
       {{ dict((_ak_dir_user_list.json.results | default([]) | map(attribute='username') | list)
               | zip(_ak_dir_user_list.json.results | default([]))) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _ak_dir_passwords | default({}) | length > 0
 
 # 204 is the documented answer; 200 is accepted because older releases returned it.
@@ -155,4 +160,4 @@
   loop_control:
     label: "{{ item.key }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -64,7 +64,7 @@
     group: root
     mode: "0600"
     force: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Frigate
 
 - name: Frigate native | Install the service launchers

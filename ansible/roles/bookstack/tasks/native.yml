@@ -44,7 +44,7 @@
     owner: root
     group: "{{ bookstack_native_user }}"
     mode: "0640"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart native BookStack
 
 - name: BookStack | Check the native install marker

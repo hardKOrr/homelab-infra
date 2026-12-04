@@ -31,7 +31,7 @@
     _dmx_kind: "{{ app_config.app.media_kind }}"
     _dmx_base: "http://localhost:{{ app_config.app.port }}"
     _dmx_arl: "{{ app_config.app.arl | default('', true) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The kind is not decoration: wire-media-stack.yml refuses to wire an app
 # whose kind is not in the table, so a typo here would deploy a download
@@ -181,7 +181,7 @@
   when:
     - _dmx_arl | length == 0
     - _dmx_arl_file.stat.exists
-  no_log: true
+  no_log: true  # the file holds the ARL, so it is unknown to masking until the registration below
 
 - name: Adopt the preserved Deezer ARL for media wiring
   ansible.builtin.set_fact:
@@ -189,7 +189,12 @@
   when:
     - _dmx_arl | length == 0
     - _dmx_arl_file.stat.exists
-  no_log: true
+  no_log: true  # the ARL is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Deemix | Register the Deezer ARL for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _dmx_arl }}"
 
 # A non-empty rotation restarts Deemix because it reads .arl at process start: natively
 # through the handler, on Docker as a recreate (docker.yml). An unchanged value creates
@@ -207,7 +212,7 @@
     or not _dmx_arl_file.stat.exists
   register: _dmx_arl_written
   notify: Restart deemix
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Deploy the Docker service
   ansible.builtin.include_tasks: docker.yml

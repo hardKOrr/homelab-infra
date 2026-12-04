@@ -55,6 +55,7 @@ class Emby(http.server.BaseHTTPRequestHandler):
 
 def run_verified(port):
     tasks = yaml.safe_load((role / "tasks/restore-verified.yml").read_text())
+    tasks = [t for t in tasks if not str(t.get("ansible.builtin.include_tasks", "")).endswith("register-secret.yml")]
     for task in tasks:
         task.pop("no_log", None)
         if "until" in task:

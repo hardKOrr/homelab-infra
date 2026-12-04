@@ -27,7 +27,7 @@
                | combine(_caddy_certificates),
            } | combine(_caddy_public_dns_apps, recursive=True),
          } }}
-  no_log: true  # The configured apps can carry DNS provider tokens.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   vars:
     _caddy_certificates: >-
       {{ {'certificates': {'automate': _caddy_automate_names}}
@@ -52,7 +52,7 @@
   # The config embeds per-estate DNS tokens when any dns_challenge is declared —
   # keep them out of logs/diffs (the 0640 file itself is the narrow guest-held-credential
   # exception, as with the authentik compose env).
-  no_log: "{{ _caddy_dns_domains | length > 0 }}"
+  no_log: "{{ (_caddy_dns_domains | length > 0) and (homelabinfra_no_log | default(true) | bool) }}"
 
 # Kubernetes: the configuration is the pod's first-boot seed, a Secret that carries the
 # DNS tokens when any dns_challenge is declared.
@@ -65,7 +65,7 @@
         k8s_secret_name: "{{ instance }}-config"
         k8s_secret_data:
           caddy.json: "{{ _caddy_base_config | to_nice_json }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Apply the workload manifest
       ansible.builtin.include_tasks: ../../../../tasks/kubernetes/apply-manifest.yml

@@ -13,7 +13,7 @@
         argv: "{{ _caddy_normalize + ['--check'] }}"
       register: _caddy_migration
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Migrate the saved admin listener with Caddy stopped
       when: _caddy_migration.stdout == 'changed'
@@ -31,7 +31,7 @@
               community.docker.docker_container_info:
                 name: "{{ instance }}"
               register: _caddy_container
-              no_log: true
+              no_log: "{{ homelabinfra_no_log | default(true) }}"
 
             - name: Stop the running Caddy container
               ansible.builtin.command:
@@ -44,4 +44,4 @@
             argv: "{{ _caddy_normalize }}"
           register: _caddy_autosave_migration
           changed_when: _caddy_autosave_migration.stdout == 'changed'
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"

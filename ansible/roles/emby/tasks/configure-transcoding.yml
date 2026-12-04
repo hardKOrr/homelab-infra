@@ -7,7 +7,7 @@
     status_code: 200
   register: _emby_encoding_options_before
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve Emby's desired hardware encoding settings
   ansible.builtin.set_fact:
@@ -29,7 +29,7 @@
              },
              recursive=True
            ) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Save Emby's hardware encoding settings
   ansible.builtin.uri:
@@ -41,7 +41,7 @@
     status_code: [200, 204]
   when: _emby_encoding_options_desired != _emby_encoding_options_before.json
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Read Emby's encoding settings back
   ansible.builtin.uri:
@@ -60,7 +60,7 @@
   delay: 1
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert Emby applied the requested hardware transcoding settings
   ansible.builtin.assert:

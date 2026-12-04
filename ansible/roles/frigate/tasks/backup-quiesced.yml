@@ -14,4 +14,3 @@
         sys.exit(0 if result == 'ok' else 1)
       - "{{ app_config.app.config_path }}/frigate.db"
   changed_when: false
-  no_log: true

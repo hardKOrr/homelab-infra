@@ -73,4 +73,4 @@ restored by the shared Job. `config.yml` is seeded once and then belongs to Frig
 
 Camera credentials and the optional MQTT password are read from hidden fields in
 `homelab-infra/apps/<instance>` in Vaultwarden. They are rendered only into the root-owned
-initial `config.yml`; secret-bearing Ansible tasks use `no_log: true`.
+initial `config.yml`; secret-bearing Ansible tasks set `no_log` from `homelabinfra_no_log`.

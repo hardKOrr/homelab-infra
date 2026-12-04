@@ -42,7 +42,7 @@
   register: _bookstack_admin_create
   changed_when: _bookstack_admin_create.rc == 0
   failed_when: _bookstack_admin_create.rc not in [0, 2]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: not _bookstack_admin_marker.stat.exists
 
 - name: BookStack | Record administrator initialization
@@ -55,4 +55,4 @@
   when:
     - not _bookstack_admin_marker.stat.exists
     - _bookstack_admin_create.rc | default(2) == 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

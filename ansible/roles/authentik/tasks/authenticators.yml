@@ -94,7 +94,7 @@
         - flows/instances/
         - stages/all/
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Authenticators | Index flows by slug and stages by name
       ansible.builtin.set_fact:
@@ -131,7 +131,7 @@
       register: _ak_auth_existing
       loop: "{{ _ak_auth_declared.keys() | list }}"
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Authenticators | Index existing stages by name
       ansible.builtin.set_fact:
@@ -188,7 +188,7 @@
            + (_ak_auth_declared.keys() | map('regex_replace', '^(.*)$',
                                              'stages/authenticator/\1/') | list) }}
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Authenticators | Re-index stages by name
       ansible.builtin.set_fact:

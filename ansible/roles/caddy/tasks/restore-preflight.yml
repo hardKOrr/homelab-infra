@@ -7,7 +7,7 @@
   register: _caddy_restore_deployment
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Caddy restore | Require the localhost admin transport before restoring
   ansible.builtin.assert:

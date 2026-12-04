@@ -90,7 +90,7 @@
         - flows/instances/
         - core/brands/
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Brands | Index flows by slug and brands by domain
       ansible.builtin.set_fact:

@@ -43,7 +43,7 @@
     _caddy_legacy_challenge: "{{ app_config.app.dns_challenge | default({}) }}"
     _caddy_default_dns_challenge: >-
       {{ _caddy_legacy_challenge | combine(_caddy_infra_challenge, recursive=True) }}
-  no_log: true   # entries carry API tokens
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Validate DNS-challenge configuration
   ansible.builtin.assert:
@@ -68,7 +68,7 @@
       {{ item.dns_challenge | dict2items
          | rejectattr('key', 'in', ['provider'] + _caddy_challenge_option_names)
          | list | items2dict }}
-  no_log: true  # loop items carry DNS provider credentials
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Collect DNS provider module names
   ansible.builtin.set_fact:
@@ -79,7 +79,7 @@
       {%- if provider not in result -%}{%- set _ = result.append(provider) -%}{%- endif -%}
       {%- endfor -%}
       {{ result | unique | list }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Validate DNS-challenge resolver path
   ansible.builtin.assert:
@@ -191,7 +191,7 @@
          | combine(item.dns_challenge | dict2items
                    | selectattr('key', 'in', _caddy_challenge_option_names)
                    | list | items2dict, recursive=True) }}
-  no_log: true   # policy bodies carry API tokens
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # A policy's `subjects` selects which managed names that policy governs; it does not
 # ask for a certificate. Caddy manages a certificate for each name it is told to serve,
