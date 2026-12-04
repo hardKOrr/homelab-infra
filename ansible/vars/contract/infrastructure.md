@@ -69,7 +69,7 @@
 | `domains.<estate>.maintenance.schedule` | optional | that estate's own window. Estates are independent clocks — a schedule is never merged or inherited ACROSS estates |
 | `stacks.<name>.network` | optional | the network this stack's host is addressed on. Without it a stack declaring `shared: true` resolves to `shared`, and an estate-scoped stack to its estate's network |
 | `watchtower.image` | optional, default `ghcr.io/nicholas-fedor/watchtower` | the Watchtower image Docker stack hosts run |
-| `watchtower.tag` | optional, default `v1.24.3` | its tag |
+| `watchtower.tag` | optional, default `1.24.3` | its tag |
 | `stacks.<name>.maintenance.schedule` | optional | the window for everything on that stack host |
 | `backups.datastore_path` | required | |
 | `backups.schedule` | optional | |

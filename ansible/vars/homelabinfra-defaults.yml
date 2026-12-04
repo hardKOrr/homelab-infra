@@ -4,7 +4,7 @@ homelabinfra_defaults:
     # 1.7.1) and fails against Docker 29, so the maintained fork is the default.
     watchtower:
       image: ghcr.io/nicholas-fedor/watchtower
-      tag: v1.24.3
+      tag: 1.24.3
     # PBS keeps a short rolling history by default, prunes after nightly backups,
     # and collects unreferenced chunks after pruning. Operators can override any
     # retention key or either schedule in config/infrastructure.yml.
