@@ -45,14 +45,12 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           ARGS=()
           if [ -n "${RD_OPTION_INSTANCE:-}" ]; then
-            ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
+            ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
           fi
           if [ -n "${RD_OPTION_ARCHIVE:-}" ]; then
-            ARGS+=(-e "archive=$RD_OPTION_ARCHIVE")
+            ARGS+=(--option archive "$RD_OPTION_ARCHIVE")
           fi
 
           # lab-run runs config-doctor and execs

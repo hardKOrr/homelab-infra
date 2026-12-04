@@ -53,10 +53,8 @@
           #!/bin/bash
           set -euo pipefail
           ARGS=()
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
           if [ -n "${RD_OPTION_ANSIBLE_VAULT_PASSWORD:-}" ]; then
             export LAB_VAULT_PASSWORD="$RD_OPTION_ANSIBLE_VAULT_PASSWORD"
           fi

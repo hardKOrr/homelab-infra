@@ -16,4 +16,4 @@
     - script: |-
         #!/bin/bash
         set -euo pipefail
-        exec lab-run playbooks/apps/proxmox-datacenter-manager.yml -e "instance=${RD_OPTION_INSTANCE:?instance is required}"
+        exec lab-run playbooks/apps/proxmox-datacenter-manager.yml --instance-option instance "${RD_OPTION_INSTANCE:?instance is required}"

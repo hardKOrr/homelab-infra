@@ -31,7 +31,8 @@
       ansible.builtin.assert:
         that:
           - instance is defined
-          - instance | string | length > 0
+          - instance is valid_instance_name
+          - _pdm_target is valid_instance_name
           - _pdm_recovery_point | length > 0
           - _pdm_destination in ['new', 'existing']
         fail_msg: >-

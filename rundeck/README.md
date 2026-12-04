@@ -246,6 +246,13 @@ Run `python3 rundeck/render-job.py --check rundeck/jobs` to validate the complet
 Normally, use **Reimport Jobs** rather than importing an individual raw source file: the
 renderer also injects the secure Key Storage options required by that job.
 
+Read job options from quoted `RD_OPTION_*` environment variables. Pass each playbook
+input as `lab-run ... --option <variable> "<value>"`. Use `--instance-option` for
+instance names, including restore targets. The runner validates those names before
+preflight and encodes every value as an Ansible literal string. Secure inputs used
+for runner authentication stay in the environment. Configure App refuses to save new
+Jinja syntax because subsequent playbooks template the authored config.
+
 ### One folder per application
 
 Everything an operator does to one application is in that application's own folder: its

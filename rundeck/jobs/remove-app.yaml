@@ -59,19 +59,17 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           #
           # `app` is not an option: this job exists once per application, so which app the
           # instance belongs to is already known. A second instance named radarr-4k is
           # still app radarr, and that used to be a question the operator had to answer.
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "app=%SLUG%")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
           : "${RD_OPTION_DELETE_DATA:?delete_data is required}"
-          ARGS+=(-e "delete_data=$RD_OPTION_DELETE_DATA")
-          ARGS+=(-e "destroy_guest=${RD_OPTION_DESTROY_GUEST:-false}")
+          ARGS+=(--option delete_data "$RD_OPTION_DELETE_DATA")
+          ARGS+=(--option destroy_guest "${RD_OPTION_DESTROY_GUEST:-false}")
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.

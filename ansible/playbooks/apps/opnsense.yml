@@ -9,7 +9,7 @@
       ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
     - name: Assert instance name is provided
       ansible.builtin.assert:
-        that: instance is defined and instance is match('^[A-Za-z0-9_.-]+$')
+        that: instance is defined and instance is valid_instance_name
         fail_msg: "Provide a safe appliance instance name: -e instance=opnsense"
     - name: Load the app config
       ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml

@@ -122,31 +122,23 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           # Blank options are omitted entirely rather than passed as empty strings, so
           # the playbook can tell "not supplied" from "supplied as empty".
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "app=%SLUG%")
-          ARGS+=(-e "app_scope=%SCOPE%")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
+          ARGS+=(--option app_scope "%SCOPE%")
           for opt in stack network vmid cores memory disk port subdomain identity proxy access estate; do
             var="RD_OPTION_$(printf '%s' "$opt" | tr '[:lower:]' '[:upper:]')"
             value="${!var:-}"
-            [ -n "$value" ] && ARGS+=(-e "$opt=$value")
+            [ -n "$value" ] && ARGS+=(--option "$opt" "$value")
           done
-          # extra_yaml is multi-line free text, so it goes through a file rather than a
-          # -e string: newlines in an --extra-vars argument are not survivable.
           if [ -n "${RD_OPTION_EXTRA_YAML:-}" ]; then
-            EXTRA="$(mktemp)"
-            trap 'rm -f "$EXTRA"' EXIT
-            printf 'extra_yaml: |\n' > "$EXTRA"
-            printf '%s\n' "$RD_OPTION_EXTRA_YAML" | sed 's/^/  /' >> "$EXTRA"
-            ARGS+=(-e "@$EXTRA")
+            ARGS+=(--option extra_yaml "$RD_OPTION_EXTRA_YAML")
           fi
           : "${RD_OPTION_RESET:?reset is required}"
-          ARGS+=(-e "reset=$RD_OPTION_RESET")
+          ARGS+=(--option reset "$RD_OPTION_RESET")
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.

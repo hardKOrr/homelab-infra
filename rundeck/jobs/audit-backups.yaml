@@ -35,5 +35,5 @@
           #!/bin/bash
           set -euo pipefail
           exec lab-run playbooks/maintenance/audit-backups.yml \
-            -e "include_legacy=$RD_OPTION_INCLUDE_LEGACY" \
-            -e "max_age_hours=$RD_OPTION_MAX_AGE_HOURS"
+            --option include_legacy "$RD_OPTION_INCLUDE_LEGACY" \
+            --option max_age_hours "$RD_OPTION_MAX_AGE_HOURS"

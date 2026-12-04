@@ -117,26 +117,26 @@
           #!/bin/bash
           set -euo pipefail
           ARGS=(
-            -e "method=${RD_OPTION_METHOD:?method is required}"
-            -e "source_vmid=${RD_OPTION_SOURCE_VMID:?source VMID is required}"
-            -e "destination=${RD_OPTION_DESTINATION:?destination is required}"
-            -e "target_vmid=${RD_OPTION_TARGET_VMID:?target VMID is required}"
-            -e "target_node=${RD_OPTION_TARGET_NODE:?target node is required}"
-            -e "target_storage=${RD_OPTION_TARGET_STORAGE:?target storage is required}"
-            -e "backup_storage=${RD_OPTION_BACKUP_STORAGE:?backup storage is required}"
-            -e "recovery_point=${RD_OPTION_RECOVERY_POINT:?recovery point is required}"
-            -e "overwrite=${RD_OPTION_OVERWRITE:-false}"
+            --option method "${RD_OPTION_METHOD:?method is required}"
+            --option source_vmid "${RD_OPTION_SOURCE_VMID:?source VMID is required}"
+            --option destination "${RD_OPTION_DESTINATION:?destination is required}"
+            --option target_vmid "${RD_OPTION_TARGET_VMID:?target VMID is required}"
+            --option target_node "${RD_OPTION_TARGET_NODE:?target node is required}"
+            --option target_storage "${RD_OPTION_TARGET_STORAGE:?target storage is required}"
+            --option backup_storage "${RD_OPTION_BACKUP_STORAGE:?backup storage is required}"
+            --option recovery_point "${RD_OPTION_RECOVERY_POINT:?recovery point is required}"
+            --option overwrite "${RD_OPTION_OVERWRITE:-false}"
           )
           if [ -n "${RD_OPTION_TARGET_NAME:-}" ]; then
-            ARGS+=(-e "target_name=$RD_OPTION_TARGET_NAME")
+            ARGS+=(--option target_name "$RD_OPTION_TARGET_NAME")
           fi
           if [ -n "${RD_OPTION_TARGET_NETWORK:-}" ]; then
-            ARGS+=(-e "target_network=$RD_OPTION_TARGET_NETWORK")
+            ARGS+=(--option target_network "$RD_OPTION_TARGET_NETWORK")
           fi
           if [ -n "${RD_OPTION_TARGET_TAGS:-}" ]; then
-            ARGS+=(-e "target_tags=$RD_OPTION_TARGET_TAGS")
+            ARGS+=(--option target_tags "$RD_OPTION_TARGET_TAGS")
           fi
           if [ -n "${RD_OPTION_PRE_RESTORE_POINT:-}" ]; then
-            ARGS+=(-e "pre_restore_point=$RD_OPTION_PRE_RESTORE_POINT")
+            ARGS+=(--option pre_restore_point "$RD_OPTION_PRE_RESTORE_POINT")
           fi
           exec lab-run playbooks/maintenance/restore-guest.yml "${ARGS[@]}"

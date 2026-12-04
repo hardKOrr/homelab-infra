@@ -18,4 +18,4 @@
     - script: |-
         #!/bin/bash
         set -euo pipefail
-        exec lab-run playbooks/maintenance/remove-wireguard.yml -e "instance=${RD_OPTION_INSTANCE:?instance is required}" -e "confirm=${RD_OPTION_CONFIRM:?confirm is required}"
+        exec lab-run playbooks/maintenance/remove-wireguard.yml --instance-option instance "${RD_OPTION_INSTANCE:?instance is required}" --option confirm "${RD_OPTION_CONFIRM:?confirm is required}"

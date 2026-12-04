@@ -46,26 +46,26 @@
         #!/bin/bash
         set -euo pipefail
         ARGS=(
-          -e "instance=${RD_OPTION_INSTANCE:?instance is required}"
-          -e "destination=${RD_OPTION_DESTINATION:?destination is required}"
-          -e "overwrite=${RD_OPTION_OVERWRITE:-false}"
+          --instance-option instance "${RD_OPTION_INSTANCE:?instance is required}"
+          --option destination "${RD_OPTION_DESTINATION:?destination is required}"
+          --option overwrite "${RD_OPTION_OVERWRITE:-false}"
         )
         if [ -n "${RD_OPTION_TARGET:-}" ]; then
-          ARGS+=(-e "target=$RD_OPTION_TARGET")
+          ARGS+=(--instance-option target "$RD_OPTION_TARGET")
         fi
         if [ -n "${RD_OPTION_RECOVERY_POINT:-}" ]; then
-          ARGS+=(-e "recovery_point=$RD_OPTION_RECOVERY_POINT")
+          ARGS+=(--option recovery_point "$RD_OPTION_RECOVERY_POINT")
         fi
         if [ -n "${RD_OPTION_BACKUP_VOLUME:-}" ]; then
-          ARGS+=(-e "backup_volume=$RD_OPTION_BACKUP_VOLUME")
+          ARGS+=(--option backup_volume "$RD_OPTION_BACKUP_VOLUME")
         fi
         if [ -n "${RD_OPTION_PRE_RESTORE_POINT:-}" ]; then
-          ARGS+=(-e "pre_restore_point=$RD_OPTION_PRE_RESTORE_POINT")
+          ARGS+=(--option pre_restore_point "$RD_OPTION_PRE_RESTORE_POINT")
         fi
         if [ -n "${RD_OPTION_PRE_RESTORE_VOLUME:-}" ]; then
-          ARGS+=(-e "pre_restore_volume=$RD_OPTION_PRE_RESTORE_VOLUME")
+          ARGS+=(--option pre_restore_volume "$RD_OPTION_PRE_RESTORE_VOLUME")
         fi
         if [ -n "${RD_OPTION_CONFIRM:-}" ]; then
-          ARGS+=(-e "confirm=$RD_OPTION_CONFIRM")
+          ARGS+=(--option confirm "$RD_OPTION_CONFIRM")
         fi
         exec lab-run playbooks/maintenance/restore-pdm.yml "${ARGS[@]}"

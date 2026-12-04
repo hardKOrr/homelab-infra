@@ -37,12 +37,8 @@
       script: |-
         #!/bin/bash
         set -euo pipefail
-        repair_vars=$(python3 - <<'PY'
-        import json, os
-        print(json.dumps({"repair_instance": os.environ["RD_OPTION_INSTANCE"],
-                          "repair_vmids": os.environ["RD_OPTION_VMIDS"],
-                          "repair_execute": os.environ["RD_OPTION_EXECUTE"],
-                          "repair_confirmation": os.environ.get("RD_OPTION_CONFIRMATION", "")}))
-        PY
-        )
-        exec lab-run playbooks/maintenance/repair-orphan-stack-tag.yml -e "$repair_vars"
+        exec lab-run playbooks/maintenance/repair-orphan-stack-tag.yml \
+          --instance-option repair_instance "${RD_OPTION_INSTANCE:?instance is required}" \
+          --option repair_vmids "${RD_OPTION_VMIDS:?vmids is required}" \
+          --option repair_execute "${RD_OPTION_EXECUTE:?execute is required}" \
+          --option repair_confirmation "${RD_OPTION_CONFIRMATION:-}"

@@ -43,8 +43,8 @@
           ARGS=()
           : "${RD_OPTION_INSTANCE:?instance is required}"
           : "${RD_OPTION_CONFIRM:?confirm is required}"
-          ARGS+=(-e "instance=$RD_OPTION_INSTANCE")
-          ARGS+=(-e "confirm=$RD_OPTION_CONFIRM")
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option confirm "$RD_OPTION_CONFIRM")
 
           # lab-run validates config/ and runs ansible-playbook through the managed env.
           exec lab-run playbooks/apps/remove-k3s-cluster.yml "${ARGS[@]}"

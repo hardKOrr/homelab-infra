@@ -53,4 +53,4 @@
           test ! -L "$RD_OPTION_REQUEST_FILE"
           test "$(stat -c %a "$RD_OPTION_REQUEST_FILE")" = 600
           test "$(stat -c %u "$RD_OPTION_REQUEST_FILE")" = "$(id -u)"
-          exec lab-run playbooks/maintenance/decommission.yml -e "@$RD_OPTION_REQUEST_FILE"
+          exec lab-run playbooks/maintenance/decommission.yml --option decommission_request_file "$RD_OPTION_REQUEST_FILE"

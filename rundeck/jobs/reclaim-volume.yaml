@@ -46,13 +46,11 @@
       script: |-
           #!/bin/bash
           set -euo pipefail
-          # Job options arrive as RD_OPTION_* environment variables — Rundeck's
-          # ${option.x} tokens would collide with shell expansion in a script step.
           : "${RD_OPTION_VOLUME:?volume is required}"
           : "${RD_OPTION_ACTION:?action is required}"
 
           # lab-run runs config-doctor and execs
           # ansible-playbook through with-proxmox-env.sh. See ansible/scripts/lab-run.sh.
           exec lab-run playbooks/maintenance/reclaim-volume.yml \
-            -e "volume=$RD_OPTION_VOLUME" \
-            -e "action=$RD_OPTION_ACTION"
+            --option volume "$RD_OPTION_VOLUME" \
+            --option action "$RD_OPTION_ACTION"

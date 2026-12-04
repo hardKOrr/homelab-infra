@@ -10,7 +10,7 @@
     - ansible.builtin.assert:
         that:
           - instance is defined
-          - instance is match('^[A-Za-z0-9_.-]+$')
+          - instance is valid_instance_name
         fail_msg: Provide the PDM instance name.
     - name: Load the PDM config
       ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml

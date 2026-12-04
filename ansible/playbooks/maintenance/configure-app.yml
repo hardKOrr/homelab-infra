@@ -57,15 +57,8 @@
   tasks:
     - name: Assert an instance name was supplied
       ansible.builtin.assert:
-        that:
-          - instance is defined
-          - instance is string
-          - instance | length > 0
-          - instance is match('^[a-z0-9][a-z0-9-]*$')
-        fail_msg: >-
-          instance is required and becomes a hostname, so it must be lowercase
-          letters, digits and hyphens only (e.g. radarr-4k). Got:
-          {{ instance | default('<unset>') }}
+        that: instance is defined and instance is valid_instance_name
+        fail_msg: Use a valid instance name (e.g. radarr-4k).
 
     - name: Assert identity is a recognised mode
       ansible.builtin.assert:
@@ -206,6 +199,15 @@
              | combine({'access': access} if (access | default('')) | length > 0 else {})
              | combine({'estate': _configure_estate}
                        if (_configure_estate | default('')) | length > 0 else {}) }}
+
+    # Config files are templated when loaded by later playbooks. Do not persist
+    # new option text that would be interpreted as Jinja when the file is reloaded.
+    - name: Refuse template syntax in values being written to config
+      ansible.builtin.assert:
+        that: not (_configure_new_values | to_json is search('[{][%#{]'))
+        fail_msg: Config options cannot write Jinja expressions, blocks or comments into an instance file.
+      vars:
+        _configure_new_values: "{{ [_authored, _extra | default({})] }}"
 
     - name: Merge existing, authored and extra layers
       ansible.builtin.set_fact:

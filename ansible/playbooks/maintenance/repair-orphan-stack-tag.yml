@@ -19,7 +19,7 @@
     - name: Require exact repair inputs
       ansible.builtin.assert:
         that:
-          - repair_instance | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          - repair_instance | default('') is valid_instance_name
           - repair_vmids | default('') is match('^[0-9]+(,[0-9]+)*$')
           - not (repair_execute | bool) or repair_confirmation | default('') == 'REMOVE ORPHAN TAG _' ~ repair_instance
     - name: Resolve the exact target VMIDs
@@ -66,7 +66,7 @@
           - _cfg.digest is defined
           - _cfg.lock is not defined
           - "'_+lab' in _cfg.tags.split(';')"
-          - "not (_cfg.description | default('') is search('(?m)^[|][ ]*' ~ repair_instance ~ '[ ]*[|]'))"
+          - "not (_cfg.description | default('') is search('(?m)^[|][ ]*' ~ (repair_instance | regex_escape) ~ '[ ]*[|]'))"
       vars:
         _cfg: "{{ item.stdout | from_json }}"
       loop: "{{ _repair_configs.results }}"
