@@ -42,6 +42,7 @@
         _unwire_registry: >-
           {{ (lookup('ansible.builtin.file', unwire_registry_file, errors='ignore')
               | from_yaml) | default({}, true) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Unwire registry | Compute the registry without {{ instance }}
       ansible.builtin.command:

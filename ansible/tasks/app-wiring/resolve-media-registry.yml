@@ -33,6 +33,7 @@
     _mw_from_facts: "{{ homelabinfra_infra.media | default({}, true) }}"
     _mw_authored_configs: {}
     _mw_candidates: {}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Load the authored instance config
   ansible.builtin.include_tasks: ../apps/load-config.yml
@@ -89,6 +90,7 @@
 - name: Media registry | Merge both sources
   ansible.builtin.set_fact:
     _mw_merged: "{{ _mw_discovered | default({}) | combine(_mw_from_facts, recursive=True) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Partition by completeness
   ansible.builtin.set_fact:

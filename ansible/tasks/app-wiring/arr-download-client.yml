@@ -130,6 +130,7 @@
              | map('regex_replace', '[/?#].*$', '') | map('lower') | list }}
         _mw_hits: "{{ _mw_identities | select('in', _mw_by_address.keys() | list) | list }}"
         _mw_addressed: "{{ _mw_by_address[_mw_hits | first] if _mw_hits | length > 0 else {} }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Assert the app supports this client
       ansible.builtin.assert:
