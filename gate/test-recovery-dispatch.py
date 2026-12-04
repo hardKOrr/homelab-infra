@@ -244,7 +244,7 @@ def main():
     assert "app_config.media_storage.owner.gid | default(0) | int > 0" in restore_contract[
         "ansible.builtin.assert"]["that"]
     # The media mount check, swap and rollback are the shared restore swap's; see
-    # gate/test-immich-restore.py for what Immich passes to it.
+    # gate/proofs/immich/test-immich-restore.py for what Immich passes to it.
     assert any(str(task.get("ansible.builtin.include_tasks", "")).endswith("tasks/recovery/restore-swap.yml")
                for task in restore_tasks)
 
