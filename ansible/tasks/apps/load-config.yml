@@ -37,7 +37,7 @@
     _instance_config: "{{ _load_config_result.authored }}"
     _load_config_instance_exists: "{{ _load_config_result.instance_exists }}"
   when: load_config_map is not defined
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Authored instance-file credentials are not registered for masking.
 
 - name: Add the loaded configuration to the caller's instance map
   ansible.builtin.set_fact:
@@ -46,4 +46,4 @@
          | combine({(load_config_instance | default(instance | default('')) or load_config_app):
                     _load_config_result.config}) }}
   when: load_config_map is defined
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # Authored instance-file credentials are not registered for masking.
