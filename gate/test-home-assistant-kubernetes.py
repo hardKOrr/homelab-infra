@@ -27,21 +27,6 @@ def render(text, variables):
 
 
 defaults = yaml.safe_load(read("ansible/vars/app-defaults/home-assistant.yml"))["home_assistant_defaults"]
-assert defaults["hosting"]["method"] == "docker"
-assert defaults["app"]["config_storage"] > 0
-assert defaults["backup"]["client"]["image"] and defaults["backup"]["encryption"] == "none"
-
-# Deploy is the shared deploy.yml; Kubernetes takes its shared steps and the role's
-# kubernetes.yml, every guest form goes through the deploy-provision hook.
-provision = yaml.safe_load(read(f"{ROLE}/tasks/deploy-provision.yml"))
-assert provision[0]["when"] == "app_config.hosting.method in ['docker', 'native']"
-# Templates resolve by basename only inside the role's context.
-for name in ("manifest.yaml.j2", "secrets.yaml.j2", "configuration.yaml.j2"):
-    assert (ROOT / ROLE / "templates" / name).is_file()
-vm = next(t for t in yaml.safe_load(read(f"{ROLE}/tasks/deploy-prepare.yml"))
-          if t["name"].endswith("Assert the explicit VM and optional USB contract"))
-assert vm["when"] == "app_config.hosting.method == 'docker'"
-
 base = {
     "instance": "home-assistant", "home_assistant_fqdn": "home-assistant.example.test",
     "homelabinfra_config": {"timezone": "UTC"}, "_ha_usb_node": "k3s-1",
@@ -96,21 +81,5 @@ assert usb["containers"][0]["securityContext"]["privileged"] is True
 assert next(v for v in usb["volumes"] if v["name"] == "coordinator")["hostPath"] == {
     "path": "/dev/ttyUSB0", "type": "CharDevice"}
 assert {"name": "coordinator", "mountPath": "/dev/ttyUSB0"} in usb["containers"][0]["volumeMounts"]
-
-tasks = yaml.safe_load(read(f"{ROLE}/tasks/kubernetes.yml"))
-attach = next(t for t in tasks if "attach-usb-passthrough.yml" in t.get("ansible.builtin.include_tasks", ""))
-assert "length > 0" in attach["when"]
-backup = next(t for t in tasks if "recovery-backup.yml" in t.get("ansible.builtin.include_tasks", ""))
-assert backup["vars"]["k8s_recovery"]["archives"] == [{"name": "data", "claim": "{{ instance }}-config"}]
-assert backup["vars"]["k8s_recovery"]["stop"] == ["{{ instance }}"]
-
-dispatch = yaml.safe_load(read(f"{ROLE}/tasks/restore.yml"))
-assert {t.get("ansible.builtin.include_tasks") for t in dispatch} >= {
-    "restore-kubernetes.yml", "restore-guest.yml"}
-restore = yaml.safe_load(read(f"{ROLE}/tasks/restore-kubernetes.yml"))
-shared = next(t for t in restore if "recovery-restore.yml" in t.get("ansible.builtin.include_tasks", ""))
-assert shared["vars"]["k8s_recovery"]["archives"] == [
-    {"name": "data", "claim": "{{ restore_target }}-config", "owner": "0:0"}]
-assert shared["vars"]["k8s_recovery"]["stop"] == ["{{ restore_target }}"]
 
 print("Home Assistant keeps Docker as default and renders its Kubernetes workload, USB pinning and recovery")

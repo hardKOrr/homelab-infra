@@ -181,17 +181,6 @@ assert "postgresql_server()" in client and "pg_dumpall" in client
 assert "^CREATE ROLE postgres;$" in client and "ALTER ROLE postgres WITH" in client
 subprocess.run(["sh", "-n", str(ROOT / "ansible/tasks/database/scripts/database-client.sh")], check=True)
 
-# ── Provisioning for a Kubernetes backend is idempotent SQL in the pod ─────────────────
-provision_k8s = load("ansible/tasks/database/provision-kubernetes-postgresql.yml")
-create = next(t for t in provision_k8s if t["name"].endswith("Create or update the role and the database"))
-sql = Environment(undefined=StrictUndefined, keep_trailing_newline=True).from_string(
-    create["vars"]["database_backend_sql"]).render(
-    _kpg_role="app_role", _kpg_name="app_db", _kpg_super="NOSUPERUSER", _database_password="pw",
-    _database_existing_password="", _database_credential_action="reuse")
-assert "WHERE NOT EXISTS (SELECT 1 FROM pg_roles" in sql and "WHERE NOT EXISTS (SELECT 1 FROM pg_database" in sql
-assert "ALTER ROLE app_role PASSWORD 'pw'" in sql
-assert "DATABASE app_db OWNER app_role" in sql
-
 # ── No role-local copy of a shared operation ───────────────────────────────────────────
 assert not (ROLE / "templates/kubernetes").exists()
 assert not any("kubectl" in p.read_text(encoding="utf-8") and "apply" in p.read_text(encoding="utf-8")

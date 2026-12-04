@@ -53,37 +53,6 @@ play = (ROOT / "ansible/playbooks/apps/pbs.yml").read_text()
 assert play.index("Configure datastore, backup job and notifications") < play.index("tasks_from: schedule-backup")
 assert "restore-kubernetes.yml" in (ROLE / "tasks/restore.yml").read_text()
 
-# A PBS restoring its own configuration reads the recovery point from itself: the archive is
-# staged onto the claim while the pod runs, and the Job after the stop only moves it into place.
-assert recovery["stage_first"] is True
-shared = (ROOT / "ansible/tasks/kubernetes/recovery-restore.yml").read_text()
-assert shared.index("Stage the archives onto the target's volumes") < shared.index("Stop the target application")
-staging_render = next(task for task in yaml.safe_load(shared) if task["name"] == "k8s restore | Render the staging Job")
-assert staging_render["vars"] == {"k8s_restore_job": "{{ _kr_stage_identity }}"}
-restore_env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "ansible/templates/kubernetes"),
-                                 undefined=jinja2.StrictUndefined, extensions=["jinja2.ext.do"])
-restore_env.filters["bool"] = bool
-restore_env.filters["to_json"] = env.filters["to_json"]
-client = {"image": "img", "key_url": "u", "repository": "r", "suite": "s", "component": "c"}
-base = {"target": "pbs", "timeout": 900, "secret": "pbs-restore", "backup_id": "pbs", "snapshot": "host/pbs/x",
-        "scratch_gi": 2, "client": client, "database": {}, "stage_first": True,
-        "before_replace": "echo preserve-current-identity",
-        "archives": [{"name": "config", "claim": "pbs-config", "owner": "34:34"}]}
-for mode in ("stage", "restore"):
-    job = yaml.safe_load(restore_env.get_template("recovery-restore.yaml.j2").render(
-        k8s_restore_job={**base, "mode": mode, "job_name": "pbs-" + mode},
-        _kr={**base, "mode": "restore", "job_name": "pbs-restore"},
-        k8s_pbs_repository="t@pbs:s", k8s_pbs_fingerprint="f"))
-    assert job["metadata"]["name"] == "pbs-" + mode
-    containers = job["spec"]["template"]["spec"]["containers"]
-    script = containers[0]["args"][0]
-    if mode == "stage":
-        assert "restore \"${SNAPSHOT}\" config.pxar /volumes/config/.restore-stage" in script
-        assert "preserve-current-identity" not in script
-    else:
-        assert "config.pxar" not in script and "mv {} /volumes/config/" in script, script
-        assert script.index("preserve-current-identity") < script.index("find /volumes/config")
-
 # The API calls Deploy shares with the other methods must delegate to the cluster node.
 for name in ("token.yml", "api-wait.yml", "api-call.yml", "register-reused-datastore.yml"):
     for task in yaml.safe_load((ROLE / "tasks" / name).read_text()):

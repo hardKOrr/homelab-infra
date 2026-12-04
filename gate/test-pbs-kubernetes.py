@@ -84,4 +84,37 @@ for lines, expected in (
     assert native.from_string(collect["ansible.builtin.set_fact"]["pbs_call"]).render(
         pbs_api_via_pod=True, **values) == expected
 
+restore = yaml.safe_load((ROLE / "tasks/restore-kubernetes.yml").read_text())[0]
+recovery = restore["vars"]["k8s_recovery"]
+# A PBS restoring its own configuration reads the recovery point from itself: the archive is
+# staged onto the claim while the pod runs, and the Job after the stop only moves it into place.
+assert recovery["stage_first"] is True
+shared = (ROOT / "ansible/tasks/kubernetes/recovery-restore.yml").read_text()
+assert shared.index("Stage the archives onto the target's volumes") < shared.index("Stop the target application")
+staging_render = next(task for task in yaml.safe_load(shared) if task["name"] == "k8s restore | Render the staging Job")
+assert staging_render["vars"] == {"k8s_restore_job": "{{ _kr_stage_identity }}"}
+restore_env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "ansible/templates/kubernetes"),
+                                 undefined=jinja2.StrictUndefined, extensions=["jinja2.ext.do"])
+restore_env.filters["bool"] = bool
+restore_env.filters["to_json"] = env.filters["to_json"]
+client = {"image": "img", "key_url": "u", "repository": "r", "suite": "s", "component": "c"}
+base = {"target": "pbs", "timeout": 900, "secret": "pbs-restore", "backup_id": "pbs", "snapshot": "host/pbs/x",
+        "scratch_gi": 2, "client": client, "database": {}, "stage_first": True,
+        "before_replace": "echo preserve-current-identity",
+        "archives": [{"name": "config", "claim": "pbs-config", "owner": "34:34"}]}
+for mode in ("stage", "restore"):
+    job = yaml.safe_load(restore_env.get_template("recovery-restore.yaml.j2").render(
+        k8s_restore_job={**base, "mode": mode, "job_name": "pbs-" + mode},
+        _kr={**base, "mode": "restore", "job_name": "pbs-restore"},
+        k8s_pbs_repository="t@pbs:s", k8s_pbs_fingerprint="f"))
+    assert job["metadata"]["name"] == "pbs-" + mode
+    containers = job["spec"]["template"]["spec"]["containers"]
+    script = containers[0]["args"][0]
+    if mode == "stage":
+        assert "restore \"${SNAPSHOT}\" config.pxar /volumes/config/.restore-stage" in script
+        assert "preserve-current-identity" not in script
+    else:
+        assert "config.pxar" not in script and "mv {} /volumes/config/" in script, script
+        assert script.index("preserve-current-identity") < script.index("find /volumes/config")
+
 print('pbs-kubernetes behavior checks passed')
