@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""Guard InfluxDB's opt-in Kubernetes workload and its shared database and recovery path.
+"""Check InfluxDB's Kubernetes workload, wiring and static recovery inputs.
 
-Checks: guests stay the default, the pod uses the default StorageClass and a MetalLB
-LoadBalancer on the ingress address (no Ingress), the wiring reaches that address, the
-registry marks a Kubernetes backend, the registered consumers' firewall access, and backup
-and restore go through the shared Kubernetes operations and database step (`influx backup`).
-"""
+gate/test-influxdb-kubernetes.py runs the behavior."""
 
 import os
 from pathlib import Path
@@ -185,39 +181,6 @@ script = ROOT / "ansible/tasks/database/scripts/database-client.sh"
 client = script.read_text(encoding="utf-8")
 assert "influxdb_server()" in client and "influx backup" in client and "restore" in client and "--full" in client
 subprocess.run(["sh", "-n", str(script)], check=True)
-
-# ── The client drives influx and fails when it fails ───────────────────────────────────
-with tempfile.TemporaryDirectory(prefix="influxdb-client-") as tmp:
-    bin_dir = Path(tmp)
-    (bin_dir / "influx").write_text(
-        '#!/bin/sh\necho "$*" >> "$CALLS"\n'
-        '[ "$1" = "$FAIL_ON" ] && exit 1\n'
-        'if [ "$1" = backup ]; then echo m > "$2/1.manifest"; fi\nexit 0\n')
-    (bin_dir / "curl").write_text(
-        '#!/bin/sh\nprintf \'{"buckets":[{"orgID":"a"},{"orgID":"a"}]}\'\n')
-    for tool in bin_dir.iterdir():
-        tool.chmod(0o755)
-    calls = bin_dir / "calls"
-    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "DB_ENGINE": "influxdb",
-           "DB_HOST": "tsdb", "DB_PORT": "8086", "DB_USER": "operator", "DB_PASSWORD": "tok", "CALLS": str(calls)}
-
-    def run(action, fail_on="NONE", *args):
-        return subprocess.run(["sh", str(script), action, *args], env={**env, "FAIL_ON": fail_on},
-                              capture_output=True, text=True, timeout=120)
-
-    point = bin_dir / "influxdb.tar"
-    assert run("server-dump", "NONE", str(point)).returncode == 0 and point.stat().st_size > 0
-    assert run("server-dump", "backup", str(bin_dir / "bad.tar")).returncode != 0
-    assert not (bin_dir / "bad.tar").exists()
-    assert run("server-verify", "NONE", str(point)).returncode == 0
-    (bin_dir / "empty.tar").write_bytes(b"")
-    assert run("server-verify", "NONE", str(bin_dir / "empty.tar")).returncode != 0
-    calls.write_text("")
-    assert run("server-load", "NONE", str(point)).returncode == 0
-    restore_call = calls.read_text().strip()
-    assert restore_call.startswith("restore ") and "--full" in restore_call and "--token tok" in restore_call
-    assert run("server-load", "restore", str(point)).returncode != 0
-    assert run("server-inspect").stdout.strip() == "2 buckets"
 
 # ── Firewall: consumers name InfluxDB by influxdb_host and influxdb_port ───────────────
 access = read("ansible/tasks/database/load-consumer-configs.yml")

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check SABnzbd's Docker-default and Kubernetes hosting contract."""
+"""Check SABnzbd's Docker-default and Kubernetes hosting config and dispatch.
+
+gate/test-sabnzbd-kubernetes.py runs the behavior."""
 
 from pathlib import Path
 import subprocess
@@ -95,34 +97,6 @@ def main():
     assert ingress["host"] == "sabnzbd.example.test"
     assert ingress["http"]["paths"][0]["backend"]["service"]["port"]["number"] == 8085
 
-    # Exercise the init container's config edit: seed once, enforce the API key always, keep
-    # the operator's settings, and report no change on a repeat.
-    script = pod["initContainers"][0]["args"][0]
-    key = "k" * 32
-    with tempfile.TemporaryDirectory() as directory:
-        run = script.replace("/config", directory)
-        env = {"PUID": str(Path(directory).stat().st_uid), "PGID": str(Path(directory).stat().st_gid),
-               "SAB_API_KEY": key, "PATH": "/usr/bin:/bin"}
-        conf = Path(directory) / "sabnzbd.ini"
-
-        def start():
-            subprocess.run(["sh", "-c", run], check=True, env=env, capture_output=True)
-            return conf.read_text()
-
-        first = start()
-        assert f"api_key = {key}" in first and "port = 8080" in first
-        assert "host_whitelist = sabnzbd.example.test, sabnzbd" in first
-        assert "download_dir = /mnt/media/down loads/incomplete" in first
-        assert start() == first
-        # A key regenerated in the UI is put back in place; other sections stay untouched.
-        conf.write_text(first.replace(key, "other") + "[servers]\n[[news]]\napi_key = unrelated\n")
-        again = start()
-        assert again.count(f"api_key = {key}") == 1 and "api_key = other" not in again
-        assert "[[news]]\napi_key = unrelated" in again
-        # A file whose [misc] has no key gets one right after the header.
-        conf.write_text("[misc]\nhost = 0.0.0.0\n[other]\nx = 1\n")
-        assert start().startswith(f"[misc]\napi_key = {key}\nhost = 0.0.0.0\n")
-        assert sorted(p.name for p in conf.parent.iterdir()) == ["sabnzbd.ini"]
 
 
 if __name__ == "__main__":

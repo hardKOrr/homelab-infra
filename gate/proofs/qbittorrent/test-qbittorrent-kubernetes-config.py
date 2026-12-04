@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check qBittorrent's Docker-default and Kubernetes hosting contract."""
+"""Check qBittorrent's Docker-default and Kubernetes hosting config and dispatch.
+
+gate/test-qbittorrent-kubernetes.py runs the behavior."""
 
 from pathlib import Path
 import subprocess
@@ -97,32 +99,6 @@ def main():
     assert any(v.get("nfs", {}).get("path") == "/export/media" for v in pod["volumes"])
     assert {"name": "TORRENTING_PORT", "value": "6881"} in app["env"]
 
-    # Exercise the init container's config edit: seed once, enforce the credential and the
-    # peer ports always, keep the operator's settings, and report no change on a repeat.
-    script = pod["initContainers"][0]["args"][0]
-    with tempfile.TemporaryDirectory() as directory:
-        run = script.replace("/config", directory)
-        env = {"PUID": str(Path(directory).stat().st_uid), "PGID": str(Path(directory).stat().st_gid),
-               "WEBUI_USER": "admin", "WEBUI_HASH": "@ByteArray(c2FsdA==:a2V5)", "PATH": "/usr/bin:/bin"}
-        conf = Path(directory) / "qBittorrent/qBittorrent.conf"
-
-        def start():
-            subprocess.run(["sh", "-c", run], check=True, env=env, capture_output=True)
-            return conf.read_text()
-
-        first = start()
-        assert "Session\\DefaultSavePath=/mnt/media/down loads" in first.replace("'", "")
-        assert 'WebUI\\Password_PBKDF2="@ByteArray(c2FsdA==:a2V5)"' in first
-        assert "Session\\OutgoingPortsMin=61000" in first and "Session\\OutgoingPortsMax=65535" in first
-        assert start() == first
-        conf.write_text(
-            first.replace("WebUI\\Username=admin", "WebUI\\Username=other").replace("OutgoingPortsMax=65535", "OutgoingPortsMax=1")
-            + "[Canary]\nkeep=me\n"
-        )
-        again = start()
-        assert "WebUI\\Username=admin" in again and "OutgoingPortsMax=65535" in again
-        assert "[Canary]\nkeep=me" in again and again.count("WebUI\\Username") == 1
-        assert sorted(p.name for p in conf.parent.iterdir()) == ["qBittorrent.conf"]
 
 
 if __name__ == "__main__":

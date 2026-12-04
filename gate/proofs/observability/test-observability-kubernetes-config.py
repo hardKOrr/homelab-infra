@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Guard Observability's opt-in Kubernetes workload and shared recovery path.
+"""Check Observability's Kubernetes workload and static recovery inputs.
 
-Checks: the single Prometheus+Grafana pod (Prometheus never published), the default
-StorageClass, the shared backup/restore inputs, the playbook's method split, and that the
-Docker default is unchanged.
-"""
+gate/test-observability-kubernetes.py runs the behavior."""
 
 import hashlib
 import json
@@ -130,29 +127,6 @@ assert registry["when"] == ["observability_platform | bool", isolated]
 facts = yaml.safe_load(read("ansible/roles/observability/tasks/deploy-wire.yml"))[0]
 assert facts["when"] == "observability_platform | bool"
 
-# Restoring between instances with different credentials: the reset Job runs against the
-# TARGET's volume and reads the TARGET's Secret, never the source's.
-job = yaml.safe_load(environment.from_string((ROLE / "templates/reset-admin-job.yaml.j2").read_text(
-    encoding="utf-8")).render(
-    restore_target="obs-target",
-    restore_target_config={"app": {
-        "grafana_image": "docker.io/grafana/grafana:latest",
-        "sqlite_image": "docker.io/keinos/sqlite3:latest",
-        "admin_user": "targetadmin",
-    }},
-    source_admin="sourceadmin",
-    instance="obs-source",
-))
-pod = job["spec"]["template"]["spec"]
-assert job["metadata"]["name"] == "obs-target-reset-admin"
-assert pod["volumes"][0]["persistentVolumeClaim"]["claimName"] == "obs-target-grafana"
-assert pod["containers"][0]["envFrom"][0]["secretRef"]["name"] == "obs-target"
-assert "obs-source" not in json.dumps(job) and "sourceadmin" not in json.dumps(job)
-rename = pod["initContainers"][0]
-assert rename["command"][0] == "sqlite3"
-assert "login = 'targetadmin' WHERE id = 1" in rename["command"][2]
-assert rename["volumeMounts"] == pod["containers"][0]["volumeMounts"]
-assert "reset-admin-password" in pod["containers"][0]["command"][-1]
 credential = load("tasks/restore-kubernetes-credential.yml")
 assert credential[1]["ansible.builtin.include_tasks"].endswith("run-job.yml")
 

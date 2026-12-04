@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Render Forgejo's workload and verify portable, registered-database recovery."""
+"""Render Forgejo's workload and check its static inputs and dispatch.
+
+gate/test-forgejo-kubernetes.py runs the behavior."""
 import os
 import importlib.util
 import subprocess
@@ -87,34 +89,6 @@ def main():
     assert '/volumes/data/database/forgejo.dump' in resolved['dump']
     assert resolved['load'].rstrip().endswith('shared-load')
     assert '${DUMP_DIR}/../forgejo/gitea/conf/app.ini' in resolved['load']
-    spec = importlib.util.spec_from_file_location('shared_recovery_tests', ROOT / 'gate/test-k8s-recovery-jobs.py')
-    shared = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(shared)
-    real_db = shared.database_steps()['postgresql']
-    portable_db = Templar(loader=DataLoader(), variables={
-        'k8s_database_step': real_db, **recovery[1]['vars']
-    }).template(recovery[1]['ansible.builtin.set_fact']['_forgejo_k8s_database'])
-    pod, containers = shared.restore_pod('restore', [{'name': 'data', 'claim': 'forgejo-data', 'owner': '1000:1000'}], portable_db)
-    scripts = '\n'.join(c['args'][0] for c in containers)
-    assert '"${SNAPSHOT}" data.pxar /recovery/database' in scripts
-    assert 'database.pxar /recovery/database' not in scripts
-    load_container = next(c for c in containers if c['name'] == 'load')
-    assert next(e['value'] for e in load_container['env'] if e['name'] == 'DUMP_DIR') == '/recovery/database/database'
-    for container in containers:
-        subprocess.run(['sh', '-n'], input=container['args'][0], text=True, check=True)
-    _, cron = shared.backup_documents([{'name': 'data', 'claim': 'forgejo-data', 'dump_writable': True}], portable_db, stop=['forgejo'])
-    dump_container = cron['spec']['jobTemplate']['spec']['template']['spec']['initContainers'][0]
-    assert {'name': 'volume-data', 'mountPath': '/volumes/data'} in dump_container['volumeMounts']
-    assert 'cp "${DUMP_DIR}/${DB_NAME}.dump" /volumes/data/database/forgejo.dump' in dump_container['args'][0]
-    guard = next(t for t in load('ansible/tasks/kubernetes/recovery-restore.yml')
-                 if t['name'] == 'k8s restore | Validate the database archive location')
-    for archive, directory, accepted in [('data', 'database', True), ('database', '', True),
-                                         ('data;id', 'database', False), ('data', '../database', False),
-                                         ('data', '/database', False)]:
-        context = {'k8s_recovery': {'database': {'archive': archive, 'archive_path': directory}}}
-        checks = [Templar(loader=DataLoader(), variables=context).template('{{ ' + expr + ' }}')
-                  for expr in guard['ansible.builtin.assert']['that']]
-        assert all(checks) == accepted, (archive, directory)
     kube_tasks = load('ansible/roles/forgejo/tasks/kubernetes.yml')
     backup = next(t for t in kube_tasks if t.get('ansible.builtin.include_tasks', '').endswith('recovery-backup.yml'))
     assert backup['vars']['k8s_recovery']['archives'] == [
