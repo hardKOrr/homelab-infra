@@ -30,6 +30,36 @@ def load(path):
 
 script = ROOT / "ansible/tasks/database/scripts/database-client.sh"
 
+# ── The server step: `influx backup` as one tar ────────────────────────────────────────
+step_tasks = load("ansible/tasks/database/kubernetes-recovery-step.yml")
+server_block = next(t for t in step_tasks if t.get("when") == "k8s_database_step_source == 'namespace-server'")
+read_task = next(t for t in server_block["block"] if t["name"].endswith("Read the server"))
+variables = {
+    "k8s_database_step_config": {"app": {"image": "influxdb:2.7", "port": 8087}},
+    "k8s_database_step_instance": "tsdb", "k8s_database_step_root_password": "target-token",
+    "k8s_database_step_restored_password": "source-token",
+}
+templar = Templar(loader=DataLoader(), variables={**variables, **read_task["vars"]})
+fact = templar.template(read_task["ansible.builtin.set_fact"], fail_on_undefined=True)
+assert fact["_kds"]["engine"] == "influxdb", fact
+assert " ".join(fact["_kds"]["describe"].split()).startswith("the whole InfluxDB server tsdb")
+describe = next(t for t in step_tasks if t["name"].endswith("Describe the server step"))
+raw_step = describe["ansible.builtin.set_fact"]["k8s_database_step"]
+# The client script travels in secret_data through a file lookup, which Templar lacks here.
+step_spec = {k: v for k, v in raw_step.items() if k != "secret_data"}
+step_fact = Templar(loader=DataLoader(), variables={**variables, "_kds": fact["_kds"]}).template(
+    step_spec, fail_on_undefined=True)
+assert step_fact["env"] == {
+    "DB_ENGINE": "influxdb", "DB_HOST": "tsdb", "DB_PORT": "8087", "DB_USER": "operator",
+}, step_fact["env"]
+assert step_fact["secret_env"] == {"DB_PASSWORD": "db-password", "DB_RESTORED_PASSWORD": "restored-password"}
+assert "'restored-password': k8s_database_step_restored_password" in raw_step["secret_data"]
+assert "influxdb.tar" in step_fact["dump"] and "server-load" in step_fact["load"]
+without = Templar(loader=DataLoader(), variables={**variables, "k8s_database_step_restored_password": "",
+                                                  "_kds": fact["_kds"]}).template(
+    step_spec, fail_on_undefined=True)
+assert without["secret_env"] == {"DB_PASSWORD": "db-password"}
+
 # ── The client drives influx and fails when it fails ───────────────────────────────────
 with tempfile.TemporaryDirectory(prefix="influxdb-client-") as tmp:
     bin_dir = Path(tmp)
