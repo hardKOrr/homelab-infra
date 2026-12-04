@@ -23,7 +23,7 @@ gate/proofs/mixpost/test-mixpost-native.py
 gate/proofs/n8n/test-n8n-native.py
 gate/proofs/navidrome/test-navidrome-hosting.py
 gate/proofs/navidrome/test-navidrome-native.py
-gate/proofs/ntfy/test-ntfy-kubernetes.py
+gate/proofs/ntfy/test-ntfy-kubernetes-config.py
 gate/proofs/ntfy/test-ntfy-recovery.py
 gate/proofs/observability/test-observability-kubernetes-config.py
 gate/proofs/observability/test-observability-native.py
@@ -46,7 +46,7 @@ gate/proofs/tautulli/test-tautulli-kubernetes.py
 gate/proofs/tautulli/test-tautulli-native.py
 gate/proofs/unpackerr/test-unpackerr-kubernetes.py
 gate/proofs/unpackerr/test-unpackerr-native.py
-gate/proofs/uptime-kuma/test-uptime-kuma-kubernetes.py
+gate/proofs/uptime-kuma/test-uptime-kuma-kubernetes-config.py
 gate/proofs/uptime-kuma/test-uptime-kuma-native.py
 gate/proofs/uptime-kuma/test-uptime-kuma-recovery.py
 gate/proofs/home-assistant/test-home-assistant-kubernetes-config.py
