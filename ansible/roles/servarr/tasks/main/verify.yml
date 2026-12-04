@@ -85,6 +85,7 @@
   delay: 5
   failed_when: false
   changed_when: false
+  no_log: "{{ servarr_no_log | default(true) }}"
 
 - name: Assert the key in force actually authenticates
   ansible.builtin.assert:
@@ -134,6 +135,7 @@
     status_code: 200
   register: _servarr_host_config
   changed_when: false
+  no_log: "{{ servarr_no_log | default(true) }}"
 
 - name: Assert the app has chosen an authentication method
   ansible.builtin.assert:

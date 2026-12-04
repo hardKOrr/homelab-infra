@@ -118,6 +118,7 @@ _SECRET_ENV = (
     'LAB_VAULT_PASSWORD',
 )
 _CHANNEL_ENV = 'HOMELABINFRA_MASK_CHANNEL'
+_MASKED_ENV = 'HOMELABINFRA_OUTPUT_MASKED'
 # The largest value the channel carries; register_secret.py refuses a longer one.
 _CHANNEL_MAX = 65536
 
@@ -210,6 +211,13 @@ class SecretMasker(object):
         # carries this process's pid, so a worker forked by another run ignores it.
         self._receiver, self._sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
         os.environ[_CHANNEL_ENV] = '%d:%d' % (os.getpid(), self._sender.fileno())
+        # Tasks that drop `no_log` read this to know their result is masked everywhere it
+        # goes. It holds only while this is the one callback: every other enabled callback
+        # gets its own unmasked copy of each result.
+        if C.CALLBACKS_ENABLED:
+            os.environ.pop(_MASKED_ENV, None)
+        else:
+            os.environ[_MASKED_ENV] = '1'
         # The kernel queues only a few dozen datagrams, and a worker sends its whole batch
         # before its task can return a result. A reader that waited for results to drain
         # the queue would leave a large batch blocked, so this thread drains it as values

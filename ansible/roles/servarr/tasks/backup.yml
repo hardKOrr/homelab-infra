@@ -73,6 +73,7 @@
     headers:
       X-Api-Key: "{{ _servarr_backup_key }}"
     status_code: 200
+  no_log: "{{ servarr_no_log | default(true) }}"
   changed_when: false
 
 - name: Servarr backup | Quiesce Servarr and archive its data to PBS

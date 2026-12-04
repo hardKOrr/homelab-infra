@@ -1,20 +1,6 @@
 ---
-# Role-internal defaults for the servarr role. Everything a user would tune lives
-# in vars/app-defaults/<app>.yml instead — these are paths and timings the role
-# needs and nobody overrides.
-
-servarr_project_dir: "/opt/{{ instance }}"
-
-# How long to wait for the container to write its config.xml. A Servarr app
-# generates that file on first start, several seconds after the port opens.
-servarr_config_retries: 30
-servarr_config_delay: 5
-
-# Native: Lidarr installed from its release tarball under systemd, on its own LXC or VM.
-servarr_native: "{{ app_config.hosting.method | default('docker') == 'native' }}"
-servarr_service: "{{ app_config.app.service_name }}"
-servarr_native_dir: "{{ servarr_project_dir }}/bin"
-# Debian 12 and Ubuntu 24.04: the ICU runtime package the .NET app needs.
-servarr_native_icu:
-  bookworm: libicu72
-  noble: libicu74
+# Servarr tasks that carry an API key run unhidden only when the output callback masks
+# every place the result goes (callback_plugins/homelab.py sets this variable's source,
+# HOMELABINFRA_OUTPUT_MASKED, when it is the only enabled callback). Otherwise they keep
+# no_log, because another callback or stdout plugin would print the key.
+servarr_no_log: "{{ lookup('ansible.builtin.env', 'HOMELABINFRA_OUTPUT_MASKED') != '1' }}"

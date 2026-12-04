@@ -58,6 +58,7 @@
           {{ (_servarr_restore_compose.content | b64decode
               | regex_findall('(?m)^\s*- (' ~ (app_config.app.media_kind | upper)
                               ~ '__(?:AUTH__)?APIKEY)=.*$')) | sort }}
+      no_log: "{{ servarr_no_log | default(true) }}"
 
     - name: Servarr restore | Require both Compose key overrides
       ansible.builtin.assert:

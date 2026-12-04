@@ -21,4 +21,5 @@
         tree.write(path, encoding='utf-8', xml_declaration=True)
       - "{{ app_config.app.config_path }}/config.xml"
     stdin: "{{ _servarr_backup_key }}"
+  no_log: "{{ servarr_no_log | default(true) }}"
   changed_when: true

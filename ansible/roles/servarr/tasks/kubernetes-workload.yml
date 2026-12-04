@@ -60,6 +60,7 @@
     vault_item_fields:
       api_key: "{{ _servarr_api_key }}"
     vault_item_secret_fields: [api_key]
+  no_log: "{{ servarr_no_log | default(true) }}"
 
 - name: Servarr Kubernetes | Sync the API key into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -67,6 +68,7 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       api-key: "{{ _servarr_api_key }}"
+  no_log: "{{ servarr_no_log | default(true) }}"
 
 - name: Servarr Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:

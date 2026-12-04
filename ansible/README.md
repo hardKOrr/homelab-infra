@@ -252,7 +252,10 @@ Stage backup sources and restore targets outside `/tmp`, beside the data they re
 - Keep playbooks focused on orchestration. Put reusable behavior in a task file or role.
 - Use `no_log` only on tasks that carry secrets; failures print stderr and stdout with secret values scrubbed.
   The output callback masks every vault contract and Seed-mode secret, and every value
-  registered through `tasks/register-secret.yml`, so such a task needs no `no_log`.
+  registered through `tasks/register-secret.yml`, so such a task needs no `no_log` there.
+  Another callback or stdout plugin prints unmasked, so a task that drops `no_log` sets it
+  from `HOMELABINFRA_OUTPUT_MASKED`, which the callback exports only when it is the sole
+  enabled callback (the Servarr role's `servarr_no_log`).
   An assert, fail, debug, stat, file, wait_for, find or ping task keeps `no_log: true` only with
   a comment on that line naming the secret (`gate/check-no-log.py`).
 - Preserve sibling keys when updating shared `homelabinfra_*` mappings. Follow

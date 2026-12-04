@@ -231,6 +231,29 @@ REGISTER_ONLY = [
     }
 ]
 
+# A credential-bearing task the way the Servarr role writes one: `no_log` follows
+# servarr_no_log, and the request fails with the key in its headers.
+CREDENTIAL_TASK = [
+    {
+        "name": "Credential task under the Servarr no_log default",
+        "hosts": "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "vars_files": [str(REPO / "ansible/roles/servarr/defaults/main.yml"), "cases.yml"],
+        "tasks": [
+            PLAYBOOK[0]["tasks"][0],
+            {
+                "name": "Send the credential",
+                "ansible.builtin.uri": {
+                    "url": "http://127.0.0.1:9/api",
+                    "headers": {"X-Api-Key": "{{ registered_secret }}"},
+                },
+                "no_log": "{{ servarr_no_log | default(true) }}",
+            },
+        ],
+    }
+]
+
 
 # Registers, then waits to be terminated the way lab-run.sh cancels a run (SIGTERM).
 CANCELLED = [
@@ -390,6 +413,17 @@ def main():
         plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
 
+        (work / "credential.yml").write_text(yaml.safe_dump(CREDENTIAL_TASK, sort_keys=False),
+                                             encoding="utf-8")
+        sole_env = {key: value for key, value in masked_env.items()
+                    if key not in ("ANSIBLE_CALLBACKS_ENABLED", "GATE_CAPTURE")}
+        credential = {
+            "masking callback alone": run_playbook(playbook_bin, work, sole_env, "credential.yml"),
+            "masking callback plus another": run_playbook(playbook_bin, work, masked_env,
+                                                          "credential.yml"),
+            "default callback": run_playbook(playbook_bin, work, plain_env, "credential.yml"),
+        }
+
         (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
         (work / "actions").mkdir()
         (work / "actions/gate_diff.py").write_text(DIFF_ACTION, encoding="utf-8")
@@ -463,6 +497,22 @@ def main():
     for name in REGISTERED:
         if SECRETS[name] in plain_output or json.dumps(SECRETS[name])[1:-1] in plain_output:
             errors.append(f"the default callback printed {name}")
+
+    registered_value = SECRETS["registered"]
+    for label, outcome in credential.items():
+        text = outcome.stdout + outcome.stderr
+        if outcome.returncode != 2:
+            errors.append(f"credential task under the {label} should fail (rc 2), got {outcome.returncode}")
+        for form in forms(registered_value).values():
+            if form in text:
+                errors.append(f"credential task under the {label} printed the key")
+    alone = credential["masking callback alone"]
+    if "***" not in alone.stdout + alone.stderr or "censored" in alone.stdout + alone.stderr:
+        errors.append("the masking callback alone should show the failed request with the key as ***")
+    for label in ("masking callback plus another", "default callback"):
+        outcome = credential[label]
+        if "censored" not in outcome.stdout + outcome.stderr:
+            errors.append(f"credential task under the {label} should keep no_log")
 
     if errors:
         print("\n".join(f"FAIL: {error}" for error in errors))
