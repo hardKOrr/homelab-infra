@@ -17,6 +17,7 @@
     _runner_remove_admin_token: >-
       {{ (homelabinfra_vault.apps | default({})).get(runner_remove_forgejo_instance, {}).admin_api_token
          | default('', true) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner removal | Select preferred API scope
   ansible.builtin.set_fact:
@@ -26,6 +27,7 @@
          else _runner_remove_admin_token }}
     _runner_remove_api_scope: >-
       {{ 'user' if _runner_remove_user_token | length > 0 else 'admin' }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner removal | Resolve the runner API base URL
   ansible.builtin.set_fact:
@@ -55,6 +57,7 @@
     return_content: true
   register: _runner_remove_listing
   failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The call above hides its token; this prints how it ended. A user listing Forgejo refuses
 # (a user token left from an earlier Forgejo) falls through to the admin listing below.
@@ -94,6 +97,7 @@
     - _runner_remove_api_scope == 'user'
     - _runner_remove_matches | length == 0
     - _runner_remove_admin_token | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner removal | Require the global runner listing
   ansible.builtin.assert:
@@ -127,6 +131,7 @@
   when:
     - _runner_remove_admin_matches is defined
     - _runner_remove_admin_matches | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner removal | Delete exact runner registrations
   ansible.builtin.uri:
@@ -139,6 +144,7 @@
   register: _runner_remove_result
   failed_when: false
   changed_when: _runner_remove_result.status | default(0) == 204
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner removal | Require each registration deleted
   ansible.builtin.assert:

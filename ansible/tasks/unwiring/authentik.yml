@@ -61,6 +61,7 @@
       register: _ak_probe
       failed_when: false
       changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # DEGRADATION BY DESIGN — reports instead of failing, and that is correct here. Reason
     # in the file header: removal unwires before it stops the app, so a hard failure here
@@ -86,6 +87,7 @@
             headers: "{{ _ak_headers }}"
             status_code: 200
           register: _ak_provider_list
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Unwire Authentik | Select proxy provider
           ansible.builtin.set_fact:
@@ -101,6 +103,7 @@
             headers: "{{ _ak_headers }}"
             status_code: 200
           register: _ak_outpost_list
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Unwire Authentik | Select outpost
           ansible.builtin.set_fact:
@@ -124,6 +127,7 @@
             - _ak_outpost.pk is defined
             - (_ak_provider.pk | int) in (_ak_outpost.providers | default([]))
           changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # Deleting the application cascades to its policy bindings — no separate unbind step.
         - name: Unwire Authentik | Delete application
@@ -134,6 +138,7 @@
             status_code: [204, 404]
           register: _ak_app_delete
           changed_when: _ak_app_delete.status == 204
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Unwire Authentik | Delete proxy provider
           ansible.builtin.uri:
@@ -144,6 +149,7 @@
           register: _ak_provider_delete
           when: _ak_provider.pk is defined
           changed_when: _ak_provider_delete.status | default(404) == 204
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # oidc-mode apps have an OAuth2 provider under the same name instead.
         - name: Unwire Authentik | Find OAuth2 provider
@@ -153,6 +159,7 @@
             headers: "{{ _ak_headers }}"
             status_code: 200
           register: _ak_oauth_list
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Unwire Authentik | Select OAuth2 provider
           ansible.builtin.set_fact:
@@ -170,6 +177,7 @@
           register: _ak_oauth_delete
           when: _ak_oauth.pk is defined
           changed_when: _ak_oauth_delete.status | default(404) == 204
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Unwire Authentik | Verify application is gone
           ansible.builtin.uri:
@@ -178,3 +186,4 @@
             headers: "{{ _ak_headers }}"
             status_code: 404
           changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"

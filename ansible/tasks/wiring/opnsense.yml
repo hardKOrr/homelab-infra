@@ -87,6 +87,7 @@
             status_code: 200
           register: _opn_owner_search
           changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire OPNsense | Search overrides by current hostname
           ansible.builtin.uri:
@@ -102,6 +103,7 @@
             status_code: 200
           register: _opn_hostname_search
           changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # A login page or malformed JSON must not mean "no existing record": that
         # would let a failed read proceed to addHostOverride and create duplicates.
@@ -252,6 +254,7 @@
       register: _opn_add
       when: _opn_existing.uuid is not defined
       changed_when: _opn_existing.uuid is not defined
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire OPNsense | Update drifted host override
       ansible.builtin.uri:
@@ -271,6 +274,7 @@
           _opn_existing.server | default('') != _opn_ip
           or _opn_existing.enabled | default('0') | string != '1'
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire OPNsense | Assert the override was saved
       ansible.builtin.assert:
@@ -296,6 +300,7 @@
       loop: "{{ _opn_stale_owned }}"
       register: _opn_delete
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire OPNsense | Read the host override after reconciliation
       ansible.builtin.uri:
@@ -312,6 +317,7 @@
         status_code: 200
       register: _opn_verify_search
       changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire OPNsense | Select the verified host override
       ansible.builtin.set_fact:
@@ -350,3 +356,4 @@
       when:
         - (_opn_add is not skipped) or (_opn_set is not skipped) or (_opn_delete is not skipped)
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

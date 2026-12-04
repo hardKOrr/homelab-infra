@@ -38,6 +38,7 @@
           {{ (homelabinfra_infra.monitoring.host | default('') | length > 0)
              and (homelabinfra_infra.monitoring.admin_user | default('') | length > 0)
              and (homelabinfra_infra.monitoring.admin_password | default('') | length > 0) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Unwire Uptime Kuma | Open an authenticated socket
       ansible.builtin.include_tasks: ../kuma/open-session.yml

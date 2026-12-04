@@ -13,6 +13,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_provider_list
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Select existing provider
       ansible.builtin.set_fact:
@@ -47,6 +48,7 @@
                'authorization_flow': _ak_auth_flow.json.results[0].pk,
                'invalidation_flow': _ak_inval_flow.json.results[0].pk,
              } }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Create proxy provider
       ansible.builtin.uri:
@@ -59,6 +61,7 @@
       register: _ak_provider_create
       when: _ak_provider.pk is not defined
       changed_when: _ak_provider.pk is not defined
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Update drifted proxy provider
       ansible.builtin.uri:
@@ -75,6 +78,7 @@
           or _ak_provider.internal_host | default('') != _ak_internal_url
           or _ak_provider.mode | default('') != 'forward_single'
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Read proxy providers after reconciliation
       ansible.builtin.uri:
@@ -83,6 +87,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_provider_verify
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Assert exactly one proxy provider is active
       ansible.builtin.assert:

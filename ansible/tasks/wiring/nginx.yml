@@ -163,6 +163,7 @@
         _npm_token: >-
           {{ homelabinfra_infra.reverse_proxy.token
              | default(_npm_login.json.token | default(''), true) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Nginx | List existing proxy hosts
       ansible.builtin.uri:
@@ -173,6 +174,7 @@
         status_code: 200
         return_content: true
       register: _npm_hosts
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Nginx | Locate proxy host for this domain
       ansible.builtin.set_fact:
@@ -226,6 +228,7 @@
       register: _npm_create
       when: _npm_existing.id is not defined
       changed_when: _npm_existing.id is not defined
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Nginx | Update drifted proxy host
       ansible.builtin.uri:
@@ -246,6 +249,7 @@
           or not (_npm_existing.enabled | default(false))
           or _npm_existing.advanced_config | default('') != _npm_advanced_config
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Nginx | Verify proxy host request succeeded
       ansible.builtin.assert:
@@ -265,6 +269,7 @@
           Authorization: "Bearer {{ _npm_token }}"
         status_code: 200
       register: _npm_verify
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Nginx | Assert proxy host is routable
       ansible.builtin.assert:

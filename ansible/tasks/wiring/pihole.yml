@@ -107,6 +107,7 @@
             status_code: 200
           register: _ph_hosts
           changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Select stale records for this FQDN
           ansible.builtin.set_fact:
@@ -143,6 +144,7 @@
             status_code: [200, 201]
           when: not (_ph_present | bool)
           changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # Publish the wanted entry before removing stale same-name entries or the
         # previous route hostname, so a failed add never removes the last working name.
@@ -155,6 +157,7 @@
             status_code: [200, 204, 404]
           loop: "{{ _ph_stale }}"
           changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Delete the prior route record
           ansible.builtin.uri:
@@ -165,6 +168,7 @@
             status_code: [200, 204, 404]
           loop: "{{ _ph_prior_records }}"
           changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Verify record is present
           ansible.builtin.uri:
@@ -175,6 +179,7 @@
             status_code: 200
           register: _ph_verify
           changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Assert record is present
           ansible.builtin.assert:
@@ -207,3 +212,4 @@
             status_code: [200, 204, 401]
           changed_when: false
           failed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -75,6 +75,7 @@
   loop: "{{ _mw_candidates | default({}) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Facts win over discovery: a deployed app's recorded endpoint is authoritative,
 # and a discovered entry only fills in what the registry does not have.
@@ -131,6 +132,7 @@
     _mw_needs_key: >-
       {{ _mw_usable | dict2items | selectattr('value.api_key', 'undefined')
          | selectattr('value.app', 'in', _mw_key_discoverable) | items2dict }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Name the credential-only entries that were ignored
   ansible.builtin.debug:

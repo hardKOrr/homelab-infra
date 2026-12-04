@@ -1,0 +1,10 @@
+---
+# Credential-bearing tasks drop `no_log` only when the homelab output callback masks every
+# place their result goes: callback_plugins/homelab.py exports HOMELABINFRA_OUTPUT_MASKED
+# only when it is the sole enabled callback, and a module's own syslog entry is the other
+# place, so it stays off here. Otherwise such a task keeps `no_log`, because another
+# callback or stdout plugin would print the secret. Tasks use `no_log: "{{ homelabinfra_no_log | default(true) }}"`.
+ansible_no_target_syslog: true
+homelabinfra_no_log: >-
+  {{ lookup('ansible.builtin.env', 'HOMELABINFRA_OUTPUT_MASKED') != '1'
+     or not (ansible_no_target_syslog | default(false) | bool) }}

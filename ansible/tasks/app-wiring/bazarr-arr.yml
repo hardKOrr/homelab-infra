@@ -44,6 +44,7 @@
         timeout: 15
       register: _mw_settings
       changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Bazarr | Build the wanted connection
       ansible.builtin.set_fact:
@@ -53,6 +54,7 @@
           apikey: "{{ mw_arr.api_key }}"
           ssl: "{{ mw_arr.host | ansible.builtin.urlsplit('scheme') == 'https' }}"
           base_url: "{{ mw_arr.url_base | default('') }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Bazarr | Detect drift
       ansible.builtin.set_fact:
@@ -86,6 +88,7 @@
         status_code: [200, 204]
       when: _mw_drifted | bool
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Bazarr | Record the result
       ansible.builtin.set_fact:

@@ -70,6 +70,7 @@
         timeout: 15
       register: _mw_clients
       changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Read the client schema
       ansible.builtin.uri:
@@ -80,6 +81,7 @@
         timeout: 15
       register: _mw_schema_all
       changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # ── Locating the record ───────────────────────────────────────────────────
     # By name first, then by the address the client is configured at. An estate
@@ -173,6 +175,7 @@
           {{ (_mw_schema.fields | rejectattr('name', 'in', _mw_values.keys() | list)
               | selectattr('value', 'defined') | list)
              + (_mw_values | dict2items(key_name='name', value_name='value')) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Detect drift
       ansible.builtin.set_fact:
@@ -192,6 +195,7 @@
           {{ _mw_wanted | dict2items
              | rejectattr('key', 'in', ['apiKey', 'password', 'arl'])
              | items2dict }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Create the client
       ansible.builtin.uri:
@@ -203,6 +207,7 @@
         status_code: [200, 201]
       when: _mw_existing.id is not defined
       changed_when: _mw_existing.id is not defined
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Update the drifted client
       ansible.builtin.uri:
@@ -214,6 +219,7 @@
         status_code: [200, 202]
       when: _mw_drifted | bool
       changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Record the result
       ansible.builtin.set_fact:
