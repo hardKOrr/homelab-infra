@@ -107,7 +107,9 @@ _MASK = '***'
 # Shorter values are not credentials this platform creates, and masking them would
 # blank ordinary words and numbers throughout the log.
 _MIN_SECRET = 6
-_PLAIN_FIELD = re.compile(r'(^|_)(user|username|url|host|port|provider|name)$')
+# Contract fields that name an account or a location: exactly `user` or `username`, or a
+# name ending in one of these suffixes. A bare `url` or `host` field is still a secret.
+_PLAIN_FIELD = re.compile(r'^(user|username)$|_(user|username|url|host|port|provider|name)$')
 _SECRET_ENV = (
     'PROXMOX_API_TOKEN', 'VAULTWARDEN_ADMIN_TOKEN', 'LAB_DNS_API_KEY',
     'LAB_DNS_API_SECRET', 'LAB_MAIL_PASSWORD', 'CLOUDFLARE_API_TOKEN',
