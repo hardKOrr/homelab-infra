@@ -114,6 +114,7 @@
       loop_control:
         label: "{{ item.name | default('') }}"
       when: item.fields is defined
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Download client | Select the existing entry
       ansible.builtin.set_fact:

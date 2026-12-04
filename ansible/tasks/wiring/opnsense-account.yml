@@ -79,6 +79,7 @@
          | selectattr('name', 'equalto', _opn_dns_account_name)
          | list }}
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense {{ opnsense_account_label | default('DNS') }} account | Refuse duplicate exact-name users
   ansible.builtin.assert:
@@ -188,6 +189,7 @@
          or (_opn_dns_account_user.authorizedkeys | default('', true) | string | trim | length > 0)
          or (_opn_dns_account_user.expires | default('', true) | string | trim | length > 0) }}
   changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense {{ opnsense_account_label | default('DNS') }} account | Restrict the owned user to the declared privileges
   ansible.builtin.uri:
@@ -258,6 +260,7 @@
          | first | default({}) }}
   changed_when: false
   when: _opn_dns_user_repair is changed
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense {{ opnsense_account_label | default('DNS') }} account | Verify the user has only the declared access
   ansible.builtin.assert:
@@ -471,6 +474,7 @@
       api_secret: "{{ _opn_dns_issued_key.json.secret }}"
     vault_item_secret_fields: [api_key, api_secret]
   when: _opn_dns_issued_key is changed
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: OPNsense {{ opnsense_account_label | default('DNS') }} account | Select the credential for this Deploy
   ansible.builtin.set_fact:
