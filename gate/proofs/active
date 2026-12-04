@@ -4,7 +4,7 @@ gate/proofs/actual-budget/test-actual-budget-kubernetes.py
 gate/proofs/bazarr/test-bazarr-kubernetes.py
 gate/proofs/bookstack/test-bookstack-kubernetes.py
 gate/proofs/comfyui/test-comfyui-kubernetes.py
-gate/proofs/deemix/test-deemix-kubernetes.py
+gate/proofs/deemix/test-deemix-kubernetes-config.py
 gate/proofs/flaresolverr/test-flaresolverr-native.py
 gate/proofs/forgejo/test-forgejo-kubernetes.py
 gate/proofs/frigate/test-frigate-kubernetes.py
