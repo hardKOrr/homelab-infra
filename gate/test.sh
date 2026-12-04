@@ -43,7 +43,7 @@ rc=0
 GATE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/homelab-gate-test.XXXXXX")"
 trap 'rm -rf -- "$GATE_TMP"' EXIT
 GATE_ANSIBLE_PLAYBOOK="${GATE_ANSIBLE_PLAYBOOK:-$HOME/.venvs/homelab-ansible/bin/ansible-playbook}"
-GATE_PYTHON="$HOME/.venvs/homelab-ansible/bin/python"
+GATE_PYTHON="${GATE_PYTHON:-$HOME/.venvs/homelab-ansible/bin/python}"
 export GATE_TMP GATE_ANSIBLE_PLAYBOOK GATE_PYTHON
 jobs="${GATE_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
@@ -104,8 +104,12 @@ if [ "$shard_k" -eq 1 ]; then
 fi
 
 # Every gate/test-* script is a suite, so a new one runs without being listed here.
+# The proof lines are validated by lint, so an entry that is not a proof is skipped here.
 cd "$repo"
 mapfile -t all_suites < <(find gate -maxdepth 1 -name 'test-*' \( -name '*.py' -o -name '*.sh' \) | sort)
+# Plus the proofs gate/proofs/active lists (each once, however often it is listed).
+mapfile -t proofs < <(python3 gate/proofs.py list "$repo")
+[ "${#proofs[@]}" -eq 0 ] || all_suites+=("${proofs[@]}")
 suites=()
 for i in "${!all_suites[@]}"; do
     [ $(( i % shard_n + 1 )) -eq "$shard_k" ] && suites+=("${all_suites[$i]}")
