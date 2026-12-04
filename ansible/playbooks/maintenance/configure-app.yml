@@ -57,8 +57,13 @@
   tasks:
     - name: Assert an instance name was supplied
       ansible.builtin.assert:
-        that: instance is defined and instance is valid_instance_name
-        fail_msg: Use a valid instance name (e.g. radarr-4k).
+        that:
+          - instance is defined and instance is valid_instance_name
+          - instance is match('^[a-z0-9][a-z0-9-]*$')
+        fail_msg: >-
+          instance is required and becomes a hostname, so it must be lowercase
+          letters, digits and hyphens only (e.g. radarr-4k). Got:
+          {{ instance | default('<unset>') }}
 
     - name: Assert identity is a recognised mode
       ansible.builtin.assert:

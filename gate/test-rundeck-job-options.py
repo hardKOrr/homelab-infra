@@ -176,8 +176,24 @@ with open(os.environ["CAPTURE"], "w") as stream:
         assert result.returncode == 0, (repr(value), result.stdout, result.stderr)
     assert not canary.exists(), "The shell evaluated an option value"
 
-    # Test the actual Configure assertion that protects subsequent config reloads.
     configure = yaml.safe_load((REPO / "ansible/playbooks/maintenance/configure-app.yml").read_text())[0]
+    hostname_guard = next(task for task in configure["tasks"]
+                          if task.get("name") == "Assert an instance name was supplied")
+    fixture.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "gather_facts": False, "tasks": [hostname_guard],
+    }]))
+    configure_job = RENDERER.render(REPO / "rundeck/jobs/configure-app.yaml")[0]
+    configure_script = configure_job["sequence"]["commands"][0]["script"]
+    configure_env = env | {"ANSIBLE_TEST_PLUGINS": str(REPO / "ansible/test_plugins")}
+    result = run_job(configure_script, configure_env, {"instance": "radarr-4k", "reset": "false"})
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("Radarr-4k", "radarr.4k", "radarr_4k"):
+        result = run_job(configure_script, configure_env, {"instance": name, "reset": "false"})
+        assert result.returncode != 0 and "becomes a hostname" in result.stdout, (
+            name, result.stdout, result.stderr,
+        )
+
+    # Test the actual Configure assertion that protects subsequent config reloads.
     guard = next(task for task in configure["tasks"]
                  if task.get("name") == "Refuse template syntax in values being written to config")
     fixture.write_text(yaml.safe_dump([{
