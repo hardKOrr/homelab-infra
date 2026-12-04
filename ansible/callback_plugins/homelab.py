@@ -56,10 +56,13 @@ DOCUMENTATION = '''
       - set as stdout in configuration
 '''
 
+import atexit
 import base64
 import json
 import os
 import re
+import shutil
+import tempfile
 import time
 from urllib.parse import quote, quote_plus
 
@@ -93,8 +96,11 @@ _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 #   - every field in the vault contract lab-run.sh writes to HOMELABINFRA_VAULT_FILE,
 #     except fields that name an account or a location (_PLAIN_FIELD),
 #   - the Seed-mode and control-plane secrets lab-run.sh exports (_SECRET_ENV),
-#   - every value a run registers through tasks/register-secret.yml, which arrives
-#     here as the fact _REGISTERED_FACT and is learned before its own result prints.
+#   - every value a run registers through tasks/register-secret.yml. Its action plugin
+#     (action_plugins/register_secret.py) appends the value to a private store this
+#     callback creates and names in _STORE_ENV; the callback reads the store before it
+#     prints anything. The value never travels in a task result, which every enabled
+#     callback receives its own copy of.
 # Each value is also masked in its base64, URL-encoded and JSON-escaped forms.
 
 _MASK = '***'
@@ -108,7 +114,7 @@ _SECRET_ENV = (
     'BW_CLIENTSECRET', 'BW_PASSWORD', 'BW_SESSION', 'RUNDECK_API_TOKEN',
     'LAB_VAULT_PASSWORD',
 )
-_REGISTERED_FACT = 'homelabinfra_masked_secrets'
+_STORE_ENV = 'HOMELABINFRA_MASK_STORE'
 
 
 def _encoded_forms(value):
@@ -131,6 +137,9 @@ class SecretMasker(object):
         self._values = set()
         self._forms = set()
         self._compiled = None
+        self._store_dir = None
+        self._store = None
+        self._store_offset = 0
 
     def add(self, value):
         if not isinstance(value, str) or len(value) < _MIN_SECRET:
@@ -171,37 +180,63 @@ class SecretMasker(object):
         for name in _SECRET_ENV:
             self.add(environ.get(name, ''))
 
-    def absorb(self, data):
-        # set_fact hands a registered value to the callback in ansible_facts.
-        if not isinstance(data, dict):
+    def open_store(self):
+        # Created before any worker forks, so every worker inherits the variable. The
+        # directory is private to this user and removed when the run ends.
+        self._store_dir = tempfile.mkdtemp(prefix='homelab-mask.')
+        self._store = os.path.join(self._store_dir, 'registered.jsonl')
+        os.environ[_STORE_ENV] = self._store
+        atexit.register(self.close_store)
+
+    def close_store(self):
+        if self._store_dir:
+            shutil.rmtree(self._store_dir, ignore_errors=True)
+            self._store_dir = None
+            self._store = None
+
+    def refresh(self):
+        # Learn the values registered since the last read; only whole lines count.
+        if not self._store:
             return
-        facts = data.get('ansible_facts')
-        if isinstance(facts, dict):
-            registered = facts.get(_REGISTERED_FACT)
-            for value in (registered if isinstance(registered, list) else [registered]):
-                if value is not None:
-                    self.add(str(value))
-        for item in data.get('results') or ():
-            self.absorb(item)
+        try:
+            if os.path.getsize(self._store) <= self._store_offset:
+                return
+            with open(self._store, 'rb') as handle:
+                handle.seek(self._store_offset)
+                chunk = handle.read()
+        except OSError:
+            return
+        complete = chunk[:chunk.rfind(b'\n') + 1]
+        self._store_offset += len(complete)
+        for line in complete.decode('utf-8', 'replace').splitlines():
+            try:
+                self.add(json.loads(line))
+            except ValueError:
+                pass
 
     def text(self, value):
-        if self._pattern is None or not isinstance(value, str):
+        self.refresh()
+        pattern = self._pattern
+        if pattern is None or not isinstance(value, str):
             return value
-        return self._pattern.sub(_MASK, value)
+        return pattern.sub(_MASK, value)
 
     def data(self, value):
-        if self._pattern is None:
-            return value
-        if isinstance(value, str):
-            return self.text(value)
-        if isinstance(value, dict):
-            return dict((self.data(k), self.data(v)) for k, v in value.items())
-        if isinstance(value, list):
-            return [self.data(v) for v in value]
-        if isinstance(value, tuple):
-            return tuple(self.data(v) for v in value)
-        return value
+        self.refresh()
+        pattern = self._pattern
+        return value if pattern is None else self._walk(value, pattern)
 
+    def _walk(self, value, pattern):
+        if isinstance(value, str):
+            return pattern.sub(_MASK, value)
+        if isinstance(value, dict):
+            return dict((self._walk(k, pattern), self._walk(v, pattern))
+                        for k, v in value.items())
+        if isinstance(value, list):
+            return [self._walk(v, pattern) for v in value]
+        if isinstance(value, tuple):
+            return tuple(self._walk(v, pattern) for v in value)
+        return value
 
 class _MaskedDisplay(object):
     """The callback's Display, with every message passed through the masker."""
@@ -240,13 +275,12 @@ class CallbackModule(DefaultCallback):
         self._pending_banner = None
         self._masker = SecretMasker()
         self._masker.load_run(os.environ)
+        self._masker.open_store()
         self._display = _MaskedDisplay(self._display, self._masker)
 
     def _mask(self, result):
-        # Learn any value the task registered, then mask the result every later
-        # callback method, this one's and any other enabled callback's, reads.
+        # Mask the result before any method of this callback renders it.
         try:
-            self._masker.absorb(result._result)
             result._result = self._masker.data(result._result)
         except Exception:
             # A callback must never be the reason a deploy reports failure.

@@ -93,13 +93,58 @@ PLAYBOOK = [
 ]
 
 
+# An aggregate callback enabled beside homelab. It receives its own copy of each result,
+# so it shows what any non-masking callback would see from the registration task.
+CAPTURE_CALLBACK = """
+import json, os
+from ansible.plugins.callback import CallbackBase
+
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = 'aggregate'
+    CALLBACK_NAME = 'gate_capture'
+    CALLBACK_NEEDS_ENABLED = True
+
+    def _keep(self, result):
+        if result._task.get_name() == 'Register secret values for masking':
+            with open(os.environ['GATE_CAPTURE'], 'a') as handle:
+                handle.write(json.dumps(result._result, default=str) + '\\n')
+
+    v2_runner_on_ok = v2_runner_on_failed = v2_runner_item_on_ok = _keep
+"""
+
+# Only the registration step, under the stock callback with every ok result printed.
+REGISTER_ONLY = [
+    {
+        "name": "Registration under a non-masking callback",
+        "hosts": "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "vars_files": ["cases.yml"],
+        "tasks": [PLAYBOOK[0]["tasks"][0]],
+    }
+]
+
+
+def run_playbook(playbook_bin, work, env, playbook):
+    return subprocess.run(
+        [playbook_bin, "-v", "-i", "localhost,", str(work / playbook)],
+        env=env, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
+        check=False,
+    )
+
+
 def main():
     playbook_bin = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
     if not playbook_bin:
         print("FAIL: ansible-playbook not found")
         return 1
+    errors = []
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        (work / "tmp").mkdir()
+        (work / "plugins").mkdir()
+        (work / "plugins/gate_capture.py").write_text(CAPTURE_CALLBACK, encoding="utf-8")
         (work / "vault.json").write_text(json.dumps({
             "apps": {"fixture": {"api_key": SECRETS["contract"], "username": CONTRACT_USER}},
         }), encoding="utf-8")
@@ -109,23 +154,33 @@ def main():
             "contract_user": CONTRACT_USER,
         }), encoding="utf-8")
         (work / "playbook.yml").write_text(yaml.safe_dump(PLAYBOOK, sort_keys=False), encoding="utf-8")
+        (work / "register-only.yml").write_text(yaml.safe_dump(REGISTER_ONLY, sort_keys=False),
+                                                encoding="utf-8")
         env = {key: value for key, value in os.environ.items()
                if not key.startswith(("ANSIBLE_", "HOMELABINFRA_", "BW_", "LAB_"))}
         env.update({
             "ANSIBLE_CONFIG": str(REPO / "ansible/ansible.cfg"),
             "ANSIBLE_NOCOLOR": "1",
+            "TMPDIR": str(work / "tmp"),
+        })
+        masked_env = env | {
+            "ANSIBLE_CALLBACK_PLUGINS": f"{REPO / 'ansible/callback_plugins'}:{work / 'plugins'}",
+            "ANSIBLE_CALLBACKS_ENABLED": "gate_capture",
+            "GATE_CAPTURE": str(work / "capture.jsonl"),
             "HOMELABINFRA_VAULT_FILE": str(work / "vault.json"),
             "LAB_MAIL_PASSWORD": SECRETS["seed"],
-        })
-        run = subprocess.run(
-            [playbook_bin, "-v", "-i", "localhost,", str(work / "playbook.yml")],
-            env=env, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
-            check=False,
-        )
+        }
+        run = run_playbook(playbook_bin, work, masked_env, "playbook.yml")
+        capture = (work / "capture.jsonl").read_text(encoding="utf-8") \
+            if (work / "capture.jsonl").exists() else ""
+        leftovers = sorted(path.name for path in (work / "tmp").glob("homelab-mask.*"))
+
+        plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
+        plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
+
     output = run.stdout + run.stderr
     if os.environ.get("GATE_MASKING_LOG"):
         Path(os.environ["GATE_MASKING_LOG"]).write_text(output, encoding="utf-8")
-    errors = []
     if run.returncode != 2:
         errors.append(f"expected the final task to fail the run (rc 2), got rc {run.returncode}")
     for case in CASES:
@@ -138,14 +193,34 @@ def main():
     for expected in ("final-start *** final-end", "(item=***)", "HOMELAB_RUN result=FAILED"):
         if expected not in output:
             errors.append(f"missing {expected!r}")
+
+    # The registration result itself must never carry the value, to any callback.
+    if '"registered": 1' not in capture:
+        errors.append(f"the capture callback saw no registration result: {capture[:300]!r}")
+    for form in forms(SECRETS["registered"]).values():
+        if form in capture or json.dumps(form)[1:-1] in capture:
+            errors.append("a second callback received the registered secret from its registration task")
+            break
+    if leftovers:
+        errors.append(f"the masking store was left behind: {leftovers}")
+    plain_output = plain.stdout + plain.stderr
+    if plain.returncode != 0:
+        errors.append(f"registration under the default callback failed (rc {plain.returncode})")
+    if "Register secret values for masking" not in plain_output:
+        errors.append("the default callback did not print the registration task")
+    if SECRETS["registered"] in plain_output or json.dumps(SECRETS["registered"])[1:-1] in plain_output:
+        errors.append("the default callback printed the registered secret")
+
     if errors:
         print("\n".join(f"FAIL: {error}" for error in errors))
         print("---- output tail ----")
-        print(output[-4000:])
+        print(output[-3000:])
+        print("---- default callback output ----")
+        print(plain_output[-1500:])
         return 1
-    print(f"PASS: {len(CASES)} secret forms masked in debug, stderr and loop output")
+    print(f"PASS: {len(CASES)} secret forms masked in debug, stderr and loop output; "
+          "registration exposes no value to another callback")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
