@@ -135,7 +135,7 @@
     status_code: 200
   register: _servarr_host_config
   changed_when: false
-  no_log: "{{ servarr_no_log | default(true) }}"
+  no_log: true  # the response also holds the proxy and TLS certificate passwords, which are in no vault contract and are never registered
 
 - name: Assert the app has chosen an authentication method
   ansible.builtin.assert:
