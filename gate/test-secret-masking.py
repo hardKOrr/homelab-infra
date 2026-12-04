@@ -11,6 +11,7 @@ Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
+A credential used as a mapping key must stay masked after YAML quotes it.
 """
 
 import base64
@@ -130,7 +131,9 @@ class CallbackModule(CallbackBase):
 # Only the registration step, under the stock callback with every ok result printed.
 # Credentials equal to result keys and to the loop variable. At normal verbosity a
 # changed result prints only if the callback still reads its `changed` key.
-OVERLAP_SECRETS = ["changed", "results", "item"]
+# A credential YAML must quote as a mapping key: it prints `'!fixture-key''quoted'`.
+KEY_SECRET = "!fixture-key'quoted"
+OVERLAP_SECRETS = ["changed", "results", "item", KEY_SECRET]
 OVERLAP = [
     {
         "name": "Credentials that overlap result keys",
@@ -153,6 +156,11 @@ OVERLAP = [
                 "name": "Report a change",
                 "ansible.builtin.command": {"argv": ["true"]},
                 "changed_when": True,
+            },
+            {
+                "name": "Print a credential as a mapping key",
+                "ansible.builtin.debug": {"msg": "{{ {key_secret: 'keyed-value'} }}"},
+                "vars": {"key_secret": KEY_SECRET},
             },
         ],
     }
@@ -359,6 +367,8 @@ def main():
         errors.append("the last value of a large registration batch printed unmasked")
     if "multi-threaded" in output + batch_output:
         errors.append("the channel reader thread made Python warn about fork")
+    if "keyed-value" not in overlap_output or "fixture-key" in overlap_output:
+        errors.append("a credential used as a mapping key printed unmasked after YAML quoting")
     if "TASK [Wait to be cancelled]" not in cancelled:
         errors.append("the cancelled run never reached the task after registration")
     if leftovers:

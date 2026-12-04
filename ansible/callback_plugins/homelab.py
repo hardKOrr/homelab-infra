@@ -121,6 +121,10 @@ _CHANNEL_ENV = 'HOMELABINFRA_MASK_CHANNEL'
 _CHANNEL_MAX = 65536
 
 
+# Result keys CallbackBase._dump_results decides on by name.
+_RENDER_KEYS = ('invocation', 'diff', 'exception')
+
+
 def _is_control_key(key):
     return (isinstance(key, str) and key != '_ansible_item_label'
             and (key.startswith('_ansible') or key in ('ansible_loop_var', 'ansible_index_var')))
@@ -243,24 +247,41 @@ class SecretMasker(object):
         return pattern.sub(_MASK, value)
 
     def data(self, value):
+        """A copy of a result with its values masked and its keys intact.
+
+        Ansible and the callbacks steer by the keys (`changed`, `results`), and so by
+        Ansible's control values; only the item label among those is display-only.
+        """
         self.refresh()
         pattern = self._pattern
-        return value if pattern is None else self._walk(value, pattern)
+        return value if pattern is None else self._walk(value, pattern, False)
 
-    def _walk(self, value, pattern):
+    def render(self, value):
+        """A copy for the serializer, with keys masked as well.
+
+        YAML quotes and escapes a key it prints, which the display proxy then cannot
+        match, so a key is masked before serialization. The serializer itself reads the
+        control keys and a few result keys, and those keep their names.
+        """
+        self.refresh()
+        pattern = self._pattern
+        return value if pattern is None else self._walk(value, pattern, True)
+
+    def _walk(self, value, pattern, keys):
         if isinstance(value, str):
             return pattern.sub(_MASK, value)
         if isinstance(value, dict):
-            # Keys stay as they are: Ansible and the callbacks steer by them (`changed`,
-            # `results`), and the display proxy masks a key when it is printed. So do
-            # Ansible's control values; only the item label among them is display-only.
-            return dict((k, v if _is_control_key(k) else self._walk(v, pattern))
-                        for k, v in value.items())
+            return dict(
+                (k if not keys or not isinstance(k, str) or k in _RENDER_KEYS
+                 or _is_control_key(k) else pattern.sub(_MASK, k),
+                 v if _is_control_key(k) else self._walk(v, pattern, keys))
+                for k, v in value.items())
         if isinstance(value, list):
-            return [self._walk(v, pattern) for v in value]
+            return [self._walk(v, pattern, keys) for v in value]
         if isinstance(value, tuple):
-            return tuple(self._walk(v, pattern) for v in value)
+            return tuple(self._walk(v, pattern, keys) for v in value)
         return value
+
 
 class _MaskedDisplay(object):
     """The callback's Display, with every message passed through the masker."""
@@ -311,6 +332,14 @@ class CallbackModule(DefaultCallback):
             pass
 
     # -- framing helpers -----------------------------------------------------
+
+    def _dump_results(self, result, *args, **kwargs):
+        # Serialize a copy whose keys are masked too; see SecretMasker.render.
+        try:
+            result = self._masker.render(result)
+        except Exception:
+            pass
+        return super(CallbackModule, self)._dump_results(result, *args, **kwargs)
 
     def _rule(self, title, color):
         self._display.display('', screen_only=True)
