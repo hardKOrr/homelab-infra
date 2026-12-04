@@ -43,7 +43,16 @@
     _caddy_legacy_challenge: "{{ app_config.app.dns_challenge | default({}) }}"
     _caddy_default_dns_challenge: >-
       {{ _caddy_legacy_challenge | combine(_caddy_infra_challenge, recursive=True) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  no_log: true  # the challenge mappings carry provider credentials that may come only from authored files, so they are unknown to masking until the task after this one registers them
+
+- name: Register the DNS challenge credentials for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _caddy_dns_domains | map(attribute='dns_challenge') | select('mapping') | map('dict2items') | flatten
+               | rejectattr('key', 'in', ['provider', 'resolvers', 'ttl', 'propagation_delay',
+                                         'propagation_timeout', 'override_domain'])
+               | selectattr('value', 'string') | map(attribute='value') | list }}
 
 - name: Validate DNS-challenge configuration
   ansible.builtin.assert:

@@ -334,6 +334,7 @@ caddy:
     - tasks/stack/find-or-create-host.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -351,6 +352,7 @@ caddy:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/wiring/load-caddy-route-configs.yml
+    - tasks/register-secret.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -382,6 +384,7 @@ caddy:
     - tasks/proxmox/lxc-create.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
