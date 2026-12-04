@@ -287,11 +287,25 @@ class SecretMasker(object):
         if isinstance(value, str):
             return pattern.sub(_MASK, value)
         if isinstance(value, dict):
-            return dict(
-                (k if not keys or not isinstance(k, str) or k in _RENDER_KEYS
+            entries = [
+                (k, k if not keys or not isinstance(k, str) or k in _RENDER_KEYS
                  or _is_control_key(k) else pattern.sub(_MASK, k),
                  v if _is_control_key(k) else self._walk(v, pattern, keys))
-                for k, v in value.items())
+                for k, v in value.items()]
+            # Two keys can mask to the same text, or onto a key that is already `***`.
+            # Unchanged keys keep their names; a masked key that collides is numbered,
+            # so every entry still prints.
+            taken = set(new for old, new, _ in entries if new == old)
+            rendered = {}
+            for old, new, item in entries:
+                if new != old:
+                    base, count = new, 2
+                    while new in taken:
+                        new = '%s (%d)' % (base, count)
+                        count += 1
+                    taken.add(new)
+                rendered[new] = item
+            return rendered
         if isinstance(value, list):
             return [self._walk(v, pattern, keys) for v in value]
         if isinstance(value, tuple):

@@ -137,7 +137,9 @@ class CallbackModule(CallbackBase):
 # changed result prints only if the callback still reads its `changed` key.
 # A credential YAML must quote as a mapping key: it prints `'!fixture-key''quoted'`.
 KEY_SECRET = "!fixture-key'quoted"
-OVERLAP_SECRETS = ["changed", "results", "item", KEY_SECRET]
+# A second credential key, so two keys mask to the same text beside a literal `***` key.
+KEY_SECRET_2 = "fixture-key-second-Tb6"
+OVERLAP_SECRETS = ["changed", "results", "item", KEY_SECRET, KEY_SECRET_2]
 OVERLAP = [
     {
         "name": "Credentials that overlap result keys",
@@ -163,8 +165,11 @@ OVERLAP = [
             },
             {
                 "name": "Print a credential as a mapping key",
-                "ansible.builtin.debug": {"msg": "{{ {key_secret: 'keyed-value'} }}"},
-                "vars": {"key_secret": KEY_SECRET},
+                "ansible.builtin.debug": {
+                    "msg": "{{ {key_secret: 'keyed-value', key_secret_2: 'keyed-second',"
+                           " '***': 'keyed-literal'} }}",
+                },
+                "vars": {"key_secret": KEY_SECRET, "key_secret_2": KEY_SECRET_2},
             },
         ],
     }
@@ -409,8 +414,11 @@ def main():
         errors.append("the last value of a large registration batch printed unmasked")
     if "multi-threaded" in output + batch_output:
         errors.append("the channel reader thread made Python warn about fork")
-    if "keyed-value" not in overlap_output or "fixture-key" in overlap_output:
+    if "fixture-key" in overlap_output:
         errors.append("a credential used as a mapping key printed unmasked after YAML quoting")
+    for value in ("keyed-value", "keyed-second", "keyed-literal"):
+        if value not in overlap_output:
+            errors.append(f"a mapping entry was lost when its key was masked: {value}")
     if "TASK [Wait to be cancelled]" not in cancelled:
         errors.append("the cancelled run never reached the task after registration")
     if leftovers:
