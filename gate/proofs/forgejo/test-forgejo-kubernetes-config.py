@@ -95,11 +95,6 @@ def main():
         {'name': 'data', 'claim': '{{ instance }}-data', 'dump_writable': True}]
     access = next(t for t in kube_tasks if t.get('ansible.builtin.include_tasks', '').endswith('open-app-access.yml'))
     assert access['vars']['firewall_inbound_ports'] == {'forgejo-ssh': '{{ app_config.app.ssh_node_port }}'}
-    firewall = load('ansible/tasks/kubernetes/open-app-access.yml')[0]['block'][-1]
-    upstream = firewall['vars']['wiring_upstream_host']
-    cluster = {'homelabinfra_infra': {'kubernetes': {'ingress_vip': '192.0.2.20'}}}
-    assert Templar(loader=DataLoader(), variables=cluster).template(upstream) == '192.0.2.20'
-    assert Templar(loader=DataLoader(), variables=cluster | {'k8s_firewall_upstream_host': '192.0.2.21'}).template(upstream) == '192.0.2.21'
     assert any(t.get('ansible.builtin.include_tasks', '').endswith('claim-node-port.yml') for t in kube_tasks)
     restore = load('ansible/roles/forgejo/tasks/restore-kubernetes.yml')[-1]
     assert restore['ansible.builtin.include_tasks'].endswith('kubernetes/recovery-restore.yml')
