@@ -46,7 +46,12 @@
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true)
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_lowercase,digits'), true) }}
-  no_log: true
+  no_log: true  # the key may be generated here, so it is unknown to masking until the task after this one registers it
+
+- name: Servarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _servarr_api_key }}"
 
 - name: Servarr Kubernetes | Store the API key
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -55,7 +60,6 @@
     vault_item_fields:
       api_key: "{{ _servarr_api_key }}"
     vault_item_secret_fields: [api_key]
-  no_log: true
 
 - name: Servarr Kubernetes | Sync the API key into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -63,7 +67,6 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       api-key: "{{ _servarr_api_key }}"
-  no_log: true
 
 - name: Servarr Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:

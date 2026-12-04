@@ -70,7 +70,6 @@
     group: "{{ servarr_service }}"
     mode: "0640"
     force: false
-  no_log: true
 
 - name: Servarr native | Read the installed version
   ansible.builtin.slurp:

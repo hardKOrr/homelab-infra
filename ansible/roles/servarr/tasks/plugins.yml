@@ -16,7 +16,6 @@
     headers: "{{ _servarr_host_headers | combine({'X-Api-Key': _servarr_effective_key}) }}"
   register: _servarr_schema
   changed_when: false
-  no_log: true
 
 - name: Plugins | Select the plugins whose client is missing
   ansible.builtin.set_fact:
@@ -45,7 +44,6 @@
         label: "{{ plugin.download_client }}"
       register: _servarr_plugin_commands
       changed_when: true
-      no_log: true
 
     - name: Plugins | Wait for each install to finish
       ansible.builtin.uri:
@@ -61,7 +59,6 @@
       delay: 5
       failed_when: _servarr_plugin_status.json.status | default('') != 'completed'
       changed_when: false
-      no_log: true
 
     # A plugin loads at startup, so the new client appears only after a restart.
     - name: Plugins | Restart the app to load them
@@ -71,7 +68,6 @@
         headers: "{{ _servarr_host_headers | combine({'X-Api-Key': _servarr_effective_key}) }}"
         status_code: [200, 202, 204]
       changed_when: true
-      no_log: true
 
     - name: Plugins | Wait for the app to answer again with the new clients
       ansible.builtin.uri:
@@ -88,7 +84,6 @@
       delay: 5
       failed_when: false
       changed_when: false
-      no_log: true
 
     - name: Plugins | Assert every declared client is now offered
       ansible.builtin.assert:

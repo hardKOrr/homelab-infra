@@ -45,7 +45,7 @@
   retries: "{{ servarr_config_retries }}"
   delay: "{{ servarr_config_delay }}"
   failed_when: false
-  no_log: true
+  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
 
 - name: Resolve the key that is in force
   ansible.builtin.set_fact:
@@ -56,7 +56,12 @@
       {{ (_servarr_config.content | default('') | b64decode
           | regex_search('<ApiKey>([^<]+)</ApiKey>', '\1') | default([], true) | join(''))
          | default(_servarr_api_key, true) }}
-  no_log: true
+  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Servarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _servarr_effective_key }}"
 
 - name: Assert a key exists to authenticate with
   ansible.builtin.assert:
@@ -80,7 +85,6 @@
   delay: 5
   failed_when: false
   changed_when: false
-  no_log: true
 
 - name: Assert the key in force actually authenticates
   ansible.builtin.assert:
@@ -130,7 +134,6 @@
     status_code: 200
   register: _servarr_host_config
   changed_when: false
-  no_log: true
 
 - name: Assert the app has chosen an authentication method
   ansible.builtin.assert:

@@ -27,7 +27,6 @@
         name_field: artistName
         add_options: {monitor: none, searchForMissingAlbums: false}
         extra: {monitorNewItems: none}
-  no_log: true
 
 - name: Servarr drill canary | Require a kind this hook knows
   ansible.builtin.assert:
@@ -42,7 +41,6 @@
     headers: "{{ _arr_canary_headers }}"
   register: _arr_canary_first
   changed_when: false
-  no_log: true
   loop: ["{{ _arr_canary_kind['items'] }}", tag, config/mediamanagement]
 
 - name: Servarr drill canary | Write the tagged item and the setting
@@ -58,7 +56,6 @@
         status_code: [200, 201]
       register: _arr_canary_new_tag
       changed_when: true
-      no_log: true
       when: _arr_canary_first.results[1].json | selectattr('label', 'equalto', _arr_canary) | list | length == 0
 
     - name: Servarr drill canary | Look up the item and the profiles
@@ -67,7 +64,6 @@
         headers: "{{ _arr_canary_headers }}"
       register: _arr_canary_refs
       changed_when: false
-      no_log: true
       loop:
         - "{{ _arr_canary_kind['items'] }}/lookup?term={{ _arr_canary_kind.lookup | urlencode }}"
         - qualityprofile
@@ -98,7 +94,6 @@
              else (_arr_canary_first.results[1].json
                    | selectattr('label', 'equalto', _arr_canary) | first).id }}
       changed_when: true
-      no_log: true
       when: >-
         _arr_canary_first.results[0].json
         | selectattr(_arr_canary_kind.name_field, 'equalto', _arr_canary_kind.lookup)
@@ -113,7 +108,6 @@
         body: "{{ _arr_canary_first.results[2].json | combine({'recycleBinCleanupDays': _arr_canary_days}) }}"
         status_code: [200, 202]
       changed_when: true
-      no_log: true
 
 - name: Servarr drill canary | Read back what was written
   ansible.builtin.uri:
@@ -121,7 +115,6 @@
     headers: "{{ _arr_canary_headers }}"
   register: _arr_canary_written
   changed_when: false
-  no_log: true
   loop: ["{{ _arr_canary_kind['items'] }}", tag, config/mediamanagement]
   when: drill_canary_action == 'create'
 
@@ -134,7 +127,6 @@
     _arr_canary_read_days: "{{ _read.results[2].json.recycleBinCleanupDays | int }}"
   vars:
     _read: "{{ _arr_canary_written if drill_canary_action == 'create' else _arr_canary_first }}"
-  no_log: true
 
 - name: Servarr drill canary | Require none on a fresh instance
   ansible.builtin.assert:
@@ -169,7 +161,6 @@
         headers: "{{ _arr_canary_headers }}"
         status_code: [200, 204]
       changed_when: true
-      no_log: true
       loop:
         - "{{ _arr_canary_kind['items'] }}/{{ _arr_canary_found[0].id }}?deleteFiles=true"
         - "tag/{{ _arr_canary_tags[0].id }}"
@@ -183,4 +174,3 @@
         body: "{{ _arr_canary_first.results[2].json | combine({'recycleBinCleanupDays': 7}) }}"
         status_code: [200, 202]
       changed_when: true
-      no_log: true
