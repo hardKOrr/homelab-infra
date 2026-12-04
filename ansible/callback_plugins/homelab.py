@@ -120,6 +120,11 @@ _CHANNEL_ENV = 'HOMELABINFRA_MASK_CHANNEL'
 _CHANNEL_MAX = 65536
 
 
+def _is_control_key(key):
+    return (isinstance(key, str) and key != '_ansible_item_label'
+            and (key.startswith('_ansible') or key in ('ansible_loop_var', 'ansible_index_var')))
+
+
 def _encoded_forms(value):
     forms = {value}
     raw = value.encode('utf-8')
@@ -223,7 +228,10 @@ class SecretMasker(object):
         if isinstance(value, str):
             return pattern.sub(_MASK, value)
         if isinstance(value, dict):
-            return dict((self._walk(k, pattern), self._walk(v, pattern))
+            # Keys stay as they are: Ansible and the callbacks steer by them (`changed`,
+            # `results`), and the display proxy masks a key when it is printed. So do
+            # Ansible's control values; only the item label among them is display-only.
+            return dict((k, v if _is_control_key(k) else self._walk(v, pattern))
                         for k, v in value.items())
         if isinstance(value, list):
             return [self._walk(v, pattern) for v in value]

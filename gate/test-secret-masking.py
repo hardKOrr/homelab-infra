@@ -9,6 +9,7 @@ stderr and looped over, in plain, base64, URL-encoded and JSON-escaped form. Eve
 must read *** and the rest of each message must be unchanged.
 Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
+A credential equal to a result key (`changed`) must not change which lines print.
 """
 
 import base64
@@ -126,6 +127,36 @@ class CallbackModule(CallbackBase):
 """
 
 # Only the registration step, under the stock callback with every ok result printed.
+# Credentials equal to result keys and to the loop variable. At normal verbosity a
+# changed result prints only if the callback still reads its `changed` key.
+OVERLAP_SECRETS = ["changed", "results", "item"]
+OVERLAP = [
+    {
+        "name": "Credentials that overlap result keys",
+        "hosts": "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "tasks": [
+            {
+                "name": "Register credentials equal to result keys",
+                "ansible.builtin.include_tasks": str(REPO / "ansible/tasks/register-secret.yml"),
+                "vars": {"register_secret_values": OVERLAP_SECRETS},
+            },
+            {
+                "name": "Report a change per item",
+                "ansible.builtin.command": {"argv": ["true", "{{ item }}"]},
+                "loop": ["alpha", "beta"],
+                "changed_when": True,
+            },
+            {
+                "name": "Report a change",
+                "ansible.builtin.command": {"argv": ["true"]},
+                "changed_when": True,
+            },
+        ],
+    }
+]
+
 REGISTER_ONLY = [
     {
         "name": "Registration under a non-masking callback",
@@ -194,9 +225,9 @@ def files_holding(roots, values):
     return found
 
 
-def run_playbook(playbook_bin, work, env, playbook):
+def run_playbook(playbook_bin, work, env, playbook, verbose=True):
     return subprocess.run(
-        [playbook_bin, "-v", "-i", "localhost,", str(work / playbook)],
+        [playbook_bin, *(["-v"] if verbose else []), "-i", "localhost,", str(work / playbook)],
         env=env, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
         check=False,
     )
@@ -257,6 +288,9 @@ def main():
         plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
 
+        (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
+        overlap = run_playbook(playbook_bin, work, masked_env, "overlap.yml", verbose=False)
+
     output = run.stdout + run.stderr
     if os.environ.get("GATE_MASKING_LOG"):
         Path(os.environ["GATE_MASKING_LOG"]).write_text(output, encoding="utf-8")
@@ -280,6 +314,14 @@ def main():
         if any(form in capture or json.dumps(form)[1:-1] in capture
                for form in forms(SECRETS[name]).values()):
             errors.append(f"a second callback received {name} from its registration task")
+    overlap_output = overlap.stdout + overlap.stderr
+    if overlap.returncode != 0:
+        errors.append(f"the key-overlap run failed (rc {overlap.returncode})")
+    overlap_lines = overlap_output.splitlines()
+    for expected in ("***: [localhost] => (***=alpha)", "***: [localhost] => (***=beta)",
+                     "***: [localhost]"):
+        if expected not in overlap_lines:
+            errors.append(f"a credential equal to a result key hid the result line {expected!r}")
     if "TASK [Wait to be cancelled]" not in cancelled:
         errors.append("the cancelled run never reached the task after registration")
     if leftovers:
@@ -300,6 +342,8 @@ def main():
         print("\n".join(f"FAIL: {error}" for error in errors))
         print("---- output tail ----")
         print(output[-3000:])
+        print("---- key-overlap output ----")
+        print(overlap_output[-1500:])
         print("---- default callback output ----")
         print(plain_output[-1500:])
         return 1
