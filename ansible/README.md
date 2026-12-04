@@ -255,7 +255,9 @@ Stage backup sources and restore targets outside `/tmp`, beside the data they re
   registered through `tasks/register-secret.yml`, so such a task needs no `no_log` there.
   Another callback or stdout plugin prints unmasked, so a task that drops `no_log` sets it
   from `HOMELABINFRA_OUTPUT_MASKED`, which the callback exports only when it is the sole
-  enabled callback (the Servarr role's `servarr_no_log`).
+  enabled callback (the Servarr role's `servarr_no_log`). A module also logs its arguments to the target's
+  syslog before any callback runs, which masking cannot reach, so the role sets
+  `ansible_no_target_syslog: true`.
   An assert, fail, debug, stat, file, wait_for, find or ping task keeps `no_log: true` only with
   a comment on that line naming the secret (`gate/check-no-log.py`).
 - Preserve sibling keys when updating shared `homelabinfra_*` mappings. Follow

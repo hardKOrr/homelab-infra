@@ -24,3 +24,8 @@ servarr_native_icu:
 # only when it is the sole enabled callback. Otherwise they keep no_log, because another
 # callback or stdout plugin would print the key.
 servarr_no_log: "{{ lookup('ansible.builtin.env', 'HOMELABINFRA_OUTPUT_MASKED') != '1' }}"
+
+# A module logs its arguments (headers, stdin) to the target's syslog or journal before any
+# callback sees a result, so masking cannot cover that path. Keep it off for every task in
+# the role.
+ansible_no_target_syslog: true

@@ -150,6 +150,18 @@ class CallbackModule(CallbackBase):
                 handle.write(json.dumps(result._result, default=str) + '\\n')
 """
 
+# A module that reports whether Ansible told it to keep its arguments out of the target's
+# syslog and journal, which is where it writes them before any callback runs.
+SYSLOG_MODULE = """
+from ansible.module_utils.basic import AnsibleModule
+
+def main():
+    module = AnsibleModule(argument_spec={'headers': {'type': 'dict', 'no_log': False}})
+    module.exit_json(changed=False, no_target_syslog=bool(module.no_log))
+
+main()
+"""
+
 # A test action that reports a structured diff whose mappings use a credential as a key;
 # _get_diff serializes those through _serialize_diff, not _dump_results.
 DIFF_ACTION = """
@@ -259,6 +271,15 @@ CREDENTIAL_TASK = [
         "vars_files": [str(REPO / "ansible/roles/servarr/defaults/main.yml"), "cases.yml"],
         "tasks": [
             PLAYBOOK[0]["tasks"][0],
+            {
+                "name": "Report the target syslog setting",
+                "gate_syslog": {"headers": {"X-Api-Key": "not a secret"}},
+                "register": "syslog_setting",
+            },
+            {
+                "name": "Require the credential not to reach the target syslog",
+                "ansible.builtin.assert": {"that": "syslog_setting.no_target_syslog"},
+            },
             {
                 "name": "Send the credential",
                 "ansible.builtin.uri": {
@@ -406,6 +427,7 @@ def main():
                if not key.startswith(("ANSIBLE_", "HOMELABINFRA_", "BW_", "LAB_"))}
         env.update({
             "ANSIBLE_CONFIG": str(REPO / "ansible/ansible.cfg"),
+            "ANSIBLE_LIBRARY": str(work / "library"),
             "ANSIBLE_NOCOLOR": "1",
             "TMPDIR": str(work / "tmp"),
             "ANSIBLE_LOCAL_TEMP": str(work / "ansible-local"),
@@ -430,6 +452,8 @@ def main():
         plain_env = env | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_DISPLAY_OK_HOSTS": "1"}
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
 
+        (work / "library").mkdir()
+        (work / "library/gate_syslog.py").write_text(SYSLOG_MODULE, encoding="utf-8")
         (work / "autoplugins").mkdir()
         (work / "autoplugins/gate_auto.py").write_text(AUTO_CALLBACK, encoding="utf-8")
         (work / "credential.yml").write_text(yaml.safe_dump(CREDENTIAL_TASK, sort_keys=False),
