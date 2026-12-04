@@ -34,7 +34,7 @@
       ansible.builtin.set_fact:
         _kometa_config_document: >-
           {{ app_config.app.config_yml | from_yaml }}
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Require a configured Plex endpoint and token
       ansible.builtin.assert:
@@ -59,7 +59,7 @@
       register: _kometa_plex_endpoint
       failed_when: false
       changed_when: false
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Report configured Plex endpoint status
       ansible.builtin.debug:

@@ -65,7 +65,7 @@
         follow_redirects: all
         status_code: [200, 303]
       register: _vault_admin_login
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Invite the exact enrollment identities
       ansible.builtin.uri:
@@ -87,7 +87,7 @@
       loop:
         - "{{ _vault_owner_email }}"
         - "{{ _vault_automation_email }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     # Never generated here. A password only this job user could read would leave the owner
     # locked out once cutover deletes the Seed copy; bootstrap-rundeck.sh is the one place
@@ -97,12 +97,12 @@
         src: "{{ _vault_accounts_file }}"
       register: _vault_accounts_raw
       failed_when: false
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Resolve the staged master passwords
       ansible.builtin.set_fact:
         _vault_passwords: "{{ _vault_accounts_raw.content | default('e30=') | b64decode | from_json }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Assert both master passwords are staged
       ansible.builtin.assert:
@@ -127,7 +127,7 @@
         VAULTWARDEN_AUTOMATION_PASSWORD: "{{ _vault_passwords.VAULTWARDEN_AUTOMATION_PASSWORD }}"
       register: _vault_enrolled
       changed_when: "'registered' in _vault_enrolled.stderr or 'created' in _vault_enrolled.stderr or 'invited' in _vault_enrolled.stderr"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Report enrollment progress
       ansible.builtin.debug:
@@ -150,7 +150,7 @@
         status_code: [200, 404]
       loop: [client-id, client-secret, master-password]
       register: _vault_ks_existing
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     # Create-only: a re-run writes nothing. Rundeck never returns a stored password's
     # contents, so an existing entry cannot be compared; if one is wrong, delete it in Key
@@ -173,7 +173,7 @@
            | list }}
       vars:
         _vault_api_key: "{{ _vault_enrolled.stdout | from_json }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Report the next step
       ansible.builtin.debug:

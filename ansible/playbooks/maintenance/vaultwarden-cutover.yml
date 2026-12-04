@@ -40,13 +40,13 @@
         src: /etc/homelab-infra/secrets.d/vaultwarden-accounts.json
       register: _cutover_accounts_raw
       failed_when: false
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Parse the enrollment-generated master passwords
       ansible.builtin.set_fact:
         _cutover_account_passwords: >-
           {{ _cutover_accounts_raw.content | default('e30=') | b64decode | from_json }}
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify the Proxmox credential
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -83,7 +83,7 @@
           dns_api_token: "{{ lookup('ansible.builtin.env', 'CLOUDFLARE_API_TOKEN') }}"
         vault_item_secret_fields: [dns_api_token]
       when: lookup('ansible.builtin.env', 'CLOUDFLARE_API_TOKEN') | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Build the existing generated-secret migration set
       ansible.builtin.set_fact:
@@ -110,7 +110,7 @@
         homelabinfra_infra[item.name] | default({}) | dict2items
         | selectattr('key', 'in', item.fields)
         | rejectattr('value', 'equalto', '') | list | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify existing media secrets
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -126,7 +126,7 @@
         item.value | dict2items
         | selectattr('key', 'in', ['api_key', 'password', 'arl'])
         | rejectattr('value', 'equalto', '') | list | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify authored DNS credentials
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -141,7 +141,7 @@
         homelabinfra_config.infrastructure.dns | default({}) | dict2items
         | selectattr('key', 'in', ['api_key', 'api_secret', 'token'])
         | rejectattr('value', 'equalto', '') | list | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify authored notification credentials
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -156,7 +156,7 @@
         homelabinfra_config.infrastructure.notifications | default({}) | dict2items
         | selectattr('key', 'in', ['webhook_url', 'token', 'password'])
         | rejectattr('value', 'equalto', '') | list | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify the mail credential
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -166,7 +166,7 @@
           password: "{{ homelabinfra_infra.mail.password | default('') }}"
         vault_item_secret_fields: [password]
       when: homelabinfra_infra.mail.password | default('') | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     # Two items per estate, mirroring the global pair — see the comment in
     # tasks/load-user-vars.yml for why the ACME challenge token and the DNS record
@@ -180,7 +180,7 @@
         vault_item_secret_fields: [dns_api_token]
       loop: "{{ homelabinfra_config.infrastructure.domains | default({}) | dict2items }}"
       when: item.value.dns_challenge.api_token | default('') | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify estate-scoped DNS credentials
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -196,7 +196,7 @@
         item.value.dns | default({}) | dict2items
         | selectattr('key', 'in', ['api_key', 'api_secret', 'token'])
         | rejectattr('value', 'equalto', '') | list | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Extract authored per-app credentials without logging values
       ansible.builtin.command:
@@ -208,7 +208,7 @@
       loop: "{{ query('ansible.builtin.fileglob', playbook_dir ~ '/../../../config/apps/*.yml') }}"
       register: _cutover_app_secret_sets
       changed_when: false
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Import and verify authored per-app credentials
       ansible.builtin.include_tasks: ../../tasks/bitwarden/upsert-item.yml
@@ -219,7 +219,7 @@
         vault_item_secret_fields: "{{ (item.stdout | from_json).keys() | list }}"
       loop: "{{ _cutover_app_secret_sets.results | default([]) }}"
       when: item.stdout | from_json | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Remove superseded Proxmox and SSH Key Storage copies
       ansible.builtin.uri:
@@ -236,14 +236,14 @@
       when:
         - lookup('ansible.builtin.env', 'RUNDECK_URL') | length > 0
         - lookup('ansible.builtin.env', 'RUNDECK_API_TOKEN') | length > 0
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Remove any legacy API token from the checkout environment file
       ansible.builtin.lineinfile:
         path: "{{ playbook_dir }}/../../../.env"
         regexp: '^RUNDECK_API_TOKEN='
         state: absent
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Remove credentials from generated topology facts
       ansible.builtin.command:
@@ -253,7 +253,7 @@
           - --sanitize
           - "{{ _cutover_facts_file }}"
       changed_when: true
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Remove verified credentials from authored config and its local history
       ansible.builtin.command:
@@ -269,7 +269,7 @@
             + query('ansible.builtin.fileglob', playbook_dir ~ '/../../../config/.backups/*')
             + query('ansible.builtin.fileglob', playbook_dir ~ '/../../../config/apps/.backups/*')) }}
       changed_when: true
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      no_log: true  # Holds credentials that are not registered for masking yet.
 
     - name: Ensure durable runner state exists
       ansible.builtin.file:
