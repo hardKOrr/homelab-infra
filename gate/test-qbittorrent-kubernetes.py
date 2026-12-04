@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check qBittorrent's Docker-default and Kubernetes hosting contract."""
+"""Run qBittorrent's init-container config script: a repeat keeps operator settings and restores the managed username and port values without duplicates.
+
+The static assertions are in gate/proofs/qbittorrent/test-qbittorrent-kubernetes-config.py."""
 
 from pathlib import Path
 import subprocess
@@ -8,8 +10,10 @@ import tempfile
 import jinja2
 import yaml
 
-
-REPO = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT as REPO  # noqa: E402
 ROLE = "ansible/roles/qbittorrent"
 
 
@@ -45,18 +49,8 @@ def render_manifest():
 
 
 def main():
-    defaults = read_yaml("ansible/vars/app-defaults/qbittorrent.yml")["qbittorrent_defaults"]
-    assert defaults["hosting"]["method"] == "docker"
-    client = defaults["backup"]["client"]
-    for key in ("image", "key_url", "repository", "suite", "component"):
-        assert client.get(key), f"backup.client.{key} missing"
-
-    # Deploy runs through playbooks/apps/deploy.yml (gate/app-matrix.yml); the Kubernetes
-    # shares are resolved by the role's deploy-prepare hook, and kubernetes.yml runs main.yml.
+    # The Kubernetes method refuses an enabled BitTorrent forward.
     prepare = read_yaml(f"{ROLE}/tasks/deploy-prepare.yml")
-    assert includes(prepare, "resolve-kubernetes-media.yml")
-    entry = read_yaml(f"{ROLE}/tasks/kubernetes.yml")
-    assert entry[0]["ansible.builtin.include_tasks"] == "main.yml"
     refuse = next(t for t in prepare if "ansible.builtin.assert" in t)
     assert refuse["when"] == "app_config.hosting.method == 'kubernetes'"
     condition = " ".join(refuse["ansible.builtin.assert"]["that"].split())
@@ -64,37 +58,7 @@ def main():
                         ([{"name": "bittorrent-listen", "enabled": True}], False)):
         env = jinja2.Environment()
         assert env.compile_expression(condition)(app_config={"firewall": {"inbound": inbound}}) is ok, inbound
-    # Docker and native: the BitTorrent forward targets the port the client listens on.
-    handoff = next(t for t in prepare if "ansible.builtin.set_fact" in t)["ansible.builtin.set_fact"]
-    assert "app_config.app.torrenting_port" in handoff["firewall_inbound_ports"]["bittorrent-listen"]
-
-    # Every declared mount is resolved as an NFS share and mounted at its Docker path.
-    resolve = read_yaml(f"{ROLE}/tasks/resolve-kubernetes-media.yml")
-    share = next(t for t in resolve if "resolve-media-nfs.yml" in str(t.get("ansible.builtin.include_tasks")))
-    assert share["vars"]["k8s_media_mounts"] == "{{ _qbt_k8s_mounts }}"
-
-    kubernetes = read_yaml(f"{ROLE}/tasks/kubernetes-workload.yml")
-    volumes = next(t for t in kubernetes if "prepare-media-volumes.yml" in str(t.get("ansible.builtin.include_tasks")))
-    assert "'mount_path': share.path" in volumes["vars"]["k8s_media_shares"]
-    assert "'read_only': false" in volumes["vars"]["k8s_media_shares"]
-    backup = next(t for t in kubernetes if "tasks/kubernetes/recovery-backup.yml" in str(t.get("ansible.builtin.include_tasks")))
-    claim = backup["vars"]["k8s_recovery"]["archives"][0]
-    assert claim["name"] == "data" and claim["claim"] == "{{ instance }}-config"
-
-    restore = read_yaml(f"{ROLE}/tasks/restore.yml")
-    assert includes(restore, "restore-kubernetes.yml") and includes(restore, "restore-guest.yml")
-    job = read_yaml(f"{ROLE}/tasks/restore-kubernetes.yml")[0]
-    assert job["vars"]["k8s_recovery"]["archives"][0]["claim"] == "{{ restore_target }}-config"
-
-    # The rendered workload: media at the Docker paths, config PVC, init container.
-    kinds = {doc["kind"]: doc for doc in render_manifest()}
-    assert set(kinds) == {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"}
-    pod = kinds["Deployment"]["spec"]["template"]["spec"]
-    app = pod["containers"][0]
-    assert {"name": "media-0", "mountPath": "/mnt/media"} in app["volumeMounts"]
-    assert any(v.get("nfs", {}).get("path") == "/export/media" for v in pod["volumes"])
-    assert {"name": "TORRENTING_PORT", "value": "6881"} in app["env"]
-
+    pod = next(d for d in render_manifest() if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     # Exercise the init container's config edit: seed once, enforce the credential and the
     # peer ports always, keep the operator's settings, and report no change on a repeat.
     script = pod["initContainers"][0]["args"][0]
@@ -121,7 +85,8 @@ def main():
         assert "WebUI\\Username=admin" in again and "OutgoingPortsMax=65535" in again
         assert "[Canary]\nkeep=me" in again and again.count("WebUI\\Username") == 1
         assert sorted(p.name for p in conf.parent.iterdir()) == ["qBittorrent.conf"]
+    print('qbittorrent-kubernetes behavior checks passed')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Check slskd's Docker-default and Kubernetes hosting contract."""
+
+from pathlib import Path
+import json
+
+import jinja2
+import yaml
+
+import sys
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT as REPO  # noqa: E402
+ROLE = "ansible/roles/slskd"
+
+
+def read_yaml(path):
+    return yaml.safe_load((REPO / path).read_text())
+
+
+def includes(tasks, target):
+    return any(target in str(task.get("ansible.builtin.include_tasks", "")) for task in tasks)
+
+
+def render_manifest():
+    env = jinja2.Environment(extensions=["jinja2.ext.do"], keep_trailing_newline=True)
+    env.filters["to_json"] = json.dumps
+    env.filters["regex_replace"] = lambda v, a, b: __import__("re").sub(a, b, str(v))
+    env.filters["hash"] = lambda v, _algo: __import__("hashlib").sha256(str(v).encode()).hexdigest()
+    template = env.from_string((REPO / ROLE / "templates/manifest.yaml.j2").read_text())
+    text = template.render(
+        instance="slskd",
+        app_config={"app": {"image": "example/slskd:1", "port": 5030, "container_port": 5030,
+                            "listen_port": 50300, "puid": 1313, "pgid": 1313, "storage": 2,
+                            "shared_dirs": ["/mnt/media/music"]}},
+        homelabinfra_config={"timezone": "UTC"},
+        _slskd_api_key="k" * 32, _slskd_web_password="w", _slskd_soulseek_username="u",
+        _slskd_soulseek_password="p", slskd_fqdn="slskd.example.test",
+        k8s_media_volumes=[{"name": "share-0", "nfs": {"server": "192.0.2.5", "path": "/export/media/downloads/complete", "readOnly": False}}],
+        k8s_media_volume_mounts=[{"name": "share-0", "mountPath": "/downloads/complete", "readOnly": False}],
+    )
+    return [d for d in yaml.safe_load_all(text) if d]
+
+
+def main():
+    defaults = read_yaml("ansible/vars/app-defaults/slskd.yml")["slskd_defaults"]
+    assert defaults["hosting"]["method"] == "docker"
+    assert defaults["recovery"]["methods"] == ["native"]
+    for key in ("image", "key_url", "repository", "suite", "component"):
+        assert defaults["backup"]["client"].get(key), f"backup.client.{key} missing"
+
+    assert read_yaml(f"{ROLE}/meta/main.yml")["dependencies"] == []
+    # Deploy runs through playbooks/apps/deploy.yml (gate/app-matrix.yml); the Kubernetes
+    # shares are resolved by the role's deploy-prepare hook, and kubernetes.yml runs main.yml.
+    prepare = read_yaml(f"{ROLE}/tasks/deploy-prepare.yml")
+    assert includes(prepare, "resolve-kubernetes-media.yml")
+    entry = read_yaml(f"{ROLE}/tasks/kubernetes.yml")
+    assert entry[0]["ansible.builtin.include_tasks"] == "main.yml"
+
+    resolve = read_yaml(f"{ROLE}/tasks/resolve-kubernetes-media.yml")
+    shares = next(t for t in resolve if "_slskd_k8s_shares" in str(t.get("ansible.builtin.set_fact")))
+    text = str(shares)
+    assert "/downloads/complete" in str(resolve) and "/downloads/incomplete" in str(resolve)
+    assert "'mount_path': d.container" in text and "'read_only': d.read_only" in text
+
+    kubernetes = read_yaml(f"{ROLE}/tasks/kubernetes-workload.yml")
+    backup = next(t for t in kubernetes if "tasks/kubernetes/recovery-backup.yml" in str(t.get("ansible.builtin.include_tasks")))
+    claim = backup["vars"]["k8s_recovery"]["archives"][0]
+    assert claim["name"] == "data" and claim["claim"] == "{{ instance }}-config"
+
+    restore = read_yaml(f"{ROLE}/tasks/restore.yml")
+    assert includes(restore, "restore-kubernetes.yml")
+    job = read_yaml(f"{ROLE}/tasks/restore-kubernetes.yml")[0]
+    assert job["vars"]["k8s_recovery"]["archives"][0]["claim"] == "{{ restore_target }}-config"
+
+    kinds = {doc["kind"]: doc for doc in render_manifest()}
+    assert set(kinds) == {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"}
+    pod = kinds["Deployment"]["spec"]["template"]["spec"]
+    app = pod["containers"][0]
+    assert {"name": "config", "mountPath": "/app"} in app["volumeMounts"]
+    assert {"name": "share-0", "mountPath": "/downloads/complete", "readOnly": False} in app["volumeMounts"]
+    env = {e["name"]: e for e in app["env"]}
+    assert env["SLSKD_API_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "api-key"
+    assert env["SLSKD_SHARED_DIR"]["value"] == "/shared/0"
+    assert "value" not in env["SLSKD_SLSK_PASSWORD"]
+    assert pod["securityContext"]["runAsUser"] == 1313
+    ingress = kinds["Ingress"]["spec"]["rules"][0]
+    assert ingress["host"] == "slskd.example.test"
+    assert ingress["http"]["paths"][0]["backend"]["service"]["port"]["number"] == 5030
+
+
+if __name__ == "__main__":
+    main()
