@@ -39,7 +39,7 @@
 #   homelabinfra_infra — infrastructure facts (may be absent pre-bootstrap)
 #
 # Exports (read by Play 3 to write the reverse_proxy registry key):
-#   caddy_admin_host, caddy_admin_port
+#   caddy_edge_host, caddy_deploy_target
 
 - name: Preflight public DNS
   ansible.builtin.import_tasks: main/preflight.yml
@@ -72,20 +72,35 @@
     - name: Lay out the Compose project and image build
       ansible.builtin.import_tasks: main/docker.yml
 
-- name: Write and apply the base configuration
-  ansible.builtin.import_tasks: main/config.yml
-
-- name: Reconcile the public DNS apps
-  ansible.builtin.import_tasks: main/public-dns.yml
-
-- name: Reconcile the owned subtrees and the wildcard certificates
-  ansible.builtin.import_tasks: main/routes.yml
-
-# ── Hand the admin endpoint back to the playbook ──────────────────────────────
-- name: Export the admin endpoint to the playbook
+- name: Record the public listener and local admin transport
   ansible.builtin.set_fact:
-    caddy_admin_host: "http://{{ _caddy_bind_ip }}"
-    caddy_admin_port: "{{ app_config.app.port | int }}"
+    caddy_edge_host: >-
+      http://{{ _caddy_edge_ip if caddy_kubernetes | bool
+                else ansible_host | default(ansible_default_ipv4.address) }}
+    _caddy_admin_access: >-
+      {{ {'method': 'kubectl', 'namespace': k8s_namespace}
+         if caddy_kubernetes | bool else {'method': 'ssh', 'host': inventory_hostname} }}
+
+- name: Record the target for Caddy admin requests
+  ansible.builtin.set_fact:
+    caddy_deploy_target:
+      host: "{{ caddy_edge_host }}"
+      port: "{{ app_config.app.port | int }}"
+      instance: "{{ instance }}"
+      admin: "{{ _caddy_admin_access }}"
+
+- name: Configure and reconcile Caddy
+  vars:
+    caddy_admin_target: "{{ caddy_deploy_target }}"
+  block:
+    - name: Write and apply the base configuration
+      ansible.builtin.import_tasks: main/config.yml
+
+    - name: Reconcile the public DNS apps
+      ansible.builtin.import_tasks: main/public-dns.yml
+
+    - name: Reconcile the owned subtrees and the wildcard certificates
+      ansible.builtin.import_tasks: main/routes.yml
 
 # Native only: the update-check and restart helpers drive apt and systemd, and the version
 # record is read from the host binary. A container is updated by changing its pinned image.

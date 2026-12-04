@@ -71,9 +71,7 @@ caddy_defaults:
       - _.shared
 
   app:
-    # The admin API port. This is the port recorded as reverse_proxy.port in the
-    # service registry — it is what tasks/wiring/caddy.yml talks to, and it is what
-    # the uptime monitor checks. The public listeners are http_port/https_port.
+    # Loopback admin API port. The edge listeners use http_port and https_port.
     port: 2019
     # Docker method only: the official image, with the DNS-challenge and public-DNS modules
     # the configuration needs compiled in from `<image>-builder`. A deploy never re-pulls it.

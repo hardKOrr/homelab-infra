@@ -323,6 +323,7 @@ caddy:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/stack/compose-deploy.yml
+    - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -344,6 +345,7 @@ caddy:
     - tasks/kubernetes/open-app-access.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/kubernetes/sync-secret.yml
+    - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -368,6 +370,7 @@ caddy:
     - tasks/proxmox/lxc-create.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -380,7 +383,7 @@ caddy:
     - tasks/assert-no-degradations.yml
   restore:
     docker: []
-    kubernetes: [tasks/kubernetes/recovery-restore.yml]
+    kubernetes: [tasks/kubernetes/recovery-restore.yml, tasks/caddy/admin.yml]
     native: []
 comfyui:
   method: docker

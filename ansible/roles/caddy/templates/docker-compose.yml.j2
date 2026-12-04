@@ -1,7 +1,6 @@
 # docker-compose.yml for Caddy ({{ instance }})
 # Managed by homelab-infra — changes made here are overwritten on the next deploy.
-# Host networking: the admin API binds the host address the wiring tasks reach, and the
-# public listeners are the host's 80 and 443, so keep this stack dedicated to Caddy.
+# Host networking gives Caddy the guest's HTTP and HTTPS ports and loopback interface.
 services:
   {{ instance }}:
 {% if _caddy_modules_wanted | length > 0 %}

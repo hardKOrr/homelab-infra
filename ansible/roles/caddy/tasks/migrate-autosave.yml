@@ -1,0 +1,47 @@
+---
+# Stop a legacy instance before rewriting its autosave so Caddy cannot save a
+# concurrent route change between the rewrite and the restart.
+- name: Migrate the guest's autosaved configuration
+  vars:
+    _caddy_normalize: >-
+      {{ ['python3', '-c', lookup('ansible.builtin.file', 'normalize-autosave.py'),
+          caddy_autosave_file, caddy_admin_listener]
+         + (['--seed', caddy_config_file] if caddy_native | bool else []) }}
+  block:
+    - name: Check whether the autosave needs its admin listener migrated
+      ansible.builtin.command:
+        argv: "{{ _caddy_normalize + ['--check'] }}"
+      register: _caddy_migration
+      changed_when: false
+      no_log: true
+
+    - name: Migrate the saved admin listener with Caddy stopped
+      when: _caddy_migration.stdout == 'changed'
+      block:
+        - name: Stop the native service before migration
+          ansible.builtin.systemd:
+            name: "{{ caddy_service_name }}"
+            state: stopped
+          when: caddy_native | bool
+
+        - name: Stop the Docker service before migration
+          when: caddy_docker | bool
+          block:
+            - name: Inspect the Caddy container
+              community.docker.docker_container_info:
+                name: "{{ instance }}"
+              register: _caddy_container
+              no_log: true
+
+            - name: Stop the running Caddy container
+              ansible.builtin.command:
+                argv: [docker, stop, "{{ _caddy_container.container.Id }}"]
+              when: _caddy_container.exists and _caddy_container.container.State.Running
+              changed_when: true
+
+        - name: Enforce localhost in the autosaved config
+          ansible.builtin.command:
+            argv: "{{ _caddy_normalize }}"
+          register: _caddy_autosave_migration
+          changed_when: _caddy_autosave_migration.stdout == 'changed'
+          no_log: true

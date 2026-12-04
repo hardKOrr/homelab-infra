@@ -8,6 +8,7 @@ role must use for each common operation.
 | --- | --- |
 | `apps/` | Loading an app instance's merged config (`load-config.yml`), the restart handler body (`restart.yml`) and the resolve and guest firewall steps of `playbooks/apps/deploy.yml` (`deploy-resolve.yml`, `deploy-firewall.yml`) |
 | `app-wiring/` | App-to-app integration: download clients, *arr registrations, Open WebUI upstreams |
+| [`caddy/admin.yml`](caddy/admin.yml) | Request Caddy configuration over SSH or kubectl |
 | `backup/` | PBS target resolution and the PBS client (`backup/scripts/pbs-client.sh`) |
 | `bitwarden/` | Vaultwarden session checks and item reads and upserts |
 | `bootstrap/` | One-time platform setup: PBS, its second copy, unattended upgrades, generated facts |

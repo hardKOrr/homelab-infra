@@ -56,7 +56,7 @@ is the non-HTTP exception: it is a bare SSH and database address paired with `po
 ```yaml
 # config/.generated/facts.yml topology, overlaid in memory with Vaultwarden fields
 domain: homelab.example.com          # copied from infrastructure.yml
-reverse_proxy: { provider, instance, host, port, internal_cidrs, source_addresses }
+reverse_proxy: { provider, instance, host, port, admin, internal_cidrs, source_addresses }
 sso:           { provider, instance, host, admin_user }
 notifications: { provider, instance, host, topic }   # NOT ntfy_url — consumers build {{ host }}/{{ topic }}
 monitoring:    { provider, instance, host, admin_user, notification_id }
@@ -83,6 +83,15 @@ estates:                             # optional — only when infrastructure.yml
     dns: { provider, host }                    # optional — global dns serves the estate if absent
     mail: { password }                         # optional scoped SMTP credential only
 ```
+
+For Caddy, `reverse_proxy.host` is the HTTP edge address used by DNS and firewall wiring.
+`reverse_proxy.port` is the loopback admin port read by
+[`tasks/caddy/admin.yml`](../tasks/caddy/admin.yml). The `admin` mapping records
+`method: ssh` and a bare guest `host`, or `method: kubectl` and the workload's
+`namespace`. Kubernetes uses `reverse_proxy.instance` as the Deployment name and
+resolves the API host from the Kubernetes registry. Run Deploy Caddy to populate this
+mapping and migrate an older instance.
+
 
 **`runner` — the host the platform runs from.** Written by
 `rundeck/bootstrap-rundeck.sh`, not by any playbook, because the runner is created before

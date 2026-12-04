@@ -6,78 +6,64 @@
 # response is a no-op; the provider API is called only when the desired Caddy app
 # configuration changes (or when the CNAME app is first added).
 - name: Read the running Caddy dynamic DNS app
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dynamic_dns"
-    status_code: [200, 404]
-    return_content: true
-  register: _caddy_dynamic_dns_running
-  changed_when: false
-  no_log: true
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dynamic_dns"
+    caddy_admin_status: [200, 404]
+    caddy_admin_result: _caddy_dynamic_dns_running
 
 - name: Reconcile the Caddy dynamic DNS app
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dynamic_dns"
-    method: POST
-    body_format: json
-    body: "{{ _caddy_public_dns_apps.dynamic_dns }}"
-    status_code: 200
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dynamic_dns"
+    caddy_admin_method: POST
+    caddy_admin_body: "{{ _caddy_public_dns_apps.dynamic_dns }}"
   when:
     - _caddy_dynamic_dns_enabled | bool
     - >-
       _caddy_dynamic_dns_running.status != 200
       or (_caddy_dynamic_dns_running.json | default(None))
          != _caddy_public_dns_apps.dynamic_dns
-  changed_when: true
-  no_log: true
 
 - name: Remove the Caddy dynamic DNS app when no estate uses it
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dynamic_dns"
-    method: DELETE
-    status_code: 200
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dynamic_dns"
+    caddy_admin_method: DELETE
   when:
     - not (_caddy_dynamic_dns_enabled | bool)
     - _caddy_dynamic_dns_running.status == 200
     - (_caddy_dynamic_dns_running.json | default(None)) is mapping
-  changed_when: true
-  no_log: true
 
 - name: Read the running Caddy static DNS records app
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dns_records"
-    status_code: [200, 404]
-    return_content: true
-  register: _caddy_dns_records_running
-  changed_when: false
-  no_log: true
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dns_records"
+    caddy_admin_status: [200, 404]
+    caddy_admin_result: _caddy_dns_records_running
 
 - name: Reconcile CNAME records through the estate DNS providers
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dns_records"
-    method: POST
-    body_format: json
-    body: "{{ _caddy_public_dns_apps.dns_records }}"
-    status_code: 200
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dns_records"
+    caddy_admin_method: POST
+    caddy_admin_body: "{{ _caddy_public_dns_apps.dns_records }}"
   when:
     - _caddy_dns_records_enabled | bool
     - >-
       _caddy_dns_records_running.status != 200
       or (_caddy_dns_records_running.json | default(None))
          != _caddy_public_dns_apps.dns_records
-  changed_when: true
-  no_log: true
 
 - name: Remove the Caddy static DNS records app when no estate uses it
-  ansible.builtin.uri:
-    url: "http://{{ _caddy_bind_ip }}:{{ app_config.app.port }}/config/apps/dns_records"
-    method: DELETE
-    status_code: 200
+  ansible.builtin.include_tasks: ../../../../tasks/caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/dns_records"
+    caddy_admin_method: DELETE
   when:
     - not (_caddy_dns_records_enabled | bool)
     - _caddy_dns_records_running.status == 200
     - (_caddy_dns_records_running.json | default(None)) is mapping
-  changed_when: true
-  no_log: true
 
 - name: Mark newly created Cloudflare public DNS records
   public_dns_preflight:

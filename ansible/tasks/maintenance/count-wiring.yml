@@ -50,16 +50,11 @@
 # Caddy: routes carrying the instance's @id, and route matchers naming its FQDN. The
 # larger of the two is the count, so a second route under another id still shows.
 - name: Count wiring | Read the Caddy servers
-  ansible.builtin.uri:
-    url: >-
-      {{ homelabinfra_infra.reverse_proxy.host }}:{{
-         homelabinfra_infra.reverse_proxy.port | default(2019) }}/config/apps/http/servers
-    method: GET
-    status_code: [200]
-    timeout: 20
-  register: _cw_caddy
-  failed_when: false
-  changed_when: false
+  ansible.builtin.include_tasks: ../caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/http/servers"
+    caddy_admin_status: []
+    caddy_admin_result: _cw_caddy
   when: _cw_proxy == 'caddy'
 
 - name: Count wiring | Count Caddy routes

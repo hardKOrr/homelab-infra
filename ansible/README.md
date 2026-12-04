@@ -189,6 +189,7 @@ workload) still allowlist the roles that carry their own copy until their Deploy
 | --- | --- | --- |
 | An app instance's merged `app_config` | `tasks/apps/load-config.yml` | `load_config_app`. See the [loader inputs](tasks/apps/load-config.yml) for instance selection, file requirements and outputs |
 | Proxy, DNS, SSO and monitoring wiring | `tasks/wiring/<provider>.yml`, inverse `tasks/unwiring/` ([README](tasks/wiring/README.md)) | `wiring_app_name`, `wiring_upstream_host`/`_port`/`_scheme`, `wiring_domain`, `wiring_access`, `wiring_identity_mode` |
+| Caddy admin API request | [`tasks/caddy/admin.yml`](tasks/caddy/admin.yml) | `caddy_admin_path` and optional method, JSON body and expected status |
 | The reverse proxy's source addresses, for trusting `X-Forwarded-Proto` | `tasks/wiring/proxy-sources.yml` | nothing; reads `wiring_proxy_sources` |
 | Firewall access | `tasks/firewall/open-app-access.yml` | `wiring_app_name`, `wiring_upstream_host`, `wiring_firewall`, optional `firewall_sends_mail`, `firewall_inbound_ports` |
 | Compose deploy on a Docker stack host: directories, rendered files, pull, up, health wait | `tasks/stack/compose-deploy.yml` | `compose_project_dir`, optional `compose_template`, `compose_dirs`, `compose_owner`/`_group`, `compose_files` (`src`, `dest`, `mode`), `compose_secrets` (values masked in a failure), `compose_networks`, `compose_pull_policy`, `compose_health` (`url`, `status`, `retries`, `delay`, `headers`) |

@@ -1,4 +1,4 @@
-# Caddy public DNS
+# Caddy
 
 Deploy runs `tasks/main.yml`, which imports its phases from `tasks/main/` in order:
 `preflight.yml` (public DNS preflight), `install.yml` (apt install, native only), `tls.yml`
@@ -7,9 +7,28 @@ with the needed modules compiled in), `config.yml` (base config, service or cont
 start), `public-dns.yml` (the apps below) and `routes.yml` (owned subtrees, wildcard gate).
 `provision-native.yml` creates the dedicated LXC; Docker uses a stack host instead.
 `hosting.method: kubernetes` runs `main/kubernetes.yml` and the Kubernetes branch of `config.yml` on the runner: a LoadBalancer
-Service gives Caddy its own address for 80, 443 and the admin API, the DNS modules are
+Service gives Caddy its own address for HTTP and HTTPS, the DNS modules are
 built into a cached binary by an init container, and `restore-kubernetes.yml` restores the
 `/data` and `/config` volumes through the shared Kubernetes recovery Job.
+
+## Admin API
+
+Caddy listens for admin requests only on `127.0.0.1` inside its guest, container or pod.
+The running configuration can contain DNS provider tokens, and the API can change
+routes. Deploy migrates the saved listener and retains existing routes and certificate
+storage. Ansible requests go through [the shared admin task](../../tasks/caddy/admin.yml).
+
+- On a native or Docker deployment, SSH to the guest and run
+  `curl http://127.0.0.1:2019/config/`. Host-network Docker shares the guest's loopback.
+- On Kubernetes, run
+  `kubectl -n app-caddy exec deployment/caddy -c caddy -- wget -qO- http://127.0.0.1:2019/config/`,
+  or run `kubectl -n app-caddy port-forward deployment/caddy 2019:2019` and query
+  `http://127.0.0.1:2019/config/` from another terminal on the same machine.
+
+Substitute the configured instance and admin port as needed. Treat the response as a
+secret.
+
+## Public DNS
 
 Public DNS is opt-in per estate with `domains.<estate>.public_dns.enabled: true`.
 The lab-wide `public_dns` block supplies one address source, record TTL, and enabled
