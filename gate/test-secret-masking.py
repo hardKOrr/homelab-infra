@@ -145,7 +145,7 @@ class CallbackModule(CallbackBase):
     CALLBACK_NAME = 'gate_auto'
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
-        if result._task.get_name() == 'Send the credential':
+        if result._task.get_name().endswith('Send the credential'):
             with open(os.environ['GATE_AUTO_CAPTURE'], 'a') as handle:
                 handle.write(json.dumps(result._result, default=str) + '\\n')
 """
@@ -261,36 +261,46 @@ REGISTER_ONLY = [
 ]
 
 # A credential-bearing task the way the Servarr role writes one: `no_log` follows
-# servarr_no_log, and the request fails with the key in its headers.
-CREDENTIAL_TASK = [
+# servarr_no_log, and the request fails with the key in its headers. The play reaches it
+# through include_role, so the role defaults have the precedence they have in production
+# and an inventory variable can override them.
+CREDENTIAL_SEND = {
+    "name": "Send the credential",
+    "ansible.builtin.uri": {
+        "url": "http://127.0.0.1:9/api",
+        "headers": {"X-Api-Key": "{{ registered_secret }}"},
+    },
+    "no_log": "{{ servarr_no_log | default(true) }}",
+}
+CREDENTIAL_TASKS = [
     {
-        "name": "Credential task under the Servarr no_log default",
-        "hosts": "localhost",
-        "connection": "local",
-        "gather_facts": False,
-        "vars_files": [str(REPO / "ansible/roles/servarr/defaults/main.yml"), "cases.yml"],
-        "tasks": [
-            PLAYBOOK[0]["tasks"][0],
-            {
-                "name": "Report the target syslog setting",
-                "gate_syslog": {"headers": {"X-Api-Key": "not a secret"}},
-                "register": "syslog_setting",
-            },
-            {
-                "name": "Require the credential not to reach the target syslog",
-                "ansible.builtin.assert": {"that": "syslog_setting.no_target_syslog"},
-            },
-            {
-                "name": "Send the credential",
-                "ansible.builtin.uri": {
-                    "url": "http://127.0.0.1:9/api",
-                    "headers": {"X-Api-Key": "{{ registered_secret }}"},
-                },
-                "no_log": "{{ servarr_no_log | default(true) }}",
-            },
-        ],
-    }
+        "name": "Report the target syslog setting",
+        "gate_syslog": {"headers": {"X-Api-Key": "not a secret"}},
+        "register": "syslog_setting",
+    },
+    {
+        "name": "Require the credential not to reach the target syslog",
+        "ansible.builtin.assert": {"that": "syslog_setting.no_target_syslog"},
+    },
+    CREDENTIAL_SEND,
 ]
+
+
+def credential_play(tasks_file):
+    return [
+        {
+            "name": "Credential task under the Servarr no_log default",
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "vars_files": ["cases.yml"],
+            "tasks": [
+                PLAYBOOK[0]["tasks"][0],
+                {"name": "Run the credential tasks as the role",
+                 "ansible.builtin.include_role": {"name": "servarr", "tasks_from": tasks_file}},
+            ],
+        }
+    ]
 
 
 # Registers, then waits to be terminated the way lab-run.sh cancels a run (SIGTERM).
@@ -428,6 +438,7 @@ def main():
         env.update({
             "ANSIBLE_CONFIG": str(REPO / "ansible/ansible.cfg"),
             "ANSIBLE_LIBRARY": str(work / "library"),
+            "ANSIBLE_ROLES_PATH": str(work / "roles"),
             "ANSIBLE_NOCOLOR": "1",
             "TMPDIR": str(work / "tmp"),
             "ANSIBLE_LOCAL_TEMP": str(work / "ansible-local"),
@@ -456,10 +467,31 @@ def main():
         (work / "library/gate_syslog.py").write_text(SYSLOG_MODULE, encoding="utf-8")
         (work / "autoplugins").mkdir()
         (work / "autoplugins/gate_auto.py").write_text(AUTO_CALLBACK, encoding="utf-8")
-        (work / "credential.yml").write_text(yaml.safe_dump(CREDENTIAL_TASK, sort_keys=False),
-                                             encoding="utf-8")
+        # A stand-in `servarr` role: the real defaults file, linked so it is loaded as role
+        # defaults, with the credential tasks in place of the role's own.
+        role = work / "roles/servarr"
+        (role / "tasks").mkdir(parents=True)
+        (role / "defaults").mkdir()
+        (role / "defaults/main.yml").symlink_to(REPO / "ansible/roles/servarr/defaults/main.yml")
+        (role / "tasks/credential-tasks.yml").write_text(yaml.safe_dump(CREDENTIAL_TASKS),
+                                                         encoding="utf-8")
+        (role / "tasks/credential-send.yml").write_text(yaml.safe_dump([CREDENTIAL_SEND]),
+                                                        encoding="utf-8")
+        (work / "credential.yml").write_text(
+            yaml.safe_dump(credential_play("credential-tasks.yml"), sort_keys=False),
+            encoding="utf-8")
+        # An inventory that turns target logging back on must not expose the key.
+        (work / "override/group_vars").mkdir(parents=True)
+        (work / "override/group_vars/all.yml").write_text("ansible_no_target_syslog: false\n",
+                                                          encoding="utf-8")
+        (work / "override/cases.yml").write_text((work / "cases.yml").read_text(encoding="utf-8"),
+                                                 encoding="utf-8")
+        (work / "override/credential.yml").write_text(
+            yaml.safe_dump(credential_play("credential-send.yml"), sort_keys=False),
+            encoding="utf-8")
         sole_env = {key: value for key, value in masked_env.items()
                     if key not in ("ANSIBLE_CALLBACKS_ENABLED", "GATE_CAPTURE")}
+        override = run_playbook(playbook_bin, work, sole_env, "override/credential.yml")
         credential = {
             "masking callback alone": run_playbook(playbook_bin, work, sole_env, "credential.yml"),
             "masking callback plus another": run_playbook(playbook_bin, work, masked_env,
@@ -560,6 +592,14 @@ def main():
         for form in forms(registered_value).values():
             if form in text:
                 errors.append(f"credential task under the {label} printed the key")
+    override_text = override.stdout + override.stderr
+    if override.returncode != 2:
+        errors.append(f"credential task with target logging enabled should fail (rc 2), got {override.returncode}")
+    if "censored" not in override_text:
+        errors.append("credential task should keep no_log when the inventory enables target logging")
+    for form in forms(registered_value).values():
+        if form in override_text:
+            errors.append("credential task printed the key when the inventory enables target logging")
     alone = credential["masking callback alone"]
     if "***" not in alone.stdout + alone.stderr or "censored" in alone.stdout + alone.stderr:
         errors.append("the masking callback alone should show the failed request with the key as ***")
