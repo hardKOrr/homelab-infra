@@ -487,7 +487,7 @@ def main():
         "ansible.builtin.assert"]["that"]
     assert any("_rm_immich_media_path.split('/')" in condition
                for condition in immich_validate["ansible.builtin.assert"]["that"])
-    assert immich_remove_inputs["no_log"] is True
+    assert immich_remove_inputs["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
 
     compose_block = next(
         task["block"] for task in remove_playbook[1]["tasks"]
@@ -539,14 +539,14 @@ def main():
     assert "-maxdepth" in clear_media["ansible.builtin.command"]["argv"]
     assert clear_media["args"]["chdir"] == "{{ hostvars['localhost']._rm_immich_media_path }}"
     assert clear_media["ansible.builtin.command"]["argv"][7] == "."
-    assert clear_media["no_log"] is True
+    assert clear_media["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     find_media = next(
         task for task in immich_remove_tasks
         if task.get("name") == "Immich remove | Find existing media contents as the declared owner"
     )
     assert find_media["args"]["chdir"] == "{{ hostvars['localhost']._rm_immich_media_path }}"
     assert find_media["ansible.builtin.command"]["argv"][7] == "."
-    assert find_media["no_log"] is True
+    assert find_media["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     print("Recovery: backup/restore dispatch and named database removal safety passed")
 
 
