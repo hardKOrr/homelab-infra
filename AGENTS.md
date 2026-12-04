@@ -47,8 +47,9 @@ never depends on Rundeck.
 ## Verify before committing
 
 Run the gate tests that cover the change, and `python3 gate/check-structure.py`. CI runs
-the full `bash gate/lint.sh` and `bash gate/test.sh` on the PR, and both must pass; put
-the tests you ran and the CI result in the PR body.
+the full `bash gate/lint.sh` and `bash gate/test.sh` on the PR, and both must pass. Put
+proofs of your own work in `gate/proofs/` as [`gate/proofs/README.md`](gate/proofs/README.md)
+says; in the PR body name the listed proofs, the tests you ran and the CI result.
 On a Windows checkout through WSL, wrap each command in `wsl bash -lc '...'`.
 
 Many files mix CRLF and LF line endings. A scripted rewrite keeps each unchanged line's

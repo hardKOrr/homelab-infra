@@ -43,7 +43,7 @@ rc=0
 GATE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/homelab-gate-test.XXXXXX")"
 trap 'rm -rf -- "$GATE_TMP"' EXIT
 GATE_ANSIBLE_PLAYBOOK="${GATE_ANSIBLE_PLAYBOOK:-$HOME/.venvs/homelab-ansible/bin/ansible-playbook}"
-GATE_PYTHON="$HOME/.venvs/homelab-ansible/bin/python"
+GATE_PYTHON="${GATE_PYTHON:-$HOME/.venvs/homelab-ansible/bin/python}"
 export GATE_TMP GATE_ANSIBLE_PLAYBOOK GATE_PYTHON
 jobs="${GATE_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
@@ -104,13 +104,22 @@ if [ "$shard_k" -eq 1 ]; then
 fi
 
 # Every gate/test-* script is a suite, so a new one runs without being listed here.
+# The proof lines are validated by lint, so an entry that is not a proof is skipped here.
 cd "$repo"
 mapfile -t all_suites < <(find gate -maxdepth 1 -name 'test-*' \( -name '*.py' -o -name '*.sh' \) | sort)
+# Plus the proofs gate/proofs/active lists (each once, however often it is listed).
+if ! proof_list="$(python3 gate/proofs.py list "$repo")"; then
+    echo "ERROR: gate/proofs.py list failed; refusing to run without the listed proofs." >&2
+    exit 1
+fi
+proofs=()
+[ -z "$proof_list" ] || mapfile -t proofs <<< "$proof_list"
+[ "${#proofs[@]}" -eq 0 ] || all_suites+=("${proofs[@]}")
 suites=()
 for i in "${!all_suites[@]}"; do
     [ $(( i % shard_n + 1 )) -eq "$shard_k" ] && suites+=("${all_suites[$i]}")
 done
 echo "Running ${#suites[@]} of ${#all_suites[@]} logic suites (shard $shard) with $jobs parallel job(s)."
-printf '%s\n' "${suites[@]}" | xargs -P "$jobs" -I{} bash -c 'gate_suite_one "$@"' _ {}
+printf '%s\0' "${suites[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'gate_suite_one "$@"' _ {}
 gate_report "${suites[@]}"
 exit $rc

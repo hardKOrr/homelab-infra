@@ -31,13 +31,13 @@ They close stdin and select a local inventory so no live Proxmox inventory is in
 Lint runs `ansible-lint` over `ansible/{playbooks,roles,tasks,vars}`, parses Jinja,
 checks repository links and fixture secrets ([fixtures](fixtures/README.md)), enforces
 GitHub workflow policy, refuses duplicate YAML keys and `no_log` on a check whose
-failure holds no secret (`check-no-log.py`), and runs `check-structure.py`. That script enforces the structure
+failure holds no secret (`check-no-log.py`), rejects invalid `proofs/active` entries, and runs `check-structure.py`. That script enforces the structure
 rules in [`AGENTS.md`](../AGENTS.md#keeping-the-repository-small) against the exceptions
 recorded in `structure.yml`. An exception may not grow, and one that no longer applies must
 be deleted. `python gate/check-structure.py --update` prints the current values.
 
 Test syntax-checks every playbook, then runs every `gate/test-*.py` and `gate/test-*.sh`
-suite. Both phases run in parallel and replay each item's diagnostics in order. Set
+suite and every proof listed in `proofs/active` (see [proofs](proofs/README.md)). Both phases run in parallel and replay each item's diagnostics in order. Set
 `GATE_JOBS=n` to choose the concurrency (default: the number of cores), and
 `GATE_SHARD=k/n` to run only the k-th of n slices (shard 1 also syntax-checks); CI runs
 three shards on separate runners. The suites exercise production logic, expressions and
