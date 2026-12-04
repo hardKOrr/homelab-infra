@@ -102,6 +102,13 @@ def main() -> int:
             expect(res.returncode == 1 and ":3:" in res.stdout and entry in res.stdout,
                    f"invalid entry {entry!r} fails lint at line 3: {res.stdout!r}")
 
+        (tree / "gate/proofs/active").write_bytes(b"\xff\xfe\n")
+        log = tmp / "runlog"
+        log.write_text("")
+        res = gate(tree, "1/1", log)
+        expect(res.returncode != 0 and log.read_text() == "",
+               f"selector failure fails the shard before any suite: {res.returncode}")
+
         codes, _ = run_all(tree, "gate/proofs/w1/test-bad.sh\n", tmp)
         expect(1 in codes, f"a failing proof fails the gate: {codes}")
 

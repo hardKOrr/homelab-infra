@@ -108,7 +108,12 @@ fi
 cd "$repo"
 mapfile -t all_suites < <(find gate -maxdepth 1 -name 'test-*' \( -name '*.py' -o -name '*.sh' \) | sort)
 # Plus the proofs gate/proofs/active lists (each once, however often it is listed).
-mapfile -t proofs < <(python3 gate/proofs.py list "$repo")
+if ! proof_list="$(python3 gate/proofs.py list "$repo")"; then
+    echo "ERROR: gate/proofs.py list failed; refusing to run without the listed proofs." >&2
+    exit 1
+fi
+proofs=()
+[ -z "$proof_list" ] || mapfile -t proofs <<< "$proof_list"
 [ "${#proofs[@]}" -eq 0 ] || all_suites+=("${proofs[@]}")
 suites=()
 for i in "${!all_suites[@]}"; do
