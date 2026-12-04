@@ -17,11 +17,11 @@ resolve = next(t for t in tasks if t["name"].endswith("Resolve image and tag fro
 write = next(t for t in tasks if t["name"].endswith("Write docker-compose.yml"))["ansible.builtin.copy"]["content"]
 
 CASES = {
-    "default": ({}, 'image: "ghcr.io/nicholas-fedor/watchtower:v'),
+    "default": ({}, "ghcr.io/nicholas-fedor/watchtower:" + DEFAULTS["homelabinfra_defaults"]["infrastructure"]["watchtower"]["tag"]),
     "configured": ({"infrastructure": {"watchtower": {"image": "registry.example/wt", "tag": "9.9"}}},
-                   'image: "registry.example/wt:9.9"'),
+                   "registry.example/wt:9.9"),
     "tag-only": ({"infrastructure": {"watchtower": {"tag": "edge"}}},
-                 'image: "ghcr.io/nicholas-fedor/watchtower:edge"'),
+                 "ghcr.io/nicholas-fedor/watchtower:edge"),
 }
 with tempfile.TemporaryDirectory() as t:
     for case, (cfg, expected) in CASES.items():
@@ -36,6 +36,6 @@ with tempfile.TemporaryDirectory() as t:
                            capture_output=True, text=True, cwd=R / "ansible")
         assert p.returncode == 0, f"{case}\n{p.stdout}\n{p.stderr}"
         text = out.read_text()
-        assert expected in text, f"{case}\n{text}"
+        assert yaml.safe_load(text)["services"]["watchtower"]["image"] == expected, f"{case}\n{text}"
         assert "containrrr" not in text and 'WATCHTOWER_LABEL_ENABLE: "true"' in text, f"{case}\n{text}"
 print("watchtower image: ok")
