@@ -61,6 +61,7 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 from urllib.parse import quote, quote_plus
 
@@ -150,24 +151,29 @@ class SecretMasker(object):
         self._compiled = None
         self._receiver = None
         self._sender = None
+        # The channel reader thread adds values while the main thread masks.
+        self._lock = threading.Lock()
 
     def add(self, value, minimum=1):
         if not isinstance(value, str) or len(value) < minimum:
             return
-        if value in self._values:
-            return
-        self._values.add(value)
-        self._forms |= _encoded_forms(value)
-        self._compiled = None
+        forms = _encoded_forms(value)
+        with self._lock:
+            if value in self._values:
+                return
+            self._values.add(value)
+            self._forms |= forms
+            self._compiled = None
 
     @property
     def _pattern(self):
         # Compiled on first use after a change, not per value: a contract holds hundreds.
-        if self._compiled is None and self._forms:
-            # Longest first, so a value never leaves a fragment of a longer form behind.
-            ordered = sorted(self._forms, key=lambda form: (-len(form), form))
-            self._compiled = re.compile('|'.join(re.escape(form) for form in ordered))
-        return self._compiled
+        with self._lock:
+            if self._compiled is None and self._forms:
+                # Longest first, so a value never leaves a fragment of a longer form behind.
+                ordered = sorted(self._forms, key=lambda form: (-len(form), form))
+                self._compiled = re.compile('|'.join(re.escape(form) for form in ordered))
+            return self._compiled
 
     def add_contract(self, data, field=''):
         if isinstance(data, dict):
@@ -196,16 +202,33 @@ class SecretMasker(object):
         # frees any unread value when this process ends, however it ends. The variable
         # carries this process's pid, so a worker forked by another run ignores it.
         self._receiver, self._sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
-        self._receiver.setblocking(False)
         os.environ[_CHANNEL_ENV] = '%d:%d' % (os.getpid(), self._sender.fileno())
+        # The kernel queues only a few dozen datagrams, and a worker sends its whole batch
+        # before its task can return a result. A reader that waited for results to drain
+        # the queue would leave a large batch blocked, so this thread drains it as values
+        # arrive. Workers never touch the masker, so forking beside it is safe.
+        reader = threading.Thread(target=self._drain, name='homelab-mask-reader')
+        reader.daemon = True
+        reader.start()
+
+    def _drain(self):
+        while True:
+            try:
+                value = self._receiver.recv(_CHANNEL_MAX)
+            except InterruptedError:
+                continue
+            except OSError:
+                return
+            self.add(value.decode('utf-8', 'replace'))
 
     def refresh(self):
-        # Learn the values registered since the last read: one datagram per value.
+        # A value the worker sent just before its result may still sit in the queue; take
+        # it here too, so it is known before the result renders. One datagram per value.
         if self._receiver is None:
             return
         while True:
             try:
-                value = self._receiver.recv(_CHANNEL_MAX)
+                value = self._receiver.recv(_CHANNEL_MAX, socket.MSG_DONTWAIT)
             except (BlockingIOError, InterruptedError):
                 return
             except OSError:

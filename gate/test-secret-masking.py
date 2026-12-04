@@ -10,6 +10,7 @@ must read *** and the rest of each message must be unchanged.
 Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
 A credential equal to a result key (`changed`) must not change which lines print.
+A batch larger than the channel queue must register without stalling.
 """
 
 import base64
@@ -157,6 +158,29 @@ OVERLAP = [
     }
 ]
 
+# One host, one registration task, far more values than the kernel's datagram queue holds
+# (about 70 small ones): the callback must drain them while the task is still sending.
+BATCH_SECRETS = [f"fixture-batch-{index:04d}-Kd8" for index in range(300)]
+BATCH = [
+    {
+        "name": "A registration batch larger than the channel queue",
+        "hosts": "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "tasks": [
+            {
+                "name": "Register a large batch",
+                "ansible.builtin.include_tasks": str(REPO / "ansible/tasks/register-secret.yml"),
+                "vars": {"register_secret_values": BATCH_SECRETS},
+            },
+            {
+                "name": "Print the last value of the batch",
+                "ansible.builtin.debug": {"msg": f"batch-start {BATCH_SECRETS[-1]} batch-end"},
+            },
+        ],
+    }
+]
+
 REGISTER_ONLY = [
     {
         "name": "Registration under a non-masking callback",
@@ -291,6 +315,11 @@ def main():
         (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
         overlap = run_playbook(playbook_bin, work, masked_env, "overlap.yml", verbose=False)
 
+        (work / "batch.yml").write_text(yaml.safe_dump(BATCH, sort_keys=False), encoding="utf-8")
+        started = time.time()
+        batch = run_playbook(playbook_bin, work, masked_env, "batch.yml", verbose=False)
+        batch_seconds = time.time() - started
+
     output = run.stdout + run.stderr
     if os.environ.get("GATE_MASKING_LOG"):
         Path(os.environ["GATE_MASKING_LOG"]).write_text(output, encoding="utf-8")
@@ -322,6 +351,14 @@ def main():
                      "***: [localhost]"):
         if expected not in overlap_lines:
             errors.append(f"a credential equal to a result key hid the result line {expected!r}")
+    batch_output = batch.stdout + batch.stderr
+    if batch.returncode != 0 or batch_seconds > 45:
+        errors.append(f"registering {len(BATCH_SECRETS)} values in one task failed "
+                      f"(rc {batch.returncode}, {batch_seconds:.0f}s)")
+    if "batch-start *** batch-end" not in batch_output or BATCH_SECRETS[-1] in batch_output:
+        errors.append("the last value of a large registration batch printed unmasked")
+    if "multi-threaded" in output + batch_output:
+        errors.append("the channel reader thread made Python warn about fork")
     if "TASK [Wait to be cancelled]" not in cancelled:
         errors.append("the cancelled run never reached the task after registration")
     if leftovers:
@@ -342,6 +379,8 @@ def main():
         print("\n".join(f"FAIL: {error}" for error in errors))
         print("---- output tail ----")
         print(output[-3000:])
+        print("---- batch output ----")
+        print(batch_output[-1500:])
         print("---- key-overlap output ----")
         print(overlap_output[-1500:])
         print("---- default callback output ----")
