@@ -44,8 +44,11 @@ SECRETS = {
     # Values an environment variable or a play names are masked at any length.
     "seedshort": 'Zq#7"',
     "registeredshort": "X\\w9%",
+    # A composite credential, as a Basic-auth header carries it: the encoding of
+    # username:password is not derivable from the password's own base64.
+    "registeredbasic": "Basic " + base64.b64encode(b"admin:fixture-basic-Hk3+/").decode(),
 }
-REGISTERED = ["registered", "registeredshort"]
+REGISTERED = ["registered", "registeredshort", "registeredbasic"]
 # Contract fields that name an account or a location are not secrets and stay readable.
 CONTRACT_USER = "fixture-contract-user"
 CONTRACT_HOST = "fixture-contract-db-host"
