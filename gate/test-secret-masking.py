@@ -11,7 +11,8 @@ Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
-A credential used as a mapping key must stay masked after YAML quotes it.
+A credential used as a mapping key, in a result or a structured diff, must stay masked
+after YAML quotes it.
 A value the channel reader has received but not yet installed must still be masked.
 """
 
@@ -132,6 +133,22 @@ class CallbackModule(CallbackBase):
     v2_runner_on_ok = v2_runner_on_failed = v2_runner_item_on_ok = _keep
 """
 
+# A test action that reports a structured diff whose mappings use a credential as a key;
+# _get_diff serializes those through _serialize_diff, not _dump_results.
+DIFF_ACTION = """
+from ansible.plugins.action import ActionBase
+
+class ActionModule(ActionBase):
+    _requires_connection = False
+
+    def run(self, tmp=None, task_vars=None):
+        result = super().run(tmp, task_vars)
+        key = self._task.args['key']
+        result.update(changed=True, diff={'before': {key: 'diff-before'},
+                                          'after': {key: 'diff-after'}})
+        return result
+"""
+
 # Only the registration step, under the stock callback with every ok result printed.
 # Credentials equal to result keys and to the loop variable. At normal verbosity a
 # changed result prints only if the callback still reads its `changed` key.
@@ -162,6 +179,11 @@ OVERLAP = [
                 "name": "Report a change",
                 "ansible.builtin.command": {"argv": ["true"]},
                 "changed_when": True,
+            },
+            {
+                "name": "Report a structured diff keyed by a credential",
+                "gate_diff": {"key": "{{ key_secret }}"},
+                "vars": {"key_secret": KEY_SECRET},
             },
             {
                 "name": "Print a credential as a mapping key",
@@ -266,9 +288,10 @@ def files_holding(roots, values):
     return found
 
 
-def run_playbook(playbook_bin, work, env, playbook, verbose=True):
+def run_playbook(playbook_bin, work, env, playbook, verbose=True, extra=()):
     return subprocess.run(
-        [playbook_bin, *(["-v"] if verbose else []), "-i", "localhost,", str(work / playbook)],
+        [playbook_bin, *(["-v"] if verbose else []), *extra, "-i", "localhost,",
+         str(work / playbook)],
         env=env, cwd=work, stdin=subprocess.DEVNULL, text=True, capture_output=True,
         check=False,
     )
@@ -368,7 +391,13 @@ def main():
         plain = run_playbook(playbook_bin, work, plain_env, "register-only.yml")
 
         (work / "overlap.yml").write_text(yaml.safe_dump(OVERLAP, sort_keys=False), encoding="utf-8")
-        overlap = run_playbook(playbook_bin, work, masked_env, "overlap.yml", verbose=False)
+        (work / "actions").mkdir()
+        (work / "actions/gate_diff.py").write_text(DIFF_ACTION, encoding="utf-8")
+        overlap_env = masked_env | {
+            "ANSIBLE_ACTION_PLUGINS": f"{REPO / 'ansible/action_plugins'}:{work / 'actions'}",
+        }
+        overlap = run_playbook(playbook_bin, work, overlap_env, "overlap.yml", verbose=False,
+                               extra=("--diff",))
 
         (work / "batch.yml").write_text(yaml.safe_dump(BATCH, sort_keys=False), encoding="utf-8")
         started = time.time()
@@ -416,7 +445,7 @@ def main():
         errors.append("the channel reader thread made Python warn about fork")
     if "fixture-key" in overlap_output:
         errors.append("a credential used as a mapping key printed unmasked after YAML quoting")
-    for value in ("keyed-value", "keyed-second", "keyed-literal"):
+    for value in ("keyed-value", "keyed-second", "keyed-literal", "diff-before", "diff-after"):
         if value not in overlap_output:
             errors.append(f"a mapping entry was lost when its key was masked: {value}")
     if "TASK [Wait to be cancelled]" not in cancelled:

@@ -371,6 +371,15 @@ class CallbackModule(DefaultCallback):
             pass
         return super(CallbackModule, self)._dump_results(result, *args, **kwargs)
 
+    def _serialize_diff(self, diff):
+        # _get_diff serializes a mapping-valued before/after here, not through
+        # _dump_results, so it gets the same key-masked copy.
+        try:
+            diff = self._masker.render(diff)
+        except Exception:
+            pass
+        return super(CallbackModule, self)._serialize_diff(diff)
+
     def _rule(self, title, color):
         self._display.display('', screen_only=True)
         width = max(0, len(_RULE) - len(title) - 1)
