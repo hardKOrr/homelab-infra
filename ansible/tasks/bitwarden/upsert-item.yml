@@ -20,6 +20,15 @@
       - vault_item_fields | length > 0
     fail_msg: "Vault item upsert requires a canonical item name and non-empty field mapping."
 
+# A value written here is often generated during this run, so the output callback does
+# not know it yet. Registering every hidden field masks it in all later output.
+- name: Vault | Register the item's secret fields for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (vault_item_secret_fields | default(vault_item_fields.keys() | list))
+         | select('in', vault_item_fields) | map('extract', vault_item_fields) | list }}
+
 - name: Vault | Verify the execution session
   # This file can be included beneath a provider path resolved from host facts. Keep
   # nested includes dynamic so a static import does not try to re-resolve that parent.

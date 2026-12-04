@@ -56,13 +56,17 @@ DOCUMENTATION = '''
       - set as stdout in configuration
 '''
 
+import base64
+import json
 import os
 import re
 import time
+from urllib.parse import quote, quote_plus
 
 from ansible import constants as C
 from ansible import context
 from ansible.plugins.callback.default import CallbackModule as DefaultCallback
+from ansible.playbook.task_include import TaskInclude
 from ansible.utils.display import get_text_width
 
 # Defence in depth only. This repository's contract is that no secret travels in argv
@@ -81,6 +85,144 @@ _RULE = '-' * 68
 # See LAB_LOG_BRIEF above.
 _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 
+# -- secret masking -----------------------------------------------------------
+#
+# no_log censors a task's whole result, error included, before any callback sees it.
+# Masking here instead lets a task print its failure while every known secret value
+# in it reads `***`. Known values are:
+#   - every field in the vault contract lab-run.sh writes to HOMELABINFRA_VAULT_FILE,
+#     except fields that name an account or a location (_PLAIN_FIELD),
+#   - the Seed-mode and control-plane secrets lab-run.sh exports (_SECRET_ENV),
+#   - every value a run registers through tasks/register-secret.yml, which arrives
+#     here as the fact _REGISTERED_FACT and is learned before its own result prints.
+# Each value is also masked in its base64, URL-encoded and JSON-escaped forms.
+
+_MASK = '***'
+# Shorter values are not credentials this platform creates, and masking them would
+# blank ordinary words and numbers throughout the log.
+_MIN_SECRET = 6
+_PLAIN_FIELD = re.compile(r'(^|_)(user|username|url|host|port|provider|name)$')
+_SECRET_ENV = (
+    'PROXMOX_API_TOKEN', 'VAULTWARDEN_ADMIN_TOKEN', 'LAB_DNS_API_KEY',
+    'LAB_DNS_API_SECRET', 'LAB_MAIL_PASSWORD', 'CLOUDFLARE_API_TOKEN',
+    'BW_CLIENTSECRET', 'BW_PASSWORD', 'BW_SESSION', 'RUNDECK_API_TOKEN',
+    'LAB_VAULT_PASSWORD',
+)
+_REGISTERED_FACT = 'homelabinfra_masked_secrets'
+
+
+def _encoded_forms(value):
+    forms = {value}
+    raw = value.encode('utf-8')
+    for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
+        text = encoded.decode('ascii')
+        forms.update((text, text.rstrip('=')))
+    forms.update((quote(value, safe=''), quote(value), quote_plus(value)))
+    forms.update((json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]))
+    # A multi-line value (a private key) prints one indented line at a time in YAML.
+    forms.update(line.strip() for line in value.splitlines())
+    return {form for form in forms if len(form) >= _MIN_SECRET}
+
+
+class SecretMasker(object):
+    """Replaces every known secret value, in any of its printed forms, with ***."""
+
+    def __init__(self):
+        self._values = set()
+        self._forms = set()
+        self._compiled = None
+
+    def add(self, value):
+        if not isinstance(value, str) or len(value) < _MIN_SECRET:
+            return
+        if value in self._values:
+            return
+        self._values.add(value)
+        self._forms |= _encoded_forms(value)
+        self._compiled = None
+
+    @property
+    def _pattern(self):
+        # Compiled on first use after a change, not per value: a contract holds hundreds.
+        if self._compiled is None and self._forms:
+            # Longest first, so a value never leaves a fragment of a longer form behind.
+            ordered = sorted(self._forms, key=lambda form: (-len(form), form))
+            self._compiled = re.compile('|'.join(re.escape(form) for form in ordered))
+        return self._compiled
+
+    def add_contract(self, data, field=''):
+        if isinstance(data, dict):
+            for key, value in data.items():
+                self.add_contract(value, str(key))
+        elif isinstance(data, (list, tuple)):
+            for value in data:
+                self.add_contract(value, field)
+        elif isinstance(data, str) and not _PLAIN_FIELD.search(field):
+            self.add(data)
+
+    def load_run(self, environ):
+        path = environ.get('HOMELABINFRA_VAULT_FILE')
+        if path:
+            try:
+                with open(path) as handle:
+                    self.add_contract(json.load(handle))
+            except (OSError, ValueError):
+                pass
+        for name in _SECRET_ENV:
+            self.add(environ.get(name, ''))
+
+    def absorb(self, data):
+        # set_fact hands a registered value to the callback in ansible_facts.
+        if not isinstance(data, dict):
+            return
+        facts = data.get('ansible_facts')
+        if isinstance(facts, dict):
+            registered = facts.get(_REGISTERED_FACT)
+            for value in (registered if isinstance(registered, list) else [registered]):
+                if value is not None:
+                    self.add(str(value))
+        for item in data.get('results') or ():
+            self.absorb(item)
+
+    def text(self, value):
+        if self._pattern is None or not isinstance(value, str):
+            return value
+        return self._pattern.sub(_MASK, value)
+
+    def data(self, value):
+        if self._pattern is None:
+            return value
+        if isinstance(value, str):
+            return self.text(value)
+        if isinstance(value, dict):
+            return dict((self.data(k), self.data(v)) for k, v in value.items())
+        if isinstance(value, list):
+            return [self.data(v) for v in value]
+        if isinstance(value, tuple):
+            return tuple(self.data(v) for v in value)
+        return value
+
+
+class _MaskedDisplay(object):
+    """The callback's Display, with every message passed through the masker."""
+
+    _TEXT_METHODS = ('display', 'banner', 'warning', 'deprecated', 'error',
+                     'verbose', 'v', 'vv', 'vvv', 'vvvv', 'vvvvv', 'vvvvvv', 'debug')
+
+    def __init__(self, display, masker):
+        self._wrapped = display
+        self._masker = masker
+
+    def __getattr__(self, name):
+        attr = getattr(self._wrapped, name)
+        if name not in self._TEXT_METHODS:
+            return attr
+        masker = self._masker
+
+        def masked(msg, *args, **kwargs):
+            return attr(masker.text(msg), *args, **kwargs)
+        return masked
+
 
 class CallbackModule(DefaultCallback):
 
@@ -96,6 +238,19 @@ class CallbackModule(DefaultCallback):
         self._degradations = []
         self._problems = []
         self._pending_banner = None
+        self._masker = SecretMasker()
+        self._masker.load_run(os.environ)
+        self._display = _MaskedDisplay(self._display, self._masker)
+
+    def _mask(self, result):
+        # Learn any value the task registered, then mask the result every later
+        # callback method, this one's and any other enabled callback's, reads.
+        try:
+            self._masker.absorb(result._result)
+            result._result = self._masker.data(result._result)
+        except Exception:
+            # A callback must never be the reason a deploy reports failure.
+            pass
 
     # -- framing helpers -----------------------------------------------------
 
@@ -211,6 +366,7 @@ class CallbackModule(DefaultCallback):
     # -- result handling -----------------------------------------------------
 
     def v2_runner_on_ok(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         self._absorb_degradations(result)
         if result._result.get('changed', False) or self._run_is_verbose(result):
@@ -239,6 +395,7 @@ class CallbackModule(DefaultCallback):
         super(CallbackModule, self).v2_runner_on_ok(result)
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
+        self._mask(result)
         self._note_elapsed(result)
         self._flush_banner(result)
         if not ignore_errors:
@@ -249,6 +406,7 @@ class CallbackModule(DefaultCallback):
             result, ignore_errors=ignore_errors)
 
     def v2_runner_on_unreachable(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         self._flush_banner(result)
         self._problems.append((self.host_label(result), 'UNREACHABLE',
@@ -256,17 +414,60 @@ class CallbackModule(DefaultCallback):
         super(CallbackModule, self).v2_runner_on_unreachable(result)
 
     def v2_runner_on_skipped(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         super(CallbackModule, self).v2_runner_on_skipped(result)
 
     def v2_runner_item_on_ok(self, result):
+        self._mask(result)
         if result._result.get('changed', False) or self._run_is_verbose(result):
             self._flush_banner(result)
+        # The same override as v2_runner_on_ok, per loop item: `default` drops an
+        # unchanged item when display_ok_hosts is off, which would swallow a looped
+        # debug message.
+        if (not result._result.get('changed', False)
+                and not self.get_option('display_ok_hosts')
+                and self._run_is_verbose(result)
+                and not isinstance(result._task, TaskInclude)):
+            if self._last_task_banner != result._task._uuid:
+                self._print_task_banner(result._task)
+            label = self._get_item_label(result._result)
+            self._clean_results(result._result, result._task.action)
+            self._display.display(
+                'ok: [%s] => (item=%s) => %s' % (self.host_label(result), label,
+                                                self._dump_results(result._result)),
+                color=C.COLOR_OK)
+            return
         super(CallbackModule, self).v2_runner_item_on_ok(result)
 
     def v2_runner_item_on_failed(self, result):
+        self._mask(result)
         self._flush_banner(result)
         super(CallbackModule, self).v2_runner_item_on_failed(result)
+
+    def v2_runner_item_on_skipped(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_item_on_skipped(result)
+
+    def v2_runner_retry(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_retry(result)
+
+    def v2_runner_on_async_poll(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_poll(result)
+
+    def v2_runner_on_async_ok(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_ok(result)
+
+    def v2_runner_on_async_failed(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_failed(result)
+
+    def v2_on_file_diff(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_on_file_diff(result)
 
     @staticmethod
     def _problem_text(result):
