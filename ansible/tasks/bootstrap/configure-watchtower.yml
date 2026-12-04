@@ -19,6 +19,10 @@
 #   watchtower_schedule — optional cron (6-field), default daily at 04:00.
 #   watchtower_monitor_only — optional bool, default false.
 #   watchtower_timezone — optional; the lab's clock, default UTC.
+#   homelabinfra_config.infrastructure.watchtower.image / .tag — the image to run; defaults in
+#     vars/homelabinfra-defaults.yml name the maintained fork (containrrr/watchtower is
+#     archived). The fork honors the same enable label and WATCHTOWER_* variables:
+#     https://watchtower.nickfedor.com/latest/configuration/container-selection/
 #
 # THE SCHEDULE IS THE CONTAINER-RESTART HALF OF THE MAINTENANCE SCHEDULE (slice 205).
 # Watchtower does not merely fetch — it restarts every container it updated, which is a
@@ -36,6 +40,14 @@
 # is UTC, so a window declared as 03:00 would otherwise fire at whatever 03:00 UTC is
 # locally -- the same class of defect as evaluating the reboot window on the runner's
 # clock rather than the lab's.
+
+- name: Watchtower | Resolve image and tag from config
+  ansible.builtin.set_fact:
+    _watchtower_image: "{{ _wt.image }}"
+    _watchtower_tag: "{{ _wt.tag }}"
+  vars:
+    _wt: "{{ homelabinfra_defaults.infrastructure.watchtower | default({})
+      | combine((homelabinfra_config.infrastructure | default({})).watchtower | default({}), recursive=True) }}"
 
 - name: Watchtower | Derive Ntfy notification URL
   ansible.builtin.set_fact:
@@ -82,7 +94,7 @@
     content: |
       services:
         watchtower:
-          image: containrrr/watchtower:latest
+          image: "{{ _watchtower_image }}:{{ _watchtower_tag }}"
           container_name: watchtower
           restart: unless-stopped
           volumes:
