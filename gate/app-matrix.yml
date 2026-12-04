@@ -1589,6 +1589,7 @@ lidarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -1612,6 +1613,7 @@ lidarr:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -1639,6 +1641,7 @@ lidarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -1650,8 +1653,8 @@ lidarr:
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
-    docker: [tasks/backup/pbs-client-backup.yml]
-    native: [tasks/backup/pbs-client-backup.yml]
+    docker: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
+    native: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
   restore:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
@@ -3007,6 +3010,7 @@ prowlarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3030,6 +3034,7 @@ prowlarr:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -3057,6 +3062,7 @@ prowlarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3068,8 +3074,8 @@ prowlarr:
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
-    docker: [tasks/backup/pbs-client-backup.yml]
-    native: [tasks/backup/pbs-client-backup.yml]
+    docker: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
+    native: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
   restore:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
@@ -3173,6 +3179,7 @@ radarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3196,6 +3203,7 @@ radarr:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -3223,6 +3231,7 @@ radarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3234,8 +3243,8 @@ radarr:
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
-    docker: [tasks/backup/pbs-client-backup.yml]
-    native: [tasks/backup/pbs-client-backup.yml]
+    docker: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
+    native: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
   restore:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]
@@ -3562,6 +3571,7 @@ sonarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3585,6 +3595,7 @@ sonarr:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
+    - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
@@ -3612,6 +3623,7 @@ sonarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3623,8 +3635,8 @@ sonarr:
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
-    docker: [tasks/backup/pbs-client-backup.yml]
-    native: [tasks/backup/pbs-client-backup.yml]
+    docker: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
+    native: [tasks/register-secret.yml, tasks/backup/pbs-client-backup.yml]
   restore:
     docker: [tasks/recovery/restore-swap.yml]
     kubernetes: [tasks/kubernetes/recovery-restore.yml]

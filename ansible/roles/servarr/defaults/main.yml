@@ -18,3 +18,16 @@ servarr_native_dir: "{{ servarr_project_dir }}/bin"
 servarr_native_icu:
   bookworm: libicu72
   noble: libicu74
+
+# Servarr tasks that carry an API key run unhidden only when the output callback masks
+# every place the result goes: callback_plugins/homelab.py exports HOMELABINFRA_OUTPUT_MASKED
+# only when it is the sole enabled callback. The target's own syslog is the other place, so
+# an inventory that turns it back on (ansible_no_target_syslog false) keeps no_log too.
+# Otherwise they keep no_log, because another callback or stdout plugin would print the key.
+servarr_no_log: >-
+  {{ lookup('ansible.builtin.env', 'HOMELABINFRA_OUTPUT_MASKED') != '1'
+     or not (ansible_no_target_syslog | default(false) | bool) }}
+
+# A module logs its arguments (headers, stdin) to the target's syslog or journal before any
+# callback sees a result, so masking cannot cover that path. Off for every task in the role.
+ansible_no_target_syslog: true

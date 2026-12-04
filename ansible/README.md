@@ -193,6 +193,7 @@ workload) still allowlist the roles that carry their own copy until their Deploy
 | --- | --- | --- |
 | An app instance's merged `app_config` | `tasks/apps/load-config.yml` | `load_config_app`. See the [loader inputs](tasks/apps/load-config.yml) for instance selection, file requirements and outputs |
 | Proxy, DNS, SSO and monitoring wiring | `tasks/wiring/<provider>.yml`, inverse `tasks/unwiring/` ([README](tasks/wiring/README.md)) | `wiring_app_name`, `wiring_upstream_host`/`_port`/`_scheme`, `wiring_domain`, `wiring_access`, `wiring_identity_mode` |
+| Register a secret the run obtained (generated, read from an app's files, returned by an API) so run output masks it | [`tasks/register-secret.yml`](tasks/register-secret.yml) | `register_secret_values`, before the first task whose result can hold the value |
 | Caddy admin API request | [`tasks/caddy/admin.yml`](tasks/caddy/admin.yml) | `caddy_admin_path` and optional method, JSON body and expected status |
 | The reverse proxy's source addresses, for trusting `X-Forwarded-Proto` | `tasks/wiring/proxy-sources.yml` | nothing; reads `wiring_proxy_sources` |
 | Firewall access | `tasks/firewall/open-app-access.yml` | `wiring_app_name`, `wiring_upstream_host`, `wiring_firewall`, optional `firewall_sends_mail`, `firewall_inbound_ports` |
@@ -250,6 +251,13 @@ Stage backup sources and restore targets outside `/tmp`, beside the data they re
 
 - Keep playbooks focused on orchestration. Put reusable behavior in a task file or role.
 - Use `no_log` only on tasks that carry secrets; failures print stderr and stdout with secret values scrubbed.
+  The output callback masks every vault contract and Seed-mode secret, and every value
+  registered through `tasks/register-secret.yml`, so such a task needs no `no_log` there.
+  Another callback or stdout plugin prints unmasked, so a task that drops `no_log` sets it
+  from `HOMELABINFRA_OUTPUT_MASKED`, which the callback exports only when it is the sole
+  enabled callback (the Servarr role's `servarr_no_log`). A module also logs its arguments to the target's
+  syslog before any callback runs, which masking cannot reach, so the role sets
+  `ansible_no_target_syslog: true`.
   An assert, fail, debug, stat, file, wait_for, find or ping task keeps `no_log: true` only with
   a comment on that line naming the secret (`gate/check-no-log.py`).
 - Preserve sibling keys when updating shared `homelabinfra_*` mappings. Follow

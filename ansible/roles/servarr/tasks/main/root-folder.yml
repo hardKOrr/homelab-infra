@@ -58,7 +58,7 @@
   register: _servarr_profiles
   loop: [qualityprofile, metadataprofile]
   changed_when: false
-  no_log: true
+  no_log: "{{ servarr_no_log | default(true) }}"
   when:
     - _servarr_root_folders | length > 0
     - _servarr_rootfolder_needs_profiles
@@ -92,7 +92,7 @@
     status_code: 200
   register: _servarr_rootfolders
   changed_when: false
-  no_log: true
+  no_log: "{{ servarr_no_log | default(true) }}"
   when: _servarr_root_folders | length > 0
 
 # Added, never reconciled: an operator who adds a second root folder in the UI
@@ -117,15 +117,16 @@
   when:
     - _servarr_root_folders | length > 0
     - item not in (_servarr_rootfolders.json | default([]) | map(attribute='path') | list)
-  # The key is in the request headers, so the call cannot report itself. The
-  # failure is re-raised below from the RESPONSE alone, which carries no
-  # credential — a refusal here is a storage-permission answer worth reading.
-  no_log: true
+  # Under the masking callback a failed call reports itself with the key as ***. Without
+  # it (see servarr_no_log) the call is hidden, and the failure is re-raised below from
+  # the RESPONSE alone, which carries no credential — a refusal here is a storage-permission
+  # answer worth reading.
+  no_log: "{{ servarr_no_log | default(true) }}"
   register: _servarr_rootfolder_add
   failed_when: false
 
-# Without this, `no_log` swallowed the reason and a deploy failed with nothing
-# but "censored". Radarr answering `Folder '/mnt/data/media/movies' is not
+# Without this, `failed_when: false` (and a hidden result) swallowed the reason and a deploy went on with
+# no root folder. Radarr answering `Folder '/mnt/data/media/movies' is not
 # writable by user 'abc'` (execution 57, 2026-08-09) is the whole diagnosis, and
 # it cost a hand-run curl against the container to read it. Only `status` and the
 # decoded body are quoted; neither holds the API key.

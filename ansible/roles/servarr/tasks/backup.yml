@@ -52,7 +52,7 @@
   ansible.builtin.slurp:
     src: "{{ app_config.app.config_path }}/config.xml"
   register: _servarr_backup_config
-  no_log: true
+  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
 
 - name: Servarr backup | Resolve the effective key
   ansible.builtin.set_fact:
@@ -60,7 +60,12 @@
       {{ (_servarr_backup_config.content | b64decode
           | regex_search('<ApiKey>([^<]+)</ApiKey>', '\1') | default([], true) | join(''))
          | default(((homelabinfra_vault.media | default({})).get(instance, {})).get('api_key', ''), true) }}
-  no_log: true
+  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Servarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _servarr_backup_key }}"
 
 - name: Servarr backup | Verify the key before capturing it
   ansible.builtin.uri:
@@ -68,7 +73,7 @@
     headers:
       X-Api-Key: "{{ _servarr_backup_key }}"
     status_code: 200
-  no_log: true
+  no_log: "{{ servarr_no_log | default(true) }}"
   changed_when: false
 
 - name: Servarr backup | Quiesce Servarr and archive its data to PBS

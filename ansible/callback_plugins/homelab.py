@@ -56,13 +56,21 @@ DOCUMENTATION = '''
       - set as stdout in configuration
 '''
 
+import base64
+import json
 import os
 import re
+import select
+import socket
+import threading
 import time
+from urllib.parse import quote, quote_plus
 
 from ansible import constants as C
 from ansible import context
+from ansible.plugins.loader import callback_loader
 from ansible.plugins.callback.default import CallbackModule as DefaultCallback
+from ansible.playbook.task_include import TaskInclude
 from ansible.utils.display import get_text_width
 
 # Defence in depth only. This repository's contract is that no secret travels in argv
@@ -81,6 +89,275 @@ _RULE = '-' * 68
 # See LAB_LOG_BRIEF above.
 _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 
+# -- secret masking -----------------------------------------------------------
+#
+# no_log censors a task's whole result, error included, before any callback sees it.
+# Masking here instead lets a task print its failure while every known secret value
+# in it reads `***`. Known values are:
+#   - every field in the vault contract lab-run.sh writes to HOMELABINFRA_VAULT_FILE,
+#     except fields that name an account or a location (_PLAIN_FIELD),
+#   - the Seed-mode and control-plane secrets lab-run.sh exports (_SECRET_ENV),
+#   - every value a run registers through tasks/register-secret.yml. Its action plugin
+#     (action_plugins/register_secret.py) sends the value over an in-memory channel
+#     this callback opens and names in _CHANNEL_ENV; the callback drains the channel
+#     before it prints anything. The value never travels in a task result, which every
+#     enabled callback receives its own copy of, and never touches disk.
+# Each value is also masked in its base64, URL-encoded and JSON-escaped forms.
+
+_MASK = '***'
+# A shorter vault contract value is not a credential this platform creates, and masking
+# it would blank ordinary words and numbers throughout the log. A secret named by an
+# environment variable or registered by a play is masked at any nonempty length.
+_MIN_SECRET = 6
+# Contract fields that name an account or a location: exactly `user` or `username`, or a
+# name ending in one of these suffixes. A bare `url` or `host` field is still a secret.
+_PLAIN_FIELD = re.compile(r'^(user|username)$|_(user|username|url|host|port|provider|name)$')
+_SECRET_ENV = (
+    'PROXMOX_API_TOKEN', 'VAULTWARDEN_ADMIN_TOKEN', 'LAB_DNS_API_KEY',
+    'LAB_DNS_API_SECRET', 'LAB_MAIL_PASSWORD', 'CLOUDFLARE_API_TOKEN',
+    'BW_CLIENTSECRET', 'BW_PASSWORD', 'BW_SESSION', 'RUNDECK_API_TOKEN',
+    'LAB_VAULT_PASSWORD',
+)
+_CHANNEL_ENV = 'HOMELABINFRA_MASK_CHANNEL'
+_MASKED_ENV = 'HOMELABINFRA_OUTPUT_MASKED'
+# The largest value the channel carries; register_secret.py refuses a longer one.
+_CHANNEL_MAX = 65536
+
+
+# Result keys CallbackBase._dump_results decides on by name.
+_RENDER_KEYS = ('invocation', 'diff', 'exception')
+
+
+def _is_control_key(key):
+    return (isinstance(key, str) and key != '_ansible_item_label'
+            and (key.startswith('_ansible') or key in ('ansible_loop_var', 'ansible_index_var')))
+
+
+def _encoded_forms(value):
+    forms = {value}
+    raw = value.encode('utf-8')
+    for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
+        text = encoded.decode('ascii')
+        forms.update((text, text.rstrip('=')))
+    forms.update((quote(value, safe=''), quote(value), quote_plus(value)))
+    forms.update((json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]))
+    # A multi-line value (a private key) prints one indented line at a time in YAML.
+    # The lines alone are fragments, so short ones would blank unrelated text.
+    if '\n' in value:
+        forms.update(line.strip() for line in value.splitlines()
+                     if len(line.strip()) >= _MIN_SECRET)
+    return {form for form in forms if form}
+
+
+def _other_callbacks_can_run():
+    # Mirrors TaskQueueManager.load_callbacks: besides the stdout plugin it loads every
+    # callback it finds on the plugin paths that does not need enabling, and every one
+    # listed in callbacks_enabled (a collection name may not appear in the listing, so
+    # any entry counts).
+    if C.CALLBACKS_ENABLED:
+        return True
+    for plugin in callback_loader.all(class_only=True):
+        if getattr(plugin, 'CALLBACK_TYPE', '') == 'stdout':
+            continue
+        if not getattr(plugin, 'CALLBACK_NEEDS_ENABLED',
+                       getattr(plugin, 'CALLBACK_NEEDS_WHITELIST', False)):
+            return True
+    return False
+
+
+class SecretMasker(object):
+    """Replaces every known secret value, in any of its printed forms, with ***."""
+
+    def __init__(self):
+        self._values = set()
+        self._forms = set()
+        self._compiled = None
+        self._receiver = None
+        self._sender = None
+        # The channel reader thread adds values while the main thread masks.
+        self._lock = threading.Lock()
+        # Held while a value moves from the channel into the masker; see _drain.
+        self._drain_lock = threading.Lock()
+
+    def add(self, value, minimum=1):
+        if not isinstance(value, str) or len(value) < minimum:
+            return
+        forms = _encoded_forms(value)
+        with self._lock:
+            if value in self._values:
+                return
+            self._values.add(value)
+            self._forms |= forms
+            self._compiled = None
+
+    @property
+    def _pattern(self):
+        # Compiled on first use after a change, not per value: a contract holds hundreds.
+        with self._lock:
+            if self._compiled is None and self._forms:
+                # Longest first, so a value never leaves a fragment of a longer form behind.
+                ordered = sorted(self._forms, key=lambda form: (-len(form), form))
+                self._compiled = re.compile('|'.join(re.escape(form) for form in ordered))
+            return self._compiled
+
+    def add_contract(self, data, field=''):
+        if isinstance(data, dict):
+            for key, value in data.items():
+                self.add_contract(value, str(key))
+        elif isinstance(data, (list, tuple)):
+            for value in data:
+                self.add_contract(value, field)
+        elif isinstance(data, str) and not _PLAIN_FIELD.search(field):
+            self.add(data, _MIN_SECRET)
+
+    def load_run(self, environ):
+        path = environ.get('HOMELABINFRA_VAULT_FILE')
+        if path:
+            try:
+                with open(path) as handle:
+                    self.add_contract(json.load(handle))
+            except (OSError, ValueError):
+                pass
+        for name in _SECRET_ENV:
+            self.add(environ.get(name, ''))
+
+    def open_channel(self):
+        # An in-memory datagram socket pair, made before any worker forks so every
+        # worker inherits the sending end. Nothing is written to disk, and the kernel
+        # frees any unread value when this process ends, however it ends. The variable
+        # carries this process's pid, so a worker forked by another run ignores it.
+        self._receiver, self._sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        os.environ[_CHANNEL_ENV] = '%d:%d' % (os.getpid(), self._sender.fileno())
+        # Tasks that drop `no_log` read this to know their result is masked everywhere it
+        # goes. It holds only while this is the one callback: every other enabled callback
+        # gets its own unmasked copy of each result.
+        if _other_callbacks_can_run():
+            os.environ.pop(_MASKED_ENV, None)
+        else:
+            os.environ[_MASKED_ENV] = '1'
+        # The kernel queues only a few dozen datagrams, and a worker sends its whole batch
+        # before its task can return a result. A reader that waited for results to drain
+        # the queue would leave a large batch blocked, so this thread drains it as values
+        # arrive. Workers never touch the masker, so forking beside it is safe.
+        reader = threading.Thread(target=self._drain, name='homelab-mask-reader')
+        reader.daemon = True
+        reader.start()
+
+    def _drain(self):
+        # Wait for a value without holding any lock, then take it and install it under
+        # _drain_lock, so no value is ever received but not yet known to the masker
+        # while a render runs: refresh() takes the same lock.
+        poller = select.poll()
+        poller.register(self._receiver, select.POLLIN)
+        while True:
+            try:
+                events = poller.poll()
+            except InterruptedError:
+                continue
+            except OSError:
+                return
+            if any(mask & (select.POLLERR | select.POLLHUP | select.POLLNVAL) for _, mask in events):
+                return
+            with self._drain_lock:
+                self._take_queued()
+
+    def refresh(self):
+        # Waits for a value the reader is installing, and takes any still queued, so
+        # every value a worker sent before its result is known before that result renders.
+        if self._receiver is None:
+            return
+        with self._drain_lock:
+            self._take_queued()
+
+    def _take_queued(self):
+        # One datagram per value. The caller holds _drain_lock.
+        while True:
+            try:
+                value = self._receiver.recv(_CHANNEL_MAX, socket.MSG_DONTWAIT)
+            except (BlockingIOError, InterruptedError):
+                return
+            except OSError:
+                return
+            self.add(value.decode('utf-8', 'replace'))
+
+    def text(self, value):
+        self.refresh()
+        pattern = self._pattern
+        if pattern is None or not isinstance(value, str):
+            return value
+        return pattern.sub(_MASK, value)
+
+    def data(self, value):
+        """A copy of a result with its values masked and its keys intact.
+
+        Ansible and the callbacks steer by the keys (`changed`, `results`), and so by
+        Ansible's control values; only the item label among those is display-only.
+        """
+        self.refresh()
+        pattern = self._pattern
+        return value if pattern is None else self._walk(value, pattern, False)
+
+    def render(self, value):
+        """A copy for the serializer, with keys masked as well.
+
+        YAML quotes and escapes a key it prints, which the display masker cannot
+        match, so a key is masked before serialization. The serializer itself reads the
+        control keys and a few result keys, and those keep their names.
+        """
+        self.refresh()
+        pattern = self._pattern
+        return value if pattern is None else self._walk(value, pattern, True)
+
+    def _walk(self, value, pattern, keys):
+        if isinstance(value, str):
+            return pattern.sub(_MASK, value)
+        if isinstance(value, dict):
+            entries = [
+                (k, k if not keys or not isinstance(k, str) or k in _RENDER_KEYS
+                 or _is_control_key(k) else pattern.sub(_MASK, k),
+                 v if _is_control_key(k) else self._walk(v, pattern, keys))
+                for k, v in value.items()]
+            # Two keys can mask to the same text, or onto a key that is already `***`.
+            # Unchanged keys keep their names; a masked key that collides is numbered,
+            # so every entry still prints.
+            taken = set(new for old, new, _ in entries if new == old)
+            rendered = {}
+            for old, new, item in entries:
+                if new != old:
+                    base, count = new, 2
+                    while new in taken:
+                        new = '%s (%d)' % (base, count)
+                        count += 1
+                    taken.add(new)
+                rendered[new] = item
+            return rendered
+        if isinstance(value, list):
+            return [self._walk(v, pattern, keys) for v in value]
+        if isinstance(value, tuple):
+            return tuple(self._walk(v, pattern, keys) for v in value)
+        return value
+
+
+def _mask_controller_display(display, masker):
+    """Mask Ansible's shared display, including connection and module diagnostics."""
+    controller_pid = os.getpid()
+
+    def wrap(method):
+        def masked(msg, *args, **kwargs):
+            # Workers forward their display calls to the controller. They must
+            # never touch the masker's locks or registration socket after fork.
+            if os.getpid() == controller_pid:
+                msg = masker.text(msg)
+            return method(msg, *args, **kwargs)
+        return masked
+
+    # Mask messages that wrap across lines before formatting. The final display
+    # and log methods also handle Ansible diagnostics sent outside any callback.
+    for name in ('banner', 'warning', 'deprecated', 'error', 'display', '_log'):
+        method = getattr(display, name, None)
+        if method is not None:
+            setattr(display, name, wrap(method))
+
 
 class CallbackModule(DefaultCallback):
 
@@ -96,8 +373,37 @@ class CallbackModule(DefaultCallback):
         self._degradations = []
         self._problems = []
         self._pending_banner = None
+        self._masker = SecretMasker()
+        self._masker.load_run(os.environ)
+        self._masker.open_channel()
+        _mask_controller_display(self._display, self._masker)
+
+    def _mask(self, result):
+        # Mask the result before any method of this callback renders it.
+        try:
+            result._result = self._masker.data(result._result)
+        except Exception:
+            # A callback must never be the reason a deploy reports failure.
+            pass
 
     # -- framing helpers -----------------------------------------------------
+
+    def _dump_results(self, result, *args, **kwargs):
+        # Serialize a copy whose keys are masked too; see SecretMasker.render.
+        try:
+            result = self._masker.render(result)
+        except Exception:
+            pass
+        return super(CallbackModule, self)._dump_results(result, *args, **kwargs)
+
+    def _serialize_diff(self, diff):
+        # _get_diff serializes a mapping-valued before/after here, not through
+        # _dump_results, so it gets the same key-masked copy.
+        try:
+            diff = self._masker.render(diff)
+        except Exception:
+            pass
+        return super(CallbackModule, self)._serialize_diff(diff)
 
     def _rule(self, title, color):
         self._display.display('', screen_only=True)
@@ -211,6 +517,7 @@ class CallbackModule(DefaultCallback):
     # -- result handling -----------------------------------------------------
 
     def v2_runner_on_ok(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         self._absorb_degradations(result)
         if result._result.get('changed', False) or self._run_is_verbose(result):
@@ -239,6 +546,7 @@ class CallbackModule(DefaultCallback):
         super(CallbackModule, self).v2_runner_on_ok(result)
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
+        self._mask(result)
         self._note_elapsed(result)
         self._flush_banner(result)
         if not ignore_errors:
@@ -249,6 +557,7 @@ class CallbackModule(DefaultCallback):
             result, ignore_errors=ignore_errors)
 
     def v2_runner_on_unreachable(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         self._flush_banner(result)
         self._problems.append((self.host_label(result), 'UNREACHABLE',
@@ -256,17 +565,60 @@ class CallbackModule(DefaultCallback):
         super(CallbackModule, self).v2_runner_on_unreachable(result)
 
     def v2_runner_on_skipped(self, result):
+        self._mask(result)
         self._note_elapsed(result)
         super(CallbackModule, self).v2_runner_on_skipped(result)
 
     def v2_runner_item_on_ok(self, result):
+        self._mask(result)
         if result._result.get('changed', False) or self._run_is_verbose(result):
             self._flush_banner(result)
+        # The same override as v2_runner_on_ok, per loop item: `default` drops an
+        # unchanged item when display_ok_hosts is off, which would swallow a looped
+        # debug message.
+        if (not result._result.get('changed', False)
+                and not self.get_option('display_ok_hosts')
+                and self._run_is_verbose(result)
+                and not isinstance(result._task, TaskInclude)):
+            if self._last_task_banner != result._task._uuid:
+                self._print_task_banner(result._task)
+            label = self._get_item_label(result._result)
+            self._clean_results(result._result, result._task.action)
+            self._display.display(
+                'ok: [%s] => (item=%s) => %s' % (self.host_label(result), label,
+                                                self._dump_results(result._result)),
+                color=C.COLOR_OK)
+            return
         super(CallbackModule, self).v2_runner_item_on_ok(result)
 
     def v2_runner_item_on_failed(self, result):
+        self._mask(result)
         self._flush_banner(result)
         super(CallbackModule, self).v2_runner_item_on_failed(result)
+
+    def v2_runner_item_on_skipped(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_item_on_skipped(result)
+
+    def v2_runner_retry(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_retry(result)
+
+    def v2_runner_on_async_poll(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_poll(result)
+
+    def v2_runner_on_async_ok(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_ok(result)
+
+    def v2_runner_on_async_failed(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_runner_on_async_failed(result)
+
+    def v2_on_file_diff(self, result):
+        self._mask(result)
+        super(CallbackModule, self).v2_on_file_diff(result)
 
     @staticmethod
     def _problem_text(result):
