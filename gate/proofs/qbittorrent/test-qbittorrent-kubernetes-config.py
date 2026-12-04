@@ -61,13 +61,6 @@ def main():
     assert includes(prepare, "resolve-kubernetes-media.yml")
     entry = read_yaml(f"{ROLE}/tasks/kubernetes.yml")
     assert entry[0]["ansible.builtin.include_tasks"] == "main.yml"
-    refuse = next(t for t in prepare if "ansible.builtin.assert" in t)
-    assert refuse["when"] == "app_config.hosting.method == 'kubernetes'"
-    condition = " ".join(refuse["ansible.builtin.assert"]["that"].split())
-    for inbound, ok in (([], True), ([{"name": "bittorrent-listen", "enabled": False}], True),
-                        ([{"name": "bittorrent-listen", "enabled": True}], False)):
-        env = jinja2.Environment()
-        assert env.compile_expression(condition)(app_config={"firewall": {"inbound": inbound}}) is ok, inbound
     # Docker and native: the BitTorrent forward targets the port the client listens on.
     handoff = next(t for t in prepare if "ansible.builtin.set_fact" in t)["ansible.builtin.set_fact"]
     assert "app_config.app.torrenting_port" in handoff["firewall_inbound_ports"]["bittorrent-listen"]

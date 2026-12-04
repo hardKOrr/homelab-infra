@@ -49,6 +49,15 @@ def render_manifest():
 
 
 def main():
+    # The Kubernetes method refuses an enabled BitTorrent forward.
+    prepare = read_yaml(f"{ROLE}/tasks/deploy-prepare.yml")
+    refuse = next(t for t in prepare if "ansible.builtin.assert" in t)
+    assert refuse["when"] == "app_config.hosting.method == 'kubernetes'"
+    condition = " ".join(refuse["ansible.builtin.assert"]["that"].split())
+    for inbound, ok in (([], True), ([{"name": "bittorrent-listen", "enabled": False}], True),
+                        ([{"name": "bittorrent-listen", "enabled": True}], False)):
+        env = jinja2.Environment()
+        assert env.compile_expression(condition)(app_config={"firewall": {"inbound": inbound}}) is ok, inbound
     pod = next(d for d in render_manifest() if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     # Exercise the init container's config edit: seed once, enforce the credential and the
     # peer ports always, keep the operator's settings, and report no change on a repeat.
