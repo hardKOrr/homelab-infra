@@ -575,10 +575,10 @@
               | zip((_vault_readback.stdout | from_json).fields | default([])
                     | map(attribute='value'))) }}
 
-# lab-run constructs HOMELABINFRA_VAULT_JSON before Ansible starts, but bootstrap writes
+# lab-run writes the runtime snapshot before Ansible starts, but bootstrap writes
 # new canonical items while that same Ansible process is still running. Publish the exact
 # verified field set into the process-local contract now; load-user-vars.yml overlays this
-# localhost fact on the original environment snapshot for every later play and host. This
+# localhost fact on the startup snapshot for every later play and host. This
 # is an in-memory handoff only: generated facts remain topology-only, and the next job still
 # rebuilds its contract from Vaultwarden during the normal preflight.
 - name: Vault | Map the verified item into the live runtime contract

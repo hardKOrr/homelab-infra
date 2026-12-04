@@ -58,15 +58,16 @@
       {{ (_luv_generated_facts | default({}))
          | combine(_luv_vault_runtime, recursive=True) }}
   vars:
-    # lab-run builds the environment snapshot once, before Ansible starts. Roles can
+    # lab-run writes the snapshot once, before Ansible starts. Roles can
     # create or update canonical items later in that same process (Ntfy is the first
     # bootstrap example), so upsert-item.yml also publishes each verified write as a
     # localhost fact. That live copy wins here and makes the new credential available
     # to every later play and host without putting it in generated facts or waiting for
-    # another job to rebuild HOMELABINFRA_VAULT_JSON.
+    # another job to rebuild the snapshot.
+    _luv_vault_file: "{{ lookup('ansible.builtin.env', 'HOMELABINFRA_VAULT_FILE') }}"
     _luv_vault_snapshot: >-
-      {{ lookup('ansible.builtin.env', 'HOMELABINFRA_VAULT_JSON')
-         | default('{}', true) | from_json }}
+      {{ (lookup('ansible.builtin.file', _luv_vault_file) | from_json)
+         if _luv_vault_file else {} }}
     _luv_vault_live: "{{ hostvars['localhost'].homelabinfra_vault | default({}) }}"
     _luv_vault_runtime: >-
       {{ _luv_vault_snapshot | combine(_luv_vault_live, recursive=True) }}

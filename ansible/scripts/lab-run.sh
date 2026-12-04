@@ -48,6 +48,8 @@
 
 set -euo pipefail
 
+unset HOMELABINFRA_VAULT_JSON HOMELABINFRA_EDGE_VAULT_JSON HOMELABINFRA_VAULT_FILE
+
 log() { printf '\033[1;36m[lab-run]\033[0m %s\n' "$*"; }
 # Routine progress: shown in a full log, dropped in a brief one.
 if [ "${LAB_LOG_BRIEF:-}" = "1" ]; then
@@ -227,13 +229,31 @@ elif [ "${LAB_SEED_MODE:-0}" = "1" ] && [ "$playbook" != "playbooks/maintenance/
 fi
 
 _vault_tmp=""
+_lab_playbook_pid=""
 _vault_cleanup() {
   if [ -n "$_vault_tmp" ]; then
     bw lock >/dev/null 2>&1 || true
     bw logout >/dev/null 2>&1 || true
     rm -rf -- "$_vault_tmp"
   fi
-  unset BW_SESSION HOMELABINFRA_VAULT_JSON
+  unset BW_SESSION HOMELABINFRA_VAULT_FILE
+}
+
+_vault_open_session() {
+  trap _vault_cleanup EXIT
+  trap '
+    if [ -n "$_lab_playbook_pid" ]; then
+      kill -TERM "$_lab_playbook_pid" 2>/dev/null || true
+    fi
+    exit 130
+  ' HUP INT TERM
+
+  local _tmp_base="${TMPDIR:-/tmp}"
+  [[ "$_tmp_base" = /* ]] || _tmp_base="$PWD/$_tmp_base"
+  _vault_tmp="$(mktemp -d "$_tmp_base/homelab-bw.XXXXXX")" \
+    || die "could not create the private Vaultwarden session directory"
+  chmod 0700 "$_vault_tmp"
+  export BITWARDENCLI_APPDATA_DIR="$_vault_tmp"
 }
 
 _vault_preflight() {
@@ -242,12 +262,6 @@ _vault_preflight() {
   [ -n "${BW_CLIENTID:-}" ] || die "BW_CLIENTID was not supplied by a secure job option or config/vaultwarden.yml"
   [ -n "${BW_CLIENTSECRET:-}" ] || die "BW_CLIENTSECRET was not supplied by a secure job option or config/vaultwarden.yml"
   [ -n "${BW_PASSWORD:-}" ] || die "BW_PASSWORD was not supplied by a secure job option or config/vaultwarden.yml"
-
-  _vault_tmp="$(mktemp -d "${TMPDIR:-/tmp}/homelab-bw.XXXXXX")"
-  chmod 0700 "$_vault_tmp"
-  export BITWARDENCLI_APPDATA_DIR="$_vault_tmp"
-  trap _vault_cleanup EXIT
-  trap 'exit 130' HUP INT TERM
 
   bw config server "$BW_SERVER" >/dev/null 2>&1 \
     || die "Vaultwarden preflight failed while configuring the server URL"
@@ -281,7 +295,7 @@ _vault_preflight() {
       # The one place the probe decides: an edge run whose login failed because
       # Vaultwarden did not answer. Every other run, and an edge run against a vault that
       # answers, keeps bw login as the sole arbiter.
-      if [ "$_vault_reachable" -eq 0 ] && [ "$_lab_edge_run" = "1" ] && [ -n "$_lab_edge_json" ]; then
+      if [ "$_vault_reachable" -eq 0 ] && [ "$_lab_edge_run" = "1" ] && [ -s "$_vault_tmp/edge-vault.json" ]; then
         unset _vault_login_out
         _vault_edge_fallback
         return
@@ -319,8 +333,6 @@ _vault_preflight() {
   export BW_SESSION
   bw sync >/dev/null 2>&1 || die "Vaultwarden preflight failed while synchronizing"
 
-  _vault_items="$(bw list items 2>/dev/null)" \
-    || die "Vaultwarden preflight could not read canonical items"
   _vault_require=()
   if [ -f "$LAB_VAULT_MARKER" ]; then
     _vault_require=(
@@ -333,12 +345,12 @@ _vault_preflight() {
   # mode 644 in git, so executing it directly fails with "Permission denied" — and that
   # failure then reports itself as a rejected item set, which it is not. Every other
   # script here is likewise invoked as `bash x.sh` / `python3 x.py`.
-  HOMELABINFRA_VAULT_JSON="$(printf '%s' "$_vault_items" \
-    | python3 "$LAB_REPO/ansible/scripts/vault-runtime.py" "${_vault_require[@]}")" \
-    || die "Vaultwarden preflight failed (item set rejected, or vault-runtime.py could not run) — see the error above"
-  unset _vault_items
-  export HOMELABINFRA_VAULT_JSON
+  (umask 077; bw list items 2>/dev/null \
+    | python3 "$LAB_REPO/ansible/scripts/vault-runtime.py" "${_vault_require[@]}" > "$_vault_tmp/vault.json") \
+    || die "Vaultwarden preflight could not write the runtime contract — see the error above"
+  export HOMELABINFRA_VAULT_FILE="$_vault_tmp/vault.json"
   _vault_export_runtime
+  rm -f -- "$_vault_tmp/edge-vault.json"
   log_detail "Vaultwarden preflight complete"
 }
 
@@ -347,15 +359,15 @@ _vault_preflight() {
 # credentials, and the run cannot write Vaultwarden items, which Caddy does not need.
 _vault_edge_fallback() {
   log "Vaultwarden at $BW_SERVER did not answer; this run deploys or removes Caddy, which serves it — using the edge copy in $_lab_login_file"
-  HOMELABINFRA_VAULT_JSON="$_lab_edge_json"
-  export HOMELABINFRA_VAULT_JSON
+  export HOMELABINFRA_VAULT_FILE="$_vault_tmp/edge-vault.json"
   _vault_export_runtime
   log "Vaultwarden edge copy loaded"
 }
 
 # Export what with-proxmox-env.sh and Ansible read from the contract.
 _vault_export_runtime() {
-  eval "$(printf '%s' "$HOMELABINFRA_VAULT_JSON" | python3 -c '
+  local _runtime_exports
+  _runtime_exports="$(python3 -c '
 import json, shlex, sys
 d=json.load(sys.stdin)
 p=d.get("proxmox", {})
@@ -364,17 +376,17 @@ for key, value in (("PROXMOX_API_TOKEN", p.get("api_token_secret", "")),
                    ("VAULTWARDEN_ADMIN_TOKEN", v.get("admin_token", ""))):
     if value:
         print("export %s=%s" % (key, shlex.quote(value)))
-')"
+' < "$HOMELABINFRA_VAULT_FILE")" || die "could not read the Vaultwarden runtime contract"
+  eval "$_runtime_exports"
 
   _vault_ssh_key="$_vault_tmp/ssh-key"
-  if printf '%s' "$HOMELABINFRA_VAULT_JSON" | python3 -c '
+  if (umask 077; python3 -c '
 import json, sys
 value=json.load(sys.stdin).get("runner", {}).get("ssh_private_key", "")
 if not value:
     raise SystemExit(3)
 sys.stdout.write(value.rstrip("\n") + "\n")
-' > "$_vault_ssh_key"; then
-    chmod 0600 "$_vault_ssh_key"
+' < "$HOMELABINFRA_VAULT_FILE" > "$_vault_ssh_key"); then
     export ANSIBLE_PRIVATE_KEY_FILE="$_vault_ssh_key"
   elif [ -f "$LAB_VAULT_MARKER" ]; then
     die "homelab-infra/runner has no ssh_private_key field"
@@ -390,26 +402,26 @@ sys.stdout.write(value.rstrip("\n") + "\n")
 # can be reused, to refresh the edge copy after the preflight. The Vaultwarden Login File
 # playbook rewrites that file, so it gets the LAB_VAULT_PASSWORD value back after loading.
 _lab_login_file="$LAB_REPO/config/vaultwarden.yml"
-_lab_edge_json=""
 _lab_edge_password=""
 _lab_load_login() {
   local _py _exports _id="${BW_CLIENTID:-}" _secret="${BW_CLIENTSECRET:-}" _password="${BW_PASSWORD:-}"
+  local _edge_output=()
+  [ "$_lab_edge_run" != "1" ] || _edge_output=("$_vault_tmp/edge-vault.json")
   _py="$(bash scripts/resolve-python.sh "$ANSIBLE_PLAYBOOK")" || die "no python3 with PyYAML for $_lab_login_file"
-  _exports="$("$_py" scripts/vaultwarden-login.py read "$_lab_login_file")" \
+  _exports="$("$_py" scripts/vaultwarden-login.py read "$_lab_login_file" "${_edge_output[@]}")" \
     || die "could not read the Vaultwarden login from $_lab_login_file — supply its Ansible Vault password (see ansible/README.md)"
   # The helper prints three shell-quoted export lines. Values already supplied win.
   eval "$_exports"
   [ -z "$_id" ] || BW_CLIENTID="$_id"
   [ -z "$_secret" ] || BW_CLIENTSECRET="$_secret"
   [ -z "$_password" ] || BW_PASSWORD="$_password"
-  _lab_edge_json="${HOMELABINFRA_EDGE_VAULT_JSON:-}"
-  unset HOMELABINFRA_EDGE_VAULT_JSON
   unset ANSIBLE_VAULT_PASSWORD_FILE ANSIBLE_VAULT_IDENTITY_LIST LAB_VAULT_PASSWORD
   log_detail "Vaultwarden login loaded from $_lab_login_file"
 }
 
 if { [ -f "$LAB_VAULT_MARKER" ] || [ "${LAB_VAULT_PREFLIGHT:-0}" = "1" ]; } \
    && [ "$_lab_recovery" != "1" ]; then
+  _vault_open_session
   if [ "$_lab_edge_run" = "1" ]; then
     _lab_edge_password="${LAB_VAULT_PASSWORD:-}"
   fi
@@ -491,6 +503,13 @@ log_detail "ansible-playbook $playbook $*"
 _lab_run_status=0
 if [ "$_lab_recovery" = "1" ]; then
   "$ANSIBLE_PLAYBOOK" -i inventory/ "$playbook" "$@" || _lab_run_status=$?
+elif [ -n "$_vault_tmp" ]; then
+  # Waiting on the child lets Bash run the cleanup trap on a signal sent to lab-run alone.
+  bash scripts/with-proxmox-env.sh ../config/proxmox.yml \
+    "$ANSIBLE_PLAYBOOK" -i inventory/ "$playbook" "$@" <&0 &
+  _lab_playbook_pid=$!
+  wait "$_lab_playbook_pid" || _lab_run_status=$?
+  _lab_playbook_pid=""
 else
   bash scripts/with-proxmox-env.sh ../config/proxmox.yml \
     "$ANSIBLE_PLAYBOOK" -i inventory/ "$playbook" "$@" || _lab_run_status=$?

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Read or write config/vaultwarden.yml, the vaulted automation login for direct runs.
 
-    vaultwarden-login.py read  <file>   print shell exports for BW_CLIENTID, BW_CLIENTSECRET
-                                        and BW_PASSWORD (and HOMELABINFRA_EDGE_VAULT_JSON
-                                        when stored), for lab-run.sh to eval
-    vaultwarden-login.py write <file>   store those three variables from the environment,
-                                        each as an inline Ansible Vault value, plus the edge
-                                        copy taken from HOMELABINFRA_VAULT_JSON when set
+    vaultwarden-login.py read <file> [edge-output]
+        print shell exports for BW_CLIENTID, BW_CLIENTSECRET and BW_PASSWORD,
+        and write the stored edge copy to edge-output when requested and present
+    vaultwarden-login.py write <file>
+        store those three variables as inline Ansible Vault values, plus the edge
+        copy taken from the file named by HOMELABINFRA_VAULT_FILE when set
 
 The file is what lets lab-run.sh unlock Vaultwarden without Rundeck: an operator or agent
 supplies only the Ansible Vault password, and the existing Vaultwarden preflight does the
@@ -25,8 +25,8 @@ The Ansible Vault password comes from, in order:
      `label@<file or executable>`) and ANSIBLE_VAULT_PASSWORD_FILE;
   3. a prompt on the controlling terminal, when there is one.
 
-Secrets travel only through the environment, stdin and stdout. `read` prints nothing but
-the export lines; `write` prints `unchanged` or `written`. A rotation keeps the previous
+`read` prints only the login export lines. `write` prints `unchanged` or `written`.
+A rotation keeps the previous
 file under config/.backups/, like every other config write.
 """
 
@@ -42,7 +42,7 @@ import yaml
 FIELDS = (("bw_clientid", "BW_CLIENTID"),
           ("bw_clientsecret", "BW_CLIENTSECRET"),
           ("bw_password", "BW_PASSWORD"))
-EDGE_FIELD = ("edge_vault", "HOMELABINFRA_EDGE_VAULT_JSON")
+EDGE_FIELD = "edge_vault"
 # Contract groups holding per-application credentials; the edge copy leaves them out.
 APP_GROUPS = ("apps", "media")
 BACKUPS_KEPT = 20
@@ -129,7 +129,7 @@ def load(path: str, secrets: list) -> dict:
                              "Ansible Vault password") from None
         if not values[key]:
             raise LoginError(f"{path}: {key} is empty")
-    key = EDGE_FIELD[0]
+    key = EDGE_FIELD
     value = document.get(key)
     if value is not None:
         if not (isinstance(value, tuple) and value[0] == "vault"):
@@ -146,9 +146,9 @@ def edge_copy(contract_json: str) -> str:
     try:
         contract = json.loads(contract_json)
     except json.JSONDecodeError:
-        raise LoginError("HOMELABINFRA_VAULT_JSON is not JSON") from None
+        raise LoginError("the runtime contract is not JSON") from None
     if not isinstance(contract, dict):
-        raise LoginError("HOMELABINFRA_VAULT_JSON must be a mapping")
+        raise LoginError("the runtime contract must be a mapping")
     edge = {key: value for key, value in contract.items() if key not in APP_GROUPS}
     for required in ("proxmox", "runner"):
         if not edge.get(required):
@@ -156,11 +156,17 @@ def edge_copy(contract_json: str) -> str:
     return json.dumps(edge, sort_keys=True, separators=(",", ":"))
 
 
-def read(path: str) -> None:
+def read(path: str, edge_output: str = "") -> None:
     values = load(path, vault_secrets())
-    for key, env in FIELDS + (EDGE_FIELD,):
-        if key in values:
-            print(f"export {env}={shlex.quote(values[key])}")
+    if edge_output and values.get(EDGE_FIELD):
+        try:
+            descriptor = os.open(edge_output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(values[EDGE_FIELD])
+        except OSError as error:
+            raise LoginError(f"cannot write the runtime edge copy: {error}") from None
+    for key, env in FIELDS:
+        print(f"export {env}={shlex.quote(values[key])}")
 
 
 def backup(path: str) -> None:
@@ -186,9 +192,13 @@ def write(path: str) -> None:
     if missing:
         raise LoginError("missing from the environment: " + ", ".join(missing))
     secrets = vault_secrets()
-    contract = os.environ.get("HOMELABINFRA_VAULT_JSON", "")
-    if contract:
-        wanted[EDGE_FIELD[0]] = edge_copy(contract)
+    contract_file = os.environ.get("HOMELABINFRA_VAULT_FILE", "")
+    if contract_file:
+        try:
+            with open(contract_file, encoding="utf-8") as handle:
+                wanted[EDGE_FIELD] = edge_copy(handle.read())
+        except (OSError, UnicodeError) as error:
+            raise LoginError(f"cannot read the runtime contract: {error}") from None
 
     # Reruns keep the existing file. One the current password cannot read is replaced:
     # the caller has just proved these inputs unlock Vaultwarden.
@@ -196,8 +206,8 @@ def write(path: str) -> None:
     if os.path.exists(path):
         try:
             existing = load(path, secrets)
-            if not contract and EDGE_FIELD[0] in existing:
-                wanted[EDGE_FIELD[0]] = existing[EDGE_FIELD[0]]
+            if not contract_file and EDGE_FIELD in existing:
+                wanted[EDGE_FIELD] = existing[EDGE_FIELD]
             if existing == wanted:
                 print("unchanged")
                 return
@@ -208,7 +218,7 @@ def write(path: str) -> None:
     vault = VaultLib(secrets)
     secret = secrets[0][1]
     lines = [HEADER]
-    for key in [key for key, _ in FIELDS + (EDGE_FIELD,) if key in wanted]:
+    for key in wanted:
         ciphertext = vault.encrypt(wanted[key], secret).decode()
         lines.append(f"{key}: !vault |\n")
         lines.extend(f"  {line}\n" for line in ciphertext.splitlines())
@@ -229,11 +239,13 @@ def write(path: str) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in ("read", "write"):
-        print("usage: vaultwarden-login.py read|write <file>", file=sys.stderr)
+    args = sys.argv[1:]
+    if not ((len(args) in (2, 3) and args[0] == "read")
+            or (len(args) == 2 and args[0] == "write")):
+        print("usage: vaultwarden-login.py read <file> [edge-output] | write <file>", file=sys.stderr)
         return 2
     try:
-        (read if sys.argv[1] == "read" else write)(sys.argv[2])
+        (read if args[0] == "read" else write)(*args[1:])
     except LoginError as error:
         print(f"vaultwarden-login: {error}", file=sys.stderr)
         return 1

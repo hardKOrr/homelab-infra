@@ -11,7 +11,8 @@ module.exports = async ({ page, step, url, secrets }) => {
   const label = `p2-canary-prowlarr-${scope || 'kubernetes'}`;
   const saved = scope ? `/var/lib/rundeck/scratch/${scope}/prowlarr-canaries.json`
     : '/var/lib/rundeck/scratch/prowlarr-kubernetes-canaries.json';
-  const vault = JSON.parse(process.env.HOMELABINFRA_VAULT_JSON || '{}');
+  const vaultFile = process.env.HOMELABINFRA_VAULT_FILE;
+  const vault = vaultFile ? JSON.parse(fs.readFileSync(vaultFile, 'utf8')) : {};
   // Deploy keeps each instance's key under media[<instance>]; scope is the instance.
   const key = vault.media?.[scope || 'prowlarr']?.api_key;
   const api = async (path, method = 'get', data) => {
