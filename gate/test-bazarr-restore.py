@@ -36,6 +36,7 @@ class Health(http.server.BaseHTTPRequestHandler):
 
 def run_hook(hook, stage, port, extra_tasks=()):
     tasks = yaml.safe_load((role / f"tasks/restore-{hook}.yml").read_text())
+    tasks = [t for t in tasks if not str(t.get("ansible.builtin.include_tasks", "")).endswith("register-secret.yml")]
     for task in tasks:
         task.pop("no_log", None)
         if "ansible.builtin.uri" in task:

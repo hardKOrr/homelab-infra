@@ -9,7 +9,12 @@
     _kuma_password: >-
       {{ uptime_kuma_stored.admin_password | default('')
          | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the admin password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _kuma_password }}"
 
 # ── Database backend ──────────────────────────────────────────────────────────
 # Uptime Kuma 2 will not start its real server until it is told which database to
@@ -127,7 +132,7 @@
     _kuma_needs_setup: "{{ _kuma_sio_hello.content is search('42\\[\"setup\"\\]') }}"
 
 # `42` is an event, `0` is the acknowledgement id the reply comes back on. The
-# password reaches the server only inside this body, so this one task is no_log.
+# password reaches the server only inside this body, which masking covers once registered.
 - name: Create the admin account
   ansible.builtin.uri:
     url: "{{ _kuma_base }}/socket.io/?EIO=4&transport=polling&sid={{ _kuma_sid }}"
@@ -138,7 +143,7 @@
       Content-Type: "text/plain;charset=UTF-8"
   when: _kuma_needs_setup | bool
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The acknowledgement carries no credential — `430[{"ok":true}]` or an error such as
 # `430[{"ok":false,"msg":"passwordTooWeak"}]` — so it is safe to surface, and it is the
@@ -174,7 +179,7 @@
     _kuma_api_key: >-
       {{ app_config.app.api_key
          | default(uptime_kuma_stored.token | default(''), true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Minting the first key was the one step this role could not do, on the belief that
 # Kuma issues keys only to a browser session. It issues them to an authenticated
@@ -229,7 +234,7 @@
         headers:
           Content-Type: "text/plain;charset=UTF-8"
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Read the sign-in acknowledgement
       ansible.builtin.uri:
@@ -265,7 +270,7 @@
         return_content: true
       register: _kuma_key_ack
       changed_when: false
-      no_log: true
+      no_log: true  # the acknowledgement reveals the minted key once, and the key is unknown to masking until it is captured
 
     # Kuma reveals the key exactly once, at creation — like a PBS token. If it is not
     # captured here it cannot be read back, and the only recovery is to delete the key
@@ -278,7 +283,12 @@
         _kuma_minted_key: >-
           {{ (_kuma_key_ack.content | regex_search('"key":"([^"]+)"', '\1') | first)
              | default('') }}
-      no_log: true
+      no_log: true  # the key is minted here, so it is unknown to masking until the next task registers it
+
+    - name: Register the minted API key for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _kuma_minted_key }}"
   rescue:
     # 404 closed on minting working without human intervention (execution 37), so a
     # failure here is a regression, not the expected path. The manual fallback below still
@@ -298,7 +308,7 @@
   ansible.builtin.set_fact:
     _kuma_api_key: "{{ _kuma_minted_key }}"
   when: _kuma_minted_key | default('') | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Report the key's provenance
   ansible.builtin.debug:
@@ -419,7 +429,7 @@
             # other spelling silently sends the notification unauthenticated, which an
             # Ntfy that ships closed (slice 401) then rejects.
             _kuma_ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # Compared before writing, so a converged run reports no change. Kuma stores the
         # payload verbatim in `config` after forcing applyExisting off, which is exactly
@@ -429,7 +439,7 @@
             _kuma_notification_drifted: >-
               {{ (_kuma_existing_notification.config | default('{}') | from_json)
                  != (_kuma_notification_payload | combine({'applyExisting': false})) }}
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # addNotification both creates and updates: a null id creates, an existing id
         # updates that channel in place.
@@ -481,4 +491,4 @@
     kuma_admin_username: "{{ _kuma_user }}"
     kuma_admin_password: "{{ _kuma_password }}"
     kuma_notification_id: "{{ _kuma_notification_id | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

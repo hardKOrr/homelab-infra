@@ -6,4 +6,4 @@
 - name: Resolve the source Open WebUI application key without exposing it
   ansible.builtin.set_fact:
     restore_source_open_webui_secret_key: "{{ app_config.app.secret_key | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

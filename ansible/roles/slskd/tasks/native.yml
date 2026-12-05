@@ -12,7 +12,7 @@
     group: root
     mode: "0600"
   notify: Restart slskd
-  no_log: true   # the file carries the Soulseek password and the API key
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: slskd native | Write the systemd unit
   ansible.builtin.template:

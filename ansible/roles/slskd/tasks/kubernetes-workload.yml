@@ -32,12 +32,12 @@
       web-password: "{{ _slskd_web_password }}"
       slsk-username: "{{ _slskd_soulseek_username }}"
       slsk-password: "{{ _slskd_soulseek_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: slskd Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:
     _slskd_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: slskd Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

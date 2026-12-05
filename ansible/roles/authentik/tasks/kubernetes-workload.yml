@@ -28,15 +28,16 @@
       AUTHENTIK_BOOTSTRAP_PASSWORD: "{{ _authentik_admin_password }}"
       AUTHENTIK_BOOTSTRAP_TOKEN: "{{ _authentik_api_token }}"
       AUTHENTIK_BOOTSTRAP_EMAIL: "{{ app_config.app.admin_email }}"
+      AUTHENTIK_WEB__BASE_URL: "{{ _authentik_base_url }}"
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Authentik Kubernetes | Sync canonical credentials into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
   vars:
     k8s_secret_name: "{{ instance }}-env"
     k8s_secret_data: "{{ _authentik_k8s_env }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Authentik Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml

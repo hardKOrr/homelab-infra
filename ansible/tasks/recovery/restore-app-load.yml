@@ -52,7 +52,7 @@
   ansible.builtin.set_fact:
     _target_config: "{{ _instance_config }}"
     _ra_target_config_exists: "{{ _load_config_instance_exists }}"
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Load infrastructure facts
   ansible.builtin.include_vars:
@@ -121,4 +121,4 @@
 - name: Resolve source n8n recovery key without exposing it in evidence
   ansible.builtin.set_fact:
     restore_source_encryption_key: "{{ app_config.app.encryption_key | default('') }}"
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.

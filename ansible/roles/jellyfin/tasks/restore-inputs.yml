@@ -11,4 +11,4 @@
     restore_source_jellyfin_password: >-
       {{ (homelabinfra_vault.media | default({})).get(_ra_source_instance, {}).password
          | default('') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -33,6 +33,7 @@
     _mw_from_facts: "{{ homelabinfra_infra.media | default({}, true) }}"
     _mw_authored_configs: {}
     _mw_candidates: {}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Load the authored instance config
   ansible.builtin.include_tasks: ../apps/load-config.yml
@@ -47,6 +48,12 @@
     loop_var: _mw_instance_path
     label: "{{ _mw_instance_path | basename }}"
 
+# An instance file can carry app.api_key; masking knows it only once registered.
+- name: Media registry | Register the authored API keys for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ _mw_authored_configs.values() | map(attribute='app.api_key', default='') | list }}"
+
 - name: Media registry | Collect instance files declaring app.media_kind
   ansible.builtin.set_fact:
     _mw_candidates: "{{ _mw_candidates | combine({item.key: item.value}) }}"
@@ -54,7 +61,7 @@
   loop_control:
     label: "{{ item.key }}"
   when: item.value.app.media_kind | default('') | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Build discovered entries
   ansible.builtin.set_fact:
@@ -76,12 +83,14 @@
   loop: "{{ _mw_candidates | default({}) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Facts win over discovery: a deployed app's recorded endpoint is authoritative,
 # and a discovered entry only fills in what the registry does not have.
 - name: Media registry | Merge both sources
   ansible.builtin.set_fact:
     _mw_merged: "{{ _mw_discovered | default({}) | combine(_mw_from_facts, recursive=True) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Partition by completeness
   ansible.builtin.set_fact:
@@ -132,6 +141,7 @@
     _mw_needs_key: >-
       {{ _mw_usable | dict2items | selectattr('value.api_key', 'undefined')
          | selectattr('value.app', 'in', _mw_key_discoverable) | items2dict }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Name the credential-only entries that were ignored
   ansible.builtin.debug:

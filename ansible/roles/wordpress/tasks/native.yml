@@ -168,7 +168,7 @@
       chown root:www-data "{{ wordpress_native_keys }}"
     creates: "{{ wordpress_native_keys }}"
     executable: /bin/bash
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress native | Render wp-config.php
   ansible.builtin.template:
@@ -177,7 +177,7 @@
     owner: root
     group: www-data
     mode: "0640"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart WordPress
 
 - name: WordPress native | Listen on the application port only

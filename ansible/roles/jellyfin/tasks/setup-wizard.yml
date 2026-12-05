@@ -52,7 +52,7 @@
       Name: "{{ _jf_user }}"
       Password: "{{ _jf_password }}"
     status_code: [200, 204]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Remote access on, UPnP port mapping off. The reverse proxy is how this lab
 # publishes anything, and a media server that opens its own hole in the router

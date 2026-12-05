@@ -21,4 +21,4 @@
   delay: "{{ plex_http_delay }}"
   changed_when: true
   when: _plex_prefs_text is not search(item.key ~ '="' ~ item.value ~ '"')
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

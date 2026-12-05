@@ -8,7 +8,7 @@
   ansible.builtin.set_fact:
     _mysql_target_root_password: >-
       {{ ((homelabinfra_vault.apps | default({})).get(restore_target, {})).root_password | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: MySQL restore | Describe the target's server step
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml

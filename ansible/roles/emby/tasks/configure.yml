@@ -49,7 +49,7 @@
   retries: "{{ emby_http_retries }}"
   delay: "{{ emby_http_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Complete Emby's first-run wizard
   ansible.builtin.include_tasks: setup-wizard.yml
@@ -67,7 +67,12 @@
     status_code: [200, 401]
   register: _emby_auth_attempt
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Emby | Register the attempt access token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_emby_auth_attempt.json | default({})).AccessToken | default('') }}"
 
 - name: Recover Emby's passwordless administrator after interrupted first run
   ansible.builtin.include_tasks: set-admin-password.yml
@@ -85,7 +90,12 @@
     status_code: [200, 401]
   register: _emby_auth
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Emby | Register the access token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_emby_auth.json | default({})).AccessToken | default('') }}"
 
 - name: Assert Emby accepts the app-owned admin credentials
   ansible.builtin.assert:
@@ -101,7 +111,7 @@
   ansible.builtin.set_fact:
     _emby_token: "{{ _emby_auth.json.AccessToken }}"
     _emby_token_header: "{{ _emby_auth.json.AccessToken }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Configure Emby hardware transcoding from its declared device
   ansible.builtin.include_tasks: configure-transcoding.yml
@@ -127,7 +137,7 @@
     status_code: 200
   register: _emby_existing_libraries
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Create each library declared by homelab-infra
   ansible.builtin.uri:
@@ -148,7 +158,7 @@
   when: item.name not in ((_emby_existing_libraries.json.Items | default([]))
                           | map(attribute='Name') | list)
   register: _emby_library_create
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Read Emby's libraries after reconciliation
   ansible.builtin.uri:
@@ -158,7 +168,7 @@
     status_code: 200
   register: _emby_libraries_now
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert each declared library points at the shared media path
   ansible.builtin.assert:

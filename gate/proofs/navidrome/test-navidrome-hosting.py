@@ -11,6 +11,9 @@ sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
 from repo_root import ROOT as REPO  # noqa: E402
 
 
+NO_LOG = "{{ homelabinfra_no_log | default(true) }}"
+
+
 def read_yaml(path):
     return yaml.safe_load((REPO / path).read_text())
 
@@ -30,7 +33,7 @@ def main():
     assert any(
         task.get("ansible.builtin.command", {}).get("argv", [None])[0] == "findmnt"
         and task.get("delegate_to") == "{{ homelabinfra_config.proxmox.node }}"
-        and task.get("no_log") is True
+        and task.get("no_log") == NO_LOG
         for task in library
     )
     source_probe = next(
@@ -48,7 +51,7 @@ def main():
     )
     assert any(
         task.get("ansible.builtin.set_fact", {}).get("app_config")
-        and task.get("no_log") is True
+        and task.get("no_log") == NO_LOG
         and "navidrome-music-library" in str(task.get("vars", {}))
         and "_navidrome_nfs_firewall_sequence" in str(task.get("vars", {}))
         for task in library
@@ -57,7 +60,7 @@ def main():
         task.get("name") == "Collect configured NFS-blocking firewall sequence numbers"
         and "homelabinfra_infra.firewall.base.rules" in str(task)
         and "homelabinfra_infra.firewall.base.enabled" in str(task)
-        and task.get("no_log") is True
+        and task.get("no_log") == NO_LOG
         for task in library
     )
     assert any(
@@ -105,7 +108,7 @@ def main():
     assert any(
         task.get("ansible.builtin.command", {}).get("argv", [])[:3]
         == ["ip", "route", "get"]
-        and task.get("no_log") is True
+        and task.get("no_log") == NO_LOG
         for task in nfs_probe[0]["block"]
     )
     assert any(
@@ -127,7 +130,7 @@ def main():
     assert any(
         task.get("ansible.builtin.command", {}).get("argv", [])[:4]
         == ["timeout", "--kill-after=2s", "20s", "mount"]
-        and task.get("no_log") is True
+        and task.get("no_log") == NO_LOG
         for task in nfs_probe[0]["block"]
     )
     probe_diagnostic = next(

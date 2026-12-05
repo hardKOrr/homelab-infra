@@ -6,4 +6,4 @@
     restore_source_hi_events_secrets:
       app_key: "{{ app_config.app.app_key | default('') }}"
       jwt_secret: "{{ app_config.app.jwt_secret | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -7,4 +7,4 @@
   vars:
     actual_budget_reset_password: "{{ app_config.app.server_password }}"
   when: app_config.app.server_password | default('') | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

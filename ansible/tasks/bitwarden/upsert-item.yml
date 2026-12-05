@@ -41,7 +41,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Resolve the canonical organization
   ansible.builtin.set_fact:
@@ -49,7 +49,7 @@
       {{ (_vault_orgs.stdout | from_json
           | selectattr('name', 'equalto', vault_organization_name | default('homelab-infra'))
           | map(attribute='id') | list | first) | default('') }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Assert the canonical organization exists
   ansible.builtin.assert:
@@ -68,7 +68,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Report a refused collection listing
   ansible.builtin.fail:
@@ -85,7 +85,7 @@
       {{ (_vault_collections.stdout | from_json
           | selectattr('name', 'equalto', vault_collection_name | default('platform-secrets'))
           | map(attribute='id') | list | first) | default('') }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 # A freshly created organization contains only the web vault's auto-created
 # "Default Collection". Requiring the operator to hand-create a collection named
@@ -101,7 +101,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 # The collection payload is assembled by python3 rather than Jinja: a {% %} loop
 # renders to a string, and to_json would then emit the member list as a JSON
@@ -141,7 +141,7 @@
   changed_when: true
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Re-list organization collections after creation
   ansible.builtin.command:
@@ -151,7 +151,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Resolve the created collection
   ansible.builtin.set_fact:
@@ -160,7 +160,7 @@
           | selectattr('name', 'equalto', vault_collection_name | default('platform-secrets'))
           | map(attribute='id') | list | first) | default('') }}
   when: _vault_collection_id | length == 0
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Assert the canonical collection exists
   ansible.builtin.assert:
@@ -193,7 +193,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | List organization members to resolve the account's membership
   ansible.builtin.command:
@@ -203,7 +203,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Resolve the account's organization membership
   ansible.builtin.set_fact:
@@ -220,7 +220,7 @@
                        (_vault_status.stdout | from_json).userEmail | default(''))
           | list | first) | default({}) }}
   when: not (_vault_collection_grant_verified | default(false))
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Assert the account is a member of the canonical organization
   ansible.builtin.assert:
@@ -280,14 +280,14 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Determine whether the account already holds a grant
   ansible.builtin.set_fact:
     _vault_collection_users: >-
       {{ (_vault_collection_detail.stdout | from_json).users | default(none) }}
   when: _vault_grant_check_due | default(false)
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Assert the collection detail carries its grant list
   ansible.builtin.assert:
@@ -332,7 +332,7 @@
   changed_when: _vault_grant_write.rc == 0
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 # Same reasoning as the item write below, and the reason this slice spent a run
 # knowing only that the grant failed: under no_log every refusal reads `censored`.
@@ -382,7 +382,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Assert the account holds an explicit collection grant
   ansible.builtin.assert:
@@ -413,14 +413,14 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Resolve existing canonical item
   ansible.builtin.set_fact:
     _vault_existing_items: >-
       {{ _vault_candidates.stdout | from_json
          | selectattr('name', 'equalto', vault_item_name) | list }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Reject duplicate canonical items
   ansible.builtin.assert:
@@ -458,7 +458,7 @@
     _vault_desired_hidden: >-
       {{ (vault_item_secret_fields | default(vault_item_fields.keys() | list))
          | sort | list }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 # Comparing before writing is what makes a re-run converge: without it every
 # bootstrap pass re-encrypts and re-uploads every platform secret, reporting
@@ -471,7 +471,7 @@
          and _vault_collection_id in ((_vault_existing_items | first).collectionIds | default([]))
          and _vault_stored_values == _vault_effective_values
          and _vault_stored_hidden == _vault_effective_hidden }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 # The Bitwarden CLI requires encoded item JSON as a positional value. The payload
 # is assembled by python3 for the same typing reason as the collection payload,
@@ -519,7 +519,7 @@
   changed_when: _vault_upsert.rc == 0
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when: not _vault_item_matches
 
 # no_log on the write hides the real rejection reason and turns every CLI error
@@ -561,7 +561,7 @@
       {{ (_vault_upsert.stdout | from_json).id
          if (_vault_upsert.stdout | default('') | length > 0)
          else (_vault_existing_items | first).id }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Read the stored item back
   ansible.builtin.command:
@@ -570,7 +570,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Verify exact field readback
   ansible.builtin.assert:
@@ -609,7 +609,7 @@
       {%- else -%}
       {}
       {%- endif -%}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Update this host's live runtime contract
   ansible.builtin.set_fact:
@@ -619,7 +619,7 @@
     homelabinfra_infra: >-
       {{ homelabinfra_infra | default({})
          | combine(_vault_runtime_fragment, recursive=True) }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: Vault | Publish the live runtime contract on localhost
   ansible.builtin.set_fact:
@@ -632,5 +632,5 @@
   delegate_to: localhost
   delegate_facts: true
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when: inventory_hostname != 'localhost'

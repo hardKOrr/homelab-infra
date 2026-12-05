@@ -17,7 +17,7 @@
     _forgejo_backup_database_name: "{{ app_config.app.database.name | default('') }}"
     _forgejo_backup_data_path: "{{ app_config.app.data_path | default('') }}"
     _forgejo_backup_root: "{{ app_config.app.data_path | default('') | dirname }}/.pbs-backup-root"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo backup | Assert the native recovery contract
   ansible.builtin.assert:

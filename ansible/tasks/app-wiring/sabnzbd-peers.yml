@@ -13,7 +13,7 @@
       {{ media_wiring.kinds | dict2items | selectattr('value.role', 'equalto', 'arr')
          | selectattr('value.protocols', 'contains', 'usenet') | map(attribute='key') | list }}
     media_wire_results: []
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: SABnzbd clients | Select peers
   ansible.builtin.set_fact:
@@ -21,4 +21,4 @@
       {{ _sab_clients_registry | dict2items | selectattr('value.app', 'defined')
          | selectattr('value.app', 'in', _sab_consumer_kinds) | list }}
     _sab_client: "{{ _sab_clients_registry[instance] | default({}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

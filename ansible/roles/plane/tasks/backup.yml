@@ -28,7 +28,7 @@
       - --backup
   environment:
     PLANE_INSTANCE: "{{ instance }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: true
 
 - name: Plane backup | Mark the complete application backup

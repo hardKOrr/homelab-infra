@@ -51,7 +51,7 @@
   delegate_to: "{{ pbs_disk_node }}"
   register: _pbs_disk_vm_config
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS disk | Read active target VM configuration from PVE
   ansible.builtin.command:
@@ -59,7 +59,7 @@
   delegate_to: "{{ pbs_disk_node }}"
   register: _pbs_disk_active_config
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS disk | Confirm live ownership and reject a different disk in the selected slot
   ansible.builtin.assert:
@@ -91,7 +91,7 @@
   delegate_to: "{{ pbs_disk_node }}"
   register: _pbs_disk_storage_content
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS disk | Find the exact retained volume
   ansible.builtin.set_fact:
@@ -133,7 +133,7 @@
   delegate_to: "{{ pbs_disk_node }}"
   register: _pbs_disk_references
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_disk_volumes | length == 1
 
 - name: PBS disk | Require one exclusive writer
@@ -182,7 +182,7 @@
   delegate_to: "{{ pbs_disk_node }}"
   register: _pbs_disk_storage_after
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS disk | Verify the volume exists after allocation
   ansible.builtin.assert:

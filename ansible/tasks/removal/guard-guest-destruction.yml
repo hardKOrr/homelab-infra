@@ -67,7 +67,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _rm_database_backend_cluster_resources
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _rm_database_backend_inventory_absence_candidate | default(false) | bool
 
 - name: Require Proxmox to return its current cluster guests
@@ -90,7 +90,7 @@
   loop: "{{ _rm_database_backend_cluster_resources.stdout | from_json }}"
   loop_control:
     label: "database backend identity check"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _rm_database_backend_inventory_absence_candidate | default(false) | bool
 
 - name: Refuse absent-backend cleanup while Proxmox reports the guest

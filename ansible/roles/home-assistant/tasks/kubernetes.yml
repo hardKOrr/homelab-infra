@@ -35,7 +35,7 @@
     k8s_secret_name: "{{ instance }}-integration"
     k8s_secret_data:
       secrets.yaml: "{{ lookup('ansible.builtin.template', 'secrets.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Behind the ingress Home Assistant refuses forwarded requests unless the proxy network is
 # trusted, so a fresh instance without an initial_configuration gets a minimal http block.

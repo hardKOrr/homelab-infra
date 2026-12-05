@@ -19,7 +19,12 @@
             if app_config.routing.estate | default('') | length == 0
             else ((homelabinfra_infra.estates | default({}))[app_config.routing.estate]
                   | default({})).sso | default({})).token}) }}
-  no_log: true
+  no_log: true  # the token is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Authentik drill canary | Register the API token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _ak_canary_headers.Authorization | regex_replace('^Bearer ', '') }}"
 
 - name: Authentik drill canary | Read the group, the user and the brand
   ansible.builtin.uri:

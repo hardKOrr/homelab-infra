@@ -41,7 +41,13 @@
     status_code: [200, 401]
   register: _jellyfin_restore_auth
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _jellyfin_restore_auth.json.AccessToken | default('') }}
 
 - name: Jellyfin restore | Assert the restored account authenticates
   ansible.builtin.assert:
@@ -61,7 +67,7 @@
     status_code: 200
   register: _jellyfin_restore_users
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Jellyfin restore | Assert the app-owned account is present
   ansible.builtin.assert:
@@ -81,7 +87,7 @@
     status_code: 200
   register: _jellyfin_restore_libraries
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Jellyfin restore | Assert a library was restored
   ansible.builtin.assert:
@@ -96,4 +102,4 @@
       username: "{{ restore_source_jellyfin_user }}"
       password: "{{ restore_source_jellyfin_password }}"
     vault_item_secret_fields: [password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

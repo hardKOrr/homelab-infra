@@ -236,7 +236,7 @@
     body_format: form-urlencoded
     body: "{{ _pbs_second_copy_sync_config | combine({'id': _pbs_second_copy_sync_job_id}) }}"
     validate_certs: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_managed_sync_jobs | length == 0
 
 - name: PBS second copy | Update drifted local sync-job settings
@@ -247,7 +247,7 @@
     body_format: form-urlencoded
     body: "{{ {item.key: item.value} }}"
     validate_certs: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: "{{ _pbs_second_copy_sync_config | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
@@ -266,7 +266,7 @@
     headers: "{{ _pve_headers }}"
     validate_certs: false
   register: _pbs_second_copy_pve_storages
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS second copy | Resolve existing PVE storage entry
   ansible.builtin.set_fact:
@@ -309,7 +309,7 @@
   register: _pbs_second_copy_pve_status_before
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _pbs_second_copy_existing_storage | length == 1
     - not (_pbs_second_copy_endpoint_changed | bool)
@@ -335,7 +335,7 @@
   changed_when: false
   failed_when: false
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_endpoint_changed | bool
 
 - name: PBS second copy | Require the PVE backup task query to succeed
@@ -350,7 +350,7 @@
       {{ _pbs_second_copy_running_tasks_before_replace.stdout | from_json
          | selectattr('type', 'equalto', 'vzdump')
          | selectattr('endtime', 'undefined') | list }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_endpoint_changed | bool
 
 - name: PBS second copy | Refuse to replace the storage entry during a backup
@@ -367,7 +367,7 @@
     method: DELETE
     headers: "{{ _pve_headers }}"
     validate_certs: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_endpoint_changed | bool
 
 - name: PBS second copy | Register PVE storage backend for restores
@@ -386,7 +386,7 @@
       fingerprint: "{{ _pbs_second_copy_fingerprint }}"
       content: backup
     validate_certs: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: >-
     _pbs_second_copy_existing_storage | length == 0
     or (_pbs_second_copy_endpoint_changed | bool)
@@ -404,7 +404,7 @@
       content: backup
       disable: 0
     validate_certs: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_storage_needs_update | default(false) | bool
 
 - name: PBS second copy | Confirm one PVE storage entry for the copy datastore
@@ -413,7 +413,7 @@
     headers: "{{ _pve_headers }}"
     validate_certs: false
   register: _pbs_second_copy_storages_after
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS second copy | Verify PVE storage identity
   ansible.builtin.assert:
@@ -468,7 +468,7 @@
     and (_pbs_second_copy_pve_status_after.json.data.active | default(0) | int == 1)
   retries: 12
   delay: 5
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS second copy | Require the PVE restore source to be active
   ansible.builtin.assert:

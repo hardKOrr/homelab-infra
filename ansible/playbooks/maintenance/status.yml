@@ -265,7 +265,7 @@
       register: _st_pbs
       failed_when: false
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when:
         - homelabinfra_infra.backups is defined
         - homelabinfra_infra.backups.host | default('') | length > 0

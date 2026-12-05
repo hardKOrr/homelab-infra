@@ -18,7 +18,7 @@
     k8s_secret_data:
       nextauth-secret: "{{ _karakeep_nextauth_secret }}"
       meili-master-key: "{{ _karakeep_meili_master_key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Karakeep | Render the Kubernetes workload
   ansible.builtin.set_fact:

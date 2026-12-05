@@ -60,7 +60,13 @@
     _postgresql_superuser_password: >-
       {{ app_config.app.superuser_password
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the password is generated here, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _postgresql_superuser_password }}
 
 - name: PostgreSQL Kubernetes | Store the superuser credential
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -70,7 +76,7 @@
     vault_item_fields:
       superuser_password: "{{ _postgresql_superuser_password }}"
     vault_item_secret_fields: [superuser_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PostgreSQL Kubernetes | Sync the superuser credential into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -78,7 +84,7 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       superuser-password: "{{ _postgresql_superuser_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PostgreSQL Kubernetes | Assert the supported major version
   ansible.builtin.assert:

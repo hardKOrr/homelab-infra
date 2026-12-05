@@ -39,7 +39,7 @@
     _qbt_canary_headers: >-
       {{ drill_app_headers | combine({'Cookie': qbt_login_cookie,
            'Referer': _qbt_canary_origin, 'Origin': _qbt_canary_origin}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: qBittorrent drill canary | Write the category, the torrent and the preference
   ansible.builtin.uri:
@@ -51,7 +51,7 @@
     # createCategory answers 409 when the category exists, as on a repeated create.
     status_code: [200, 409]
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - path: torrents/createCategory
       body: {category: "{{ _qbt_canary }}", savePath: ""}
@@ -72,7 +72,7 @@
     headers: "{{ _qbt_canary_headers }}"
   register: _qbt_canary_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - torrents/categories
     - "torrents/info?category={{ _qbt_canary | urlencode }}"
@@ -118,7 +118,7 @@
     body_format: form-urlencoded
     body: "{{ item.body }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - path: torrents/delete
       body: {hashes: "{{ _qbt_canary_hash }}", deleteFiles: "true"}

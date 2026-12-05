@@ -15,15 +15,20 @@
   become: true
   register: _wg_peer_generated
   changed_when: true
-  no_log: true
+  no_log: true  # the result is the generated private key, which masking cannot know until the next task registers it
   when: (_wg_secret_fields['peer_' ~ _wg_peer.name ~ '_private_key'] | default('')) | length == 0
+
+- name: Register the generated peer private key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _wg_peer_generated.stdout | default('') | trim }}"
 
 - name: WireGuard | Resolve peer private key
   ansible.builtin.set_fact:
     _wg_peer_private_key: >-
       {{ _wg_secret_fields['peer_' ~ _wg_peer.name ~ '_private_key']
          | default(_wg_peer_generated.stdout | default('') | trim, true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WireGuard | Derive peer public key
   ansible.builtin.command:
@@ -33,7 +38,7 @@
   become: true
   register: _wg_peer_public
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WireGuard | Record peer material for Vaultwarden and server config
   ansible.builtin.set_fact:
@@ -46,4 +51,4 @@
           'public_key': _wg_peer_public.stdout | trim,
           'allowed_ips': _wg_peer.allowed_ips | default(app_config.app.client_allowed_ips)
         }] }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

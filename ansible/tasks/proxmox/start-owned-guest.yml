@@ -15,12 +15,12 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _start_guest_inventory
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Select the exact requested guest
   ansible.builtin.set_fact:
     _start_guest_matches: "{{ _start_guest_inventory.stdout | from_json | selectattr('vmid', 'equalto', start_guest_vmid | int) | list }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Require exactly one current guest
   ansible.builtin.assert:
@@ -43,7 +43,7 @@
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
   register: _start_guest_config
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   vars:
     _start_guest: "{{ _start_guest_matches | first }}"
 

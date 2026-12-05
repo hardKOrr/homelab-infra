@@ -57,4 +57,4 @@
       delegate_to: "{{ k8s_api_host }}"
       become: true
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -21,4 +21,4 @@
     ((_bw_status.stdout | from_json).status | default('') != 'unlocked')
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

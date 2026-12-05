@@ -19,7 +19,7 @@
          | map('basename') | map('regex_replace', '[.]yml$', '')
          | reject('match', '_') | list }}
     _st_public_dns_apps: []
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   vars:
     _st_public_dns_address_input: >-
       {{ (homelabinfra_config.infrastructure.public_dns | default({})).address | default({}) }}
@@ -93,7 +93,7 @@
   changed_when: false
   failed_when: false
   ignore_unreachable: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _st_public_dns_estates | selectattr('enabled') | list | length > 0
     - _st_public_dns_source != 'lookup'

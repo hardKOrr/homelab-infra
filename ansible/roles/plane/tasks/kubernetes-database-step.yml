@@ -70,4 +70,4 @@
         exit 1
       fi
       {{ k8s_database_step.load | trim | indent(2) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

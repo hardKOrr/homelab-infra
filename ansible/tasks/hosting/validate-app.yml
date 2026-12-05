@@ -27,7 +27,7 @@
     _hosting_capabilities: >-
       {{ _app_defaults[(hosting_app_slug | replace('-', '_')) ~ '_defaults'].hosting }}
     _hosting_instance_name: "{{ instance | default(hosting_app_slug) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hosting | Require an instance hosting method and preserve app capabilities
   ansible.builtin.assert:
@@ -63,7 +63,7 @@
   vars:
     _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({})))) }}"
     _hosting_proxmox: "{{ _hosting_input.get('proxmox', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hosting | Load the shared stack defaults
   ansible.builtin.include_vars:
@@ -86,7 +86,7 @@
       {{ (_hosting_stack_defaults_file.stack_defaults._default | default({}))
          | combine(_hosting_stack_defaults_file.stack_defaults.get(_stack_resolution_name, {}), recursive=True)
          | combine(((homelabinfra_config | default({})).get('infrastructure', {})).get('stacks', {}).get(_stack_resolution_name, {}), recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hosting | Select the resolved guest type
   ansible.builtin.set_fact:
@@ -96,7 +96,7 @@
          else _hosting_native_guest_type
          if _hosting_method in ['docker', 'native']
          else '' }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hosting | Require a supported guest type
   ansible.builtin.assert:
@@ -111,7 +111,7 @@
     _hosting_combination: >-
       {{ 'kubernetes' if _hosting_method == 'kubernetes'
          else _hosting_method ~ '-' ~ _hosting_guest_type }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Hosting | Refuse an unsupported combination
   ansible.builtin.assert:

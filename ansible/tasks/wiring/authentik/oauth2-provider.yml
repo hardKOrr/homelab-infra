@@ -14,7 +14,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_list
-      no_log: true
+      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Select existing OAuth2 provider
       ansible.builtin.set_fact:
@@ -26,7 +26,7 @@
           {{ (_ak_oauth_list.json.results | default([]))
              | selectattr('name', 'equalto', wiring_app_name)
              | list | first | default({}) }}
-      no_log: true
+      no_log: true  # the provider objects it selects hold client_secret
 
     - name: Wire Authentik | Reject duplicate OAuth2 providers
       ansible.builtin.assert:
@@ -46,7 +46,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_signing_key_list
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Single dict expression keeps pks ints and the redirect list structured.
     # Default redirect scope: any path
@@ -66,7 +66,7 @@
              | combine({'signing_key': (_ak_signing_key_list.json.results | first).pk}
                        if _ak_signing_key_list.json.results | default([]) | length > 0
                        else {}) }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Create OAuth2 provider
       ansible.builtin.uri:
@@ -79,7 +79,7 @@
       register: _ak_oauth_create
       when: _ak_oauth.pk is not defined
       changed_when: _ak_oauth.pk is not defined
-      no_log: true
+      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Update drifted OAuth2 provider
       ansible.builtin.uri:
@@ -95,7 +95,7 @@
           _ak_oauth.client_type | default('') != 'confidential'
           or _ak_oauth.redirect_uris | default([]) != _ak_oauth_payload.redirect_uris
       changed_when: true
-      no_log: true
+      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Read OAuth2 providers after reconciliation
       ansible.builtin.uri:
@@ -104,7 +104,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_verify
-      no_log: true
+      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Assert exactly one OAuth2 provider is active
       ansible.builtin.assert:
@@ -134,13 +134,18 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_detail
-      no_log: true
+      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+
+    - name: Wire Authentik | Register the client secret for masking
+      ansible.builtin.include_tasks: ../../register-secret.yml
+      vars:
+        register_secret_values: "{{ _ak_oauth_detail.json.client_secret | default('') }}"
 
     - name: Wire Authentik | Export OAuth2 client credentials
       ansible.builtin.set_fact:
         authentik_oidc_client_id: "{{ _ak_oauth_detail.json.client_id }}"
         authentik_oidc_client_secret: "{{ _ak_oauth_detail.json.client_secret }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Store OAuth2 client credentials immediately
       ansible.builtin.include_tasks: ../../bitwarden/upsert-item.yml

@@ -38,7 +38,7 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data:
       publish-password: "{{ _ntfy_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Ntfy Kubernetes | Render the workload and server configuration
   ansible.builtin.set_fact:

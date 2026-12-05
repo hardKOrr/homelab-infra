@@ -95,7 +95,7 @@
   retries: 10
   delay: 3
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The check above proves the datasource EXISTS. This one proves Grafana can actually
 # query it: a datasource whose URL is unreachable from inside the container — a
@@ -104,8 +104,8 @@
 # Verified against Grafana 13.1.3:
 #   {"status":"OK","message":"Successfully queried the Prometheus API."}
 #
-# no_log because the admin password is a task argument; the assert below reads the
-# registered result, which carries the server's message but not the credential.
+# The admin password is a task argument; masking covers it in the output, and the assert
+# below reads the registered result, which carries the server's message but not the credential.
 - name: Query the Prometheus datasource health from Grafana
   ansible.builtin.uri:
     url: "http://localhost:{{ app_config.app.port }}/api/datasources/uid/prometheus/health"
@@ -119,7 +119,7 @@
   delay: 3
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert Grafana can query Prometheus
   ansible.builtin.assert:

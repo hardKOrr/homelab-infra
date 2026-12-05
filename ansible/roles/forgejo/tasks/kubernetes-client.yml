@@ -11,4 +11,4 @@
         'repository': pbs_client_defaults.repository,
         'suite': 'bookworm', 'component': pbs_client_defaults.component
       } | combine(app_config.backup.client | default({}), recursive=True)}}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

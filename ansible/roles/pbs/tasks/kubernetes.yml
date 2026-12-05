@@ -63,7 +63,7 @@
   register: _pbs_k8s_factory
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_k8s_published.stdout | length > 0
 
 - name: PBS Kubernetes | Decide whether the listener may stay open

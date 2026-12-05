@@ -38,7 +38,13 @@
     _n8n_encryption_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).encryption_key
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _n8n_encryption_key }}
 
 - name: n8n | Store application and database credentials in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -56,7 +62,7 @@
       database_user: "{{ app_config.app.database_user }}"
       database_password: "{{ app_config.app.database_password }}"
     vault_item_secret_fields: [encryption_key, database_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: n8n | Render environment file
   ansible.builtin.template:
@@ -65,7 +71,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _n8n_env_written
   notify: Restart n8n
 

@@ -24,7 +24,7 @@
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).database_user
          | default(app_config.app.database.role | default(''), true) }}
     _immich_backup_media_path: "{{ (app_config.media_storage.mounts | first).path }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich backup | Assert the application backup contract
   ansible.builtin.assert:

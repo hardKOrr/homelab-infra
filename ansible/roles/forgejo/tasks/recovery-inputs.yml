@@ -15,7 +15,7 @@
         'archive': 'data', 'archive_path': 'database',
         'dump': _forgejo_k8s_dump, 'load': _forgejo_k8s_load
       }) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   vars:
     _forgejo_k8s_dump: |
       {{ k8s_database_step.dump }}

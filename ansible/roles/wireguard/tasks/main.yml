@@ -22,7 +22,7 @@
     owner: root
     group: root
     mode: '0600'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart WireGuard
   when: not (wireguard_docker | bool)
 
@@ -59,4 +59,4 @@
   retries: 12
   delay: 5
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

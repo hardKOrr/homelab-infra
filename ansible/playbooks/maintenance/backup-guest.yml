@@ -91,7 +91,7 @@
       delegate_to: "{{ _bg_guest.node }}"
       register: _bg_config
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Inspect current scheduled coverage
       ansible.builtin.command:

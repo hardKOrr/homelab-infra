@@ -41,7 +41,7 @@
     _backup_job_schedule_raw: >-
       {{ homelabinfra_config.get('infrastructure', {}).get('backups', {}).get(
            'schedule', 'daily') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Read current Proxmox guest resources
@@ -52,7 +52,7 @@
   register: _backup_job_guests
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Build the exact managed guest VMID list
@@ -68,7 +68,7 @@
          | rejectattr('tags', 'search',
              '(^|;)' ~ (('_' ~ _backup_job_pbs_instance) | regex_escape) ~ '(;|$)')
          | map(attribute='vmid') | sort | join(',') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Read configured Proxmox backup jobs
@@ -79,7 +79,7 @@
   register: _backup_job_list
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Find the managed backup job
@@ -89,7 +89,7 @@
          | selectattr('comment', 'defined')
          | selectattr('comment', 'search', 'managed by homelab-infra')
          | list }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Reject duplicate managed backup jobs
@@ -102,7 +102,7 @@
   ansible.builtin.set_fact:
     _backup_job: "{{ _backup_job_matches | first | default({}) }}"
     _backup_job_id: "{{ (_backup_job_matches | first | default({})).id | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Detect backup job drift
@@ -117,7 +117,7 @@
            or (_backup_job.enabled | default(0) | int != 1)
            or (_backup_job.comment | default('') | string) != (_backup_job_comment | string)
          ) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
 
 - name: PBS backup | Disable the managed job when no guests are eligible
@@ -131,7 +131,7 @@
     validate_certs: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _backup_job_id | length > 0
     - _backup_job_vmids | length == 0
@@ -153,7 +153,7 @@
     validate_certs: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _backup_job_vmids | length > 0
     - _backup_job_id | length == 0
@@ -175,7 +175,7 @@
     validate_certs: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _backup_job_vmids | length > 0
     - _backup_job_id | length > 0

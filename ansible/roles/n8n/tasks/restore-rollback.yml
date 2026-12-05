@@ -14,7 +14,7 @@
           encryption_key: "{{ _n8n_restore_target_encryption_key }}"
         vault_item_secret_fields: [encryption_key]
       when: restore_destination | default('existing') == 'new'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: n8n restore | Render the target environment with its own key
       ansible.builtin.template:
@@ -26,4 +26,4 @@
       vars:
         n8n_fqdn: "{{ app_config.routing.subdomain | default(instance, true) }}.{{ homelabinfra_infra.domain }}"
         _n8n_encryption_key: "{{ _n8n_restore_target_encryption_key }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

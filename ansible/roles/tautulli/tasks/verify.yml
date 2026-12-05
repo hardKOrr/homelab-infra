@@ -17,7 +17,7 @@
   retries: "{{ tautulli_http_retries }}"
   delay: "{{ tautulli_http_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wait for Tautulli to import the selected Plex admin
   ansible.builtin.uri:
@@ -35,7 +35,7 @@
   delay: "{{ tautulli_http_delay }}"
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The request carries the API key, so its result stays hidden; the outcome prints here.
 - name: Require Tautulli to list the Plex admin
@@ -58,4 +58,4 @@
     vault_item_fields:
       api_key: "{{ _tautulli_api_key }}"
     vault_item_secret_fields: [api_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

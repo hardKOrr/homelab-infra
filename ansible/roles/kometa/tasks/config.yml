@@ -6,7 +6,7 @@
 - name: Kometa | Read the operator-owned configuration
   ansible.builtin.set_fact:
     _kometa_config_yml: "{{ app_config.app.config_yml | default('', true) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Kometa | Require an operator-owned configuration
   ansible.builtin.assert:
@@ -19,7 +19,13 @@
 - name: Kometa | Validate the configuration is YAML
   ansible.builtin.set_fact:
     _kometa_config_document: "{{ _kometa_config_yml | from_yaml }}"
-  no_log: true
+  no_log: true  # the parsed YAML holds the operator's API keys as separate values, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _kometa_config_document }}
 
 - name: Kometa | Require a mapping configuration
   ansible.builtin.assert:
@@ -30,13 +36,18 @@
 - name: Kometa | Read the optional operator-owned collection file
   ansible.builtin.set_fact:
     _kometa_collections_yml: "{{ app_config.app.collections_yml | default('', true) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Kometa | Validate the optional collection file as YAML
   ansible.builtin.set_fact:
     _kometa_collections_document: "{{ _kometa_collections_yml | from_yaml }}"
   when: _kometa_collections_yml | length > 0
-  no_log: true
+  no_log: true  # the parsed YAML may hold keys as separate values, so they are unknown to masking until the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _kometa_collections_document | default({}) }}"
 
 - name: Kometa | Require a collection mapping when a collection file is stored
   ansible.builtin.assert:
@@ -58,4 +69,4 @@
       {{ {'config.yml': _kometa_config_yml}
          | combine({'collections.yml': _kometa_collections_yml}
                    if _kometa_collections_yml | length > 0 else {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

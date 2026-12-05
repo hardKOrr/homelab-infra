@@ -97,7 +97,7 @@
         _kr_ntfy_token: >-
           {{ ((homelabinfra_infra | default({})).notifications | default({})).token
              | default('') }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: k8s backup | Resolve the backup's identity and destination
       ansible.builtin.set_fact:

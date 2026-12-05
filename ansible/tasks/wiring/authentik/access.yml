@@ -29,7 +29,7 @@
     headers: "{{ _ak_headers }}"
     status_code: 200
   register: _ak_group_list
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Select access group
   ansible.builtin.set_fact:
@@ -54,7 +54,7 @@
     status_code: [201, 400]
   register: _ak_group_created
   when: _ak_group.pk is not defined
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Re-read the access group after creating it
   ansible.builtin.uri:
@@ -66,7 +66,7 @@
     status_code: 200
   register: _ak_group_recheck
   when: _ak_group.pk is not defined
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Select the access group it created
   ansible.builtin.set_fact:
@@ -100,7 +100,7 @@
     status_code: 200
   register: _ak_binding_list
   when: _ak_group.pk is defined
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Bind access group to application
   ansible.builtin.uri:
@@ -122,7 +122,7 @@
     - _ak_group.pk is defined
     - _ak_binding_list.json.results | default([]) | length == 0
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Explicit user grants are additive to the group binding. They are useful
 # for the stored Authentik administrator login that verifies an app's gate;
@@ -138,7 +138,7 @@
     label: "{{ item }}"
   register: _ak_auth_user_search
   when: _ak_auth_usernames | length > 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Require every configured access user to resolve
   ansible.builtin.assert:
@@ -159,7 +159,6 @@
                    | map(attribute='json.results') | map('first')
                    | map(attribute='pk'))) }}
   when: _ak_auth_usernames | length > 0
-  no_log: true
 
 # The bindings API filters by target, but does not expose a `user` query
 # parameter. Read the application's bindings and select the user locally;
@@ -175,7 +174,7 @@
   register: _ak_auth_user_bindings
   when: _ak_auth_usernames | length > 0
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wire Authentik | Bind configured users to the application
   ansible.builtin.uri:
@@ -201,4 +200,4 @@
        | selectattr('user', 'equalto', _ak_auth_user_pk_by_name[item] | int)
        | list | length) == 0
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

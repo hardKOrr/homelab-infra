@@ -17,7 +17,7 @@
         owner: root
         group: root
         mode: "0600"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       notify: Restart authentik
 
     - name: Write docker-compose.yml
@@ -72,7 +72,7 @@
   delay: 5
   until: _authentik_whoami.status | default(0) == 200
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the token belongs to the bootstrap admin
   ansible.builtin.assert:

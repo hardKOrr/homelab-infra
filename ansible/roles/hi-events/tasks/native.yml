@@ -74,7 +74,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart hi-events
 
 - name: Hi.Events native | Install the pinned Node.js and Yarn and build the release

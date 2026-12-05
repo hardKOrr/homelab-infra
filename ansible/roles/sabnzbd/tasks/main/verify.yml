@@ -16,7 +16,7 @@
   retries: "{{ sabnzbd_ini_retries }}"
   delay: "{{ sabnzbd_ini_delay }}"
   failed_when: false
-  no_log: true
+  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
   when: app_config.hosting.method in ['docker', 'native']
 
 - name: Resolve the key that is in force
@@ -29,7 +29,12 @@
           | regex_search('(?m)^[ \t]*api_key[ \t]*=[ \t]*(\S+)[ \t]*$', '\1')
           | default([], true) | join(''))
          | default(_sab_api_key, true) }}
-  no_log: true
+  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+
+- name: Register the key in force for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _sab_effective_key }}"
 
 - name: Ask the API a question that needs the key
   ansible.builtin.include_tasks: ../api-check.yml
@@ -73,12 +78,12 @@
         group: "{{ app_config.app.pgid | default(1000) }}"
         mode: "0640"
         no_extra_spaces: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Record the repaired key as the one in force
       ansible.builtin.set_fact:
         _sab_effective_key: "{{ _sab_api_key }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Start the app again
       community.docker.docker_compose_v2:
@@ -127,7 +132,7 @@
     status_code: 200
   register: _sab_version
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the app identifies itself as SABnzbd
   ansible.builtin.assert:

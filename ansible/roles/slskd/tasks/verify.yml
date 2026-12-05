@@ -8,7 +8,7 @@
       {{ {'Host': slskd_fqdn} if app_config.hosting.method == 'kubernetes' else {} }}
     _slskd_key_headers: >-
       {{ {'X-Api-Key': _slskd_api_key} | combine({'Host': slskd_fqdn} if app_config.hosting.method == 'kubernetes' else {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Wait for the web interface to answer
   ansible.builtin.uri:
@@ -20,7 +20,7 @@
   retries: "{{ slskd_webui_retries }}"
   delay: "{{ slskd_webui_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # ── Prove the key works ─────────────────────────────────────────────────────
 # The app is asked, not its configuration file — the lesson roles/servarr
@@ -37,7 +37,7 @@
     status_code: 200
   register: _slskd_state
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the API answers to the key this deploy holds
   ansible.builtin.assert:
@@ -63,7 +63,7 @@
   retries: "{{ slskd_webui_retries }}"
   delay: "{{ slskd_webui_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the Soulseek network login succeeded
   ansible.builtin.assert:

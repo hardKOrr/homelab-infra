@@ -3,7 +3,7 @@
 - name: Read lab-wide public DNS input
   ansible.builtin.set_fact:
     _caddy_public_dns_input: "{{ homelabinfra_config.infrastructure.public_dns | default({}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve public DNS config for each estate
   ansible.builtin.set_fact:
@@ -47,7 +47,16 @@
           }) -%}
       {%- endfor -%}
       {{ result | to_json }}
-  no_log: true
+  no_log: true  # the challenge mappings carry provider credentials that may come only from authored files, so they are unknown to masking until the task after this one registers them
+
+- name: Caddy | Register the estate DNS challenge credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _caddy_public_dns_estates | map(attribute='dns_challenge') | select('mapping') | map('dict2items') | flatten
+               | rejectattr('key', 'in', ['provider', 'resolvers', 'ttl', 'propagation_delay',
+                                         'propagation_timeout', 'override_domain'])
+               | map(attribute='value') | list }}
 
 - name: Validate public DNS config
   ansible.builtin.assert:
@@ -154,4 +163,4 @@
       {%- if name not in result -%}{%- set _ = result.append(name) -%}{%- endif -%}
       {%- endfor -%}
       {{ result | to_json }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -13,7 +13,7 @@
     _immich_redis_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(app_config.app.redis.instance, {}).password
          | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich Kubernetes | Assert the registered backends are available
   ansible.builtin.assert:
@@ -78,7 +78,7 @@
       redis_password: "{{ _immich_redis_password }}"
       gpu_device: "{{ app_config.app.gpu_device | default('') }}"
     vault_item_secret_fields: [database_password, redis_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich Kubernetes | Assemble the runtime environment
   ansible.builtin.set_fact:
@@ -96,20 +96,20 @@
       REDIS_PASSWORD: "{{ _immich_redis_password }}"
       REDIS_DBINDEX: "0"
       IMMICH_MACHINE_LEARNING_URL: "http://{{ instance }}-machine-learning:{{ immich_k8s_ml_port }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich Kubernetes | Sync the runtime environment into its namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
   vars:
     k8s_secret_name: "{{ instance }}-env"
     k8s_secret_data: "{{ _immich_k8s_env }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The pods read the Secret at start, so a changed credential must roll them.
 - name: Immich Kubernetes | Fingerprint the environment
   ansible.builtin.set_fact:
     _immich_k8s_env_checksum: "{{ _immich_k8s_env | to_json(sort_keys=True) | hash('sha256') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich Kubernetes | Render the workload
   ansible.builtin.set_fact:

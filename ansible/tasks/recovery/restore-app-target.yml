@@ -70,7 +70,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -87,7 +87,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -98,7 +98,7 @@
     homelabinfra_infra: >-
       {{ homelabinfra_infra
          | combine(_ra_refreshed_vault_runtime.stdout | from_json, recursive=True) }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -120,6 +120,7 @@
     restore_target_config: >-
       {{ restore_target_config
          | combine({'backup': {'datastore': _ra_backup_datastore}}, recursive=True) }}
+  no_log: true  # Copies the refreshed config before its credentials are registered.
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -140,6 +141,7 @@
       {{ restore_target_config
          | combine({'stack': _stack_resolution_name}, recursive=True)
          if restore_target_config.stack is defined else restore_target_config }}
+  no_log: true  # Copies the refreshed config before its credentials are registered.
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool

@@ -18,7 +18,7 @@
     vault_item_fields:
       api_key: "{{ _tautulli_api_key }}"
     vault_item_secret_fields: [api_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Tautulli Kubernetes | Sync the Plex token and API key into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -27,7 +27,7 @@
     k8s_secret_data:
       plex-token: "{{ _tautulli_plex_token }}"
       api-key: "{{ _tautulli_api_key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Tautulli Kubernetes | Deploy the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml

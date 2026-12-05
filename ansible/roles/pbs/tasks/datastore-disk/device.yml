@@ -28,7 +28,7 @@
   register: _pbs_lsblk
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Require block-device inspection to succeed
   ansible.builtin.assert:
@@ -63,7 +63,7 @@
     argv: [wipefs, --no-act, --noheadings, --output, TYPE, "{{ _pbs_data_device }}"]
   register: _pbs_data_signatures
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Refuse unsupported or uninitialised reuse media
   ansible.builtin.assert:
@@ -84,11 +84,11 @@
   when:
     - pbs_datastore_disk_mode == 'create'
     - (_pbs_data_signatures.stdout_lines | map('trim') | reject('equalto', '') | list) == []
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Read the filesystem UUID
   ansible.builtin.command:
     argv: [blkid, --output, value, --match-tag, UUID, "{{ _pbs_data_device }}"]
   register: _pbs_data_uuid
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

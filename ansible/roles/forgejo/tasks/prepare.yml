@@ -41,4 +41,4 @@
     group: "{{ forgejo_data_owner }}"
     mode: "0640"
   when: not _forgejo_app_ini.stat.exists
-  no_log: true
+  no_log: true  # the key is generated inside this task, so it cannot be registered before the task runs

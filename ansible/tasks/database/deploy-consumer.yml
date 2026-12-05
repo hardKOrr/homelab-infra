@@ -25,4 +25,4 @@
         'database_user': database_provision_connection.user,
         'database_password': database_provision_connection.password
       }}, recursive=True) }}
-  no_log: true
+  no_log: true  # Republishes the generated password and authored credentials not yet registered.

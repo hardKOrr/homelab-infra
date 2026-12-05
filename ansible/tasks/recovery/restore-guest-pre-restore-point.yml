@@ -155,7 +155,7 @@
   register: _rg_pre_restore_config
   changed_when: false
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _rg_destination == 'existing'
     - _rg_execute | bool

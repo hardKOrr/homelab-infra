@@ -41,7 +41,7 @@
                      + [{'name': 'wordpress-database', 'protocol': 'TCP',
                          'port': app_config.app.database_port | string,
                          'destination': app_config.app.database_host}] }}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
 
 - name: WordPress Kubernetes | Open declared egress through the cluster node alias
@@ -57,7 +57,7 @@
       WORDPRESS_DB_USER: "{{ app_config.app.database_user }}"
       WORDPRESS_DB_PASSWORD: "{{ app_config.app.database_password }}"
       WORDPRESS_TABLE_PREFIX: "{{ app_config.app.table_prefix }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress Kubernetes | Render the web workload
   ansible.builtin.set_fact:
@@ -75,7 +75,7 @@
     _wordpress_k8s_admin_password_recorded: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress Kubernetes | Detect the database install and administrator continuity
   block:
@@ -106,7 +106,12 @@
     _wordpress_k8s_admin_password: >-
       {{ _wordpress_k8s_admin_password_recorded
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the administrator password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _wordpress_k8s_admin_password }}"
 
 - name: WordPress Kubernetes | Store application and database credentials in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -126,7 +131,7 @@
       database_user: "{{ app_config.app.database_user }}"
       database_password: "{{ app_config.app.database_password }}"
     vault_item_secret_fields: [admin_password, database_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress Kubernetes | Sync the administrator credential for WP-CLI Jobs
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -134,7 +139,7 @@
     k8s_secret_name: "{{ wordpress_k8s_admin_secret }}"
     k8s_secret_data:
       WORDPRESS_ADMIN_PASSWORD: "{{ _wordpress_k8s_admin_password }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: WordPress Kubernetes | Initialize the administrator and record continuity
   ansible.builtin.include_tasks: kubernetes-cli-job.yml

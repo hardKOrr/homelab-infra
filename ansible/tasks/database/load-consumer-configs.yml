@@ -17,7 +17,7 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ found | to_json | from_json }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
 
 - name: SQL consumers | Initialize consumer configuration
   ansible.builtin.set_fact:

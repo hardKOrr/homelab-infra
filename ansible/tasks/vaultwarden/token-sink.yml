@@ -72,7 +72,7 @@
     src: "{{ vaultwarden_token_sink }}"
   register: _vw_sink_content
   failed_when: false
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   delegate_to: localhost
   become: false
 
@@ -87,4 +87,4 @@
           | map('trim')
           | list | last | default(''))
          if _vw_sink_content.content is defined else '' }}
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.

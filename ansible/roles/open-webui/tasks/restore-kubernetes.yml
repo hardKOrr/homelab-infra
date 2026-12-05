@@ -24,7 +24,7 @@
       {{ restore_target_backup_id | default(
            restore_target_config.backup.backup_id | default('', true) or
            (restore_target | default(instance, true)), true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Open WebUI Kubernetes restore | Validate backup group identifiers
   ansible.builtin.assert:

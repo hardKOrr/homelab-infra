@@ -23,7 +23,7 @@
         body: {current: 1, rowCount: 1000, searchPhrase: "{{ _opn_canary_name }}"}
       register: _opn_canary_search
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: OPNsense canary | Select exact matches
       ansible.builtin.set_fact:
@@ -50,7 +50,7 @@
       register: _opn_canary_add
       failed_when: _opn_canary_add.json.result | default('') != 'saved'
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: drill_canary_action == 'create' and _opn_canary_rows | length == 0
 
     - name: OPNsense canary | Reload aliases after creating the canary
@@ -60,7 +60,7 @@
       register: _opn_canary_reload
       failed_when: _opn_canary_reload.json.status | default('') | lower != 'ok'
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: drill_canary_action == 'create' and _opn_canary_rows | length == 0
 
     - name: OPNsense canary | Read back the saved alias
@@ -69,7 +69,7 @@
         body: {current: 1, rowCount: 1000, searchPhrase: "{{ _opn_canary_name }}"}
       register: _opn_canary_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: drill_canary_action in ['create', 'verify']
 
     - name: OPNsense canary | Require the exact configuration

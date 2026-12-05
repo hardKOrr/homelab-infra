@@ -165,7 +165,7 @@
       delegate_to: "{{ _rg_target_node }}"
       register: _rg_restored_config
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _rg_execute | bool
 
     - name: Verify restored identity, network and data volumes

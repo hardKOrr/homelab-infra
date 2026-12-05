@@ -17,7 +17,7 @@
     _redis_restore_target_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(
            restore_target | default(instance, true), {}).get('password', '') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis restore | Assert the recovery contract and safe paths
   ansible.builtin.assert:

@@ -16,7 +16,7 @@
     _bazarr_canary_headers: >-
       {{ drill_app_headers | combine({'X-API-KEY': homelabinfra_vault.media[instance].api_key,
                                       'Accept': 'application/json'}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Bazarr drill canary | Read the profiles and the settings
   ansible.builtin.uri:
@@ -24,7 +24,7 @@
     headers: "{{ _bazarr_canary_headers }}"
   register: _bazarr_canary_first
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [system/languages/profiles, system/settings]
 
 - name: Bazarr drill canary | Write the profile and the setting
@@ -46,7 +46,7 @@
   vars:
     _profiles: "{{ _bazarr_canary_first.results[0].json }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_canary_action == 'create'
 
 - name: Bazarr drill canary | Read back what was written
@@ -55,7 +55,7 @@
     headers: "{{ _bazarr_canary_headers }}"
   register: _bazarr_canary_written
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [system/languages/profiles, system/settings]
   when: drill_canary_action == 'create'
 
@@ -70,7 +70,7 @@
     _read: >-
       {{ _bazarr_canary_written if drill_canary_action == 'create'
          else _bazarr_canary_first }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Bazarr drill canary | Require none on a fresh instance
   ansible.builtin.assert:
@@ -103,5 +103,5 @@
       settings-general-minimum_score: "90"
     status_code: [200, 204]
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_canary_action == 'verify' and drill_final | default(false) | bool

@@ -59,7 +59,7 @@
       - "--admin_password={{ _mautic_admin_password }}"
       - --force
     chdir: "{{ mautic_native_root }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: not _mautic_installed_marker.stat.exists
 
 - name: Mautic native | Record installation complete

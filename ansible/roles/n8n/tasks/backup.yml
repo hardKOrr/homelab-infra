@@ -24,7 +24,7 @@
     _n8n_backup_encryption_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).encryption_key
          | default(app_config.app.encryption_key | default(''), true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: n8n backup | Assert the application recovery contract
   ansible.builtin.assert:

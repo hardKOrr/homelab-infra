@@ -11,7 +11,7 @@
   ansible.builtin.set_fact:
     _plane_redis_backend: >-
       {{ (homelabinfra_infra.databases | default({})).get(app_config.app.redis.instance, {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane Kubernetes | Assert the named Redis backend is deployed
   ansible.builtin.assert:
@@ -28,7 +28,7 @@
     _plane_redis_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(app_config.app.redis.instance, {}).password
          | default('', true) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane Kubernetes | Require the registered Redis credential
   ansible.builtin.assert:
@@ -54,7 +54,13 @@
     _plane_object_storage_secret_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).object_storage_secret_key
          | default(lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the secret is generated here, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ [_plane_secret_key, _plane_live_server_secret_key, _plane_rabbitmq_password, _plane_object_storage_secret_key] }}
 
 - name: Plane Kubernetes | Store application secrets in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -85,7 +91,7 @@
       - object_storage_access_key
       - object_storage_secret_key
       - database_password
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane Kubernetes | Sync the runtime environment into its namespace
   ansible.builtin.include_tasks: kubernetes-env.yml

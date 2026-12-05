@@ -57,7 +57,13 @@
     status_code: [200, 401]
   register: _jf_auth
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _jf_auth.json.AccessToken | default('') }}
 
 - name: Assert Jellyfin accepts the platform's credentials
   ansible.builtin.assert:
@@ -81,7 +87,7 @@
     _jf_auth_headers: >-
       {{ _jf_host_headers | combine({'Authorization':
            'MediaBrowser Token="' ~ _jf_auth.json.AccessToken ~ '"'}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # The mirror of the servarr and qbittorrent unauthenticated-API checks, and the
 # same reason: without it, a server left open to the LAN looks identical to a

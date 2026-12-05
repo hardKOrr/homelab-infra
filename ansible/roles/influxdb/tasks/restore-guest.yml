@@ -13,7 +13,7 @@
            restore_source_instance | default(instance, true), {}) }}
     _influxdb_restore_target_credentials: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB restore | Assert the recovery contract
   ansible.builtin.assert:

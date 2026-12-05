@@ -24,6 +24,8 @@ def task_named(tasks, name):
 def render(value, variables):
     return Templar(loader=DataLoader(), variables=variables).template(value)
 
+NO_LOG = "{{ homelabinfra_no_log | default(true) }}"
+
 
 def test_collection_file_is_optional_and_validated():
     tasks = yaml.safe_load(
@@ -34,7 +36,7 @@ def test_collection_file_is_optional_and_validated():
     assert read["ansible.builtin.set_fact"]["_kometa_collections_yml"] == (
         "{{ app_config.app.collections_yml | default('', true) }}"
     )
-    assert read["no_log"] is True
+    assert read["no_log"] == NO_LOG
 
     validate = task_named(tasks, "Kometa | Validate the optional collection file as YAML")
     assert validate["when"] == "_kometa_collections_yml | length > 0"
@@ -106,7 +108,7 @@ def test_secret_data_contains_only_config_when_collection_file_is_absent():
         "config.yml": "plex: {}\n",
         "collections.yml": collection_text,
     }
-    assert task["no_log"] is True
+    assert task["no_log"] == NO_LOG
 
 
 def render_cronjob(collections_yml):

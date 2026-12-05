@@ -441,8 +441,8 @@ def test_role_preflights_before_publication_and_marks_after():
     mark_index = names.index("Mark newly created Cloudflare public DNS records")
     reconcile_index = names.index("Reconcile the Caddy dynamic DNS app")
     assert preflight_index < install_index < reconcile_index < mark_index
-    assert tasks[preflight_index]["no_log"] is True
-    assert tasks[mark_index]["no_log"] is True
+    assert tasks[preflight_index]["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
+    assert tasks[mark_index]["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     assert names.index("Refuse unsafe public DNS preflight results") > preflight_index
 
 

@@ -17,7 +17,7 @@
   vars:
     k8s_secret_name: "{{ instance }}-config"
     k8s_secret_data: "{{ _kometa_secret_data }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Kometa | Render the scheduled workload manifest
   ansible.builtin.set_fact:

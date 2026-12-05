@@ -33,7 +33,7 @@
     owner: root
     group: root
     mode: "0640"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Plane
 
 - name: Plane | Pull images
@@ -61,7 +61,7 @@
       - plane-migrator
   register: _plane_migrator
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane | Ensure the named object-storage bucket exists
   ansible.builtin.command:
@@ -78,7 +78,7 @@
       - plane-minio-init
   register: _plane_storage_init
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane | Apply pending restart
   ansible.builtin.meta: flush_handlers

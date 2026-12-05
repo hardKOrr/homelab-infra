@@ -34,7 +34,7 @@
   vars:
     actual_budget_reset_password: "{{ _actual_budget_server_password }}"
   when: not _actual_budget_password_marker.stat.exists
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Actual Budget | Record password initialization
   ansible.builtin.copy:

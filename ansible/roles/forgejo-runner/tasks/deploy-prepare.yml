@@ -6,7 +6,7 @@
   ansible.builtin.set_fact:
     _forgejo_endpoint: >-
       {{ (homelabinfra_infra.apps | default({})).get(app_config.app.forgejo.instance, {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo Runner | Assert the named Forgejo instance is deployed first
   ansible.builtin.assert:
@@ -26,4 +26,4 @@
         'forgejo_instance': app_config.app.forgejo.instance,
         'labels': app_config.app.native_labels if app_config.hosting.method == 'native' else app_config.app.labels
       }}, recursive=True) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

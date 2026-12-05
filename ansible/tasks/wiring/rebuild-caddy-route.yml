@@ -24,7 +24,7 @@
   ansible.builtin.set_fact:
     _caddy_rebuild_app_config: "{{ _caddy_rebuild_configs[caddy_rebuild_instance] }}"
     _caddy_rebuild_app_port: "{{ _caddy_rebuild_configs[caddy_rebuild_instance].app.port | default('', true) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Rebuild Caddy route | Select apps using the HTTP wiring contract
   ansible.builtin.set_fact:

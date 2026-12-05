@@ -65,7 +65,7 @@
   # looked at.
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _notify_result
   when: _notify_enabled | bool
 

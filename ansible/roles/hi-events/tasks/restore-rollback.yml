@@ -14,7 +14,7 @@
           app_key: "{{ _he_restore_target_keys.app_key }}"
           jwt_secret: "{{ _he_restore_target_keys.jwt_secret }}"
         vault_item_secret_fields: [app_key, jwt_secret]
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Hi.Events restore | Put the target's own keys back in the environment
       ansible.builtin.lineinfile:
@@ -28,4 +28,4 @@
         - {key: JWT_SECRET, value: "{{ _he_restore_target_keys.jwt_secret }}"}
       loop_control:
         label: "{{ item.key }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

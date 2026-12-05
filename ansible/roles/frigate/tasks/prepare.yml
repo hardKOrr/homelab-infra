@@ -3,14 +3,22 @@
 - name: Frigate | Resolve the Vaultwarden item
   ansible.builtin.set_fact:
     _frigate_vault_item: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Frigate | Resolve hidden credentials
   ansible.builtin.set_fact:
     _frigate_camera_credentials: >-
       {{ (_frigate_vault_item.camera_credentials | default('{}')) | from_json }}
     _frigate_mqtt_password: "{{ _frigate_vault_item.mqtt_password | default('') }}"
-  no_log: true
+  no_log: true  # camera_credentials is one JSON string, so the extracted usernames and passwords are unknown to masking until the task after this one registers them
+
+- name: Frigate | Register the camera and MQTT credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_frigate_camera_credentials.values() | map(attribute='username', default='') | list)
+         + (_frigate_camera_credentials.values() | map(attribute='password', default='') | list)
+         + [_frigate_mqtt_password] }}
 
 - name: Frigate | Resolve per-instance host ports
   ansible.builtin.set_fact:
@@ -93,7 +101,7 @@
   loop: "{{ app_config.app.cameras | default({}) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Frigate | Create the application and recording mount paths
   ansible.builtin.file:

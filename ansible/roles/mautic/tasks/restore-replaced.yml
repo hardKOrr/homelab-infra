@@ -6,7 +6,7 @@
     file: "{{ playbook_dir }}/../../../config/infrastructure.yml"
     name: _mautic_restore_domain_config
   failed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mautic restore | Resolve the target public hostname
   ansible.builtin.set_fact:

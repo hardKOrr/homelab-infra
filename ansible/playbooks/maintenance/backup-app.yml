@@ -235,7 +235,7 @@
       ansible.builtin.set_fact:
         homelabinfra_infra: "{{ hostvars['localhost'].homelabinfra_infra }}"
         homelabinfra_vault: "{{ hostvars['localhost'].homelabinfra_vault }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # A dispatched application recovery task must set this generic completion fact only after
     # its archive is complete. Keeping the contract generic prevents a future role from

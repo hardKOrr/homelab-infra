@@ -7,7 +7,7 @@
   ansible.builtin.set_fact:
     _pbs_token_id: "{{ pbs_auth_id }}!{{ app_config.app.api_token_name | default('ansible') }}"
     _pbs_recorded_secret: "{{ homelabinfra_infra.backups.api_token_secret | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: List existing API tokens
   delegate_to: "{{ pbs_exec_host | default(omit) }}"
@@ -40,7 +40,7 @@
   register: _pbs_token_check
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - _pbs_token_exists | bool
     - _pbs_recorded_secret | length > 0
@@ -91,7 +91,7 @@
   register: _pbs_token_create
   when: not (_pbs_token_usable | bool)
   changed_when: true
-  no_log: true
+  no_log: true  # the new token secret is printed here, so masking does not know it until the task after the next one registers it
 
 - name: Select the effective token secret
   ansible.builtin.set_fact:
@@ -101,7 +101,13 @@
       {{ _pbs_recorded_secret
          if _pbs_token_usable | bool
          else ((_pbs_token_create.stdout | regex_replace('^\s*Result:\s*', '')) | from_json).value }}
-  no_log: true
+  no_log: true  # the token secret is parsed from the generate-token output here, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _pbs_token_secret }}
 
 - name: Assert a token secret is available
   ansible.builtin.assert:
@@ -132,7 +138,7 @@
           {{ app_config.app.api_token_name | default('ansible') }}
       when: not (_pbs_token_usable | bool)
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Fail after PBS token compensation
       ansible.builtin.fail:
@@ -187,7 +193,7 @@
   delay: 3
   failed_when: false
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the effective API token authenticates
   ansible.builtin.assert:

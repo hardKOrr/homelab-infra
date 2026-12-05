@@ -10,7 +10,12 @@
       {{ ((homelabinfra_vault.media | default({}))[app_config.app.plex_instance | default('plex', true)] | default({})).token | default('', true) }}
     _tautulli_api_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true
+  no_log: true  # the API key may be generated here, so it is unknown to masking until the next task registers it
+
+- name: Register the Plex token and API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ [_tautulli_plex_token, _tautulli_api_key] }}"
 
 - name: Require the selected Plex server token
   ansible.builtin.assert:
@@ -37,11 +42,11 @@
   retries: "{{ tautulli_http_retries }}"
   delay: "{{ tautulli_http_delay }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Resolve the verified Plex machine identifier for Tautulli
   ansible.builtin.set_fact:
     _tautulli_plex_identifier: >-
       {{ (_tautulli_plex_discovery.content
           | regex_findall('machineIdentifier="([a-zA-Z0-9_-]+)"')) | first }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

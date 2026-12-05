@@ -16,7 +16,7 @@
 - name: Mautic | Normalize a blank mail.encryption to its documented default
   ansible.builtin.set_fact:
     wiring_mail: "{{ wiring_mail | combine({'encryption': wiring_mail.encryption | default('starttls', true)}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Symfony Mailer's `smtp://` scheme only ATTEMPTS StartTLS when the server advertises
 # it in that particular connection's EHLO response; it never refuses to send

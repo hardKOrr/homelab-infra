@@ -6,7 +6,7 @@
     argv: [docker, inspect, "{{ instance }}"]
   register: _redis_rdb_container
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: redis_docker | default(false) | bool
 
 - name: Redis recovery | Validate the staged RDB with its runtime
@@ -21,4 +21,4 @@
          if redis_docker | default(false) | bool
          else ['redis-check-rdb', redis_validate_rdb_path] }}
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

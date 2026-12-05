@@ -216,7 +216,7 @@ def check_restore_swap(server):
     native = reset["vars"]["_obs_reset_native"]
     assert native[0] == "systemd-run" and "--property=EnvironmentFile=/etc/default/grafana-server" in native
     assert native[-1] == "${GF_SECURITY_ADMIN_PASSWORD}" and "sh" not in native
-    assert reset["no_log"] is True and reset["failed_when"] is False
+    assert reset["no_log"] == "{{ homelabinfra_no_log | default(true) }}" and reset["failed_when"] is False
 
     def stub(tasks):
         for task in tasks:

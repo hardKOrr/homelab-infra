@@ -54,7 +54,7 @@
                               'url': arr.value.host, 'api_key': arr.value.api_key}) -%}
       {%- endfor -%}
       {{ out }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Unpackerr Kubernetes | Sync the Arr API keys into the namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
@@ -62,12 +62,12 @@
     k8s_secret_name: "{{ instance }}"
     k8s_secret_data: >-
       {{ dict(_unpackerr_k8s_conns | map(attribute='key') | zip(_unpackerr_k8s_conns | map(attribute='api_key'))) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Unpackerr Kubernetes | Render the workload manifest
   ansible.builtin.set_fact:
     _unpackerr_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Unpackerr Kubernetes | Apply the workload
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
@@ -76,4 +76,4 @@
     k8s_wait_for:
       - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

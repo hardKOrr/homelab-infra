@@ -94,7 +94,7 @@
           PBS_CLIENT_APT_SOURCE: >-
             {{ _pbs_client_script_source.repository }} {{ _pbs_client_script_source.suite }}
             {{ _pbs_client_script_source.component }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS client script | Remove the instance's client settings
   ansible.builtin.file:

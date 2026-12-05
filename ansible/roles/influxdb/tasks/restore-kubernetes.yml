@@ -13,7 +13,7 @@
       {{ (homelabinfra_vault.apps | default({})).get(restore_source_instance | default(instance, true), {}) }}
     _influxdb_restore_target_credentials: >-
       {{ (homelabinfra_vault.apps | default({})).get(restore_target, {}) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB restore | Require both credential sets
   ansible.builtin.assert:
@@ -72,4 +72,4 @@
   when:
     - restore_overwrite | bool
     - restore_destination | default('existing') == 'new'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

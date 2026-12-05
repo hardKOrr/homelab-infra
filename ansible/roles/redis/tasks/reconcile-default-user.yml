@@ -6,7 +6,7 @@
     src: "{{ _redis_acl_path }}"
   register: _redis_acl_contents
   changed_when: false
-  no_log: true
+  no_log: true  # the result is the whole ACL file in base64, which masking cannot match
 
 - name: Redis | Collect default ACL rules
   ansible.builtin.set_fact:
@@ -14,7 +14,7 @@
       {{ (_redis_acl_contents.content | b64decode).splitlines()
          | select('match', '^user default(?: |$)')
          | list }}
-  no_log: true
+  no_log: true  # the rules carry the previous password hash, which is never registered
 
 - name: Redis | Require at most one default ACL rule
   ansible.builtin.assert:
@@ -38,7 +38,7 @@
           + ['#' ~ (_redis_password | hash('sha256')), '~*', '&*', '+@all']
         ) | join(' ')
       }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis | Reconcile the default ACL login with Vaultwarden
   ansible.builtin.lineinfile:
@@ -48,4 +48,4 @@
     mode: "0600"
   register: _redis_acl_written
   notify: Restart Redis
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

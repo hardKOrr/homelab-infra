@@ -11,7 +11,7 @@
     - {regexp: '^#?\s*requirepass\s', line: "requirepass {{ _mp_redis_password }}"}
   loop_control:
     label: "{{ item.regexp }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _mp_native_redis
 
 # Restarted here, not by the handler, whose units do not exist yet on a first deploy.

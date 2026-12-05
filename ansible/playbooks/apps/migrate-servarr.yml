@@ -148,7 +148,7 @@
       register: _ms_source_rootfolders
       failed_when: false
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Record the source root folder paths
       ansible.builtin.set_fact:

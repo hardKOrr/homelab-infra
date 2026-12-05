@@ -20,6 +20,12 @@
 #
 # Appends one entry to `media_wire_results`; failures are recorded, not fatal.
 
+# Keys the media registry discovered on a guest are unknown to masking until registered.
+- name: Bazarr | Register the API keys for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ [mw_bazarr.api_key | default(''), mw_arr.api_key | default('')] }}"
+
 - name: Bazarr | Wire {{ mw_arr_name }} into {{ mw_bazarr_name }}
   vars:
     _mw_api: "{{ mw_bazarr.host }}/api/system/settings"
@@ -38,7 +44,7 @@
         timeout: 15
       register: _mw_settings
       changed_when: false
-      no_log: true
+      no_log: true  # the settings hold Bazarr's stored keys, which may differ from any key masking knows
 
     - name: Bazarr | Build the wanted connection
       ansible.builtin.set_fact:
@@ -48,7 +54,7 @@
           apikey: "{{ mw_arr.api_key }}"
           ssl: "{{ mw_arr.host | ansible.builtin.urlsplit('scheme') == 'https' }}"
           base_url: "{{ mw_arr.url_base | default('') }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Bazarr | Detect drift
       ansible.builtin.set_fact:
@@ -63,7 +69,6 @@
         _mw_wanted_typed: >-
           {{ _mw_wanted | combine({'port': _mw_wanted.port | int,
                                    'ssl': _mw_wanted.ssl | bool}) }}
-      no_log: true
 
     - name: Bazarr | Apply the connection
       ansible.builtin.uri:
@@ -83,7 +88,7 @@
         status_code: [200, 204]
       when: _mw_drifted | bool
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Bazarr | Record the result
       ansible.builtin.set_fact:

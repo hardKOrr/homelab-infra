@@ -13,7 +13,7 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis restore | Verify the source password when the target password differs
   ansible.builtin.command:
@@ -26,7 +26,7 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _redis_restore_target_auth.rc != 0
 
 - name: Redis restore | Require an authenticated Redis server
@@ -42,7 +42,7 @@
       {{ _redis_restore_target_password
          if _redis_restore_target_auth.rc == 0
          else _redis_restore_source_password }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis restore | Align the default user with the target Vaultwarden password
   ansible.builtin.command:
@@ -63,7 +63,7 @@
   environment:
     REDISCLI_AUTH: "{{ _redis_restore_auth_password }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Redis restore | Persist the reconciled ACL file
   ansible.builtin.command:
@@ -71,7 +71,7 @@
   environment:
     REDISCLI_AUTH: "{{ _redis_restore_target_password }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Redis rewrites the ACL file as its own user; keep Deploy's mode on the new file.
 - name: Redis restore | Restore the ACL file mode
@@ -86,4 +86,4 @@
   environment:
     REDISCLI_AUTH: "{{ _redis_restore_target_password }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

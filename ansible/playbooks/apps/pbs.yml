@@ -153,7 +153,7 @@
       delegate_to: "{{ homelabinfra_config.proxmox.node }}"
       register: _pbs_datastore_owner_guests
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: app_config.proxmox.vm.datastore_disk is defined
 
     - name: Refuse a PBS datastore owner VMID assigned to a guest
@@ -223,7 +223,7 @@
       delegate_to: "{{ _pbs_disk_preflight_node }}"
       register: _pbs_second_copy_node_storages
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: app_config.second_copy.enabled | default(false) | bool
 
     - name: Require second-copy storage to be active on the PBS node
@@ -251,7 +251,7 @@
       delegate_to: "{{ _pbs_disk_preflight_node }}"
       register: _pbs_datastore_preflight_content
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: app_config.app.datastore_mode | default('create') == 'reuse'
 
     - name: Refuse provisioning without the exact retained PBS volume
@@ -278,7 +278,7 @@
       delegate_to: "{{ _pbs_disk_preflight_node }}"
       register: _pbs_second_copy_preflight_content
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: app_config.second_copy.enabled | default(false) | bool
 
     - name: Require a unique retained PBS second-copy volume

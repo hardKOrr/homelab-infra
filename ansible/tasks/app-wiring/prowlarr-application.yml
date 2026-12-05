@@ -25,6 +25,12 @@
 # Appends one entry to `media_wire_results`. A failure here is recorded and the
 # run continues: one unreachable app must not abandon the rest of the stack.
 
+# Keys the media registry discovered on a guest are unknown to masking until registered.
+- name: Prowlarr application | Register the API keys for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ [mw_prowlarr_key | default(''), mw_target.api_key | default('')] }}"
+
 - name: Prowlarr application | Wire {{ mw_target_name }}
   vars:
     _mw_api: "{{ mw_prowlarr_host }}/api/v1"
@@ -42,7 +48,7 @@
         timeout: 15
       register: _mw_apps
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Prowlarr application | Read the application schema
       ansible.builtin.uri:
@@ -53,7 +59,7 @@
         timeout: 15
       register: _mw_schema_all
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # ── Locating the record ───────────────────────────────────────────────────
     # By name first: that is what an Application this platform created looks like.
@@ -142,7 +148,7 @@
           {{ (_mw_schema.fields | rejectattr('name', 'in', _mw_values.keys() | list)
               | selectattr('value', 'defined') | list)
              + (_mw_values | dict2items(key_name='name', value_name='value')) }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Prowlarr application | Detect drift
       ansible.builtin.set_fact:
@@ -168,7 +174,7 @@
         status_code: [200, 201]
       when: _mw_existing.id is not defined
       changed_when: _mw_existing.id is not defined
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Prowlarr application | Update the drifted application
       ansible.builtin.uri:
@@ -180,7 +186,7 @@
         status_code: [200, 202]
       when: _mw_drifted | bool
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Prowlarr application | Record the result
       ansible.builtin.set_fact:

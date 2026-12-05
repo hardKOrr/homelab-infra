@@ -15,14 +15,14 @@
     _sab_canary_api: >-
       {{ drill_app_url }}/api?output=json&apikey={{
          homelabinfra_vault.media[instance].api_key | urlencode }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: SABnzbd drill canary | Write the category and the setting
   ansible.builtin.uri:
     url: "{{ _sab_canary_api }}&mode=set_config&{{ item }}"
     headers: "{{ drill_app_headers }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - "section=categories&keyword={{ _sab_canary }}"
     - "section=misc&keyword=max_art_tries&value={{ _sab_canary_tries }}"
@@ -34,7 +34,7 @@
     headers: "{{ drill_app_headers }}"
   register: _sab_canary_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [categories, misc]
 
 - name: SABnzbd drill canary | Keep what the instance holds
@@ -65,7 +65,7 @@
     url: "{{ _sab_canary_api }}&{{ item }}"
     headers: "{{ drill_app_headers }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - "mode=del_config&section=categories&keyword={{ _sab_canary }}"
     - "mode=set_config&section=misc&keyword=max_art_tries&value=3"

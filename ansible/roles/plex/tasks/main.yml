@@ -10,7 +10,7 @@
       {{ app_config.app.advertise_url | default('', true)
          or ('https://' ~ (app_config.routing.subdomain | default(instance, true))
              ~ '.' ~ (homelabinfra_infra.domain | default('')) ~ ':443') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert the advertised Plex URL includes a port
   ansible.builtin.assert:
@@ -27,7 +27,13 @@
     src: "{{ _plex_preferences }}"
   register: _plex_preferences_contents
   when: _plex_preferences_stat.stat.exists
-  no_log: true
+  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_plex_preferences_contents.content | default('') | b64decode) | regex_findall('PlexOnlineToken="([^"]+)"') }}
 
 - name: Resolve whether Plex has a server token
   ansible.builtin.set_fact:
@@ -35,7 +41,7 @@
       {{ _plex_preferences_stat.stat.exists and
          ((_plex_preferences_contents.content | default('') | b64decode)
           is search('PlexOnlineToken="[^"]+"')) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Remember whether this run claims Plex
   ansible.builtin.set_fact:
@@ -129,14 +135,20 @@
   retries: "{{ plex_http_retries }}"
   delay: "{{ plex_http_delay }}"
   changed_when: false
-  no_log: true
+  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_plex_preferences_after.content | default('') | b64decode) | regex_findall('PlexOnlineToken="([^"]+)"') }}
 
 - name: Extract the Plex server token for media consumers
   ansible.builtin.set_fact:
     _plex_server_token: >-
       {{ (_plex_preferences_after.content | b64decode
           | regex_findall('PlexOnlineToken="([^"]+)"') | first | default('')) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert Plex exchanged the claim token for a server token
   ansible.builtin.assert:
@@ -159,7 +171,7 @@
     vault_item_fields:
       token: "{{ _plex_server_token }}"
     vault_item_secret_fields: [token]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Apply the claimed Compose project in this run, so the container leaves the claim
 # environment now and a repeat Deploy finds nothing to change.

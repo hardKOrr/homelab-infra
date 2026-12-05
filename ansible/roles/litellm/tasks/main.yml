@@ -30,7 +30,7 @@
           'LITELLM_SALT_KEY': _litellm_salt_key,
           'DATABASE_URL': _litellm_database_url}
          | combine(_litellm_provider_secrets | default({})) }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: LiteLLM | Write the environment file
   ansible.builtin.template:
@@ -39,7 +39,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   register: _litellm_env_written
   notify: Restart litellm
 

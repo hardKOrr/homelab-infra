@@ -73,6 +73,7 @@
           {{ (homelabinfra_infra.monitoring.host | default('') | length > 0)
              and (homelabinfra_infra.monitoring.admin_user | default('') | length > 0)
              and (homelabinfra_infra.monitoring.admin_password | default('') | length > 0) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # "Monitoring is an add-on" was the old justification for exiting 0 here. It does not
     # hold: an app with no monitor is an app whose outage nobody is told about, and the
@@ -213,7 +214,6 @@
           vars:
             # Uptime Kuma rejects anything below 20 seconds.
             _kuma_interval: "{{ [wiring_interval | default(60) | int, 20] | max }}"
-          no_log: true
 
         - name: Wire Uptime Kuma | Reject duplicate monitors for this instance
           ansible.builtin.assert:
@@ -287,7 +287,6 @@
                  | selectattr('name', 'defined')
                  | selectattr('name', 'equalto', wiring_app_name)
                  | list }}
-          no_log: true
 
         - name: Wire Uptime Kuma | Assert exactly one monitor is active
           ansible.builtin.assert:

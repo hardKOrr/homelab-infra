@@ -14,4 +14,4 @@
       bucket: "{{ _influxdb_restore_target_credentials.bucket }}"
     vault_item_secret_fields: [admin_password, operator_token]
   when: restore_destination | default('existing') == 'new'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

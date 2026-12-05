@@ -52,7 +52,12 @@
     status_code: [200, 401]
   register: _emby_restore_auth
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Emby restore | Register the access token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_emby_restore_auth.json | default({})).AccessToken | default('') }}"
 
 - name: Emby restore | Assert the restored Emby account authenticates
   ansible.builtin.assert:
@@ -69,7 +74,7 @@
     status_code: 200
   register: _emby_restore_libraries
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Emby restore | Assert at least one library was restored
   ansible.builtin.assert:
@@ -84,4 +89,4 @@
       username: "{{ restore_source_emby_user }}"
       password: "{{ restore_source_emby_password }}"
     vault_item_secret_fields: [password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

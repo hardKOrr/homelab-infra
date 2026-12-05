@@ -20,7 +20,7 @@
          | default(app_config.app.database_password | default(''), true) }}
     _odoo_backup_database_name: "{{ app_config.app.database.name | default('') }}"
     _odoo_backup_filestore_path: "{{ app_config.app.filestore_path | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Odoo backup | Assert the application recovery contract
   ansible.builtin.assert:

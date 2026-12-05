@@ -73,7 +73,7 @@
     status_code: [200, 401, 403]
   register: _fw_base_alias_search
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Firewall base | Validate the alias search response
   ansible.builtin.assert:
@@ -212,7 +212,7 @@
     status_code: [200, 401, 403]
   register: _fw_base_legacy_search
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Firewall base | Validate the legacy rule search response
   ansible.builtin.assert:
@@ -286,7 +286,7 @@
     status_code: 200
   register: _fw_base_rules_backup_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_rules_changed | bool
 
 - name: Firewall base | Validate a newest local config backup is available for owned rules
@@ -307,7 +307,7 @@
   ansible.builtin.set_fact:
     _fw_base_rules_backup_id: "{{ _fw_base_rules_backup_list.json['items'][0].id }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_rules_changed | bool
 
 - name: Firewall base | Reconcile owned aliases and rules with backup rollback
@@ -328,7 +328,7 @@
     status_code: 200
   register: _fw_base_legacy_backup_list
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_legacy_changed | bool
 
 - name: Firewall base | Validate a newest local config backup is available for legacy cleanup
@@ -349,7 +349,7 @@
   ansible.builtin.set_fact:
     _fw_base_legacy_backup_id: "{{ _fw_base_legacy_backup_list.json['items'][0].id }}"
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _fw_base_legacy_changed | bool
 
 - name: Firewall base | Delete legacy rules after owned rules verify

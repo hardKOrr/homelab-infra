@@ -8,7 +8,7 @@
       Authorization: "Token {{ _influxdb_restore_source_credentials.operator_token }}"
     status_code: 200
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: InfluxDB restore | Align a new target's Vaultwarden credentials with the restored state
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -23,4 +23,4 @@
       bucket: "{{ _influxdb_restore_source_credentials.bucket }}"
     vault_item_secret_fields: [admin_password, operator_token]
   when: restore_destination | default('existing') == 'new'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

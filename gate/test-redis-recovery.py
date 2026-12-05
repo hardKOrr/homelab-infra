@@ -163,7 +163,7 @@ def check_default_acl_reconciliation():
     build_rule = task_named(tasks, "Redis | Build the default ACL rule with managed credentials and grants")
     assert "reject('match'" in str(build_rule)
     assert "hash('sha256')" in str(build_rule)
-    assert build_rule.get("no_log") is True
+    assert build_rule.get("no_log") == "{{ homelabinfra_no_log | default(true) }}"
 
     task = task_named(tasks, "Redis | Reconcile the default ACL login with Vaultwarden")
     lineinfile = task["ansible.builtin.lineinfile"]
@@ -179,7 +179,7 @@ def check_default_acl_reconciliation():
     assert deploy["ansible.builtin.include_tasks"].endswith("tasks/stack/compose-deploy.yml")
     assert "_redis_acl_written.changed" in deploy["vars"]["compose_recreate"]
     assert "_redis_conf_written.changed" in deploy["vars"]["compose_recreate"]
-    assert task.get("no_log") is True
+    assert task.get("no_log") == "{{ homelabinfra_no_log | default(true) }}"
 
     with tempfile.TemporaryDirectory(prefix="redis-acl-reconcile-") as directory:
         acl_path = Path(directory) / "users.acl"
@@ -265,12 +265,12 @@ def check_backup():
     pause_index = pause_argv.index("CLIENT")
     assert pause_argv[pause_index:pause_index + 2] == ["CLIENT", "PAUSE"]
     assert pause["ansible.builtin.command"]["argv"][-1] == "WRITE"
-    assert pause.get("no_log") is True
+    assert pause.get("no_log") in (True, "{{ homelabinfra_no_log | default(true) }}")
     unpause = task_named(backup_tasks, "Redis backup | Resume Redis write commands")
     unpause_argv = unpause["ansible.builtin.command"]["argv"]
     unpause_index = unpause_argv.index("CLIENT")
     assert unpause_argv[unpause_index:unpause_index + 2] == ["CLIENT", "UNPAUSE"]
-    assert unpause.get("no_log") is True
+    assert unpause.get("no_log") in (True, "{{ homelabinfra_no_log | default(true) }}")
 
     acl_save = task_named(backup_tasks, "Redis backup | Persist the current Redis ACL users")
     acl_mode = task_named(backup_tasks, "Redis backup | Restore the ACL file ownership and mode")
@@ -278,12 +278,12 @@ def check_backup():
     acl_copy = task_named(backup_tasks, "Redis backup | Copy the persisted ACL users into the recovery point")
     for task in (pause, acl_save, rdb, unpause):
         assert task["environment"]["REDISCLI_AUTH"] == "{{ _redis_backup_password }}"
-    assert acl_save.get("no_log") is True
+    assert acl_save.get("no_log") in (True, "{{ homelabinfra_no_log | default(true) }}")
     assert acl_mode["ansible.builtin.file"]["owner"] == "{{ redis_owner }}"
     assert acl_mode["ansible.builtin.file"]["group"] == "{{ redis_owner }}"
     assert acl_mode["ansible.builtin.file"]["mode"] == "0600"
     assert "--rdb" in rdb["ansible.builtin.command"]["argv"]
-    assert rdb.get("no_log") is True
+    assert rdb.get("no_log") in (True, "{{ homelabinfra_no_log | default(true) }}")
     assert acl_copy["ansible.builtin.copy"]["remote_src"] is True
     assert backup_tasks.index(pause) < backup_tasks.index(acl_save) < backup_tasks.index(acl_mode) < backup_tasks.index(rdb)
     assert backup_tasks.index(rdb) < backup_tasks.index(acl_copy)
@@ -364,7 +364,7 @@ def check_restore():
     verified = read_yaml("ansible/roles/redis/tasks/restore-verified.yml")
     for task in verified:
         if "redis-cli" in str(task):
-            assert task.get("no_log") is True, task["name"]
+            assert task.get("no_log") in (True, "{{ homelabinfra_no_log | default(true) }}"), task["name"]
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)

@@ -30,7 +30,7 @@
 # The session is always closed in the always: block — Pi-hole allows a small fixed
 # number of concurrent sessions and leaking them locks out the UI.
 #
-# Requests carry no_log (password and session SID).
+# The session SID is registered for masking as soon as it is opened.
 
 - name: Wire Pihole | Create DNS record
   when: homelabinfra_infra.dns.provider | default('none') == 'pihole'
@@ -69,7 +69,12 @@
         status_code: [200, 401, 404]
       register: _ph_auth
       changed_when: false
-      no_log: true
+      no_log: true  # the result holds the new session SID, unknown to masking until the task after this one registers it
+
+    - name: Wire Pihole | Register the new secret for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ _ph_auth.json.session.sid | default('') }}"
 
     - name: Wire Pihole | Assert a v6 session was granted
       ansible.builtin.assert:
@@ -102,7 +107,7 @@
             status_code: 200
           register: _ph_hosts
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Select stale records for this FQDN
           ansible.builtin.set_fact:
@@ -123,14 +128,12 @@
             _ph_prior_entries: >-
               {{ (_ph_previous_domains | reject('equalto', wiring_domain) | list)
                  | map('regex_replace', '^', _ph_ip ~ ' ') | list }}
-          no_log: true
 
         - name: Wire Pihole | Select the prior route record
           ansible.builtin.set_fact:
             _ph_prior_records: >-
               {{ (_ph_hosts.json.config.dns.hosts | default([]))
                  | select('in', _ph_prior_entries) | list }}
-          no_log: true
 
         - name: Wire Pihole | Add DNS record
           ansible.builtin.uri:
@@ -141,7 +144,7 @@
             status_code: [200, 201]
           when: not (_ph_present | bool)
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # Publish the wanted entry before removing stale same-name entries or the
         # previous route hostname, so a failed add never removes the last working name.
@@ -154,7 +157,7 @@
             status_code: [200, 204, 404]
           loop: "{{ _ph_stale }}"
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Delete the prior route record
           ansible.builtin.uri:
@@ -165,7 +168,7 @@
             status_code: [200, 204, 404]
           loop: "{{ _ph_prior_records }}"
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Verify record is present
           ansible.builtin.uri:
@@ -176,7 +179,7 @@
             status_code: 200
           register: _ph_verify
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Wire Pihole | Assert record is present
           ansible.builtin.assert:
@@ -209,4 +212,4 @@
             status_code: [200, 204, 401]
           changed_when: false
           failed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"

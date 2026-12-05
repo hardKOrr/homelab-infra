@@ -55,7 +55,7 @@
         status_code: [200, 401, 403, 500]
       register: _jsc_owner
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: drill_canary_action == 'create' and not (_jsc_public.json.initialized | bool)
 
     - name: Jellyseerr drill canary | Require the Plex sign-in
@@ -74,11 +74,16 @@
           - "{{ app_config.app.config_path if _rat_kind == 'native' else '/app/config' }}/settings.json"
         drill_exec_secret: true
 
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ (drill_exec_result.stdout | from_json).main.apiKey }}"
+
     - name: Jellyseerr drill canary | Keep the API key
       ansible.builtin.set_fact:
         _jsc_headers: >-
           {{ drill_app_headers | combine({'X-Api-Key': (drill_exec_result.stdout | from_json).main.apiKey}) }}
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Jellyseerr drill canary | Read the users and the title
       delegate_to: "{{ drill_app_delegate }}"
@@ -88,7 +93,7 @@
         status_code: [200, 401, 403]
       register: _jsc_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: ["user?take=1000", settings/main]
 
     - name: Jellyseerr drill canary | Require the API key
@@ -138,7 +143,7 @@
         headers: "{{ _jsc_headers }}"
       register: _jsc_now
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: ["user?take=1000", settings/main]
 
     - name: Jellyseerr drill canary | Keep what the instance holds
@@ -170,7 +175,7 @@
         status_code: [200, 204, 400, 403, 404, 500]
       register: _jsc_deleted
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - {path: "user/{{ _jsc_users[0] }}", method: DELETE}
         - {path: settings/main, method: POST, body: {applicationTitle: "{{ _jsc_default_title }}"}}

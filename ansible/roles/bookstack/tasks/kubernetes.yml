@@ -89,7 +89,7 @@
   register: _bookstack_k8s_admin_marker_content
   when: _bookstack_k8s_admin_marker.rc == 0
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: BookStack Kubernetes | Validate existing administrator credentials
   ansible.builtin.assert:
@@ -127,7 +127,7 @@
   changed_when: _bookstack_k8s_admin_create.rc == 0
   failed_when: _bookstack_k8s_admin_create.rc not in [0, 2]
   when: _bookstack_k8s_admin_marker.rc != 0
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: BookStack Kubernetes | Record administrator initialization
   ansible.builtin.command:
@@ -150,7 +150,7 @@
     - _bookstack_k8s_admin_marker.rc != 0
     - _bookstack_k8s_admin_create.rc | default(2) == 0
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: BookStack Kubernetes | Describe the external database recovery step
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml

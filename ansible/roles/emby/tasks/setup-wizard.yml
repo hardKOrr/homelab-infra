@@ -25,7 +25,7 @@
     status_code: 200
   register: _emby_startup_user
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: First run | Assert Emby has an initial administrator name
   ansible.builtin.assert:
@@ -37,7 +37,7 @@
 - name: First run | Use Emby's existing administrator account
   ansible.builtin.set_fact:
     _emby_user: "{{ _emby_startup_user.json.Name }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: First run | Persist the canonical Emby credentials
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -47,7 +47,7 @@
       username: "{{ _emby_user }}"
       password: "{{ _emby_password }}"
     vault_item_secret_fields: [password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: First run | Enable remote access without router port mapping
   ansible.builtin.uri:
@@ -77,7 +77,7 @@
   retries: 6
   delay: 5
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: First run | Assert Emby is out of setup
   ansible.builtin.assert:

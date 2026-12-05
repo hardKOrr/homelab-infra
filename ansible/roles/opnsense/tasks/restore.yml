@@ -43,7 +43,7 @@
         dest: "{{ _opn_restore_dir.path }}/config.xml"
         flat: true
       delegate_to: "{{ hostvars[_rat_host].proxmox_node }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: restore_overwrite | bool
 
     - name: OPNsense restore | Apply the native config and reboot
@@ -78,7 +78,7 @@
       until: _opn_restore_api.status | default(0) == 200 and _opn_restore_api.json.rows is defined
       retries: 90
       delay: 10
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: restore_overwrite | bool
 
     - name: OPNsense restore | Mark completion after authenticated readiness

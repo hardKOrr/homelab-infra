@@ -19,7 +19,7 @@
     _nd_canary: "p2-canary-navidrome-{{ drill_canary_id }}"
     _nd_owner_item: "{{ instance }}-drill-owner"
     _nd_owner: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-drill-owner', {}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Navidrome drill canary | Read whether the instance is on first run
   ansible.builtin.uri:
@@ -55,7 +55,7 @@
     - name: Navidrome drill canary | Keep the drill owner
       ansible.builtin.set_fact:
         _nd_owner: "{{ homelabinfra_vault.apps[_nd_owner_item] }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Navidrome drill canary | Create the owner through first run
       ansible.builtin.uri:
@@ -65,7 +65,7 @@
         body_format: json
         body: {username: "{{ _nd_owner.username }}", password: "{{ _nd_owner.password }}"}
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Navidrome drill canary | Read and check the canaries
   when: drill_canary_action in ['create', 'verify']
@@ -81,12 +81,19 @@
         status_code: [200, 401]
       register: _nd_canary_login
       changed_when: false
-      no_log: true
+      no_log: true  # the responses carry session tokens minted by these requests, so they are unknown to masking until the task after this one registers them
       loop:
         - {username: "{{ _nd_owner.username | default('') }}", password: "{{ _nd_owner.password | default('') }}"}
         - {username: "{{ _nd_canary }}", password: "{{ _nd_canary_password }}"}
       vars:
         _nd_canary_password: "{{ (_nd_owner.password | default('') ~ _nd_canary) | hash('sha256') }}"
+
+    - name: Register the new secret for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values:
+          - "{{ (_nd_owner.password | default('') ~ _nd_canary) | hash('sha256') }}"
+          - "{{ _nd_canary_login.results | map(attribute='json.token') | map('default', '') | list }}"
 
     - name: Navidrome drill canary | Require the owner's login
       ansible.builtin.assert:
@@ -101,7 +108,7 @@
           {{ drill_app_headers | combine({'x-nd-authorization':
                'Bearer ' ~ _nd_canary_login.results[0].json.token}) }}
         _nd_canary_password: "{{ (_nd_owner.password ~ _nd_canary) | hash('sha256') }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Navidrome drill canary | Write the user, the playlist and the player
       when: drill_canary_action == 'create'
@@ -118,7 +125,7 @@
               password: "{{ _nd_canary_password }}"
               isAdmin: false
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           when: _nd_canary_login.results[1].status != 200
 
         - name: Navidrome drill canary | Read the owner's playlists
@@ -127,7 +134,7 @@
             headers: "{{ _nd_owner_headers }}"
           register: _nd_canary_lists
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Navidrome drill canary | Create the private playlist
           ansible.builtin.uri:
@@ -137,7 +144,7 @@
             body_format: json
             body: {name: "{{ _nd_canary }}", public: false}
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
           when: _nd_canary_lists.json | selectattr('name', 'equalto', _nd_canary) | list | length == 0
 
         - name: Navidrome drill canary | Register the canary user's player
@@ -149,7 +156,7 @@
                  | hash('md5') }}
             headers: "{{ drill_app_headers }}"
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Navidrome drill canary | Sign in as the canary user
           ansible.builtin.uri:
@@ -160,7 +167,13 @@
             body: {username: "{{ _nd_canary }}", password: "{{ _nd_canary_password }}"}
           register: _nd_canary_user_login
           changed_when: false
-          no_log: true
+          no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+        - name: Register the new secret for masking
+          ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+          vars:
+            register_secret_values: >-
+              {{ _nd_canary_user_login.json.token | default('') }}
 
         - name: Navidrome drill canary | Read the canary user's players
           ansible.builtin.uri:
@@ -170,7 +183,7 @@
                    'Bearer ' ~ _nd_canary_user_login.json.token}) }}
           register: _nd_canary_own_players
           changed_when: false
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         - name: Navidrome drill canary | Turn scrobbling off on the player
           ansible.builtin.uri:
@@ -185,7 +198,7 @@
             _player: >-
               {{ _nd_canary_own_players.json | selectattr('client', 'equalto', _nd_canary) | first }}
           changed_when: true
-          no_log: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Navidrome drill canary | Read the users, playlists and players
       ansible.builtin.uri:
@@ -193,7 +206,7 @@
         headers: "{{ _nd_owner_headers }}"
       register: _nd_canary_read
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [user, playlist, player]
 
     - name: Navidrome drill canary | Keep what the instance holds
@@ -201,7 +214,7 @@
         _nd_canary_users: "{{ _nd_canary_read.results[0].json | selectattr('userName', 'equalto', _nd_canary) | list }}"
         _nd_canary_lists: "{{ _nd_canary_read.results[1].json | selectattr('name', 'equalto', _nd_canary) | list }}"
         _nd_canary_players: "{{ _nd_canary_read.results[2].json | selectattr('client', 'equalto', _nd_canary) | list }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Navidrome drill canary | Require the user, the playlist and the setting
       ansible.builtin.assert:
@@ -224,7 +237,7 @@
     method: DELETE
     headers: "{{ _nd_owner_headers }}"
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - "playlist/{{ _nd_canary_lists[0].id }}"
     - "player/{{ _nd_canary_players[0].id }}"

@@ -14,7 +14,7 @@
   ansible.builtin.set_fact:
     _unpackerr_arrs: >-
       {{ _unpackerr_registry | dict2items | selectattr('value.app', 'defined') | selectattr('value.app', 'in', _unpackerr_arr_kinds) | sort(attribute='key') | list }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 - name: Assert at least one Arr application is registered
   ansible.builtin.assert:
     that: _unpackerr_arrs | length > 0
@@ -45,7 +45,7 @@
   loop: "{{ _unpackerr_arrs }}"
   loop_control:
     label: "{{ item.key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 - name: Assert the download directory is inside the lab's media storage
   ansible.builtin.assert:
     that: >-

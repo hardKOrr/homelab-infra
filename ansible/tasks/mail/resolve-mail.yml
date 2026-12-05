@@ -45,7 +45,7 @@
       from_name: "{{ homelabinfra_infra.mail.from_name | default('') }}"
       username: "{{ homelabinfra_infra.mail.username | default('') }}"
       password: "{{ homelabinfra_infra.mail.password | default('') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Assert a configured mail provider carries a usable credential
   ansible.builtin.assert:

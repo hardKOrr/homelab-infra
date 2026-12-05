@@ -34,4 +34,4 @@
          + ['--display_name=' ~ app_config.app.admin_name,
             '--skip-plugins', '--skip-themes', '--allow-root'] }}
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

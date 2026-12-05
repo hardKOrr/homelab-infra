@@ -44,7 +44,7 @@
         stdin: ""
       register: _login_write
       changed_when: _login_write.stdout == 'written'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report the login file
       ansible.builtin.debug:

@@ -10,7 +10,6 @@
   delegate_to: "{{ pdm_config.proxmox.node }}"
   register: _pdm_host_firewall_read
   changed_when: false
-  no_log: true
 
 - name: PDM host firewall | Select owned rules for removal
   ansible.builtin.set_fact:
@@ -21,7 +20,6 @@
          | list }}
   vars:
     _pdm_host_firewall_comment: "homelab-infra: {{ instance }} pdm-proxmox-api"
-  no_log: true
 
 - name: PDM host firewall | Delete only owned API rules
   ansible.builtin.include_tasks: ../proxmox/pdm-host-firewall-delete-rule.yml

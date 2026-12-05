@@ -28,7 +28,7 @@
   delegate_to: "{{ avoid_vmid_node }}"
   register: _pbs_vmid_free
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_vmid_collision | bool
 
 - name: PBS VMID | Require a safe free ID

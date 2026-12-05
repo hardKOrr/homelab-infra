@@ -89,7 +89,7 @@
     owner: root
     group: root
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: bookstack_pbs_available | default(false) | bool and app_config.backup.enabled | default(false) | bool
 
 - name: BookStack | Install cron for recovery scheduling

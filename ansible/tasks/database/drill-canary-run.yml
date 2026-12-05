@@ -34,7 +34,7 @@
   become: true
   register: _dbc_guest_redis
   changed_when: _dbc_run_changes | bool
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when: drill_database_engine == 'redis' and _rat_kind != 'kubernetes'
 
 - name: Database canary | Run psql in the server pod
@@ -67,7 +67,7 @@
   become: true
   register: _dbc_pod_redis
   changed_when: _dbc_run_changes | bool
-  no_log: true
+  no_log: true  # Holds credentials that are not registered for masking yet.
   when: drill_database_engine == 'redis' and _rat_kind == 'kubernetes'
 
 # backend-psql.yml and backend-sql.yml return database_backend_stdout.

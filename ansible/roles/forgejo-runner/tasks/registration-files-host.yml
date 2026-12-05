@@ -13,11 +13,11 @@
     src: "{{ app_config.app.registration_marker_path }}"
   register: _forgejo_runner_registration_marker_file
   when: _forgejo_runner_registration_files.results[0].stat.exists
-  no_log: true
+  no_log: true  # the file holds the runner's credentials, so they are unknown to masking until the registration in reconcile-registration.yml
 
 - name: Forgejo Runner | Read saved runner identity
   ansible.builtin.slurp:
     src: "{{ app_config.app.registration_runner_path }}"
   register: _forgejo_runner_registration_record_file
   when: _forgejo_runner_registration_files.results[1].stat.exists
-  no_log: true
+  no_log: true  # the file holds the runner's credentials, so they are unknown to masking until the registration in reconcile-registration.yml

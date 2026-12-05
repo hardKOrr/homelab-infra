@@ -23,7 +23,7 @@
       {{ (homelabinfra_vault.apps | default({})).get(restore_target, {}).database_user
          | default(app_config.app.database.role | default(''), true) }}
     _immich_restore_media_path: "{{ (app_config.media_storage.mounts | first).path }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Immich restore | Assert the restore contract
   ansible.builtin.assert:

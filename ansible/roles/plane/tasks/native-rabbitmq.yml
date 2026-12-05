@@ -23,7 +23,7 @@
     RABBIT_PASS: "{{ plane_rabbitmq_secret }}"
   register: _plane_rabbit_user
   changed_when: "'changed' in _plane_rabbit_user.stdout"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plane native | Ensure the RabbitMQ virtual host and its permissions
   ansible.builtin.shell:

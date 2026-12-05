@@ -32,7 +32,7 @@
       register: _fw_base_alias_add
       changed_when: true
       failed_when: _fw_base_alias_add.json.result | default('') != 'saved'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_apply_phase == 'rules'
 
     - name: Firewall base | Update drifted aliases
@@ -52,7 +52,7 @@
       register: _fw_base_alias_set
       changed_when: true
       failed_when: _fw_base_alias_set.json.result | default('') != 'saved'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_apply_phase == 'rules'
 
     - name: Firewall base | Reconcile owned filter rules
@@ -81,7 +81,7 @@
       register: _fw_base_legacy_delete
       changed_when: true
       failed_when: _fw_base_legacy_delete.json.result | default('') not in ['deleted', 'saved']
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_apply_phase == 'legacy'
 
     - name: Firewall base | Reload changed aliases
@@ -98,7 +98,7 @@
       register: _fw_base_alias_reload
       changed_when: false
       failed_when: _fw_base_alias_reload.json.status | default('') | trim | lower != 'ok'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when:
         - _fw_base_apply_phase == 'rules'
         - (_fw_base_alias_plan.add | length > 0) or (_fw_base_alias_plan.set | length > 0)
@@ -117,7 +117,7 @@
       register: _fw_base_apply
       changed_when: false
       failed_when: _fw_base_apply.json.status | default('') | trim | lower != 'ok'
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Firewall base | Verify the management API answers after apply
       ansible.builtin.uri:
@@ -137,7 +137,7 @@
       until: _fw_base_api_after_apply.status | default(0) | int == 200
       retries: "{{ fw_base_verify_retries | default(12) | int }}"
       delay: "{{ fw_base_verify_delay | default(4) | int }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Firewall base | Require the management API after apply
       ansible.builtin.assert:
@@ -175,7 +175,7 @@
         status_code: [200, 401, 403]
       register: _fw_base_legacy_after
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_apply_phase == 'legacy'
 
     - name: Firewall base | Validate legacy-rule readback
@@ -226,7 +226,7 @@
       until: _fw_base_api_recovery_check.status | default(0) | int != 0
       retries: "{{ fw_base_verify_retries | default(12) | int }}"
       delay: "{{ fw_base_verify_delay | default(4) | int }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Firewall base | Require console recovery when the API stopped answering
       ansible.builtin.fail:
@@ -252,7 +252,7 @@
       register: _fw_base_backup_revert
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_api_recovery_check.status | default(0) | int > 0
 
     - name: Firewall base | Require the pre-write backup to be restored
@@ -280,7 +280,7 @@
       register: _fw_base_restore_alias_reload
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_api_recovery_check.status | default(0) | int > 0
 
     - name: Firewall base | Apply the restored OPNsense configuration
@@ -297,7 +297,7 @@
       register: _fw_base_restore_apply
       changed_when: false
       failed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_api_recovery_check.status | default(0) | int > 0
 
     - name: Firewall base | Require the restored ruleset to apply
@@ -331,7 +331,7 @@
       until: _fw_base_restore_api_verify.status | default(0) | int == 200
       retries: "{{ fw_base_verify_retries | default(12) | int }}"
       delay: "{{ fw_base_verify_delay | default(4) | int }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _fw_base_api_recovery_check.status | default(0) | int > 0
 
     - name: Firewall base | Require the management API after restore

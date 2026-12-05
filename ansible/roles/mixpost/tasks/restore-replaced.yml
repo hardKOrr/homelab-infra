@@ -20,7 +20,7 @@
                    if restore_source_mixpost_secrets.admin_password | default('') | length > 0
                    else {}) }}
     vault_item_secret_fields: [app_key, admin_password]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Mixpost restore | Render the carried keys
   ansible.builtin.lineinfile:
@@ -33,4 +33,4 @@
     - {key: APP_KEY, value: "{{ restore_source_mixpost_secrets.app_key }}"}
   loop_control:
     label: "{{ item.key }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -13,6 +13,11 @@
 - name: Database client | Install the shared script
   ansible.builtin.include_tasks: install-client.yml
 
+- name: Database client | Register the login password for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ database_client_password | default('', true) }}"
+
 - name: Database client | Run {{ database_client_action }}
   ansible.builtin.command:
     argv: >-
@@ -36,16 +41,5 @@
     DB_NAME: "{{ database_app_target.name }}"
     DB_USER: "{{ database_app_target.role }}"
     DB_PASSWORD: "{{ database_client_password | default('', true) }}"
-  no_log: true
-  register: _database_client_result
-  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: database_client_action != 'verify'
-
-- name: Database client | Report a failed {{ database_client_action }}
-  ansible.builtin.include_tasks: ../fail-with-scrubbed-output.yml
-  vars:
-    scrub_failure_result: "{{ _database_client_result }}"
-    scrub_failure_secrets: ["{{ database_client_password | default('', true) }}"]
-    scrub_failure_context: >-
-      Database {{ database_client_action }} of {{ database_app_target.name }}
-      ({{ database_client_file | basename }}) failed

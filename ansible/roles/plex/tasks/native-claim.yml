@@ -6,12 +6,12 @@
 - name: Plex native claim | Make a machine identity
   ansible.builtin.set_fact:
     _plex_native_machine_id: "{{ lookup('ansible.builtin.pipe', 'uuidgen') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex native claim | Derive the client identifier
   ansible.builtin.set_fact:
     _plex_native_client_id: "{{ (_plex_native_machine_id ~ '- Plex Media Server') | hash('sha1') }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Plex native claim | Exchange the claim token for a server token
   ansible.builtin.uri:
@@ -30,7 +30,13 @@
     status_code: [200, 201, 400, 401, 404]
   register: _plex_native_exchange
   changed_when: false
-  no_log: true
+  no_log: true  # the response holds the server token plex.tv issues, so masking does not know it until the task after this one registers it
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_plex_native_exchange.content | default('')) | regex_findall('<authentication-token>([^<]+)</authentication-token>') }}
 
 - name: Plex native claim | Require a server token from the claim token
   ansible.builtin.assert:
@@ -58,4 +64,4 @@
     owner: "{{ plex_native_user }}"
     group: "{{ plex_native_user }}"
     mode: "0600"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

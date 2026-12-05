@@ -24,7 +24,7 @@
          '--username', app_config.app.admin_user, '--email', app_config.app.admin_email,
          '--password', _forgejo_admin_password, '--must-change-password=false'] }}
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   # `admin user list` prints one "ID Username Email ..." row per administrator.
   when: >-
     _forgejo_admins.stdout is not search('(?m)^\d+\s+' ~ (app_config.app.admin_user | regex_escape) ~ '\s')
@@ -37,7 +37,7 @@
     force_basic_auth: true
     status_code: 200
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Forgejo | Keep a working admin API token
   ansible.builtin.include_tasks: admin-token.yml

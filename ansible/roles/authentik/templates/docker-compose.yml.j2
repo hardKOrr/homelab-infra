@@ -59,6 +59,7 @@ services:
       AUTHENTIK_BOOTSTRAP_PASSWORD: "${AUTHENTIK_BOOTSTRAP_PASSWORD}"
       AUTHENTIK_BOOTSTRAP_TOKEN: "${AUTHENTIK_BOOTSTRAP_TOKEN}"
       AUTHENTIK_BOOTSTRAP_EMAIL: "{{ app_config.app.admin_email }}"
+      AUTHENTIK_WEB__BASE_URL: {{ _authentik_base_url | to_json }}
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     volumes:
       - "{{ app_config.app.data_path }}/media:/media"
@@ -90,6 +91,7 @@ services:
       AUTHENTIK_POSTGRESQL__NAME: "${PG_DB}"
       AUTHENTIK_POSTGRESQL__PASSWORD: "${PG_PASS}"
       AUTHENTIK_SECRET_KEY: "${AUTHENTIK_SECRET_KEY}"
+      AUTHENTIK_WEB__BASE_URL: {{ _authentik_base_url | to_json }}
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

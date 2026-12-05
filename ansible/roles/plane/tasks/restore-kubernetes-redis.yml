@@ -71,7 +71,7 @@
       delegate_to: "{{ k8s_api_host }}"
       become: true
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Plane Kubernetes restore | Fetch the point's RDB to private controller staging
       ansible.builtin.fetch:
@@ -80,7 +80,7 @@
         flat: true
       delegate_to: "{{ k8s_api_host }}"
       become: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Plane Kubernetes restore | Replace the registered Redis RDB
       block:

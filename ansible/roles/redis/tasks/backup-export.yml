@@ -18,7 +18,7 @@
         REDISCLI_AUTH: "{{ _redis_backup_password }}"
       register: _redis_backup_pause
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Redis backup | Record the paused write state
       ansible.builtin.set_fact:
@@ -39,7 +39,7 @@
         REDISCLI_AUTH: "{{ _redis_backup_password }}"
       register: _redis_backup_acl_save
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Redis backup | Restore the ACL file ownership and mode
       ansible.builtin.file:
@@ -65,7 +65,7 @@
         REDISCLI_AUTH: "{{ _redis_backup_password }}"
       register: _redis_backup_rdb_export
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Redis backup | Copy the persisted ACL users into the recovery point
       ansible.builtin.copy:
@@ -90,7 +90,7 @@
       environment:
         REDISCLI_AUTH: "{{ _redis_backup_password }}"
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _redis_backup_writes_paused | bool
 
 - name: Redis backup | Validate the exported RDB

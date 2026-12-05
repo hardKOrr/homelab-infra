@@ -121,7 +121,7 @@
     content: |
       NTFY_URL={{ homelabinfra_infra.notifications.host | default('') }}/{{ homelabinfra_infra.notifications.topic | default('homelab') }}
       NTFY_TOKEN={{ homelabinfra_infra.notifications.token | default('') }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.notifications is defined

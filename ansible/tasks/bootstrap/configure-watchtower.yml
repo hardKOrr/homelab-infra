@@ -66,7 +66,7 @@
       {{ (homelabinfra_infra.notifications.user | urlencode ~ ':'
           ~ homelabinfra_infra.notifications.password | default('') | urlencode ~ '@')
          if homelabinfra_infra.notifications.user | default('') | length > 0 else '' }}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.notifications is defined
@@ -115,7 +115,7 @@
       {% endraw %}
               If a container broke after this update, run the "Rollback Container" job with the container name and its previous image tag.
       {% endif %}
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Watchtower | Start via docker compose
   community.docker.docker_compose_v2:

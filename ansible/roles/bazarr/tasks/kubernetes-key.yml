@@ -19,13 +19,18 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true
+  no_log: true  # the file holds the key, so it is unknown to masking until the registration below
 
 - name: Bazarr Kubernetes | Extract and verify the API key
   ansible.builtin.set_fact:
     _bazarr_api_key: >-
       {{ ((_bazarr_k8s_config.stdout | from_yaml).auth | default({})).apikey | default('') }}
-  no_log: true
+  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Bazarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _bazarr_api_key }}"
 
 - name: Bazarr Kubernetes | Assert Bazarr generated an API key
   ansible.builtin.assert:
@@ -44,7 +49,7 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Bazarr Kubernetes | Store the API key
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
@@ -53,5 +58,5 @@
     vault_item_fields:
       api_key: "{{ _bazarr_api_key }}"
     vault_item_secret_fields: [api_key]
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 

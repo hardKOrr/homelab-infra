@@ -35,7 +35,12 @@
         MediaBrowser Client="homelab-infra-drill", Device="lab-drill",
         DeviceId="lab-drill-{{ instance }}", Version="1.0.0"
   changed_when: false
-  no_log: true
+  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+
+- name: Emby drill canary | Register the access token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_ebc_auth.json | default({})).AccessToken | default('') }}"
 
 - name: Emby drill canary | Require the admin sign-in
   ansible.builtin.assert:
@@ -47,7 +52,7 @@
 - name: Emby drill canary | Keep the session
   ansible.builtin.set_fact:
     _ebc_headers: "{{ drill_app_headers | combine({'X-Emby-Token': _ebc_auth.json.AccessToken}) }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Emby drill canary | Read the libraries, users and configuration
   delegate_to: "{{ drill_app_delegate }}"
@@ -56,7 +61,7 @@
     headers: "{{ _ebc_headers }}"
   register: _ebc_read
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop: [Library/VirtualFolders/Query, Users/Query, System/Configuration]
 
 - name: Emby drill canary | Keep what the instance holds
@@ -94,7 +99,7 @@
           RefreshLibrary: false
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _ebc_libraries | length == 0
 
     - name: Emby drill canary | Create the user
@@ -107,7 +112,7 @@
         body: {Name: "{{ _ebc_canary }}"}
       register: _ebc_new
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: _ebc_users | length == 0
 
     # Users/New takes no password, so the account cannot sign in at all: Emby's own login
@@ -122,7 +127,7 @@
         body: "{{ _ebc_user.Policy | combine({'IsDisabled': true}) }}"
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       vars:
         _ebc_user: "{{ _ebc_new.json if _ebc_users | length == 0 else _ebc_users[0] }}"
       when: not (_ebc_user.Policy.IsDisabled | default(false) | bool)
@@ -137,7 +142,7 @@
         body: "{{ _ebc_config | combine({'LogFileRetentionDays': _ebc_days}) }}"
         status_code: [200, 204]
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Emby drill canary | Read back after the write
       delegate_to: "{{ drill_app_delegate }}"
@@ -146,7 +151,7 @@
         headers: "{{ _ebc_headers }}"
       register: _ebc_reread
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop: [Library/VirtualFolders/Query, Users/Query, System/Configuration]
 
     - name: Emby drill canary | Keep what the instance holds after the write
@@ -182,7 +187,7 @@
     status_code: [200, 204, 400, 401, 403, 404, 405, 500]
   register: _ebc_deleted
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   loop:
     - {path: "Library/VirtualFolders/Delete?Id={{ _ebc_libraries[0].Id | urlencode }}&RefreshLibrary=false"}
     - {path: "Users/{{ _ebc_users[0].Id }}/Delete"}

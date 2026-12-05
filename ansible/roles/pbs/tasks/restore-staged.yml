@@ -22,7 +22,7 @@
     validate_certs: false
   register: _pbs_restore_certs_before
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS restore | Remember the live certificate fingerprint
   ansible.builtin.set_fact:
@@ -38,4 +38,4 @@
       {{ homelabinfra_infra.backups.api_token_id | quote }}
     executable: python3
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

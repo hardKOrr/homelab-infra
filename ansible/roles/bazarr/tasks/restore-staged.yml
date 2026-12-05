@@ -4,13 +4,18 @@
   ansible.builtin.slurp:
     src: "{{ recovery_swap_stage }}/data/config/config.yaml"
   register: _bazarr_config
-  no_log: true
+  no_log: true  # the file holds the key, so it is unknown to masking until the registration below
 
 - name: Bazarr restore | Extract the archived API key
   ansible.builtin.set_fact:
     _bazarr_api_key: >-
       {{ ((_bazarr_config.content | b64decode | from_yaml).auth | default({})).apikey | default('') }}
-  no_log: true
+  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+
+- name: Bazarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _bazarr_api_key }}"
 
 - name: Bazarr restore | Require the archived API key
   ansible.builtin.assert:

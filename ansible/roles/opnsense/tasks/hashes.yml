@@ -11,9 +11,15 @@
         {'key': 'dns', 'value': homelabinfra_vault.dns.api_secret}] }}
   register: _opn_hash_results
   changed_when: false
-  no_log: true
+  no_log: true  # openssl prints a fresh salted hash masking cannot derive from the password, so it is unknown until the register task two tasks below registers it
 
 - name: OPNsense | Collect the bootstrap password hashes
   ansible.builtin.set_fact:
     _opn_boot_hashes: "{{ dict(_opn_hash_results.results | map(attribute='item.key') | zip(_opn_hash_results.results | map(attribute='stdout'))) }}"
-  no_log: true
+  no_log: true  # the hashes are fresh values masking does not know yet, so the task after this one registers them
+
+- name: Register the new secret for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _opn_boot_hashes }}

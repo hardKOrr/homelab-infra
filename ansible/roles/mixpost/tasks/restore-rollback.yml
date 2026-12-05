@@ -18,7 +18,7 @@
           admin_user: "{{ _mp_restore_target_keys.admin_user }}"
           admin_password: "{{ _mp_restore_target_keys.admin_password }}"
         vault_item_secret_fields: [app_key, admin_password]
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Mixpost restore | Put the target's own keys back in the environment
       ansible.builtin.lineinfile:
@@ -31,4 +31,4 @@
         - {key: APP_KEY, value: "{{ _mp_restore_target_keys.app_key }}"}
       loop_control:
         label: "{{ item.key }}"
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

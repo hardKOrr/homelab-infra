@@ -33,4 +33,4 @@
   when:
     - _st_public_app_candidates | length > 0
     - _st_public_app_routing.access | default('internal') == 'public'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

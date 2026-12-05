@@ -84,7 +84,7 @@
         - stages/all/
         - flows/bindings/
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Flow bindings | Index flows, stages and bindings
       ansible.builtin.set_fact:

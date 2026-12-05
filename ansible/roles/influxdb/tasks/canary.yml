@@ -14,21 +14,21 @@
                 if _rat_kind == 'kubernetes'
                 else hostvars[_rat_host].ansible_host }}:{{ app_config.app.port }}
     _canary_credentials: "{{ homelabinfra_vault.apps[instance] }}"
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Canary | Read organization
   ansible.builtin.uri:
     url: "{{ _canary_url }}/api/v2/orgs?org={{ _canary_credentials.organization | urlencode }}"
     headers: {Authorization: "Token {{ _canary_credentials.operator_token }}"}
   register: _canary_org
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Canary | Read bucket
   ansible.builtin.uri:
     url: "{{ _canary_url }}/api/v2/buckets?name={{ canary_bucket | urlencode }}"
     headers: {Authorization: "Token {{ _canary_credentials.operator_token }}"}
   register: _canary_before
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Canary | Verify fresh instance has no canary
   ansible.builtin.assert:
@@ -48,7 +48,7 @@
     status_code: 201
   when: canary_action == 'seed' and _canary_before.json.buckets | length == 0
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Canary | Write deterministic points
   ansible.builtin.uri:
@@ -64,7 +64,7 @@
     status_code: 204
   when: canary_action == 'seed'
   changed_when: true
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Canary | Verify restored data and configuration
   when: canary_action != 'absent'
@@ -74,7 +74,7 @@
         url: "{{ _canary_url }}/api/v2/buckets?name={{ canary_bucket | urlencode }}"
         headers: {Authorization: "Token {{ _canary_credentials.operator_token }}"}
       register: _canary_after
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Canary | Query points
       ansible.builtin.uri:
@@ -92,7 +92,7 @@
             |> group() |> sort(columns: ["signature"])
         return_content: true
       register: _canary_points
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Canary | Require exact points and retention
       ansible.builtin.assert:

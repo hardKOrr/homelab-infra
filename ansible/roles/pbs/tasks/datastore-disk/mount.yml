@@ -25,7 +25,7 @@
       - "{{ pbs_datastore_disk_path }}"
   register: _pbs_final_mount_after
   changed_when: false
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Require the expected disk at the datastore path
   ansible.builtin.assert:
@@ -66,7 +66,7 @@
   register: _pbs_final_snapshot_marker
   changed_when: false
   when: pbs_datastore_disk_mode == 'reuse'
-  no_log: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS datastore disk | Require existing artifacts in reuse mode
   ansible.builtin.assert:
