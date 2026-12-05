@@ -59,6 +59,15 @@
          if app_config.hosting.method | default('docker') == 'kubernetes'
          else 'http://' ~ (ansible_host | default(ansible_default_ipv4.address)) ~ ':' ~ app_config.app.port | string }}
 
+# Authentik 2026.11 requires a Base URL before the server can start. This bootstrap
+# value only fills an unset system setting and leaves an existing setting alone.
+- name: Resolve the Authentik bootstrap base URL
+  ansible.builtin.set_fact:
+    _authentik_base_url: >-
+      {{ 'https://' ~ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain
+         if (homelabinfra_infra | default({})).domain | default('', true)
+         else _authentik_public_api_url }}
+
 - name: Resolve the image tag and create the directories
   ansible.builtin.import_tasks: main/install.yml
 

@@ -176,15 +176,21 @@ def main():
         assert ingress["http"]["paths"][0]["backend"]["service"]["name"] == instance
         # Default Compose still owns PostgreSQL; opt-in registered mode never starts it.
         for external in [False, True]:
+            base_url = f"https://{instance}.example.invalid"
             compose = yaml.safe_load(env.from_string((ROLE / "templates/docker-compose.yml.j2").read_text()).render(
                 instance=instance, app_config=config, _authentik_tag="2025.10.1",
-                _authentik_external_database=external))
+                _authentik_external_database=external, _authentik_base_url=base_url))
             services = compose["services"]
             assert ("postgresql" in services) is (not external)
             for name in ["server", "worker"]:
                 assert ("postgresql" in services[name]["depends_on"]) is (not external)
+                assert services[name]["environment"]["AUTHENTIK_WEB__BASE_URL"] == base_url
 
     assert includes("kubernetes.yml") == {"main.yml": includes("kubernetes.yml")["main.yml"]}
+    k8s_env = next(task["ansible.builtin.set_fact"]["_authentik_k8s_env"]
+                   for task in tasks("kubernetes-workload.yml")
+                   if "_authentik_k8s_env" in task.get("ansible.builtin.set_fact", {}))
+    assert k8s_env["AUTHENTIK_WEB__BASE_URL"] == "{{ _authentik_base_url }}"
     k8s = includes("kubernetes-workload.yml")
     assert "../../../tasks/kubernetes/open-app-access.yml" not in k8s  # Deploy play 1 opens it
     for shared in ["resolve-cluster", "ensure-namespace", "sync-secret", "apply-manifest", "recovery-backup"]:

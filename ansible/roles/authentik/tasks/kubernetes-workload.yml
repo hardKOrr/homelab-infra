@@ -28,6 +28,7 @@
       AUTHENTIK_BOOTSTRAP_PASSWORD: "{{ _authentik_admin_password }}"
       AUTHENTIK_BOOTSTRAP_TOKEN: "{{ _authentik_api_token }}"
       AUTHENTIK_BOOTSTRAP_EMAIL: "{{ app_config.app.admin_email }}"
+      AUTHENTIK_WEB__BASE_URL: "{{ _authentik_base_url }}"
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
