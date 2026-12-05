@@ -95,7 +95,7 @@ _BRIEF = os.environ.get('LAB_LOG_BRIEF') == '1'
 # Masking here instead lets a task print its failure while every known secret value
 # in it reads `***`. Known values are:
 #   - every field in the vault contract lab-run.sh writes to HOMELABINFRA_VAULT_FILE,
-#     except fields that name an account or a location (_PLAIN_FIELD),
+#     except fields that hold public account, location or instance identifiers (_PLAIN_FIELD),
 #   - the Seed-mode and control-plane secrets lab-run.sh exports (_SECRET_ENV),
 #   - every value a run registers through tasks/register-secret.yml. Its action plugin
 #     (action_plugins/register_secret.py) sends the value over an in-memory channel
@@ -109,9 +109,9 @@ _MASK = '***'
 # it would blank ordinary words and numbers throughout the log. A secret named by an
 # environment variable or registered by a play is masked at any nonempty length.
 _MIN_SECRET = 6
-# Contract fields that name an account or a location: exactly `user` or `username`, or a
-# name ending in one of these suffixes. A bare `url` or `host` field is still a secret.
-_PLAIN_FIELD = re.compile(r'^(user|username)$|_(user|username|url|host|port|provider|name)$')
+# Instance and provider names also occur in recovery point IDs and must stay readable.
+# A bare `url` or `host` field is still a secret.
+_PLAIN_FIELD = re.compile(r'^(user|username|instance|provider)$|_(user|username|url|host|port|provider|name)$')
 _SECRET_ENV = (
     'PROXMOX_API_TOKEN', 'VAULTWARDEN_ADMIN_TOKEN', 'LAB_DNS_API_KEY',
     'LAB_DNS_API_SECRET', 'LAB_MAIL_PASSWORD', 'CLOUDFLARE_API_TOKEN',

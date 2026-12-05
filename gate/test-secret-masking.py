@@ -9,6 +9,8 @@ stderr and looped over, in plain, base64, URL-encoded and JSON-escaped form. Eve
 must read *** and the rest of each message must be unchanged.
 Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
+Public instance and provider names must survive masking so the recovery drill can
+read the artifact identifier from backup and restore logs.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
 A credential used as a mapping key, in a result or a structured diff, must stay masked
@@ -51,9 +53,11 @@ SECRETS = {
     "registeredhash": "$6$Xk2mQ9$fixtureHashAb+/9.Zq0wE7rT",
 }
 REGISTERED = ["registered", "registeredshort", "registeredbasic", "registeredhash"]
-# Contract fields that name an account or a location are not secrets and stay readable.
+# Public contract fields stay readable.
 CONTRACT_USER = "fixture-contract-user"
 CONTRACT_HOST = "fixture-contract-db-host"
+CONTRACT_INSTANCE = "fixture-contract-instance"
+CONTRACT_PROVIDER = "fixture-contract-provider"
 
 
 def forms(value):
@@ -90,6 +94,12 @@ PLAYBOOK = [
                     "msg": "debug-start {{ item.label }} {{ item.value }} debug-end user={{ contract_user }} host={{ contract_host }}",
                 },
                 "loop": "{{ cases }}",
+            },
+            {
+                "name": "Print the recovery point and selected provider",
+                "ansible.builtin.debug": {
+                    "msg": "host/{{ contract_instance }}/2026-01-01T12:00:00Z provider={{ contract_provider }}",
+                },
             },
             {
                 "name": "Print the registered secret in a worker diagnostic",
@@ -445,7 +455,8 @@ def main():
         (work / "actions/gate_verbose.py").write_text(VERBOSE_ACTION, encoding="utf-8")
         (work / "vault.json").write_text(json.dumps({
             "apps": {"fixture": {"api_key": SECRETS["contract"], "url": SECRETS["contracturl"],
-                                 "username": CONTRACT_USER, "database_host": CONTRACT_HOST}},
+                                 "username": CONTRACT_USER, "database_host": CONTRACT_HOST,
+                                 "instance": CONTRACT_INSTANCE, "provider": CONTRACT_PROVIDER}},
         }), encoding="utf-8")
         (work / "cases.yml").write_text(yaml.safe_dump({
             "cases": CASES,
@@ -453,6 +464,8 @@ def main():
             "registered_secrets": [SECRETS[name] for name in REGISTERED],
             "contract_user": CONTRACT_USER,
             "contract_host": CONTRACT_HOST,
+            "contract_instance": CONTRACT_INSTANCE,
+            "contract_provider": CONTRACT_PROVIDER,
         }), encoding="utf-8")
         (work / "playbook.yml").write_text(yaml.safe_dump(PLAYBOOK, sort_keys=False), encoding="utf-8")
         (work / "register-only.yml").write_text(yaml.safe_dump(REGISTER_ONLY, sort_keys=False),
@@ -559,7 +572,8 @@ def main():
             if marker not in output:
                 errors.append(f"missing masked message: {marker}")
     for expected in ("final-start *** final-end", "(item=***)", "HOMELAB_RUN result=FAILED",
-                     "diagnostic-start *** diagnostic-end"):
+                     "diagnostic-start *** diagnostic-end",
+                     f"host/{CONTRACT_INSTANCE}/2026-01-01T12:00:00Z provider={CONTRACT_PROVIDER}"):
         if expected not in output:
             errors.append(f"missing {expected!r}")
 
