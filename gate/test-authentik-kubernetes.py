@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Render isolated Authentik workloads and check recovery and default-method contracts."""
+"""Render isolated Authentik workloads and check recovery and default-method contracts.
+
+Seed the bootstrap URL under both hosting methods so fresh Deploy avoids Authentik
+2026.11's "No base URL is configured" startup failure.
+"""
 import hashlib
 import json
 import subprocess

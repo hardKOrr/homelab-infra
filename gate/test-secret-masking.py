@@ -10,7 +10,8 @@ must read *** and the rest of each message must be unchanged.
 Registration must hand no value to another callback, and a run terminated after
 registering must leave no copy of the value in any temporary directory.
 Public instance and provider names must survive masking so the recovery drill can
-read the artifact identifier from backup and restore logs.
+read the artifact identifier from backup and restore logs. Otherwise the drill
+reports "no recovery point newer than the backup" after a successful backup.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
 A credential used as a mapping key, in a result or a structured diff, must stay masked
