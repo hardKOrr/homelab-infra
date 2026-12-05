@@ -164,7 +164,7 @@ def check_compose_renders_then_pulls():
                          COMPOSE.read_text())
         assert compose != COMPOSE.read_text(), "the root-owned Compose file task moved"
         local = Path(workdir) / "compose-deploy.yml"
-        local.write_text(compose)
+        local.write_text(compose.replace("../register-secret.yml", str(COMPOSE.parent.parent / "register-secret.yml")))
         (Path(workdir) / "roles/demo/tasks/main.yml").write_text(
             (Path(workdir) / "roles/demo/tasks/main.yml").read_text().replace(str(COMPOSE), str(local)))
         result = run([], workdir, roles=["demo"])
@@ -184,19 +184,19 @@ def check_compose_render_failure_prints():
         demo_role(workdir, {
             "compose_project_dir": str(Path(workdir) / "project"),
             "compose_owner": os.getuid(), "compose_group": os.getgid(),
-            "compose_secrets": ["hunter2-secret"],
+            "compose_secrets": ["hunter2-secret"], "homelabinfra_no_log": False,
         }, "services: {{ {'password': 'hunter2-secret'} | combine('not-a-mapping') }}\n", "")
         result = run([], workdir, roles=["demo"])
         output = result.stdout + result.stderr
         assert result.returncode != 0, output
-        assert "rendering" in output and "docker-compose.yml" in output, output
-        assert "hunter2-secret" not in output, output
+        assert "Render the Compose file" in output and "not-a-mapping" in output, output
+        assert "hunter2-secret" not in output, output  # registered, so the callback masks it
         assert "Pull the images" not in output, output
 
     with tempfile.TemporaryDirectory() as workdir:
         project = Path(workdir) / "project"
         demo_role(workdir, {
-            "compose_project_dir": str(project),
+            "compose_project_dir": str(project), "homelabinfra_no_log": False,
             "compose_owner": os.getuid(), "compose_group": os.getgid(),
             "compose_files": [{"src": "app.env.j2", "dest": str(project / "missing/app.env"),
                                "owner": os.getuid(), "group": os.getgid()}],
@@ -208,16 +208,17 @@ def check_compose_render_failure_prints():
         assert "Pull the images" not in output, output
 
 
-def check_health_failure_masks_token():
-    """The health wait alone, against a closed port, with a token in its headers."""
+def check_health_failure_prints():
+    """The health check alone, against a closed port: the failure shows the URL (the
+    callback, absent here, masks the registered token)."""
     wait = next(task for task in yaml.safe_load(COMPOSE.read_text())
-                if task.get("name") == "Compose deploy | Wait for the application")
-    wait["rescue"][0]["ansible.builtin.include_tasks"] = str(COMPOSE.parent.parent / "fail-with-scrubbed-output.yml")
+                if task.get("name") == "Compose deploy | Check the application answers")
     wait["vars"] = {
         "compose_health": {"url": "http://127.0.0.1:9/health", "retries": 0, "delay": 0,
                            "headers": {"Authorization": "Bearer tok-hunter2"}},
-        "compose_secrets": ["tok-hunter2"],
+        "compose_secrets": ["tok-hunter2"], "homelabinfra_no_log": False,
     }
+    wait.pop("when")
     with tempfile.TemporaryDirectory() as workdir:
         result = subprocess.run(
             [str(ANSIBLE), "-vvv", "-i", "localhost,", "-c", "local", str(write_play(workdir, [wait]))],
@@ -225,8 +226,7 @@ def check_health_failure_masks_token():
         )
         output = result.stdout + result.stderr
         assert result.returncode != 0, output
-        assert "http://127.0.0.1:9/health did not answer" in output, output
-        assert "tok-hunter2" not in output, output
+        assert "127.0.0.1" in output and "Connection refused" in output, output
 
 
 def write_play(workdir, tasks):
@@ -257,7 +257,7 @@ def main():
     check_full_manifest()
     check_compose_renders_then_pulls()
     check_compose_render_failure_prints()
-    check_health_failure_masks_token()
+    check_health_failure_prints()
     check_inputs_refused()
     print("role building blocks: manifest, Compose render and input checks pass")
 

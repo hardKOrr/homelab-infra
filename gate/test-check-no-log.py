@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run gate/check-no-log.py on scratch task files: a hidden assert, a hidden stat inside a
-block and a hidden debug each fail; the same tasks unhidden, an assert whose `no_log` line
-names its secret, a templated `no_log` and a hidden command pass."""
+block, a hidden debug, command and uri without a reason each fail; the same tasks unhidden, an assert whose `no_log` line
+names its secret, a templated `no_log` and a hidden command with a reason pass."""
 
 import subprocess
 import sys
@@ -25,6 +25,16 @@ FAILING = {
         path: /etc/demo
       no_log: True
 """,
+    "command": """- name: Call the API
+  ansible.builtin.command:
+    argv: [demo, "{{ token }}"]
+  no_log: true
+""",
+    "uri": """- name: Call the API
+  ansible.builtin.uri:
+    url: http://demo
+  no_log: true
+""",
     "debug": """- name: Show
   debug:
     msg: done
@@ -47,7 +57,7 @@ PASSING = """- name: Require a value
 - name: Call the API
   ansible.builtin.command:
     argv: [demo, "{{ token }}"]
-  no_log: true
+  no_log: true  # base64 of the bearer token is not masked
 """
 
 
@@ -66,7 +76,7 @@ def main() -> int:
         assert "hides its failure" in result.stderr, (label, result.stderr)
     result = run(PASSING)
     assert result.returncode == 0, result.stderr
-    assert "1 hidden" in result.stdout and "0 without" in result.stdout, result.stdout
+    assert "2 literal" in result.stdout and "0 without a reason" in result.stdout, result.stdout
     result = subprocess.run([sys.executable, str(CHECK)], capture_output=True, text=True,
                             check=False, cwd=REPO)
     assert result.returncode == 0, result.stderr

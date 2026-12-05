@@ -250,17 +250,23 @@ Stage backup sources and restore targets outside `/tmp`, beside the data they re
 ## Local conventions
 
 - Keep playbooks focused on orchestration. Put reusable behavior in a task file or role.
-- Use `no_log` only on tasks that carry secrets; failures print stderr and stdout with secret values scrubbed.
-  The output callback masks every vault contract and Seed-mode secret, and every value
-  registered through `tasks/register-secret.yml`, so such a task needs no `no_log` there.
-  Another callback or stdout plugin prints unmasked, so a task that drops `no_log` sets it
+- Leave `no_log` off by default: a failed task must show its cause. The output callback
+  masks every vault contract and Seed-mode secret and every value registered through
+  `tasks/register-secret.yml`, printing `***` for each (and its base64, URL-encoded and
+  JSON-escaped forms) in every task's output. A secret the run obtains itself (generated,
+  read from a file, returned by an API) is registered with that task file before the first
+  task whose result can print it, and that task needs no `no_log`.
+- Another callback or stdout plugin prints unmasked, so a task that drops `no_log` sets it
   from `HOMELABINFRA_OUTPUT_MASKED`, which the callback exports only when it is the sole
   enabled callback (the Servarr role's `servarr_no_log`; elsewhere `homelabinfra_no_log` from
-  `inventory/group_vars/all.yml`, which also sets `ansible_no_target_syslog`). A module also logs its arguments to the target's
-  syslog before any callback runs, which masking cannot reach, so the role sets
-  `ansible_no_target_syslog: true`.
-  An assert, fail, debug, stat, file, wait_for, find or ping task keeps `no_log: true` only with
-  a comment on that line naming the secret (`gate/check-no-log.py`).
+  `inventory/group_vars/all.yml`, which also sets `ansible_no_target_syslog`). A module also
+  logs its arguments to the target's syslog before any callback runs, which masking cannot
+  reach, so the role sets `ansible_no_target_syslog: true`.
+- Literal `no_log: true` is allowed only where masking cannot recognise the printed value
+  (a secret inside a larger string that is then encoded, a whole-file slurp) or where the
+  task runs before its secret can be registered (the task that first mints or reads it).
+  It carries a comment on the same line saying why; `gate/check-no-log.py` refuses it
+  otherwise, on a task of any module.
 - Preserve sibling keys when updating shared `homelabinfra_*` mappings. Follow
   `vars/CONTRACT.md` for merge and namespace rules.
 - Treat `config/.generated/facts.yml` as generated topology, not a secret store.

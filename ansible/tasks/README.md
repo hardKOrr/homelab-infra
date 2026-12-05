@@ -32,6 +32,5 @@ role must use for each common operation.
 | `wiring/` | Proxy, DNS, SSO, monitoring and firewall registration ([README](wiring/README.md)) |
 
 Top-level files are cross-cutting helpers: user config loading (`load-user-vars.yml`),
-estate resolution, notifications, degradation reporting, guest bootstrap, scrubbed
-failure output and registering a run-obtained secret for output masking
+estate resolution, notifications, degradation reporting, guest bootstrap and registering a run-obtained secret for output masking
 ([`register-secret.yml`](register-secret.yml)). `task-template.yml` is the starting point for a new task file.

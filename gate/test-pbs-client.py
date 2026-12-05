@@ -180,7 +180,7 @@ def build_tree(root):
         shutil.copy(source, tasks / "backup" / source.name)
     (tasks / "backup/scripts").mkdir()
     shutil.copy(repo / "ansible/tasks/backup/scripts/pbs-client.sh", tasks / "backup/scripts")
-    shutil.copy(repo / "ansible/tasks/fail-with-scrubbed-output.yml", tasks)
+    (tasks / "register-secret.yml").write_text("---\n- ansible.builtin.meta: noop\n")  # masking is the callback's job
     shutil.copy(repo / "ansible/vars/pbs-client.yml", root / "ansible/vars")
     (tasks / "backup/resolve-pbs-target.yml").write_text(STUB_TARGET)
     bin_dir = root / "bin"
@@ -198,7 +198,7 @@ def run(root, task_file, variables, case=""):
     playbook.write_text(yaml.safe_dump([{
         "hosts": "localhost",
         "gather_facts": False,
-        "vars": {"instance": "gate-app", "app_config": {"backup": {"retention_days": 7}}},
+        "vars": {"homelabinfra_no_log": False, "instance": "gate-app", "app_config": {"backup": {"retention_days": 7}}},
         "tasks": [{"ansible.builtin.include_tasks": str(root / "ansible/tasks/backup" / task_file),
                    "vars": variables}],
     }]))

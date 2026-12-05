@@ -140,6 +140,13 @@
   register: _mautic_k8s_install_state
   changed_when: false
 
+- name: Mautic Kubernetes | Register the installer credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _mautic_admin_password }}"
+      - "{{ app_config.app.database_password }}"
+
 - name: Mautic Kubernetes | Run the non-interactive installer
   ansible.builtin.command:
     argv:
@@ -166,19 +173,7 @@
   delegate_to: "{{ k8s_api_host }}"
   become: true
   no_log: "{{ homelabinfra_no_log | default(true) }}"
-  register: _mautic_k8s_install_result
-  failed_when: false
   changed_when: true
-  when: _mautic_k8s_install_state.stdout | trim == 'missing'
-
-- name: Mautic Kubernetes | Report an installer failure without credentials
-  ansible.builtin.include_tasks: ../../../tasks/fail-with-scrubbed-output.yml
-  vars:
-    scrub_failure_result: "{{ _mautic_k8s_install_result }}"
-    scrub_failure_secrets:
-      - "{{ _mautic_admin_password }}"
-      - "{{ app_config.app.database_password }}"
-    scrub_failure_context: Mautic installer failed
   when: _mautic_k8s_install_state.stdout | trim == 'missing'
 
 # The web entrypoint skipped migrations when it started against the empty database, and

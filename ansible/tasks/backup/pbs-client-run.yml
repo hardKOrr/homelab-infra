@@ -43,6 +43,14 @@
 # whose own recovery script needs it keeps an installed copy (pbs-client-script.yml). The
 # command module runs it without a terminal, so the client's stderr stays out of stdout.
 # The directory is outside /tmp, which the native runtime covers with the client's tmpfs.
+- name: PBS client | Register the PBS credentials for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ k8s_pbs_password }}"
+      - "{{ k8s_pbs_fingerprint }}"
+      - "{{ k8s_pbs_repository }}"
+
 - name: PBS client | Run the client script
   block:
     - name: PBS client | Create this run's script directory
@@ -75,7 +83,6 @@
         PBS_CLIENT_APT_SOURCE: >-
           {{ _pbs_client_run.repository }} {{ _pbs_client_run.suite }} {{ _pbs_client_run.component }}
       register: _pbs_client_run_result
-      failed_when: false
       changed_when: pbs_client_changes | default(false) | bool
       no_log: "{{ homelabinfra_no_log | default(true) }}"
   always:
@@ -84,16 +91,6 @@
         path: "{{ _pbs_client_run_dir.path }}"
         state: absent
       when: _pbs_client_run_dir.path is defined
-
-- name: PBS client | Report a failed client run
-  ansible.builtin.include_tasks: ../fail-with-scrubbed-output.yml
-  vars:
-    scrub_failure_result: "{{ _pbs_client_run_result }}"
-    scrub_failure_secrets:
-      - "{{ k8s_pbs_password }}"
-      - "{{ k8s_pbs_fingerprint }}"
-      - "{{ k8s_pbs_repository }}"
-    scrub_failure_context: "{{ pbs_client_context | default('PBS client') }} failed"
 
 - name: PBS client | Publish the client output
   ansible.builtin.set_fact:
