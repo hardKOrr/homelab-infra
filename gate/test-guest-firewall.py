@@ -38,7 +38,8 @@ elif verb == "create" and path.endswith("/ipset"):
 elif verb == "create" and "/ipset/" in path:
     state[path].append({"cidr": opts["cidr"]})
 elif verb == "create":
-    rule = dict(opts); rule["pos"] = len(state[path]); state[path].append(rule)
+    state[path].insert(0, dict(opts))  # the real create API prepends
+    for i, r in enumerate(state[path]): r["pos"] = i
 elif verb == "delete" and "/rules/" in path:
     key, pos = path.rsplit("/", 1)
     state[key] = [r for r in state[key] if str(r["pos"]) != pos]
@@ -120,6 +121,7 @@ def test_script():
     assert "firewall=1" in final[BASE + "/config"]["net0"]
     assert [m["cidr"] for m in final[BASE + "/firewall/ipset/ipfilter-net0"]] == ["192.0.2.20"]
     assert [r["action"] for r in final[BASE + "/firewall/rules"]] == ["ACCEPT", "DROP"]
+    assert [r["pos"] for r in final[BASE + "/firewall/rules"]] == [0, 1]
     assert final[BASE + "/firewall/options"]["policy_in"] == "DROP"
     n = len(calls)
     # Drift: a stray address and a stray rule are removed to reach exactly the policy.

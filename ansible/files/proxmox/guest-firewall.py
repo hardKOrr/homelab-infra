@@ -116,7 +116,8 @@ def reconcile(spec):
     if [normalize_rule(r) for r in live] != desired:
         for rule in sorted(live, key=lambda r: int(r["pos"]), reverse=True):
             pvesh("delete", f"{base}/firewall/rules/{rule['pos']}")
-        for rule in desired:
+        # The create API prepends each rule, so the last rule is created first.
+        for rule in reversed(desired):
             args = ["create", f"{base}/firewall/rules", "--enable", "1"]
             for field in RULE_FIELDS:
                 if rule[field]:
