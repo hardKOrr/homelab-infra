@@ -131,6 +131,11 @@ def test_script():
     assert json.loads(results[0].stdout)["changed"]
     assert [m["cidr"] for m in final[BASE + "/firewall/ipset/ipfilter-net0"]] == ["192.0.2.20"]
     assert len(final[BASE + "/firewall/rules"]) == 2
+    # Drift: a rule switched off is switched back on.
+    final[BASE + "/firewall/rules"][1]["enable"] = 0
+    results, calls, final = run_script(final, request=True)
+    assert json.loads(results[0].stdout)["changed"]
+    assert [str(r.get("enable", 1)) for r in final[BASE + "/firewall/rules"]] == ["1", "1"]
 
 
 PLAY = """- hosts: localhost

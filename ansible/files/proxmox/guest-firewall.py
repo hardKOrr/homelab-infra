@@ -60,6 +60,9 @@ def normalize_rule(rule):
         value = "" if value is None else str(value)
         out[field] = value.lower() if field in ("type", "proto") else (
             value.upper() if field == "action" else value)
+    # An absent `enable` means enabled; a rule switched off is drift.
+    enable = rule.get("enable", 1)
+    out["enable"] = "0" if str(enable) in ("0", "False", "false") else "1"
     return out
 
 
