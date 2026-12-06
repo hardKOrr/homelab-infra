@@ -47,6 +47,11 @@ def run_hook(role, hook, variables, stub=None):
     tasks = yaml.safe_load((repo / "ansible/roles" / role / "tasks" / f"restore-{hook}.yml").read_text())
     if stub:
         tasks = stub(tasks)
+    # The playbook below sits outside the role, so a relative registration include gets its
+    # repository path.
+    for task in tasks:
+        if str(task.get("ansible.builtin.include_tasks", "")).endswith("/register-secret.yml"):
+            task["ansible.builtin.include_tasks"] = str(repo / "ansible/tasks/register-secret.yml")
     with tempfile.TemporaryDirectory() as directory:
         playbook = Path(directory) / "hook.yml"
         playbook.write_text(yaml.safe_dump([{
