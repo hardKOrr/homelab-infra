@@ -115,8 +115,12 @@ def check_loaders_register_first() -> None:
                                  "k8s secret | Write the runtime copy of the canonical credentials")
     values = template(secret["vars"]["register_secret_values"],
                       k8s_secret_data={"webui-user": "admin", "webui-password": "pw-1",
-                                       "DB_HOST": "db", "SECRET_KEY": "sk-1"})
-    assert values == ["pw-1", "sk-1"], values
+                                       "DB_HOST": "db", "SECRET_KEY": "sk-1",
+                                       "DATABASE_URL": "postgresql://app:pw-2@db:5432/app",
+                                       "PUBLIC_URL": "https://app.example.test"})
+    # The whole credential-bearing URL is registered: its base64 in the manifest is masked
+    # only as a registered value's own form.
+    assert values == ["pw-1", "sk-1", "postgresql://app:pw-2@db:5432/app"], values
 
     header = registration_before("tasks/bootstrap/configure-pbs.yml",
                                  "PBS | Create Ntfy webhook notification target")
