@@ -30,23 +30,6 @@
       rule needs the backend's resolved address.
   when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
 
-# MariaDB is outside the namespace. Kubernetes pod traffic leaves through whichever node
-# runs the pod, so the shared firewall task uses the cluster's owned node alias as source.
-- name: WordPress Kubernetes | Add the named MariaDB firewall destination
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ app_config | combine({'firewall': {
-           'egress': ((app_config.firewall | default({})).egress | default([])
-                      | rejectattr('name', 'equalto', 'wordpress-database') | list)
-                     + [{'name': 'wordpress-database', 'protocol': 'TCP',
-                         'port': app_config.app.database_port | string,
-                         'destination': app_config.app.database_host}] }}, recursive=True) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
-
-- name: WordPress Kubernetes | Open declared egress through the cluster node alias
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
-
 - name: WordPress Kubernetes | Sync the database environment into its namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml
   vars:

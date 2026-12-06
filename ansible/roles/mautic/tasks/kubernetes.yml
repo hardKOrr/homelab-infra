@@ -7,22 +7,6 @@
 - name: Mautic Kubernetes | Ensure the instance namespace exists
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 
-- name: Mautic Kubernetes | Add access to the named MariaDB backend
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ app_config | combine({'firewall': {
-           'egress': ((app_config.firewall | default({})).egress | default([])
-                      | rejectattr('name', 'equalto', 'database') | list)
-                     + [{'name': 'database', 'protocol': 'TCP',
-                         'port': app_config.app.database_port | string,
-                         'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-- name: Mautic Kubernetes | Open database and mail egress through the cluster alias
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
-  vars:
-    firewall_sends_mail: true
-
 - name: Mautic Kubernetes | Resolve platform mail
   ansible.builtin.include_tasks: ../../../tasks/mail/resolve-mail.yml
 

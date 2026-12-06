@@ -56,6 +56,18 @@ navidrome_defaults:
     puid: 1313
     pgid: 1313
 
+  # Kubernetes nodes read the existing music library over NFS. roles/navidrome/tasks/
+  # deploy-prepare.yml resolves app.nfs_server_ip; the rule sits before the base policy's
+  # block rules so that policy cannot shadow it.
+  firewall:
+    methods: [kubernetes]
+    egress:
+      - name: navidrome-music-library
+        protocol: TCP
+        port: 2049
+        destination_from: nfs_server_ip
+        sequence_before_base: true
+
   routing:
     subdomain: navidrome
     proxy: internal

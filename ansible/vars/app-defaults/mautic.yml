@@ -60,13 +60,15 @@ mautic_defaults:
 
     admin_user: admin
 
-  # SMTP egress to the platform relay for its mail (tasks/firewall/open-app-access.yml).
-  # On Kubernetes roles/mautic/tasks/kubernetes.yml opens the database and mail egress itself, so Deploy
-  # opens access only for a Docker or native guest; a second pass would delete the
-  # role's database rule on every run.
+  # Database egress and SMTP egress to the platform relay for its mail, opened for every
+  # hosting method (tasks/firewall/open-app-access.yml).
   firewall:
-    methods: [docker, native]
     sends_mail: true
+    egress:
+      - name: database
+        protocol: TCP
+        destination_from: database_host
+        port_from: database_port
 
   routing:
     subdomain: mautic

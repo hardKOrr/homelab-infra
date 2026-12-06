@@ -93,8 +93,10 @@ def main():
     backup = next(t for t in kube_tasks if t.get('ansible.builtin.include_tasks', '').endswith('recovery-backup.yml'))
     assert backup['vars']['k8s_recovery']['archives'] == [
         {'name': 'data', 'claim': '{{ instance }}-data', 'dump_writable': True}]
-    access = next(t for t in kube_tasks if t.get('ansible.builtin.include_tasks', '').endswith('open-app-access.yml'))
-    assert access['vars']['firewall_inbound_ports'] == {'forgejo-ssh': '{{ app_config.app.ssh_node_port }}'}
+    assert 'open-app-access' not in str(kube_tasks)
+    prepare = load('ansible/roles/forgejo/tasks/deploy-prepare.yml')
+    assert 'app_config.app.ssh_node_port' in str(prepare[0]) and 'kubernetes' in str(prepare[0])
+    assert 'k8s_firewall_upstream_host' in str(prepare[1])
     assert any(t.get('ansible.builtin.include_tasks', '').endswith('claim-node-port.yml') for t in kube_tasks)
     restore = load('ansible/roles/forgejo/tasks/restore-kubernetes.yml')[-1]
     assert restore['ansible.builtin.include_tasks'].endswith('kubernetes/recovery-restore.yml')

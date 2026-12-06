@@ -76,6 +76,8 @@ HANDLER_RESTART = re.compile(
     r"\bdocker_compose_v2:|\bsystemd(?:_service)?:(?:.|\n)*?^\s*state:\s*restarted\b",
     re.MULTILINE,
 )
+# A role task writing the app's declared firewall access back into app_config.
+APP_FIREWALL_WRITE = re.compile(r"""app_config\s*\|\s*combine\(\s*\{\s*['"]firewall['"]\s*:""")
 K8S_WORKLOAD = re.compile(r"^kind:\s*[\"']?(?:Deployment|StatefulSet)\b", re.MULTILINE)
 K8S_IMAGE = re.compile(r"^\s+image:", re.MULTILINE)
 
@@ -153,6 +155,12 @@ PRIMITIVES = {
         lambda path, code: fnmatch(path, "ansible/roles/*/handlers/*")
         and bool(HANDLER_RESTART.search(code)),
     ),
+    "app-firewall-egress": (
+        "a role task adding rules to app_config.firewall (declare them in app-defaults)",
+        ("ansible/tasks/firewall/*",),
+        lambda path, code: fnmatch(path, "ansible/roles/*/tasks/*")
+        and bool(APP_FIREWALL_WRITE.search(code)),
+    ),
     "k8s-single-container": (
         "a role's own single-container Kubernetes workload template",
         ("ansible/templates/kubernetes/single-container.yaml.j2",),
@@ -169,6 +177,7 @@ ALLOWLIST = {
     "database-dump": set(),
     "k8s-recovery-job": set(),
     "k8s-node-port-claim": set(),
+    "app-firewall-egress": set(),
     "restore-swap": set(),
     "restore-ownership": set(),
     "compose-deploy": {

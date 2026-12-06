@@ -25,54 +25,122 @@
 #
 # An egress entry in app-defaults names config values instead of templating them: the
 # defaults are rendered once when the config loads, before Deploy provisions the database,
-# so a template reading app_config there sees nothing. Resolved here, when the rule opens:
+# so a template reading app_config there sees nothing. Resolved here, when the rule opens.
+# Every `<key>` is a dotted path under app_config.app:
 #   backend: <key>          destination and port of the registered backend named by
 #                           app_config.app.<key>.instance (homelabinfra_infra.databases);
 #                           the entry is dropped while that instance is empty (an
 #                           embedded database needs no egress)
+#   upstream: <key>         destination and port of the registered app instance named by
+#                           app_config.app.<key> (homelabinfra_infra.apps: host and port,
+#                           else the host and port of its url); the entry's own `port` is
+#                           the default when the registry records none. The entry is
+#                           dropped while that name is empty (an unselected upstream)
+#   destination_from: <key> destination is app_config.app.<key>
+#   port_from: <key>        port is app_config.app.<key>
 #   source_port_from: <key> source_port is app_config.app.<key>
+#   sequence_before_base: true
+#                           sequence sits just before the lowest block rule of the base
+#                           policy (else the provider's default), so a narrow exception
+#                           is matched first; an explicit `sequence` is passed through
+# Deploy fails before changing the firewall when a named value or instance is empty or
+# unregistered.
 
-- name: Firewall access | Resolve egress that names a backend or an app value
+- name: Firewall access | Resolve egress that names a backend, an upstream or an app value
   ansible.builtin.set_fact:
     _fw_egress: "{{ _fw_egress_json | from_json }}"
   vars:
     _fw_app: "{{ (app_config | default({})).app | default({}) }}"
     _fw_registry: "{{ (homelabinfra_infra | default({})).databases | default({}) }}"
+    _fw_apps: "{{ (homelabinfra_infra | default({})).apps | default({}) }}"
+    _fw_base: "{{ (homelabinfra_infra | default({})).firewall | default({}) }}"
+    _fw_block_sequences: >-
+      {{ (_fw_base.base.rules | default([])
+          | selectattr('action', 'equalto', 'block') | selectattr('sequence', 'defined')
+          | map(attribute='sequence') | map('int') | list)
+         if _fw_base.base.enabled | default(false) | bool else [] }}
+    _fw_before_base: >-
+      {{ (_fw_block_sequences | min - 1) if _fw_block_sequences | length > 0
+         else (_fw_base.sequence | default(1000) | int) }}
     _fw_egress_json: >-
+      {%- macro val(path) -%}
+      {%-   set ns = namespace(v=_fw_app) -%}
+      {%-   for k in path.split('.') -%}
+      {%-     set ns.v = (ns.v.get(k, '') if ns.v is mapping else '') -%}
+      {%-   endfor -%}
+      {{ ns.v if ns.v is string or ns.v is number else '' }}
+      {%- endmacro -%}
       {%- set out = [] -%}
       {%- for e in (wiring_firewall | default({})).egress | default([]) -%}
-      {%-   set rule = e | dict2items | rejectattr('key', 'in', ['backend', 'source_port_from'])
-                       | items2dict -%}
+      {%-   set rule = e | dict2items
+                 | rejectattr('key', 'in', ['backend', 'upstream', 'destination_from', 'port_from',
+                                            'source_port_from', 'sequence_before_base'])
+                 | items2dict -%}
+      {%-   set skip = namespace(v=false) -%}
       {%-   if e.source_port_from is defined -%}
       {%-     set rule = rule | combine({'source_port_key': e.source_port_from,
-                  'source_port': _fw_app[e.source_port_from] | default('') | string}) -%}
+                  'source_port': val(e.source_port_from) | trim}) -%}
+      {%-   endif -%}
+      {%-   if e.destination_from is defined -%}
+      {%-     set rule = rule | combine({'destination_key': e.destination_from,
+                  'destination': val(e.destination_from) | trim}) -%}
+      {%-   endif -%}
+      {%-   if e.port_from is defined -%}
+      {%-     set rule = rule | combine({'port_key': e.port_from, 'port': val(e.port_from) | trim}) -%}
+      {%-   endif -%}
+      {%-   if e.sequence_before_base | default(false) | bool -%}
+      {%-     set rule = rule | combine({'sequence': _fw_before_base | int}) -%}
       {%-   endif -%}
       {%-   if e.backend is defined -%}
-      {%-     set name = (_fw_app[e.backend] | default({})).instance | default('') -%}
+      {%-     set name = val(e.backend ~ '.instance') | trim -%}
       {%-     if name | length > 0 -%}
       {%-       set found = _fw_registry.get(name, {}) -%}
-      {%-       set _ = out.append(rule | combine({'backend_instance': name,
+      {%-       set rule = rule | combine({'backend_instance': name,
                     'destination': found.host | default(''),
-                    'port': found.port | default('') | string})) -%}
+                    'port': found.port | default('') | string}) -%}
+      {%-     else -%}
+      {%-       set skip.v = true -%}
       {%-     endif -%}
-      {%-   else -%}
+      {%-   endif -%}
+      {%-   if e.upstream is defined -%}
+      {%-     set name = val(e.upstream) | trim -%}
+      {%-     if name | length > 0 -%}
+      {%-       set found = _fw_apps.get(name, {}) -%}
+      {%-       set url = found.url | default('', true) -%}
+      {%-       set host = found.host | default('', true) or (url | urlsplit('hostname') or '') -%}
+      {%-       set port = (found.port | default(0, true) | int) or (url | urlsplit('port') or 0) | int
+                           or (e.port | default(0) | int) -%}
+      {%-       set rule = rule | combine({'upstream_instance': name, 'destination': host,
+                    'port': (port | string) if port else ''}) -%}
+      {%-     else -%}
+      {%-       set skip.v = true -%}
+      {%-     endif -%}
+      {%-   endif -%}
+      {%-   if not skip.v -%}
       {%-     set _ = out.append(rule) -%}
       {%-   endif -%}
       {%- endfor -%}
       {{ out | to_json }}
 
-- name: Firewall access | Assert every named backend and app value resolved
+- name: Firewall access | Assert every named backend, upstream and app value resolved
   ansible.builtin.assert:
     that:
       - >-
-        _fw_rule.backend_instance is not defined
+        (_fw_rule.backend_instance is not defined and _fw_rule.upstream_instance is not defined)
         or (_fw_rule.destination | length > 0 and _fw_rule.port | length > 0)
       - _fw_rule.source_port_key is not defined or _fw_rule.source_port | length > 0
+      - _fw_rule.destination_key is not defined or _fw_rule.destination | length > 0
+      - _fw_rule.port_key is not defined or _fw_rule.port | length > 0
     fail_msg: >-
       {{ wiring_app_name }}'s egress {{ _fw_rule.name }} names
       {{ ('backend ' ~ _fw_rule.backend_instance ~ ', which homelabinfra_infra.databases does not register')
          if _fw_rule.backend_instance is defined
-         else 'app.' ~ _fw_rule.source_port_key | default('') ~ ' for its source port, which is empty' }}.
+         else ('upstream ' ~ _fw_rule.upstream_instance ~ ', which homelabinfra_infra.apps does not register with an address')
+         if _fw_rule.upstream_instance is defined
+         else 'app.' ~ (_fw_rule.destination_key if _fw_rule.destination_key is defined and _fw_rule.destination | length == 0
+                        else _fw_rule.port_key if _fw_rule.port_key is defined and _fw_rule.port | length == 0
+                        else _fw_rule.source_port_key | default(''))
+              ~ ', which is empty' }}.
       Deploy the backend first, or fix config/apps/{{ wiring_app_name }}.yml.
     quiet: true
   loop: "{{ _fw_egress }}"
@@ -114,7 +182,8 @@
     _fw_app_access: >-
       {{ wiring_firewall | default({}) | combine({'egress':
            (_fw_egress | map('dict2items')
-            | map('rejectattr', 'key', 'in', ['backend_instance', 'source_port_key'])
+            | map('rejectattr', 'key', 'in', ['backend_instance', 'upstream_instance', 'source_port_key',
+                                           'destination_key', 'port_key'])
             | map('items2dict') | list)
            + ([{'name': 'smtp', 'protocol': 'TCP', 'port': wiring_mail.port | string}]
               if (_fw_sends_mail | bool)

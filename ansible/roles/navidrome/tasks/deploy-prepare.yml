@@ -2,7 +2,8 @@
 # Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). Docker and
 # native: hand deploy.yml the lab's storage roots to attach to the guest; the role narrows
 # the container bind (read-only) to app.library_subpath, and no storage is created.
-# Kubernetes: resolve the library's existing NFS share.
+# Kubernetes: resolve the library's existing NFS share; app.nfs_server_ip feeds the
+# declared navidrome-music-library egress (tasks/firewall/open-app-access.yml).
 - name: Navidrome | Hand deploy.yml the storage roots to attach to the guest
   ansible.builtin.set_fact:
     deploy_host_mounts: "{{ (app_config.media_storage | default({})).mounts | default([], true) }}"
@@ -11,4 +12,9 @@
 
 - name: Navidrome | Resolve the existing library share for Kubernetes
   ansible.builtin.include_tasks: resolve-kubernetes-library.yml
+  when: app_config.hosting.method == 'kubernetes'
+
+- name: Navidrome | Record the NFS server for the declared firewall egress
+  ansible.builtin.set_fact:
+    app_config: "{{ app_config | combine({'app': {'nfs_server_ip': _navidrome_nfs_server_ip}}, recursive=True) }}"
   when: app_config.hosting.method == 'kubernetes'

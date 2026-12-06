@@ -62,9 +62,13 @@ forgejo_defaults:
   # Direct Git-over-SSH is separate from the HTTP route. Publish it to the WAN only
   # when an instance config explicitly enables this forward.
   # The direct Git SSH forward lands on a Docker or native guest; on Kubernetes it is the
-  # NodePort app.ssh_node_port.
+  # NodePort app.ssh_node_port (roles/forgejo/tasks/deploy-prepare.yml names the target).
   firewall:
-    methods: [docker, native]
+    egress:
+      - name: forgejo-database
+        protocol: TCP
+        destination_from: database_host
+        port_from: database_port
     inbound:
       - name: forgejo-ssh
         protocol: TCP

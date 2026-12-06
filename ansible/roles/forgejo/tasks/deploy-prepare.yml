@@ -1,8 +1,19 @@
 ---
 # Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). An enabled
 # forgejo-ssh forward must land on the port Forgejo's SSH server listens on
-# (tasks/firewall/open-app-access.yml).
+# (tasks/firewall/open-app-access.yml): its SSH port on a Docker or native guest, the
+# NodePort on a Kubernetes node (tasks/kubernetes/open-app-access.yml forwards to the
+# first node's address).
 - name: Forgejo | Name the port the Git SSH forward must land on
   ansible.builtin.set_fact:
     firewall_inbound_ports:
-      forgejo-ssh: "{{ app_config.app.ssh_port }}"
+      forgejo-ssh: >-
+        {{ app_config.app.ssh_node_port if app_config.hosting.method == 'kubernetes'
+           else app_config.app.ssh_port }}
+
+- name: Forgejo | Forward Git SSH to the first cluster node
+  ansible.builtin.set_fact:
+    k8s_firewall_upstream_host: "{{ homelabinfra_infra.kubernetes.nodes[0].ip_address }}"
+  when:
+    - app_config.hosting.method == 'kubernetes'
+    - homelabinfra_infra.kubernetes.nodes | default([]) | length > 0

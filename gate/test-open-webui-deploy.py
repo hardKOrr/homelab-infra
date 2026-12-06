@@ -47,8 +47,9 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     )
     cluster = task_named(tasks, "Open WebUI Kubernetes | Resolve the cluster and its API host")
     assert cluster["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/resolve-cluster.yml")
-    firewall = task_named(tasks, "Open WebUI Kubernetes | Open app network access through the cluster alias")
-    assert firewall["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/open-app-access.yml")
+    # Deploy opens the declared access; the role neither includes nor edits it.
+    assert "open-app-access" not in str(tasks)
+    assert "'firewall'" not in str(tasks)
     apply = task_named(tasks, "Open WebUI Kubernetes | Apply the workload manifest")
     assert apply["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/apply-manifest.yml")
     backup = task_named(tasks, "Open WebUI Kubernetes | Configure the shared application backup")
@@ -70,8 +71,9 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     assert "name: {{ instance }}-key" in manifest
 
     # This route must permit the pod's node address to reach the selected Ollama endpoint.
-    assert "upstream-ollama" in tasks[2]["ansible.builtin.set_fact"]["_open_webui_k8s_firewall_egress"]
-    assert "urlsplit" in tasks[2]["vars"]["_open_webui_ollama_host"]
+    egress = {e["name"]: e for e in defaults["firewall"]["egress"]}
+    assert egress["upstream-ollama"]["upstream"] == "upstreams.ollama"
+    assert egress["upstream-litellm"]["upstream"] == "upstreams.litellm"
 
 
 def open_webui_recovery_uploads_through_the_shared_client():

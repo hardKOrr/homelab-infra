@@ -5,22 +5,6 @@
 - name: Odoo Kubernetes | Ensure the owned namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 
-- name: Odoo Kubernetes | Add the registered database firewall destination
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ app_config | combine({'firewall': {
-           'egress': ((app_config.firewall | default({})).egress | default([])
-                      | rejectattr('name', 'equalto', 'odoo-database') | list)
-                     + [{'name': 'odoo-database', 'protocol': 'TCP',
-                         'port': app_config.app.database_port | string,
-                         'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-- name: Odoo Kubernetes | Open database and mail egress through the cluster node alias
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
-  vars:
-    firewall_sends_mail: true
-
 - name: Odoo | Assert the supported Community CRM baseline
   ansible.builtin.assert:
     that:

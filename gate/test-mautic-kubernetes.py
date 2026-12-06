@@ -79,9 +79,10 @@ def static_contract():
     assert any("restore-kubernetes.yml" in str(task) for task in restore_wrapper)
 
     assert defaults["backup"]["client"]["image"] == "buildpack-deps:bookworm-curl"
-    database_firewall = task_named(kubernetes_tasks, "Mautic Kubernetes | Add access to the named MariaDB backend")
-    assert "app_config.app.database_host" in str(database_firewall["ansible.builtin.set_fact"])
-    assert "app_config.app.database_port" in str(database_firewall["ansible.builtin.set_fact"])
+    assert "open-app-access" not in str(kubernetes_tasks)
+    assert {"name": "database", "protocol": "TCP", "destination_from": "database_host",
+            "port_from": "database_port"} in defaults["firewall"]["egress"]
+    assert defaults["firewall"]["sends_mail"] is True
 
 
 def rendered_workload():

@@ -104,13 +104,15 @@ class FakeOPNsense(ConfirmedFirewallAccount, http.server.BaseHTTPRequestHandler)
 
 
 def run(server, root, task, instance, firewall, extra_vars=None, databases=None,
-        *, expect_no_account=False):
+        *, expect_no_account=False, infra_extra=None, expect_failure=False):
     server.calls.clear()
-    infra = {"firewall-admin": ADMIN_CREDENTIAL, "databases": databases or {}, "firewall": {
+    infra = {"firewall-admin": ADMIN_CREDENTIAL, "databases": databases or {}, **(infra_extra or {}),
+             "firewall": {
         "provider": "opnsense", "host": f"http://127.0.0.1:{server.server_port}",
         "api_key": "fixture-key", "api_secret": "fixture-secret",
         "interfaces": [{"cidr": "198.51.100.0/24", "interface": "opt4"},
-                       {"cidr": "203.0.113.0/24", "interface": "opt8"}]}}
+                       {"cidr": "203.0.113.0/24", "interface": "opt8"}],
+        **((infra_extra or {}).get("firewall") or {})}}
     play = [{
         "hosts": "localhost", "gather_facts": False,
         "vars": {"homelabinfra_infra": infra, "wiring_app_name": instance,
@@ -123,6 +125,10 @@ def run(server, root, task, instance, firewall, extra_vars=None, databases=None,
     result = subprocess.run(
         [str(ansible), "-i", "localhost,", "-c", "local", str(path)],
         capture_output=True, text=True, check=False)
+    if expect_failure:
+        check(f"{instance} fails Deploy", result.returncode != 0, True)
+        server.failure_output = result.stdout
+        return [c for c in server.calls if not c.endswith("searchRule")]
     if result.returncode != 0:
         failures.append(f"{task} for {instance} failed:\n{result.stdout[-3000:]}")
     if expect_no_account:
@@ -406,6 +412,53 @@ def main():
         check("a backend egress opens to the registered backend only",
               (pg_rule.get("destination_net"), pg_rule.get("destination_port")),
               ("198.51.100.50", "6543"))
+        # `destination_from` / `port_from` read flat app values; `upstream` reads a registered
+        # app instance (host and port, else its url, else the entry's default port); an
+        # unselected upstream is dropped; `sequence_before_base` sits before the lowest block.
+        egress_firewall = {"egress": [
+            {"name": "db", "protocol": "TCP", "destination_from": "database_host",
+             "port_from": "database_port"},
+            {"name": "up-url", "protocol": "TCP", "upstream": "upstreams.a", "port": 11434},
+            {"name": "up-host", "protocol": "TCP", "upstream": "upstreams.b", "port": 4000},
+            {"name": "up-none", "protocol": "TCP", "upstream": "upstreams.c", "port": 1},
+            {"name": "nfs", "protocol": "TCP", "port": 2049, "destination_from": "nfs",
+             "sequence_before_base": True},
+            {"name": "fixed", "protocol": "TCP", "port": 22, "destination": "198.51.100.70",
+             "sequence": 7}]}
+        egress_app = {"database_host": "198.51.100.60", "database_port": 5432,
+                      "nfs": "198.51.100.61", "upstreams": {"a": "ola", "b": "llm", "c": ""}}
+        egress_infra = {
+            "apps": {"ola": {"url": "http://198.51.100.62/"},
+                     "llm": {"host": "198.51.100.63", "port": 4001}},
+            "firewall": {"base": {"enabled": True, "rules": [
+                {"action": "block", "sequence": 30}, {"action": "block", "sequence": 20},
+                {"action": "pass", "sequence": 5}]}}}
+        run(server, root, "firewall/open-app-access.yml", "egress-app", egress_firewall,
+            {"app_config": {"app": egress_app}}, infra_extra=egress_infra)
+        egress_rules = {r["description"].rsplit(" ", 1)[-1]: r
+                        for r in server.rules["filter"].values()
+                        if r.get("description", "").startswith("homelab-infra: egress-app egress ")}
+        got = {k: (r.get("destination_net"), r.get("destination_port"), r.get("sequence"))
+               for k, r in egress_rules.items()}
+        check("destination_from, port_from, upstream and the sequence keys resolve",
+              got, {"db": ("198.51.100.60", "5432", "1000"),
+                    "up-url": ("198.51.100.62", "11434", "1000"),
+                    "up-host": ("198.51.100.63", "4001", "1000"),
+                    "nfs": ("198.51.100.61", "2049", "19"),
+                    "fixed": ("198.51.100.70", "22", "7")})
+        check("an unselected upstream opens nothing", "up-none" in egress_rules, False)
+        before = dict(server.rules["filter"])
+        for name, firewall, app in (
+                ("empty app value", {"egress": [{"name": "db", "protocol": "TCP",
+                    "destination_from": "database_host", "port": 1}]}, {}),
+                ("unregistered upstream", {"egress": [{"name": "up", "protocol": "TCP",
+                    "upstream": "upstreams.a", "port": 1}]}, {"upstreams": {"a": "nowhere"}})):
+            check(f"{name}: no firewall change",
+                  run(server, root, "firewall/open-app-access.yml", "egress-bad", firewall,
+                      {"app_config": {"app": app}}, expect_failure=True), [])
+            check(f"{name}: failure names the entry",
+                  "egress-bad's egress" in server.failure_output, True)
+        check("failed resolution leaves the rules as they were", server.rules["filter"] == before, True)
         check("qBittorrent rerun changes nothing",
               run(server, root, wire, "qbittorrent", qbt_defaults["firewall"],
                   {"app_config": {"app": qbt_app}}), [])
