@@ -121,6 +121,13 @@
     - database_app_config.provider in ['mariadb', 'mysql']
     - _database_app_on_kubernetes | bool
 
+- name: Database target | Register the application password for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (homelabinfra_vault.apps | default({})).get(database_app_instance, {}).database_password
+         | default('', true) }}
+
 - name: Database target | Record the target and its matching client image
   vars:
     _server_version: >-
@@ -146,7 +153,7 @@
         {{ {'postgresql': 'docker.io/library/postgres:' ~ _server_version ~ '-alpine',
             'mariadb': 'docker.io/library/mariadb:' ~ _server_version,
             'mysql': 'docker.io/library/mysql:' ~ _server_version}[database_app_config.provider] }}
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database target | Assert the server version was read
   ansible.builtin.assert:

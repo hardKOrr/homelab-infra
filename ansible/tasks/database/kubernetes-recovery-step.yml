@@ -39,7 +39,7 @@
 #                DB_USER)
 #   secret_env   {ENV_NAME: key} read from the Job's credential Secret (DB_PASSWORD)
 #   secret_files [{key, path}] mounted from that Secret under /etc/recovery-credentials
-#   secret_data  the keys the caller adds to that Secret (no_log): the password and the
+#   secret_data  the keys the caller adds to that Secret (registered here): the password and the
 #                client script
 #   dump, load, inspect  shell bodies; never `set -x` — credentials are in the env
 #   describe     one line naming the database for operator messages
@@ -53,6 +53,15 @@
     fail_msg: >-
       kubernetes-recovery-step.yml needs a source (registered or namespace-mysql), the
       instance's merged config and the instance name.
+
+# The registered backend's password is registered by resolve-app-database.yml.
+- name: Database recovery step | Register the passed credentials for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ k8s_database_step_root_password | default('') }}"
+      - "{{ k8s_database_step_restored_password | default('') }}"
+      - "{{ k8s_database_step_config.app.database_password | default('') }}"
 
 - name: Database recovery step | Resolve the registered backend
   when: k8s_database_step_source == 'registered'
@@ -78,7 +87,7 @@
           describe: >-
             {{ database_app_target.provider }} database {{ database_app_target.name }} on
             {{ database_app_target.instance }}
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Resolve the in-namespace MySQL server
   when: k8s_database_step_source == 'namespace-mysql'
@@ -111,7 +120,7 @@
           describe: >-
             database {{ k8s_database_step_config.app.database.name }} on
             {{ k8s_database_step_instance }}-db
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Resolve the server in this namespace
   when: k8s_database_step_source == 'namespace-server'
@@ -150,7 +159,7 @@
             the whole {{ {'mariadb': 'MariaDB', 'mysql': 'MySQL', 'postgresql': 'PostgreSQL', 'redis': 'Redis', 'influxdb': 'InfluxDB'}[_kds_engine] }}
             server {{ k8s_database_step_instance }}
             ({{ {'postgresql': 'every database and role', 'redis': 'every key and ACL user', 'influxdb': 'every bucket, user and token'}.get(_kds_engine, 'every schema and grant') }})
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Require the database login
   ansible.builtin.assert:
@@ -200,7 +209,7 @@
       inspect: |
         echo "=== {{ _kds.describe }}, which a restore would replace ==="
         sh /etc/recovery-credentials/database-client.sh server-inspect
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Describe the step
   when: k8s_database_step_source != 'namespace-server'
@@ -242,4 +251,4 @@
       inspect: |
         echo "=== {{ _kds.describe | trim }}, which a restore would replace ==="
         sh /etc/recovery-credentials/database-client.sh inspect
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

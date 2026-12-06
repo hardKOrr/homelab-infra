@@ -43,4 +43,3 @@
     != ['1', _database_backend.client_hosts | default([]) | length | string]
     or _database_existing_password | length == 0
     or _database_credential_action == 'rotate'
-  no_log: true  # Holds credentials that are not registered for masking yet.

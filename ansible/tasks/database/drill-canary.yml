@@ -129,12 +129,18 @@
       ECHO grant:lab-drill-canary:
       ACL DRYRUN lab-drill-canary GET lab-drill-canary
 
+- name: Database canary | Register the Redis password for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}"
+  when: drill_database_engine == 'redis'
+
 # Redis takes AUTH as the first stdin line, so the password never reaches an argv.
 - name: Database canary | Resolve the Redis password
   ansible.builtin.set_fact:
     _dbc_auth: >-
       AUTH {{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: drill_database_engine == 'redis'
 
 - name: Database canary | Run the action
