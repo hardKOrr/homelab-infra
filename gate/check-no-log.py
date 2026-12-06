@@ -21,6 +21,8 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent
 PLAIN = {"assert", "fail", "debug", "stat", "file", "wait_for", "find", "ping"}  # named in messages only
 NESTED = ("block", "rescue", "always", "tasks", "pre_tasks", "post_tasks", "handlers")
+UNMASKABLE = re.compile(r"^unmaskable:\s*\S")
+REGISTERED = re.compile(r"^registered after:\s*\S")
 LITERAL_TRUE = re.compile(r"^\s*no_log:\s*(true|True|yes)\s*(#\s*(?P<reason>\S.*))?$")
 
 
@@ -36,7 +38,7 @@ def module(keys: dict) -> str | None:
 def walk(node, lines: list[str], path: Path, problems: list[str], counts: dict) -> None:
     if not isinstance(node, yaml.SequenceNode):
         return
-    for item in node.value:
+    for index, item in enumerate(node.value):
         if not isinstance(item, yaml.MappingNode):
             continue
         keys = {k.value: (k, v) for k, v in item.value}
@@ -51,12 +53,37 @@ def walk(node, lines: list[str], path: Path, problems: list[str], counts: dict) 
         if not match:
             continue
         counts["hidden"] += 1
-        if not match.group("reason"):
-            rel = path.relative_to(REPO) if path.is_relative_to(REPO) else path
-            problems.append(f"{rel}:{line_no + 1}: {name} hides its failure; remove no_log "
-                            "(the callback masks known secrets; register others with "
-                            "tasks/register-secret.yml), or say on that line why masking "
-                            "does not cover it")
+        rel = path.relative_to(REPO) if path.is_relative_to(REPO) else path
+        where = f"{rel}:{line_no + 1}: {name}"
+        reason = (match.group("reason") or "").strip()
+        if UNMASKABLE.match(reason):
+            continue
+        if REGISTERED.match(reason):
+            following = node.value[index + 1] if index + 1 < len(node.value) else None
+            if not registers(following):
+                problems.append(f"{where} says `registered after:` but the next task does not "
+                                "include register-secret.yml")
+            continue
+        problems.append(f"{where} hides its failure; remove no_log (the callback masks known "
+                        "secrets; register others with tasks/register-secret.yml), or end the "
+                        "line with `# unmaskable: <form>` or `# registered after: <what>` "
+                        "followed by a register-secret.yml include")
+
+
+def registers(task) -> bool:
+    """True when the task is an include or import of a register-secret.yml file."""
+    if not isinstance(task, yaml.MappingNode):
+        return False
+    for key, value in task.value:
+        if not key.value.rsplit(".", 1)[-1].startswith(("include_tasks", "import_tasks")):
+            continue
+        target = value.value if isinstance(value, yaml.ScalarNode) else ""
+        if isinstance(value, yaml.MappingNode):
+            target = " ".join(v.value for k, v in value.value
+                              if k.value == "file" and isinstance(v, yaml.ScalarNode))
+        if target.strip().endswith("register-secret.yml"):
+            return True
+    return False
 
 
 def check(paths: list[Path]) -> tuple[list[str], int]:

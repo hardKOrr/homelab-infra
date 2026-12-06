@@ -265,8 +265,10 @@ Stage backup sources and restore targets outside `/tmp`, beside the data they re
 - Literal `no_log: true` is allowed only where masking cannot recognise the printed value
   (a secret inside a larger string that is then encoded, a whole-file slurp) or where the
   task runs before its secret can be registered (the task that first mints or reads it).
-  It carries a comment on the same line saying why; `gate/check-no-log.py` refuses it
-  otherwise, on a task of any module.
+  It carries a comment on the same line, `# unmaskable: <form>` or `# registered after:
+  <what is first read or minted>`, and the second form is followed by a task that includes
+  `register-secret.yml`. `gate/check-no-log.py` refuses any other literal, on a task of any
+  module.
 - Preserve sibling keys when updating shared `homelabinfra_*` mappings. Follow
   `vars/CONTRACT.md` for merge and namespace rules.
 - Treat `config/.generated/facts.yml` as generated topology, not a secret store.
