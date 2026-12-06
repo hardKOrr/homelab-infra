@@ -170,8 +170,8 @@ def static_contract():
     assert "methods" not in defaults["firewall"]  # database egress opens for every hosting method
     assert defaults["routing"]["monitor_path"] == "/api/healthz"
     prepare = yaml.safe_load((repo / "ansible/roles/forgejo/tasks/deploy-prepare.yml").read_text())
-    assert prepare[0]["ansible.builtin.set_fact"]["firewall_inbound_ports"] == {
-        "forgejo-ssh": "{{ app_config.app.ssh_port }}"}
+    ports = str(prepare[0]["ansible.builtin.set_fact"]["firewall_inbound_ports"])
+    assert "app_config.app.ssh_port" in ports and "app_config.app.ssh_node_port" in ports
     record = yaml.safe_load((repo / "ansible/roles/forgejo/tasks/deploy-record.yml").read_text())
     endpoint_task = next(
         task for task in record
