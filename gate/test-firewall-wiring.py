@@ -420,16 +420,19 @@ def main():
              "port_from": "database_port"},
             {"name": "up-url", "protocol": "TCP", "upstream": "upstreams.a", "port": 11434},
             {"name": "up-host", "protocol": "TCP", "upstream": "upstreams.b", "port": 4000},
+            {"name": "up-lit", "protocol": "TCP", "upstream": "upstreams.d", "port": 4000},
             {"name": "up-none", "protocol": "TCP", "upstream": "upstreams.c", "port": 1},
             {"name": "nfs", "protocol": "TCP", "port": 2049, "destination_from": "nfs",
              "sequence_before_base": True},
             {"name": "fixed", "protocol": "TCP", "port": 22, "destination": "198.51.100.70",
              "sequence": 7}]}
         egress_app = {"database_host": "198.51.100.60", "database_port": 5432,
-                      "nfs": "198.51.100.61", "upstreams": {"a": "ola", "b": "llm", "c": ""}}
+                      "nfs": "198.51.100.61", "upstreams": {"a": "ola", "b": "llm", "c": "", "d": "lit"}}
         egress_infra = {
             "apps": {"ola": {"url": "http://198.51.100.62/"},
-                     "llm": {"host": "198.51.100.63", "port": 4001}},
+                     "llm": {"host": "198.51.100.63", "port": 4001},
+                     "lit": {"host": "https://litellm.example.invalid", "port": 443,
+                             "url": "https://litellm.example.invalid"}},
             "firewall": {"base": {"enabled": True, "rules": [
                 {"action": "block", "sequence": 30}, {"action": "block", "sequence": 20},
                 {"action": "pass", "sequence": 5}]}}}
@@ -444,6 +447,7 @@ def main():
               got, {"db": ("198.51.100.60", "5432", "1000"),
                     "up-url": ("198.51.100.62", "11434", "1000"),
                     "up-host": ("198.51.100.63", "4001", "1000"),
+                    "up-lit": ("litellm.example.invalid", "443", "1000"),
                     "nfs": ("198.51.100.61", "2049", "19"),
                     "fixed": ("198.51.100.70", "22", "7")})
         check("an unselected upstream opens nothing", "up-none" in egress_rules, False)

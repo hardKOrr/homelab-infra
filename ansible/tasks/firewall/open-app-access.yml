@@ -106,9 +106,10 @@
       {%-     set name = val(e.upstream) | trim -%}
       {%-     if name | length > 0 -%}
       {%-       set found = _fw_apps.get(name, {}) -%}
-      {%-       set url = found.url | default('', true) -%}
-      {%-       set host = found.host | default('', true) or (url | urlsplit('hostname') or '') -%}
-      {%-       set port = (found.port | default(0, true) | int) or (url | urlsplit('port') or 0) | int
+      {%-       set endpoint = found.url | default(found.host | default('', true), true) -%}
+      {%-       set host = (endpoint | urlsplit('hostname'))
+                           or (endpoint | regex_replace('^https?://', '') | regex_replace(':[0-9]+(/.*)?$', '')) -%}
+      {%-       set port = (found.port | default(0, true) | int) or (endpoint | urlsplit('port') or 0) | int
                            or (e.port | default(0) | int) -%}
       {%-       set rule = rule | combine({'upstream_instance': name, 'destination': host,
                     'port': (port | string) if port else ''}) -%}
