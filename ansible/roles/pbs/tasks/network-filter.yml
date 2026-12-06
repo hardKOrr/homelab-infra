@@ -1,0 +1,18 @@
+---
+# Apply the PBS network filter to an existing PBS guest (the reused native guest, or a
+# dedicated Docker stack host). Inputs: pbs_filter_vmid, pbs_filter_node, pbs_filter_type
+# (qemu | lxc), pbs_filter_address, pbs_filter_stack_tags (Docker only).
+# A new native VM gets the same policy from vm-clone.yml before its first start.
+
+- name: PBS network filter | Resolve the policy
+  ansible.builtin.import_tasks: network-filter-rules.yml
+
+- name: PBS network filter | Reconcile the guest firewall
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/reconcile-guest-firewall.yml
+  vars:
+    guest_fw_node: "{{ pbs_filter_node }}"
+    guest_fw_vmid: "{{ pbs_filter_vmid }}"
+    guest_fw_type: "{{ pbs_filter_type | default('qemu') }}"
+    guest_fw_address: "{{ pbs_filter_address }}"
+    guest_fw_rules: "{{ pbs_network_filter.rules }}"
+  when: pbs_network_filter.rules is defined

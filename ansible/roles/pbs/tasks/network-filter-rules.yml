@@ -1,0 +1,78 @@
+---
+# Hook of the shared guest firewall (tasks/proxmox/reconcile-guest-firewall.yml): resolve
+# whether the PBS guest takes the network filter and, if so, its rule list. Sets
+# `pbs_network_filter` to {rules: [...]} or to {} when the filter does not apply.
+#
+# It applies on the `native` method, and on a Docker stack host that carries no other
+# application (`pbs_filter_stack_guest` names that host's tags). Kubernetes and a shared
+# stack host never get it: README.md explains why.
+#
+# Allowed sources, resolvers and operator addresses come from facts and config only.
+# The monitor checks PBS through the reverse proxy's public URL, which the proxy rule covers.
+
+- name: PBS network filter | Decide whether it applies
+  ansible.builtin.set_fact:
+    _pbs_filter_applies: >-
+      {{ (app_config.network_filter.enabled | default(true) | bool)
+         and (app_config.hosting.method | default('native') == 'native'
+              or (app_config.hosting.method | default('native') == 'docker'
+                  and (pbs_filter_stack_tags | default([]))
+                      | select('match', '^_[A-Za-z0-9]')
+                      | reject('equalto', '_' ~ instance) | list | length == 0)) }}
+
+- name: PBS network filter | Resolve the rule list
+  ansible.builtin.set_fact:
+    pbs_network_filter: "{{ {'rules': _pbs_filter_rules} if _pbs_filter_applies | bool else {} }}"
+  vars:
+    _pbs_fw_url_host: "^[A-Za-z][A-Za-z0-9+.-]*://|[:/].*$"
+    _pbs_fw_infra: "{{ homelabinfra_infra | default({}) }}"
+    _pbs_fw_nodes: "{{ (homelabinfra_config.proxmox.nodes | default({})).values() | list }}"
+    _pbs_fw_runner: >-
+      {{ [(_pbs_fw_infra.runner | default({})).host | default('') | regex_replace(_pbs_fw_url_host, '')]
+         | select | list }}
+    _pbs_fw_proxy: >-
+      {{ [(_pbs_fw_infra.reverse_proxy | default({})).host | default('') | regex_replace(_pbs_fw_url_host, '')]
+         | select | list }}
+    _pbs_fw_k8s: >-
+      {{ (_pbs_fw_infra.kubernetes | default({})).nodes | default([])
+         | map(attribute='ip_address') | list }}
+    _pbs_fw_operators: "{{ app_config.network_filter.operator_addresses | default([]) }}"
+    _pbs_fw_resolvers: >-
+      {{ (network_effective | default({})).dns_servers
+         | default((homelabinfra_instance | default({})).network.dns_servers | default([])) }}
+    _pbs_fw_api_sources: "{{ (_pbs_fw_nodes + _pbs_fw_runner + _pbs_fw_proxy + _pbs_fw_k8s) | unique | join(',') }}"
+    _pbs_fw_admin_sources: "{{ (_pbs_fw_runner + _pbs_fw_operators) | unique | join(',') }}"
+    _pbs_fw_resolvers_text: "{{ _pbs_fw_resolvers | unique | join(',') }}"
+    _pbs_fw_c: "homelab-infra: pbs "
+    _pbs_filter_rules: >-
+      {{ [{'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '8007',
+           'source': _pbs_fw_api_sources, 'comment': _pbs_fw_c ~ 'api'},
+          {'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '22,8007',
+           'source': _pbs_fw_admin_sources, 'comment': _pbs_fw_c ~ 'admin'},
+          {'type': 'out', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '53',
+           'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'dns-tcp'},
+          {'type': 'out', 'action': 'ACCEPT', 'proto': 'udp', 'dport': '53',
+           'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'dns-udp'},
+          {'type': 'out', 'action': 'ACCEPT', 'proto': 'udp', 'dport': '123',
+           'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'ntp'},
+          {'type': 'out', 'action': 'ACCEPT', 'proto': 'icmp',
+           'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'icmp'},
+          {'type': 'out', 'action': 'DROP',
+           'dest': '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,127.0.0.0/8',
+           'comment': _pbs_fw_c ~ 'no-private-v4'},
+          {'type': 'out', 'action': 'DROP', 'dest': 'fc00::/7,fe80::/10,::1/128',
+           'comment': _pbs_fw_c ~ 'no-private-v6'},
+          {'type': 'out', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '80,443',
+           'comment': _pbs_fw_c ~ 'updates'}] }}
+
+- name: PBS network filter | Require a resolver for the outbound rules
+  ansible.builtin.assert:
+    that: _pbs_fw_resolvers_check | length > 0
+    fail_msg: >-
+      The PBS network filter needs the guest's network to name DNS servers (dns_servers in
+      config/proxmox.yml). No guest firewall was changed.
+  vars:
+    _pbs_fw_resolvers_check: >-
+      {{ (network_effective | default({})).dns_servers
+         | default((homelabinfra_instance | default({})).network.dns_servers | default([])) }}
+  when: _pbs_filter_applies | bool
