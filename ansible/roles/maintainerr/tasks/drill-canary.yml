@@ -29,8 +29,16 @@
     headers: "{{ drill_app_headers }}"
   register: _mtc_read
   changed_when: false
-  no_log: true  # the settings carry the Plex token and the API key
+  no_log: true  # registered after: the settings return the stored Plex token and API keys; the next task registers them
   loop: [settings, rules]
+
+- name: Maintainerr drill canary | Register the stored credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _mtc_read.results[0].json | default({}) | dict2items
+         | selectattr('key', 'search', 'token|api_?key|password|secret')
+         | map(attribute='value') | select('string') | list }}
 
 - name: Maintainerr drill canary | Keep what the instance holds
   ansible.builtin.set_fact:
@@ -87,7 +95,7 @@
         status_code: [200, 201, 400, 500]
       register: _mtc_connect
       changed_when: true
-      no_log: true  # the first item carries the Plex token
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - path: settings/plex/token
           method: POST
@@ -177,8 +185,17 @@
     headers: "{{ drill_app_headers }}"
   register: _mtc_now
   changed_when: false
-  no_log: true  # the settings carry the Plex token and the API key
+  no_log: true  # registered after: the settings return the stored Plex token and API keys; the next task registers them
   loop: [settings, rules]
+  when: drill_canary_action in ['create', 'verify']
+
+- name: Maintainerr drill canary | Register the stored credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _mtc_now.results[0].json | default({}) | dict2items
+         | selectattr('key', 'search', 'token|api_?key|password|secret')
+         | map(attribute='value') | select('string') | list }}
   when: drill_canary_action in ['create', 'verify']
 
 - name: Maintainerr drill canary | Require the inactive do-nothing rule group and the cron
