@@ -113,7 +113,7 @@
           ~ (_forgejo_runner_token | hash('sha256')) ~ ':'
           ~ (app_config.app.runner_name | hash('sha256')) ~ ':'
           ~ (app_config.app.labels | hash('sha256'))) | hash('sha256') }}
-  no_log: true  # the saved runner identity holds credentials read here, so they are unknown to masking until the task after this one registers them
+  no_log: true  # registered after: the saved runner identity holds credentials read here, so they are unknown to masking until the task after this one registers them
 
 - name: Forgejo Runner | Register the saved runner credentials for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

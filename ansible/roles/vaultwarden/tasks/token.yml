@@ -20,7 +20,7 @@
           | map('regex_replace', "^ADMIN_TOKEN=|'", '')
           | first | default(''))
          if _vw_env_current.content is defined else '' }}
-  no_log: true  # the hash is read from the file here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the hash is read from the file here, so it is unknown to masking until the next task registers it
 
 - name: Register the existing admin token hash for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -51,7 +51,7 @@
   when:
     - _admin_token_plain | length == 0
     - _existing_admin_hash | length == 0
-  no_log: true  # the token is generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the token is generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the admin token for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -140,7 +140,7 @@
       {{ (_argon2.stdout | trim)
          if _admin_token_plain | length > 0 and not (vaultwarden_kubernetes | bool)
          else _existing_admin_hash }}
-  no_log: true  # the hash is derived here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the hash is derived here, so it is unknown to masking until the next task registers it
 
 - name: Register the admin token hash for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

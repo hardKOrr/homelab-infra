@@ -39,7 +39,7 @@
     _odoo_admin_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true  # the password is generated here, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the password is generated here, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

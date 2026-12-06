@@ -189,7 +189,7 @@
   when:
     - _dmx_arl | length == 0
     - _dmx_arl_file.stat.exists
-  no_log: true  # the ARL is read here, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the ARL is read here, so it is unknown to masking until the task after this one registers it
 
 - name: Deemix | Register the Deezer ARL for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

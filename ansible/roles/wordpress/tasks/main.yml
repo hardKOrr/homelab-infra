@@ -44,7 +44,7 @@
     _wordpress_admin_password: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the password may be generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the administrator password for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

@@ -52,7 +52,7 @@
     _sab_vault_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true) }}
-  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key is read from the file here, so it is unknown to masking until the next task registers it
 
 - name: Register the API key for masking
   ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml

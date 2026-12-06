@@ -101,7 +101,7 @@
       {{ _pbs_recorded_secret
          if _pbs_token_usable | bool
          else ((_pbs_token_create.stdout | regex_replace('^\s*Result:\s*', '')) | from_json).value }}
-  no_log: true  # the token secret is parsed from the generate-token output here, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the token secret is parsed from the generate-token output here, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

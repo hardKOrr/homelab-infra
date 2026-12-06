@@ -75,7 +75,7 @@
     _qbt_login_accepted: >-
       {{ (_qbt_login.status | default(0) | int) == 204
          or ((_qbt_login.content | default('') | trim) == 'Ok.') }}
-  no_log: true  # sets the session cookie, which is registered by the next task
+  no_log: true  # registered after: sets the session cookie, which is registered by the next task
 
 - name: Register the session cookie for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

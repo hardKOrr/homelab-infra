@@ -29,7 +29,7 @@
           | regex_search('(?m)^[ \t]*api_key[ \t]*=[ \t]*(\S+)[ \t]*$', '\1')
           | default([], true) | join(''))
          | default(_sab_api_key, true) }}
-  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key is read from the file here, so it is unknown to masking until the next task registers it
 
 - name: Register the key in force for masking
   ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml

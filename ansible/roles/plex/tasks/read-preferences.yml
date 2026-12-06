@@ -44,7 +44,7 @@
     _plex_prefs_text: >-
       {{ _plex_prefs_exec.stdout if app_config.hosting.method | default('docker') == 'kubernetes'
          else _plex_prefs_slurp.content | b64decode }}
-  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the file holds the Plex server token, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

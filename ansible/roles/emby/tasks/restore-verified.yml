@@ -52,7 +52,7 @@
     status_code: [200, 401]
   register: _emby_restore_auth
   changed_when: false
-  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
 
 - name: Emby restore | Register the access token for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

@@ -10,7 +10,7 @@
   ansible.builtin.set_fact:
     _bazarr_api_key: >-
       {{ ((_bazarr_config.content | b64decode | from_yaml).auth | default({})).apikey | default('') }}
-  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the key is read here, so it is unknown to masking until the task after this one registers it
 
 - name: Bazarr | Register the API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

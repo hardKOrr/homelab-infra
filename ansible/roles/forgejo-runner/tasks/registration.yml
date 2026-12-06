@@ -18,7 +18,7 @@
     - app_config.app.registration_scope | default('admin') == 'admin'
     - _forgejo_runner_admin_token | length > 0
   changed_when: false
-  no_log: true  # the response carries a registration token minted by this request, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the response carries a registration token minted by this request, so it is unknown to masking until the task after this one registers it
 
 - name: Forgejo Runner | Register the registration token for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

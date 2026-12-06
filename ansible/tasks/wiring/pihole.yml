@@ -69,7 +69,7 @@
         status_code: [200, 401, 404]
       register: _ph_auth
       changed_when: false
-      no_log: true  # the result holds the new session SID, unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the result holds the new session SID, unknown to masking until the task after this one registers it
 
     - name: Wire Pihole | Register the new secret for masking
       ansible.builtin.include_tasks: ../register-secret.yml

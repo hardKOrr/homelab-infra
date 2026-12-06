@@ -60,7 +60,7 @@
     # PBS sends plain text on authentication failures.
     _pbs_exec_status: "{{ _pbs_call_exec.stdout_lines | last | default('0') | int }}"
     _pbs_exec_lines: "{{ _pbs_call_exec.stdout_lines[:-1] }}"
-  no_log: true  # the answer can hold a login ticket PBS mints, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the answer can hold a login ticket PBS mints, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

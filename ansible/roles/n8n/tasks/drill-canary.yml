@@ -84,7 +84,7 @@
         status_code: [200, 400]
       register: _n8n_setup
       changed_when: true
-      no_log: true  # the response carries a session minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries a session minted by this request, so it is unknown to masking until the task after this one registers it
 
     - name: Register the new secret for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -115,7 +115,7 @@
         status_code: [200, 400, 401]
       register: _n8n_login
       changed_when: false
-      no_log: true  # the response carries a session minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries a session minted by this request, so it is unknown to masking until the task after this one registers it
 
     - name: Register the new secret for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -223,7 +223,7 @@
         headers: "{{ _n8n_headers }}"
       register: _n8n_read
       changed_when: false
-      no_log: true  # the response holds the decrypted canary credential, which lives only in n8n, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response holds the decrypted canary credential, which lives only in n8n, so it is unknown to masking until the task after this one registers it
       loop:
         - "credentials/{{ _n8n_credentials[0] }}?includeData=true"
         - "workflows/{{ _n8n_workflows[0] }}"

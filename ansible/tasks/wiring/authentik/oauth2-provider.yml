@@ -134,7 +134,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_detail
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      no_log: true  # registered after: the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Register the client secret for masking
       ansible.builtin.include_tasks: ../../register-secret.yml

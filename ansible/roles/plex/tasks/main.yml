@@ -27,7 +27,7 @@
     src: "{{ _plex_preferences }}"
   register: _plex_preferences_contents
   when: _plex_preferences_stat.stat.exists
-  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the file holds the Plex server token, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -135,7 +135,7 @@
   retries: "{{ plex_http_retries }}"
   delay: "{{ plex_http_delay }}"
   changed_when: false
-  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the file holds the Plex server token, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

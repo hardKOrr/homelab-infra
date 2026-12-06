@@ -16,7 +16,7 @@
 - name: OPNsense | Collect the bootstrap password hashes
   ansible.builtin.set_fact:
     _opn_boot_hashes: "{{ dict(_opn_hash_results.results | map(attribute='item.key') | zip(_opn_hash_results.results | map(attribute='stdout'))) }}"
-  no_log: true  # the hashes are fresh values masking does not know yet, so the task after this one registers them
+  no_log: true  # registered after: the hashes are fresh values masking does not know yet, so the task after this one registers them
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

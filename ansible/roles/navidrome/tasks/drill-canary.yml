@@ -81,7 +81,7 @@
         status_code: [200, 401]
       register: _nd_canary_login
       changed_when: false
-      no_log: true  # the responses carry session tokens minted by these requests, so they are unknown to masking until the task after this one registers them
+      no_log: true  # registered after: the responses carry session tokens minted by these requests, so they are unknown to masking until the task after this one registers them
       loop:
         - {username: "{{ _nd_owner.username | default('') }}", password: "{{ _nd_owner.password | default('') }}"}
         - {username: "{{ _nd_canary }}", password: "{{ _nd_canary_password }}"}
@@ -167,7 +167,7 @@
             body: {username: "{{ _nd_canary }}", password: "{{ _nd_canary_password }}"}
           register: _nd_canary_user_login
           changed_when: false
-          no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+          no_log: true  # registered after: the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
 
         - name: Register the new secret for masking
           ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

@@ -56,7 +56,7 @@
         status_code: 200
       register: _npm_login
       when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
-      no_log: true  # the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
 
     - name: Unwire Nginx | Register the new secret for masking
       ansible.builtin.include_tasks: ../register-secret.yml

@@ -5,7 +5,7 @@
   ansible.builtin.slurp:
     src: "{{ plex_state_path }}/Preferences.xml"
   register: _plex_restored_preferences
-  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the file holds the Plex server token, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
