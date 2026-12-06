@@ -69,6 +69,15 @@ def extracted(value: object, result: dict[str, str] | None = None) -> dict[str, 
     return result
 
 
+def reason(target: Path, exc: Exception) -> str:
+    """Say why a file could not be read without quoting it: a YAML error's snippet can hold a secret."""
+    if isinstance(exc, yaml.YAMLError):
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        return f"{target}: not valid YAML{where}"
+    return f"{target}: {exc}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     action = parser.add_mutually_exclusive_group()
@@ -77,9 +86,13 @@ def main() -> int:
     args = parser.parse_args()
     if args.sanitize:
         target = Path(args.sanitize)
-        data = yaml.safe_load(target.read_text()) or {}
-        target.write_text(yaml.safe_dump(sanitized(data), sort_keys=False))
-        return 0
+        try:
+            data = yaml.safe_load(target.read_text()) or {}
+            target.write_text(yaml.safe_dump(sanitized(data), sort_keys=False))
+            return 0
+        except (OSError, yaml.YAMLError) as exc:
+            print(f"cannot sanitize {reason(target, exc)}", file=sys.stderr)
+            return 2
     if args.extract:
         target = Path(args.extract)
         try:
@@ -87,7 +100,7 @@ def main() -> int:
             json.dump(extracted(data), sys.stdout, separators=(",", ":"))
             return 0
         except (OSError, ValueError, yaml.YAMLError) as exc:
-            print(f"cannot extract secret fields from {target}: {exc}", file=sys.stderr)
+            print(f"cannot extract secret fields from {reason(target, exc)}", file=sys.stderr)
             return 2
     data = json.load(sys.stdin)
     found = paths(data)

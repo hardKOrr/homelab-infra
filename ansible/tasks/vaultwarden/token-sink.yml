@@ -72,7 +72,7 @@
     src: "{{ vaultwarden_token_sink }}"
   register: _vw_sink_content
   failed_when: false
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: true  # unmaskable: a whole-file slurp; its base64 encodes the token inside the env line
   delegate_to: localhost
   become: false
 
@@ -87,4 +87,9 @@
           | map('trim')
           | list | last | default(''))
          if _vw_sink_content.content is defined else '' }}
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: true  # registered after: the first plain read of the stored token; the next task registers it
+
+- name: Token sink | Register the stored token for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ vaultwarden_token_stored }}"
