@@ -17,7 +17,7 @@
       {{ drill_app_headers | combine({'Authorization': 'Basic ' ~
            ((app_config.app.admin_user | default('admin')) ~ ':'
             ~ observability_stored.admin_password) | b64encode}) }}
-  no_log: true  # the Basic value encodes username:password, which masking does not derive from the password alone, so the task after this one registers it
+  no_log: true  # registered after: the Basic value encodes username:password, which masking does not derive from the password alone, so the task after this one registers it
 
 - name: Register the Basic-auth header for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

@@ -65,7 +65,24 @@
         follow_redirects: all
         status_code: [200, 303]
       register: _vault_admin_login
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      # Reported below once the session cookie is registered, so a refusal names its status.
+      failed_when: false
+      no_log: true  # registered after: receives the admin session cookie; the next task registers it
+
+    - name: Register the admin session cookie for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values:
+          - "{{ _vault_admin_login.cookies_string | default('') }}"
+          - "{{ (_vault_admin_login.cookies | default({})).values() | list }}"
+
+    - name: Report a refused admin login
+      ansible.builtin.fail:
+        msg: >-
+          The Vaultwarden admin facility at {{ _vault_public_url }}/admin refused the
+          admin token (status {{ _vault_admin_login.status | default('none') }}):
+          {{ _vault_admin_login.msg | default('') }}
+      when: _vault_admin_login.status | default(-1) not in [200, 303]
 
     - name: Invite the exact enrollment identities
       ansible.builtin.uri:
@@ -87,7 +104,7 @@
       loop:
         - "{{ _vault_owner_email }}"
         - "{{ _vault_automation_email }}"
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Never generated here. A password only this job user could read would leave the owner
     # locked out once cutover deletes the Seed copy; bootstrap-rundeck.sh is the one place
@@ -97,12 +114,17 @@
         src: "{{ _vault_accounts_file }}"
       register: _vault_accounts_raw
       failed_when: false
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: true  # unmaskable: a whole-file slurp; its base64 encodes the passwords inside the JSON document
 
     - name: Resolve the staged master passwords
       ansible.builtin.set_fact:
         _vault_passwords: "{{ _vault_accounts_raw.content | default('e30=') | b64decode | from_json }}"
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: true  # registered after: the first plain read of the master passwords; the next task registers them
+
+    - name: Register the staged master passwords for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _vault_passwords }}"
 
     - name: Assert both master passwords are staged
       ansible.builtin.assert:
@@ -127,11 +149,27 @@
         VAULTWARDEN_AUTOMATION_PASSWORD: "{{ _vault_passwords.VAULTWARDEN_AUTOMATION_PASSWORD }}"
       register: _vault_enrolled
       changed_when: "'registered' in _vault_enrolled.stderr or 'created' in _vault_enrolled.stderr or 'invited' in _vault_enrolled.stderr"
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      # Reported below once the API key is registered, so a failure prints its cause.
+      failed_when: false
+      no_log: true  # registered after: receives the automation API key; the next task registers it
+
+    - name: Register the automation API key for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_vault_enrolled.stdout | from_json).client_secret
+             if _vault_enrolled.rc == 0 and _vault_enrolled.stdout | length > 0 else '' }}
 
     - name: Report enrollment progress
       ansible.builtin.debug:
         msg: "{{ _vault_enrolled.stderr_lines }}"
+
+    - name: Fail when enrollment did not finish
+      ansible.builtin.fail:
+        msg: >-
+          vaultwarden-enroll.py exited {{ _vault_enrolled.rc }}; its progress above ends
+          at the step that failed.
+      when: _vault_enrolled.rc != 0
 
     - name: Assert the Rundeck API is available for staging
       ansible.builtin.assert:
@@ -150,7 +188,7 @@
         status_code: [200, 404]
       loop: [client-id, client-secret, master-password]
       register: _vault_ks_existing
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # Create-only: a re-run writes nothing. Rundeck never returns a stored password's
     # contents, so an existing entry cannot be compared; if one is wrong, delete it in Key
@@ -173,7 +211,9 @@
            | list }}
       vars:
         _vault_api_key: "{{ _vault_enrolled.stdout | from_json }}"
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      loop_control:
+        label: "{{ item.0 }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report the next step
       ansible.builtin.debug:

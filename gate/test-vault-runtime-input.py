@@ -106,7 +106,10 @@ def main():
             assert templar.template(load_task["ansible.builtin.set_fact"]["homelabinfra_vault"]) == live_vault
         with patch.dict("os.environ", {"HOMELABINFRA_VAULT_FILE": ""}):
             assert templar.template(load_task["ansible.builtin.set_fact"]["homelabinfra_vault"]) == {}
-    assert reconcile_task["no_log"] is True
+    # The child gets only the snapshot path, never the contract, and its own homelab
+    # callback masks its output, so the task shows a failed reconciliation's cause.
+    assert set(reconcile_task["environment"]) == {"ANSIBLE_CONFIG", "HOMELABINFRA_VAULT_FILE"}
+    assert "no_log" not in reconcile_task
     print("Vault runtime stdin and snapshot input checks passed")
 
 

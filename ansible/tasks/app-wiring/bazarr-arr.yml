@@ -44,7 +44,23 @@
         timeout: 15
       register: _mw_settings
       changed_when: false
-      no_log: true  # the settings hold Bazarr's stored keys, which may differ from any key masking knows
+      failed_when: false
+      no_log: true  # registered after: the settings return Bazarr's stored keys and passwords; the next task registers them
+
+    - name: Bazarr | Register the stored keys for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_mw_settings.json | default({})).values() | select('mapping') | map('dict2items') | flatten
+             | selectattr('key', 'search', '(?i)api_?key|password|token|secret')
+             | map(attribute='value') | select('string') | list }}
+
+    - name: Bazarr | Require the settings
+      ansible.builtin.fail:
+        msg: >-
+          {{ _mw_connection }}: Bazarr answered {{ _mw_api }} with HTTP
+          {{ _mw_settings.status | default('none') }} {{ _mw_settings.msg | default('') }}
+      when: _mw_settings.status | default(0) != 200
 
     - name: Bazarr | Build the wanted connection
       ansible.builtin.set_fact:

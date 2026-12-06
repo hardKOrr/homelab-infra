@@ -36,7 +36,7 @@
       register: _forgejo_token_minted
       failed_when: false
       changed_when: true
-      no_log: true  # the response carries an API token minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries an API token minted by this request, so it is unknown to masking until the task after this one registers it
 
     - name: Forgejo | Register the minted API token for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

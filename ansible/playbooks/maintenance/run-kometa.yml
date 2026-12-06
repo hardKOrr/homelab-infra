@@ -34,7 +34,12 @@
       ansible.builtin.set_fact:
         _kometa_config_document: >-
           {{ app_config.app.config_yml | from_yaml }}
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: true  # registered after: the parsed YAML holds the operator's API keys as separate values; the next task registers them
+
+    - name: Register the Kometa configuration's values for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _kometa_config_document }}"
 
     - name: Require a configured Plex endpoint and token
       ansible.builtin.assert:
@@ -59,7 +64,7 @@
       register: _kometa_plex_endpoint
       failed_when: false
       changed_when: false
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report configured Plex endpoint status
       ansible.builtin.debug:

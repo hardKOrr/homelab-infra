@@ -14,7 +14,23 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_list
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      failed_when: false
+      no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
+
+    - name: Wire Authentik | Register the client secret in the existing list for masking
+      ansible.builtin.include_tasks: ../../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_ak_oauth_list.json | default({})).results | default([]) | selectattr('client_secret', 'defined') | map(attribute='client_secret') | list }}
+
+    - name: Wire Authentik | Require Authentik to accept the request in the existing list
+      ansible.builtin.fail:
+        msg: >-
+          Authentik answered the OAuth2 provider request for '{{ wiring_app_name }}'
+          in the existing list with HTTP {{ _ak_oauth_list.status | default('none') }} {{ _ak_oauth_list.msg | default('') }}
+      when:
+        - not (_ak_oauth_list.skipped | default(false))
+        - _ak_oauth_list.status | default(0) != 200
 
     - name: Wire Authentik | Select existing OAuth2 provider
       ansible.builtin.set_fact:
@@ -26,7 +42,7 @@
           {{ (_ak_oauth_list.json.results | default([]))
              | selectattr('name', 'equalto', wiring_app_name)
              | list | first | default({}) }}
-      no_log: true  # the provider objects it selects hold client_secret
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Reject duplicate OAuth2 providers
       ansible.builtin.assert:
@@ -79,7 +95,24 @@
       register: _ak_oauth_create
       when: _ak_oauth.pk is not defined
       changed_when: _ak_oauth.pk is not defined
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      failed_when: false
+      no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
+
+    - name: Wire Authentik | Register the client secret on create for masking
+      ansible.builtin.include_tasks: ../../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_ak_oauth_create.json | default({})).client_secret | default('') }}
+      when: _ak_oauth.pk is not defined
+
+    - name: Wire Authentik | Require Authentik to accept the request on create
+      ansible.builtin.fail:
+        msg: >-
+          Authentik answered the OAuth2 provider request for '{{ wiring_app_name }}'
+          on create with HTTP {{ _ak_oauth_create.status | default('none') }} {{ _ak_oauth_create.msg | default('') }}
+      when:
+        - not (_ak_oauth_create.skipped | default(false))
+        - _ak_oauth_create.status | default(0) != 201
 
     - name: Wire Authentik | Update drifted OAuth2 provider
       ansible.builtin.uri:
@@ -95,7 +128,25 @@
           _ak_oauth.client_type | default('') != 'confidential'
           or _ak_oauth.redirect_uris | default([]) != _ak_oauth_payload.redirect_uris
       changed_when: true
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      register: _ak_oauth_update
+      failed_when: false
+      no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
+
+    - name: Wire Authentik | Register the client secret on update for masking
+      ansible.builtin.include_tasks: ../../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_ak_oauth_update.json | default({})).client_secret | default('') }}
+      when: _ak_oauth_update is not skipped
+
+    - name: Wire Authentik | Require Authentik to accept the request on update
+      ansible.builtin.fail:
+        msg: >-
+          Authentik answered the OAuth2 provider request for '{{ wiring_app_name }}'
+          on update with HTTP {{ _ak_oauth_update.status | default('none') }} {{ _ak_oauth_update.msg | default('') }}
+      when:
+        - not (_ak_oauth_update.skipped | default(false))
+        - _ak_oauth_update.status | default(0) != 200
 
     - name: Wire Authentik | Read OAuth2 providers after reconciliation
       ansible.builtin.uri:
@@ -104,7 +155,23 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_verify
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      failed_when: false
+      no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
+
+    - name: Wire Authentik | Register the client secret after reconciliation for masking
+      ansible.builtin.include_tasks: ../../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ (_ak_oauth_verify.json | default({})).results | default([]) | selectattr('client_secret', 'defined') | map(attribute='client_secret') | list }}
+
+    - name: Wire Authentik | Require Authentik to accept the request after reconciliation
+      ansible.builtin.fail:
+        msg: >-
+          Authentik answered the OAuth2 provider request for '{{ wiring_app_name }}'
+          after reconciliation with HTTP {{ _ak_oauth_verify.status | default('none') }} {{ _ak_oauth_verify.msg | default('') }}
+      when:
+        - not (_ak_oauth_verify.skipped | default(false))
+        - _ak_oauth_verify.status | default(0) != 200
 
     - name: Wire Authentik | Assert exactly one OAuth2 provider is active
       ansible.builtin.assert:
@@ -134,7 +201,7 @@
         headers: "{{ _ak_headers }}"
         status_code: 200
       register: _ak_oauth_detail
-      no_log: true  # the result can hold the provider's client_secret, unknown to masking until it is registered below
+      no_log: true  # registered after: the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Register the client secret for masking
       ansible.builtin.include_tasks: ../../register-secret.yml

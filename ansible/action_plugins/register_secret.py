@@ -9,19 +9,31 @@ process forked, and sends each value as one datagram; the callback drains them b
 prints anything. Nothing is written to disk, so a cancelled run leaves no copy behind.
 The result carries only a count.
 
+`shaped` takes authored configuration (mappings and lists) and adds only the values under
+credential-shaped keys, as scripts/secret-shape.py names them, so masking the file does
+not blank its ordinary words and numbers. A key that ends in a descriptor (DESCRIPTOR,
+such as `api_token_name` or `api_key_env`) names or locates a credential rather than
+holding one, and only string values count.
+
 Under any other stdout callback there is no channel and nothing masks output, so the
 task registers nothing and says so.
 """
 
+import importlib.util
 import os
+import re
 import socket
 import stat
+from pathlib import Path
 
 from ansible.plugins.action import ActionBase
 
 CHANNEL_ENV = "HOMELABINFRA_MASK_CHANNEL"
 # Matches _CHANNEL_MAX in callback_plugins/homelab.py.
 CHANNEL_MAX = 65536
+DESCRIPTOR = re.compile(
+    r"_(name|names|id|env|field|fields|path|file|dir|url|host|port|user|username|provider|"
+    r"enabled|type|length|ttl|expires)$", re.I)
 
 
 def channel_fd():
@@ -35,6 +47,28 @@ def channel_fd():
     except OSError:
         return None
     return int(fd)
+
+
+def secret_key():
+    """secret_key() from scripts/secret-shape.py, the one home of the credential key rule."""
+    path = Path(__file__).resolve().parent.parent / "scripts" / "secret-shape.py"
+    spec = importlib.util.spec_from_file_location("homelab_secret_shape", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.secret_key
+
+
+def shaped_leaves(value, is_secret):
+    """The leaves of `value` that sit under a credential-shaped mapping key."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if is_secret(key) and not DESCRIPTOR.search(str(key)):
+                yield from leaves(item)
+            else:
+                yield from shaped_leaves(item, is_secret)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from shaped_leaves(item, is_secret)
 
 
 def leaves(value):
@@ -64,6 +98,9 @@ class ActionModule(ActionBase):
         flat = []
         for item in values:
             flat.extend(leaves(item) if isinstance(item, (dict, list, tuple)) else [item])
+        shaped = self._task.args.get("shaped")
+        if shaped:
+            flat.extend(shaped_leaves(shaped, secret_key()))
         values = [str(value) for value in flat if value is not None and str(value)]
 
         fd = channel_fd()

@@ -7,7 +7,8 @@
 #
 # Inputs:
 #   database_backend_instance  the backend instance (its namespace is app-<instance>)
-#   database_backend_sql       the statements, on stdin; may hold credentials
+#   database_backend_sql       the statements, on stdin; may hold credentials the caller
+#                              has already registered through ../register-secret.yml
 #
 # Leaves the caller's `k8s_namespace` as it was (resolve-backend-namespace.yml).
 #
@@ -39,11 +40,11 @@
     stdin: "{{ database_backend_sql }}"
   delegate_to: "{{ k8s_api_host }}"
   become: true
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   changed_when: false
   register: _database_backend_sql_result
 
 - name: Backend SQL | Return the output
   ansible.builtin.set_fact:
     database_backend_stdout: "{{ _database_backend_sql_result.stdout }}"
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

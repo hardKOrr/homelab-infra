@@ -23,7 +23,7 @@
     _litellm_salt_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).salt_key
          | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
-  no_log: true  # the values may be generated here, so they are unknown to masking until the task after this one registers them
+  no_log: true  # registered after: the values may be generated here, so they are unknown to masking until the task after this one registers them
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -60,14 +60,19 @@
       provider key with the Store Secret job; it must not be added to config/apps.
   loop: "{{ app_config.app.credentials | default({}) | dict2items }}"
 
+# Only model names reach the result, so an inline key is never printed.
 - name: LiteLLM | Reject inline provider credentials
   ansible.builtin.assert:
-    that: item.litellm_params.api_key is not defined
+    that: _litellm_inline_key_models | length == 0
     fail_msg: >-
-      Model {{ item.model_name }} contains an inline api_key. Provider credentials must
-      use api_key_env and a hidden Vaultwarden field; they are never accepted in config/apps.
-  loop: "{{ app_config.app.models | default([]) }}"
-  no_log: true  # loop items may hold an inline api_key
+      Model(s) {{ _litellm_inline_key_models | join(', ') }} contain an inline api_key. Provider
+      credentials must use api_key_env and a hidden Vaultwarden field; they are never
+      accepted in config/apps.
+  vars:
+    _litellm_inline_key_models: >-
+      {{ app_config.app.models | default([])
+         | selectattr('litellm_params.api_key', 'defined')
+         | map(attribute='model_name') | list }}
 
 - name: LiteLLM | Require model credential references to be declared
   ansible.builtin.assert:

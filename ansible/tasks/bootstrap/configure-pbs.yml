@@ -274,6 +274,13 @@
     # PBS webhook headers are `name=<header>,value=<base64>` entries. The Ntfy
     # publish token goes here because Ntfy is closed by default (slice 401); an
     # Ntfy predating that has no token and the header is omitted entirely.
+    # Masking covers the token and its own encodings, not base64 of the header it is part of.
+    - name: PBS | Register the encoded Ntfy authorization header for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ ('Bearer ' ~ homelabinfra_infra.notifications.token) | b64encode }}"
+      when: homelabinfra_infra.notifications.token | default('') | length > 0
+
     - name: PBS | Create Ntfy webhook notification target
       ansible.builtin.uri:
         url: "{{ _pbs_url }}/config/notifications/endpoints/webhook"
@@ -294,7 +301,7 @@
         validate_certs: false
       vars:
         _ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
-      no_log: true  # body holds base64 of "Bearer <token>", an encoding masking does not cover
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: >-
         _pbs_webhooks.json.data
         | map(attribute='name') | list

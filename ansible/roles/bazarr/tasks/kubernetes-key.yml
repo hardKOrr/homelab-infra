@@ -19,18 +19,18 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true  # the file holds the key, so it is unknown to masking until the registration below
+  no_log: true  # registered after: cat prints config.yaml with the API key; the next task registers it
+
+- name: Bazarr | Register the API key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ ((_bazarr_k8s_config.stdout | from_yaml).auth | default({})).apikey | default('') }}
 
 - name: Bazarr Kubernetes | Extract and verify the API key
   ansible.builtin.set_fact:
     _bazarr_api_key: >-
       {{ ((_bazarr_k8s_config.stdout | from_yaml).auth | default({})).apikey | default('') }}
-  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
-
-- name: Bazarr | Register the API key for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: "{{ _bazarr_api_key }}"
 
 - name: Bazarr Kubernetes | Assert Bazarr generated an API key
   ansible.builtin.assert:

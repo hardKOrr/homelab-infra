@@ -30,15 +30,27 @@
     path: "{{ forgejo_app_ini }}"
   register: _forgejo_app_ini
 
+- name: Forgejo | Mint a new install's secret key
+  ansible.builtin.set_fact:
+    _forgejo_new_secret_key: "{{ lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits') }}"
+  when: not _forgejo_app_ini.stat.exists
+  no_log: true  # registered after: the key is minted here; the next task registers it
+
+- name: Forgejo | Register the new secret key for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _forgejo_new_secret_key }}"
+  when: not _forgejo_app_ini.stat.exists
+
 - name: Forgejo | Seed a new install's secret key
   community.general.ini_file:
     path: "{{ forgejo_app_ini }}"
     section: security
     option: SECRET_KEY
-    value: "{{ lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits') }}"
+    value: "{{ _forgejo_new_secret_key }}"
     create: true
     owner: "{{ forgejo_data_owner }}"
     group: "{{ forgejo_data_owner }}"
     mode: "0640"
   when: not _forgejo_app_ini.stat.exists
-  no_log: true  # the key is generated inside this task, so it cannot be registered before the task runs
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

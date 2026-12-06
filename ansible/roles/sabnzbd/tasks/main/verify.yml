@@ -16,7 +16,7 @@
   retries: "{{ sabnzbd_ini_retries }}"
   delay: "{{ sabnzbd_ini_delay }}"
   failed_when: false
-  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of sabnzbd.ini in base64
   when: app_config.hosting.method in ['docker', 'native']
 
 - name: Resolve the key that is in force
@@ -29,7 +29,7 @@
           | regex_search('(?m)^[ \t]*api_key[ \t]*=[ \t]*(\S+)[ \t]*$', '\1')
           | default([], true) | join(''))
          | default(_sab_api_key, true) }}
-  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key is read from the file here, so it is unknown to masking until the next task registers it
 
 - name: Register the key in force for masking
   ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml

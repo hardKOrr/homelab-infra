@@ -100,7 +100,7 @@
     src: "{{ observability_env_file }}"
   register: _observability_env_current
   failed_when: false
-  no_log: true  # the file content holds secrets masking does not know yet, so the task after this one registers it
+  no_log: true  # registered after: the file content holds secrets masking does not know yet, so the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -115,7 +115,7 @@
               | select('match', '^[A-Z_]+=')
               | map('split', '=', 1))
          if _observability_env_current.content is defined else {} }}
-  no_log: true  # the parsed values are separate secrets masking does not know yet, so the task after this one registers them
+  no_log: true  # registered after: the parsed values are separate secrets masking does not know yet, so the task after this one registers them
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -130,7 +130,7 @@
          | default(_observability_env_existing.GF_ADMIN_PASSWORD
                    | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true),
                    true) }}
-  no_log: true  # the password is generated here, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the password is generated here, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

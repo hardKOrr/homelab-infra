@@ -86,7 +86,7 @@
   register: _plex_k8s_existing
   failed_when: false
   changed_when: false
-  no_log: true  # the file holds the Plex server token, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the file holds the Plex server token, so masking does not know it until the task after this one registers it
   when: _plex_k8s_running.rc == 0
 
 - name: Register the new secret for masking

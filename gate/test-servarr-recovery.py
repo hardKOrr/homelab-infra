@@ -64,7 +64,11 @@ def main():
     replaced = yaml.safe_load((repo / "ansible/roles/servarr/tasks/restore-replaced.yml").read_text())
     rollback = yaml.safe_load((repo / "ansible/roles/servarr/tasks/restore-rollback.yml").read_text())
     # The rollback owner is root; the fixture keeps the production content and destination.
+    # The fixture playbook sits outside the role, so the registration include gets its full path.
     for task in rollback:
+        if "ansible.builtin.include_tasks" in task:
+            task["ansible.builtin.include_tasks"] = str(repo / "ansible/tasks/register-secret.yml")
+            continue
         for key in ["owner", "group"]:
             task["ansible.builtin.copy"].pop(key)
     hook = yaml.safe_load((repo / "ansible/roles/servarr/tasks/backup-quiesced.yml").read_text())

@@ -15,7 +15,7 @@
   become: true
   register: _wg_peer_generated
   changed_when: true
-  no_log: true  # the result is the generated private key, which masking cannot know until the next task registers it
+  no_log: true  # registered after: the result is the generated private key, which masking cannot know until the next task registers it
   when: (_wg_secret_fields['peer_' ~ _wg_peer.name ~ '_private_key'] | default('')) | length == 0
 
 - name: Register the generated peer private key for masking

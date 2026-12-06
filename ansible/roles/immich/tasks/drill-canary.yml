@@ -47,7 +47,7 @@
              else {'email': 'drill-owner@' ~ instance ~ '.invalid',
                    'password': lookup('ansible.builtin.password', '/dev/null', length=32,
                                       chars=['ascii_letters', 'digits'])} }}
-      no_log: true  # the password may be generated here, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the password may be generated here, so it is unknown to masking until the task after this one registers it
 
     - name: Register the new secret for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -97,7 +97,7 @@
         status_code: [200, 201, 400, 401]
       register: _im_login
       changed_when: false
-      no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
 
     - name: Register the new secret for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

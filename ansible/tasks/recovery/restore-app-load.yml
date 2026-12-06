@@ -52,7 +52,7 @@
   ansible.builtin.set_fact:
     _target_config: "{{ _instance_config }}"
     _ra_target_config_exists: "{{ _load_config_instance_exists }}"
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Load infrastructure facts
   ansible.builtin.include_vars:
@@ -118,7 +118,12 @@
              app_config.get('app', {}).get('database', {}).get('instance', ''), {}).port | default(0)
          } }}
 
+- name: Register the source n8n recovery key for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ app_config.app.encryption_key | default('') }}"
+
 - name: Resolve source n8n recovery key without exposing it in evidence
   ansible.builtin.set_fact:
     restore_source_encryption_key: "{{ app_config.app.encryption_key | default('') }}"
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

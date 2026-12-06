@@ -40,6 +40,29 @@ FAILING = {
     msg: done
   no_log: yes
 """,
+    "other reason": """- name: Call the API
+  ansible.builtin.uri:
+    url: http://demo
+  no_log: true  # placeholder
+""",
+    "empty unmaskable": """- name: Call the API
+  ansible.builtin.uri:
+    url: http://demo
+  no_log: true  # unmaskable:
+""",
+    "registered after without include": """- name: Read the token
+  ansible.builtin.slurp:
+    src: /etc/token
+  no_log: true  # registered after: the token is first read here
+- name: Next
+  ansible.builtin.debug:
+    msg: done
+""",
+    "registered after at list end": """- name: Read the token
+  ansible.builtin.slurp:
+    src: /etc/token
+  no_log: true  # registered after: the token is first read here
+""",
 }
 
 PASSING = """- name: Require a value
@@ -49,7 +72,7 @@ PASSING = """- name: Require a value
   ansible.builtin.assert:
     that: item.port > 0
   loop: "{{ clients }}"
-  no_log: true  # loop items carry the client password
+  no_log: true  # unmaskable: loop items hold the client password inside a larger string
 - name: Conditional
   ansible.builtin.assert:
     that: true
@@ -57,7 +80,13 @@ PASSING = """- name: Require a value
 - name: Call the API
   ansible.builtin.command:
     argv: [demo, "{{ token }}"]
-  no_log: true  # base64 of the bearer token is not masked
+  no_log: true  # unmaskable: base64 of the bearer token inside a header
+- name: Read the token
+  ansible.builtin.slurp:
+    src: /etc/token
+  no_log: true  # registered after: the token is first read here
+- name: Register the token
+  ansible.builtin.include_tasks: ../tasks/register-secret.yml
 """
 
 
@@ -73,10 +102,10 @@ def main() -> int:
     for label, text in FAILING.items():
         result = run(text)
         assert result.returncode == 1, (label, result.stdout, result.stderr)
-        assert "hides its failure" in result.stderr, (label, result.stderr)
+        assert "hides its failure" in result.stderr or "register-secret.yml" in result.stderr, (label, result.stderr)
     result = run(PASSING)
     assert result.returncode == 0, result.stderr
-    assert "2 literal" in result.stdout and "0 without a reason" in result.stdout, result.stdout
+    assert "3 literal" in result.stdout and "0 without a reason" in result.stdout, result.stdout
     result = subprocess.run([sys.executable, str(CHECK)], capture_output=True, text=True,
                             check=False, cwd=REPO)
     assert result.returncode == 0, result.stderr

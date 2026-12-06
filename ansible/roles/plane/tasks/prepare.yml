@@ -48,7 +48,7 @@
     _plane_object_storage_secret_key: >-
       {{ (homelabinfra_vault.apps | default({})).get(instance, {}).object_storage_secret_key
          | default(lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits'), true) }}
-  no_log: true  # the secret is generated here, so masking does not know it until the task after this one registers it
+  no_log: true  # registered after: the secret is generated here, so masking does not know it until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

@@ -150,12 +150,26 @@
       password: "{{ _actual_budget_server_password }}"
     status_code: 200
   register: _actual_budget_native_login
-  failed_when: >-
-    _actual_budget_native_login.status | default(0) != 200
-    or _actual_budget_native_login.json.status | default('') != 'ok'
-    or _actual_budget_native_login.json.data.token | default('') | length == 0
+  failed_when: false
   changed_when: false
-  no_log: true  # the response carries a session token minted by this request
+  no_log: true  # registered after: the response carries a session token this request mints; the next task registers it
+
+- name: Actual Budget | Register the login session token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (_actual_budget_native_login.json | default({})).data.token | default('') }}"
+
+- name: Actual Budget | Require the provisioned native login to succeed
+  ansible.builtin.fail:
+    msg: >-
+      Actual Budget refused the provisioned password: HTTP
+      {{ _actual_budget_native_login.status | default('none') }}, status
+      {{ (_actual_budget_native_login.json | default({})).status | default('none') }}
+      {{ _actual_budget_native_login.msg | default('') }}
+  when: >-
+    _actual_budget_native_login.status | default(0) != 200
+    or (_actual_budget_native_login.json | default({})).status | default('') != 'ok'
+    or ((_actual_budget_native_login.json | default({})).data | default({})).token | default('') | length == 0
 
 - name: Actual Budget | Record native password initialization
   ansible.builtin.copy:

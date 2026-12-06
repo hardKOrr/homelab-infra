@@ -103,6 +103,16 @@
           {{ instance }} refused its own API key (HTTP {{ _jsc_read.results | map(attribute='status') | list }}
           for users and settings): it has no owner.
 
+    - name: Jellyseerr drill canary | Mint the user's password
+      ansible.builtin.set_fact:
+        _jsc_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}"
+      no_log: true  # registered after: the password is minted here; the next task registers it
+
+    - name: Jellyseerr drill canary | Register the user's password for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _jsc_password }}"
+
     - name: Jellyseerr drill canary | Write the user and the title
       delegate_to: "{{ drill_app_delegate }}"
       ansible.builtin.uri:
@@ -114,13 +124,13 @@
         status_code: [200, 201, 400, 409, 500]
       register: _jsc_write
       changed_when: true
-      no_log: true  # the user's body carries its generated password
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
       loop:
         - path: user
           body:
             email: "{{ _jsc_email }}"
             username: "{{ _jsc_canary }}"
-            password: "{{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}"
+            password: "{{ _jsc_password }}"
           skip: "{{ _jsc_read.results[0].json.results | selectattr('email', 'equalto', _jsc_email) | list | length > 0 }}"
         - path: settings/main
           body: {applicationTitle: "{{ _jsc_title }}"}

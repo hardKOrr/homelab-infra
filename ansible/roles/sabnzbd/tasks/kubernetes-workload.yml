@@ -16,7 +16,7 @@
          | default(lookup('password', '/dev/null length=32 chars=ascii_lowercase,digits'), true) }}
     _sab_k8s_whitelist: >-
       {{ app_config.app.host_whitelist | default([sabnzbd_fqdn, instance], true) }}
-  no_log: true  # the key may be generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key may be generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

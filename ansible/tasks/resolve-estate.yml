@@ -206,4 +206,4 @@
     - _estate_selected | length > 0
     - _estate_selected in _estate_domains
     - _estate_authored_mail | length > 0
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

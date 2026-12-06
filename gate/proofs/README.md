@@ -18,4 +18,4 @@ not such a file inside this directory. A proof finds the repository root with
 
 Per-app folders (each holds that app's migration proofs): `actual-budget/`, `bazarr/`, `bookstack/`, `comfyui/`, `deemix/`, `flaresolverr/`, `forgejo/`, `frigate/`, `hi-events/`, `home-assistant/`, `homepage/`, `immich/`, `influxdb/`, `jellyseerr/`, `karakeep/`, `kometa/`, `lidarr/`, `maintainerr/`, `mariadb/`, `mixpost/`, `mysql/`, `n8n/`, `navidrome/`, `ntfy/`, `observability/`, `odoo/`, `ollama/`, `open-webui/`, `pbs/`, `plane/`, `postgresql/`, `prowlarr/`, `qbittorrent/`, `radarr/`, `redis/`, `sabnzbd/`, `searxng/`, `servarr/`, `slskd/`, `tautulli/`, `unpackerr/`, `uptime-kuma/`, `vaultwarden/`, `wireguard/`.
 
-The `no-log/` proof checks failed HTTP requests with credentials.
+The `no-log/` proof checks failed HTTP requests with credentials; the `no-log-reasons/` proofs check that each hidden task gives an allowed reason.

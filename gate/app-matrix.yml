@@ -94,8 +94,8 @@ authentik:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/database/resolve-app-database.yml
     - tasks/register-secret.yml
+    - tasks/database/resolve-app-database.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -113,8 +113,8 @@ authentik:
     - tasks/database/deploy-consumer.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
-    - tasks/database/resolve-app-database.yml
     - tasks/register-secret.yml
+    - tasks/database/resolve-app-database.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml

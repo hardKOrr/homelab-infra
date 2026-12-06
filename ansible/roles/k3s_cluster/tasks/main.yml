@@ -195,7 +195,7 @@
     src: "{{ k3s_server_token_path }}"
   register: _k3s_token_raw
   when: _k3s_is_founder
-  no_log: true  # the result holds the join token in base64, which masking cannot match until the task after this one registers it
+  no_log: true  # registered after: the result holds the join token in base64, which masking cannot match until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

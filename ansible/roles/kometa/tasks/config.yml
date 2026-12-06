@@ -19,7 +19,7 @@
 - name: Kometa | Validate the configuration is YAML
   ansible.builtin.set_fact:
     _kometa_config_document: "{{ _kometa_config_yml | from_yaml }}"
-  no_log: true  # the parsed YAML holds the operator's API keys as separate values, so they are unknown to masking until the task after this one registers them
+  no_log: true  # registered after: the parsed YAML holds the operator's API keys as separate values, so they are unknown to masking until the task after this one registers them
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -42,7 +42,7 @@
   ansible.builtin.set_fact:
     _kometa_collections_document: "{{ _kometa_collections_yml | from_yaml }}"
   when: _kometa_collections_yml | length > 0
-  no_log: true  # the parsed YAML may hold keys as separate values, so they are unknown to masking until the task after this one registers them
+  no_log: true  # registered after: the parsed YAML may hold keys as separate values, so they are unknown to masking until the task after this one registers them
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

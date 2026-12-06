@@ -32,7 +32,7 @@
     status_code: [200, 401, 422]
   register: _he_login
   changed_when: false
-  no_log: true  # the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
 
 - name: Register the new secret for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -93,7 +93,7 @@
           password: "{{ _he_owner.password }}"
       register: _he_login_new
       changed_when: false
-      no_log: true  # the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries a session token minted by this request, so it is unknown to masking until the task after this one registers it
 
     - name: Register the new secret for masking
       ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

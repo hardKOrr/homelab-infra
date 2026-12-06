@@ -75,7 +75,7 @@
   ansible.builtin.set_fact:
     _slskd_soulseek_username: "{{ app_config.app.slsk_username | default('', true) }}"
     _slskd_soulseek_password: "{{ app_config.app.slsk_password | default('', true) }}"
-  no_log: true  # the credentials are read from config here, so they are unknown to masking until the next task registers them
+  no_log: true  # registered after: the credentials are read from config here, so they are unknown to masking until the next task registers them
 
 - name: Register the Soulseek credentials for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -109,7 +109,7 @@
     _slskd_vault_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true) }}
-  no_log: true  # the key may be generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key may be generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -131,7 +131,7 @@
     _slskd_vault_web_password: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).web_password
          | default('', true) }}
-  no_log: true  # the password may be generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the password may be generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the web UI password for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

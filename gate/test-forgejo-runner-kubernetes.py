@@ -23,7 +23,9 @@ def includes(tasks, target):
 
 def check_saved_file_framing():
     """Run the in-pod reader on populated and missing files and parse it as the role does."""
-    read, expose = read_yaml(ROLE / "tasks/registration-files-kubernetes.yml")[1:3]
+    tasks = {task["name"]: task for task in read_yaml(ROLE / "tasks/registration-files-kubernetes.yml")}
+    read = tasks["Forgejo Runner | Read the saved registration files from the pod"]
+    expose = tasks["Forgejo Runner | Expose the saved files in the same shape as a host read"]
     command = read["ansible.builtin.command"]
     assert command["strip_empty_ends"] is False
     assert "strip_empty_ends" not in read

@@ -4,7 +4,7 @@
   ansible.builtin.slurp:
     src: "{{ recovery_swap_stage }}/data/sabnzbd.ini"
   register: _sabnzbd_config
-  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of the archived sabnzbd.ini in base64
 
 - name: SABnzbd restore | Extract the archived API key
   ansible.builtin.set_fact:
@@ -12,7 +12,7 @@
       {{ (_sabnzbd_config.content | b64decode
           | regex_search('(?m)^[ \t]*api_key[ \t]*=[ \t]*(\S+)[ \t]*$', '\1')
           | default([], true) | join('')) }}
-  no_log: true  # the key is read from the file here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the key is read from the file here, so it is unknown to masking until the next task registers it
 
 - name: Register the archived API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

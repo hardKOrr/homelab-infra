@@ -46,7 +46,7 @@
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true)
          | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_lowercase,digits'), true) }}
-  no_log: true  # the key may be generated here, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the key may be generated here, so it is unknown to masking until the task after this one registers it
 
 - name: Servarr | Register the API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

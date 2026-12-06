@@ -51,7 +51,7 @@
       {{ _ak_dir_passwords | default({})
          | combine({item: lookup('password', '/dev/null length=28 chars=ascii_letters,digits')}) }}
   loop: "{{ _ak_dir_password_targets | map(attribute='username') | list }}"
-  no_log: true  # the passwords are generated here, so they are unknown to masking until the task after this one registers them
+  no_log: true  # registered after: the passwords are generated here, so they are unknown to masking until the task after this one registers them
 
 - name: Directory | Register the generated passwords for masking
   ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml

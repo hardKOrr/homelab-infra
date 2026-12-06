@@ -60,7 +60,7 @@
           team_id: "{{ (_llm_canary_team.json | default(_llm_canary_teams[0] | default({}))).team_id }}"
       register: _llm_canary_new_key
       changed_when: true
-      no_log: true  # the response carries the key minted by this request, so it is unknown to masking until the task after this one registers it
+      no_log: true  # registered after: the response carries the key minted by this request, so it is unknown to masking until the task after this one registers it
       when: _llm_canary_keys | length == 0
 
     - name: Register the new secret for masking

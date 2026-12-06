@@ -10,7 +10,7 @@
       {{ ((homelabinfra_vault.media | default({}))[app_config.app.plex_instance | default('plex', true)] | default({})).token | default('', true) }}
     _tautulli_api_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true  # the API key may be generated here, so it is unknown to masking until the next task registers it
+  no_log: true  # registered after: the API key may be generated here, so it is unknown to masking until the next task registers it
 
 - name: Register the Plex token and API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

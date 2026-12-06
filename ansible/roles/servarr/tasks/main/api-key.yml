@@ -13,7 +13,7 @@
     src: "{{ app_config.app.config_path }}/config.xml"
   register: _servarr_config_existing
   failed_when: false
-  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of config.xml in base64
 
 # Three sources, in the order of what the app actually answers to.
 #
@@ -42,7 +42,7 @@
     _servarr_vault_key: >-
       {{ ((homelabinfra_vault.media | default({}))[instance] | default({})).api_key
          | default('', true) }}
-  no_log: true  # the key is generated or read here, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the key is generated or read here, so it is unknown to masking until the task after this one registers it
 
 - name: Servarr | Register the API key for masking
   ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml

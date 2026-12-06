@@ -35,7 +35,7 @@
         MediaBrowser Client="homelab-infra-drill", Device="lab-drill",
         DeviceId="lab-drill-{{ instance }}", Version="1.0.0"
   changed_when: false
-  no_log: true  # the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the response carries an access token minted by this request, so it is unknown to masking until the task after this one registers it
 
 - name: Emby drill canary | Register the access token for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

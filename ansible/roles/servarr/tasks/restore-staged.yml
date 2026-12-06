@@ -22,14 +22,14 @@
   ansible.builtin.slurp:
     src: "{{ recovery_swap_stage }}/data/config.xml"
   register: _servarr_restored_config
-  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of the restored config.xml in base64
 
 - name: Servarr restore | Resolve the restored API key
   ansible.builtin.set_fact:
     _servarr_restored_key: >-
       {{ (_servarr_restored_config.content | b64decode
           | regex_search('<ApiKey>([^<]+)</ApiKey>', '\1') | default([], true) | join('')) }}
-  no_log: true  # the key is read here, so it is unknown to masking until the task after this one registers it
+  no_log: true  # registered after: the key is read here, so it is unknown to masking until the task after this one registers it
 
 - name: Servarr | Register the API key for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
@@ -50,7 +50,7 @@
       ansible.builtin.slurp:
         src: "{{ servarr_project_dir }}/docker-compose.yml"
       register: _servarr_restore_compose
-      no_log: true  # the result is the whole Compose file in base64, which masking cannot match
+      no_log: true  # unmaskable: whole-file slurp of the Compose key overrides in base64
 
     - name: Servarr restore | Resolve the Compose override names
       ansible.builtin.set_fact:

@@ -70,7 +70,20 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: true  # registered after: the first read of the refreshed items; the next task registers their hidden field values
+  when:
+    - recovery_destination_resolved == 'new'
+    - _ra_overwrite | bool
+
+# The startup contract already masks the items as the run began; this covers every
+# credential the child provisioning run wrote since.
+- name: Register the refreshed items' hidden field values for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _ra_refreshed_vault_items.stdout | from_json | map(attribute='fields', default=[])
+         | reject('none') | flatten(levels=1) | selectattr('type', 'equalto', 1)
+         | map(attribute='value') | list }}
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -87,7 +100,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: true  # unmaskable: the whole item listing travels base64-encoded on stdin
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -98,7 +111,7 @@
     homelabinfra_infra: >-
       {{ homelabinfra_infra
          | combine(_ra_refreshed_vault_runtime.stdout | from_json, recursive=True) }}
-  no_log: true  # Holds credentials that are not registered for masking yet.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -120,7 +133,7 @@
     restore_target_config: >-
       {{ restore_target_config
          | combine({'backup': {'datastore': _ra_backup_datastore}}, recursive=True) }}
-  no_log: true  # Copies the refreshed config before its credentials are registered.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
@@ -141,7 +154,7 @@
       {{ restore_target_config
          | combine({'stack': _stack_resolution_name}, recursive=True)
          if restore_target_config.stack is defined else restore_target_config }}
-  no_log: true  # Copies the refreshed config before its credentials are registered.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
   when:
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool

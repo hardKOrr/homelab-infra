@@ -1,6 +1,14 @@
 ---
 # restore-swap.yml rollback hook: the original config is back, so Compose gets its original
 # key overrides back before the original starts.
+- name: Servarr | Register the original Compose key overrides for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _servarr_restore_compose.content | b64decode
+         | regex_findall('(?m)^\s*- [A-Z]+__(?:AUTH__)?APIKEY=(.*)$') }}
+  when: _servarr_restore_runtime == 'docker'
+
 - name: Servarr restore | Put the original Compose key overrides back
   when: _servarr_restore_runtime == 'docker'
   ansible.builtin.copy:
@@ -9,4 +17,5 @@
     owner: root
     group: root
     mode: "0640"
-  no_log: true  # the content is a whole Compose file whose key overrides were never registered
+  diff: false
+  no_log: "{{ servarr_no_log | default(true) }}"
