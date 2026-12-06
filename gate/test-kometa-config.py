@@ -195,7 +195,7 @@ def test_on_demand_playbook_runs_the_deployed_kometa_cronjob():
         "{{ _kometa_config_document.plex.token }}"
     )
     assert endpoint["delegate_to"] == "{{ k8s_api_host }}"
-    assert endpoint["no_log"] is True
+    assert endpoint["no_log"] == NO_LOG
     assert endpoint["register"] == "_kometa_plex_endpoint"
     assert endpoint["failed_when"] is False
     assert "loop" not in endpoint

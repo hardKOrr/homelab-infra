@@ -14,6 +14,8 @@ read the artifact identifier from backup and restore logs. Otherwise the drill
 reports "no recovery point newer than the backup" after a successful backup.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
+Authored configuration registered by key shape masks its credential-shaped values and
+leaves descriptor fields such as `api_token_name` readable.
 A credential used as a mapping key, in a result or a structured diff, must stay masked
 after YAML quotes it.
 A value the channel reader has received but not yet installed must still be masked.
@@ -262,6 +264,11 @@ OVERLAP = [
 # (about 70 small ones): the callback must drain them while the task is still sending.
 BATCH_SECRETS = [f"fixture-batch-{index:04d}-Kd8" for index in range(300)]
 NESTED_SECRET = "fixture-nested-Pw3"
+# register_secret_shaped: only values under credential-shaped keys, and not a descriptor.
+SHAPED_SECRET = "fixture-shaped-Tq7"
+SHAPED_PLAIN = "fixture-shaped-name"
+SHAPED_CONFIG = {"proxmox": {"api_token_secret": SHAPED_SECRET, "api_token_name": SHAPED_PLAIN,
+                             "host": "fixture-shaped-host"}}
 BATCH = [
     {
         "name": "A registration batch larger than the channel queue",
@@ -277,6 +284,15 @@ BATCH = [
             {
                 "name": "Print the last value of the batch",
                 "ansible.builtin.debug": {"msg": f"batch-start {BATCH_SECRETS[-1]} {NESTED_SECRET} batch-end"},
+            },
+            {
+                "name": "Register authored configuration by key shape",
+                "ansible.builtin.include_tasks": str(REPO / "ansible/tasks/register-secret.yml"),
+                "vars": {"register_secret_shaped": [SHAPED_CONFIG]},
+            },
+            {
+                "name": "Print the shaped values",
+                "ansible.builtin.debug": {"msg": f"shaped-start {SHAPED_SECRET} {SHAPED_PLAIN} shaped-end"},
             },
         ],
     }
@@ -600,6 +616,9 @@ def main():
     if "batch-start *** *** batch-end" not in batch_output or BATCH_SECRETS[-1] in batch_output \
             or NESTED_SECRET in batch_output:
         errors.append("the last value of a large registration batch printed unmasked")
+    if f"shaped-start *** {SHAPED_PLAIN} shaped-end" not in batch_output:
+        errors.append("register_secret_shaped did not mask the credential-shaped value "
+                      "and only that value")
     if "multi-threaded" in output + batch_output:
         errors.append("the channel reader thread made Python warn about fork")
     if "fixture-key" in overlap_output:

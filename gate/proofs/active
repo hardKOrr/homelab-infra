@@ -2,3 +2,4 @@
 # See gate/proofs/README.md.
 gate/proofs/no-log-reasons/test-vaultwarden-group.py
 gate/proofs/no-log-reasons/test-database-recovery-group.py
+gate/proofs/no-log-reasons/test-remainder-group.py
