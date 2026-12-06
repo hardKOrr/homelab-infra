@@ -278,8 +278,7 @@
     - name: PBS | Register the encoded Ntfy authorization header for masking
       ansible.builtin.include_tasks: ../register-secret.yml
       vars:
-        register_secret_values: "{{ ('Bearer ' ~ _ntfy_token) | b64encode }}"
-        _ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
+        register_secret_values: "{{ ('Bearer ' ~ homelabinfra_infra.notifications.token) | b64encode }}"
       when: homelabinfra_infra.notifications.token | default('') | length > 0
 
     - name: PBS | Create Ntfy webhook notification target
