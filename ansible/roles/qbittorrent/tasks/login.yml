@@ -48,7 +48,13 @@
   register: _qbt_login
   changed_when: false
   failed_when: false
-  no_log: true  # the response carries the session cookie, which is minted here and unknown to masking
+  no_log: true  # registered after: the response carries the session cookie this sign-in mints; the next task registers it
+
+- name: Register the session cookie for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ [_qbt_login.cookies_string | default('')] + ((_qbt_login.cookies | default({})).values() | list) }}
 
 # Success is the STATUS, not the body. A 5.x WebUI answers an accepted login with
 # 204 and no body at all, so a check for the body "Ok." reads a successful sign-in
@@ -75,9 +81,4 @@
     _qbt_login_accepted: >-
       {{ (_qbt_login.status | default(0) | int) == 204
          or ((_qbt_login.content | default('') | trim) == 'Ok.') }}
-  no_log: true  # registered after: sets the session cookie, which is registered by the next task
-
-- name: Register the session cookie for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: "{{ qbt_login_cookie }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -135,7 +135,24 @@
     status_code: 200
   register: _servarr_host_config
   changed_when: false
-  no_log: true  # the response also holds the proxy and TLS certificate passwords, which are in no vault contract and are never registered
+  failed_when: false
+  no_log: true  # registered after: the response holds the proxy and TLS certificate passwords; the next task registers them
+
+- name: Servarr | Register the host settings' passwords for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _servarr_host_config.json | default({}) | dict2items
+         | selectattr('key', 'search', '(?i)password|apikey|secret|token')
+         | map(attribute='value') | select('string') | list }}
+
+- name: Require the app to answer its host settings
+  ansible.builtin.fail:
+    msg: >-
+      {{ instance }} answered {{ _servarr_url }}/api/{{ _servarr_api }}/config/host with
+      HTTP {{ _servarr_host_config.status | default('none') }}
+      {{ _servarr_host_config.msg | default('') }}
+  when: _servarr_host_config.status | default(0) != 200
 
 - name: Assert the app has chosen an authentication method
   ansible.builtin.assert:

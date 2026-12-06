@@ -13,5 +13,21 @@
 - name: WireGuard restore | Validate wg-quick syntax before stopping the target
   ansible.builtin.command:
     argv: [wg-quick, strip, "{{ recovery_swap_stage }}/data/wg_confs/{{ app_config.app.interface }}.conf"]
+  register: _wg_restore_strip
   changed_when: false
-  no_log: true  # wg-quick strip prints the archived PrivateKey, which is never registered
+  failed_when: false
+  no_log: true  # registered after: wg-quick strip prints the archived PrivateKey and preshared keys; the next task registers them
+
+- name: WireGuard restore | Register the archived keys for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ _wg_restore_strip.stdout | default('')
+         | regex_findall('(?m)^\s*(?:PrivateKey|PresharedKey)\s*=\s*(\S+)') }}
+
+- name: WireGuard restore | Require valid wg-quick syntax
+  ansible.builtin.fail:
+    msg: >-
+      wg-quick rejected the staged {{ app_config.app.interface }}.conf (rc
+      {{ _wg_restore_strip.rc | default('none') }}): {{ _wg_restore_strip.stderr | default('') }}
+  when: _wg_restore_strip.rc | default(1) != 0

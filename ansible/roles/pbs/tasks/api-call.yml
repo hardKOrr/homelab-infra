@@ -30,7 +30,16 @@
   register: _pbs_call_exec
   changed_when: false
   failed_when: false
-  no_log: true  # the response can hold a login ticket PBS mints, so masking does not know it until the register task at the end registers it
+  no_log: true  # registered after: the response can hold a login ticket PBS mints; the next task registers it
+  when: pbs_api_via_pod | default(false) | bool
+
+- name: PBS API | Register the pod answer for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ (_pbs_call_exec.stdout_lines[:-1] | join('\n') | from_json)
+         if 200 <= (_pbs_call_exec.stdout_lines | last | default('0') | int) < 300
+            and _pbs_call_exec.stdout_lines[:-1] | join('') | trim else {} }}
   when: pbs_api_via_pod | default(false) | bool
 
 - name: PBS API | Call the listener
@@ -45,7 +54,14 @@
   delegate_to: "{{ pbs_exec_host | default(omit) }}"
   register: _pbs_call_uri
   changed_when: false
-  no_log: true  # the response can hold a login ticket PBS mints, so masking does not know it until the register task at the end registers it
+  failed_when: false
+  no_log: true  # registered after: the response can hold a login ticket PBS mints; the next task registers it
+  when: not (pbs_api_via_pod | default(false) | bool)
+
+- name: PBS API | Register the listener answer for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _pbs_call_uri.json | default({}) }}"
   when: not (pbs_api_via_pod | default(false) | bool)
 
 - name: PBS API | Collect the answer
@@ -60,15 +76,12 @@
     # PBS sends plain text on authentication failures.
     _pbs_exec_status: "{{ _pbs_call_exec.stdout_lines | last | default('0') | int }}"
     _pbs_exec_lines: "{{ _pbs_call_exec.stdout_lines[:-1] }}"
-  no_log: true  # registered after: the answer can hold a login ticket PBS mints, so masking does not know it until the task after this one registers it
-
-- name: Register the new secret for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: >-
-      {{ pbs_call.json }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: PBS API | Require an expected status
   ansible.builtin.assert:
     that: pbs_call.status in (pbs_call_status | default([200]))
-    fail_msg: "PBS answered {{ pbs_call_path }} with HTTP {{ pbs_call.status }}."
+    fail_msg: >-
+      PBS answered {{ pbs_call_path }} with HTTP {{ pbs_call.status }}.
+      {{ _pbs_call_uri.msg | default('') if not (pbs_api_via_pod | default(false) | bool)
+         else _pbs_call_exec.stderr | default('') }}

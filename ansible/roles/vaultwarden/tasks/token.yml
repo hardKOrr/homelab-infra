@@ -42,7 +42,12 @@
          | default(homelabinfra_config.infrastructure.vaultwarden.admin_token
                    | default(''), true)
          | default(vaultwarden_token_stored, true) }}
-  no_log: true  # the token is read here, so it is unknown to masking until it is registered after the generate task
+  no_log: true  # registered after: the token is first read here from the environment, config or sink; the next task registers it
+
+- name: Register the configured admin token for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _admin_token_plain }}"
 
 - name: Generate admin token (first bootstrap only)
   ansible.builtin.set_fact:
@@ -129,7 +134,15 @@
     VW_TOKEN: "{{ _admin_token_plain }}"
   register: _argon2
   changed_when: false
-  no_log: true  # the result is the derived argon2 hash, which masking cannot match until the select task registers it
+  no_log: true  # registered after: the result is the derived argon2 hash; the next task registers it
+  when:
+    - _admin_token_plain | length > 0
+    - not (vaultwarden_kubernetes | bool)
+
+- name: Register the derived admin token hash for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _argon2.stdout | trim }}"
   when:
     - _admin_token_plain | length > 0
     - not (vaultwarden_kubernetes | bool)
@@ -140,7 +153,7 @@
       {{ (_argon2.stdout | trim)
          if _admin_token_plain | length > 0 and not (vaultwarden_kubernetes | bool)
          else _existing_admin_hash }}
-  no_log: true  # registered after: the hash is derived here, so it is unknown to masking until the next task registers it
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Register the admin token hash for masking
   ansible.builtin.include_tasks: ../../../tasks/register-secret.yml

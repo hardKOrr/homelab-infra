@@ -14,7 +14,12 @@
       {{ (_redis_acl_contents.content | b64decode).splitlines()
          | select('match', '^user default(?: |$)')
          | list }}
-  no_log: true  # the rules carry the previous password hash, which is never registered
+  no_log: true  # registered after: the rules carry the previous password hash; the next task registers it
+
+- name: Redis | Register the previous password hashes for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _redis_default_acl_rules | join(' ') | regex_findall('#([0-9a-fA-F]{64})') }}"
 
 - name: Redis | Require at most one default ACL rule
   ansible.builtin.assert:
