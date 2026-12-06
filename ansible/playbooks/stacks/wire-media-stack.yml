@@ -84,7 +84,12 @@
              | regex_search('<ApiKey>([^<]+)</ApiKey>', '\1')
              | default([], true) | join('') }}
       when: _mw_config_xml.content is defined
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: true  # registered after: the key is first read here from config.xml; the next task registers it
+
+    - name: Register the discovered API key for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ mw_api_key | default('') }}"
 
     - name: Record an unreadable config.xml
       ansible.builtin.include_tasks: ../../tasks/report-degradation.yml
@@ -153,7 +158,6 @@
         vault_item_secret_fields: [api_key]
       loop: "{{ groups['media_discover'] | default([]) }}"
       when: hostvars[item].mw_api_key | default('') | length > 0
-      no_log: true  # Holds credentials that are not registered for masking yet.
 
     # Play 2 ran on the app guests; its findings live in their hostvars.
     - name: Fold discovered API keys back into the registry
@@ -164,7 +168,7 @@
                               | combine({'api_key': hostvars[item].mw_api_key})}) }}
       loop: "{{ groups['media_discover'] | default([]) }}"
       when: hostvars[item].mw_api_key | default('') | length > 0
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Report the resolved media stack
       ansible.builtin.debug:

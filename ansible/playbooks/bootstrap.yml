@@ -119,7 +119,7 @@
              | default(homelabinfra_config.infrastructure.vaultwarden.admin_token
                        | default(''), true)
              | default(vaultwarden_token_stored, true) }}
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     # A hard fail, so UI-driven runs surface a missing external administration
     # credential without allowing later producers to mutate their services.
@@ -147,7 +147,7 @@
           {{ homelabinfra_config
              | combine({'infrastructure': {'vaultwarden':
                         {'admin_token': _bootstrap_vw_token}}}, recursive=True) }}
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 
 # ── Step 3: Ntfy — notification hub ───────────────────────────────────────────

@@ -55,10 +55,17 @@
   ansible.builtin.set_fact:
     _generated_facts_file: "{{ generated_facts_file }}"
 
+# A credential-shaped field is rejected below; register its value first so the rejection,
+# and any other failure on the way, prints without it.
+- name: Generated facts | Register credential-shaped input for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_shaped: "{{ generated_facts_data if generated_facts_data is mapping else {} }}"
+
 - name: Generated facts | Initialize output data
   ansible.builtin.set_fact:
     _generated_facts_data: "{{ generated_facts_data }}"
-  no_log: true  # input is unchecked and may still hold a credential until the shape check rejects it
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Ansible templates mapping values but keeps this dynamic mapping key literal. App
 # consumers look up the service by its named instance, so normalize that one key
@@ -76,7 +83,7 @@
     - _generated_facts_data is mapping
     - instance is defined
     - "('{' ~ '{ instance }' ~ '}') in _generated_facts_data"
-  no_log: true  # normalizes the unchecked input
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Generated facts | Reject credential-shaped fields
   ansible.builtin.command:
@@ -87,7 +94,7 @@
   changed_when: false
   delegate_to: localhost
   become: false
-  no_log: true  # validates unchecked input that may hold a credential
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # Estate scoping mirrors tasks/resolve-estate.yml: a multi-estate map has one explicit
 # default; a single estate is unambiguous without the marker.

@@ -252,7 +252,7 @@ generated facts. Like `notifications`, mail has no per-record external resource 
 so there is no `tasks/wiring/<provider>.yml` pair — an app that sends mail includes the
 shared `ansible/tasks/mail/resolve-mail.yml`, which resolves its estate and reads
 `homelabinfra_infra.mail` to set one `wiring_mail` fact (`enabled, provider, host, port,
-encryption, from_address, from_name, username, password`) with `no_log: true`.
+encryption, from_address, from_name, username, password`) with `no_log` set from `homelabinfra_no_log`.
 `wiring_mail.enabled` is `false` whenever `mail.provider` is `none` or absent, and every
 consumer must check it before writing its own SMTP settings — `resolve-mail.yml` does not
 configure any application itself.
