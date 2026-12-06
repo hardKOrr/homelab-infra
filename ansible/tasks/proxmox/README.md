@@ -228,6 +228,16 @@ in place and reported, never deleted. Every other `devN`/`hostpciN`/`usbN` entry
 other tag, and the guest itself are always untouched. A failed PCI detach restarts a VM
 that was running; untagged assignments are never adopted and need operator recovery.
 
+## Guest firewall
+
+`reconcile-guest-firewall.yml` reconciles one guest's own Proxmox firewall to an exact
+policy: `firewall=1` on `net0`, the guest options, the `ipfilter-net0` set holding only the
+assigned address, and an ordered rule list. The caller supplies the guest, its address and
+the rules; `files/proxmox/guest-firewall.py` does the work on the guest's node. It refuses,
+before any change, when the cluster firewall is disabled, `pve-firewall` is not running,
+the guest lacks `_+lab`, or `net0`'s address differs from the one given. `vm-clone.yml`
+runs it before the first start when the caller sets `vm_clone_guest_firewall`.
+
 ## Guest application records
 
 `record-app-on-guest.yml` records an application tag and a marker-delimited notes row. The

@@ -358,6 +358,17 @@
         ensure_guest_host: "{{ _existing_hosts[0] }}"
       when: _existing_hosts | length > 0
 
+    - name: Filter the existing PBS guest's network
+      ansible.builtin.include_role:
+        name: pbs
+        tasks_from: network-filter
+      vars:
+        pbs_filter_vmid: "{{ hostvars[_existing_hosts[0]].proxmox_vmid }}"
+        pbs_filter_node: "{{ hostvars[_existing_hosts[0]].proxmox_node }}"
+        pbs_filter_type: qemu
+        pbs_filter_address: "{{ hostvars[_existing_hosts[0]].ansible_host | default('') }}"
+      when: _existing_hosts | length > 0
+
     - name: Attach the retained PBS datastore disk to the existing guest
       ansible.builtin.include_tasks: ../../tasks/proxmox/ensure-pbs-datastore-disk.yml
       vars:
@@ -446,9 +457,15 @@
             avoid_vmid_node: "{{ homelabinfra_config.proxmox.node }}"
           when: app_config.proxmox.vm.datastore_disk is defined
 
+        - name: Resolve the PBS guest network filter
+          ansible.builtin.include_role:
+            name: pbs
+            tasks_from: network-filter-rules
+
         - name: Clone the VM from the cloud-init template
           ansible.builtin.include_tasks: ../../tasks/proxmox/vm-clone.yml
           vars:
+            vm_clone_guest_firewall: "{{ pbs_network_filter | default({}) }}"
             proxmox_placement_class: floating_vm
             proxmox_placement_node: "{{ _guest_placement.node }}"
 
@@ -542,11 +559,22 @@
         deploy_group: "deploy_{{ instance }}"
         stack_avoid_vmid_reserved: "{{ (app_config.proxmox.vm.datastore_disk | default({})).source_vmid | default('') }}"
 
-    - name: Resolve the stack host's tag and Proxmox identity for the datastore disk
+    - name: Resolve the stack host's tag and Proxmox identity
       ansible.builtin.set_fact:
         _pbs_docker_host: "{{ homelabinfra_instance.stack.hostname }}"
         _pbs_docker_stack_tag: "_.stack+{{ _stack_id }}"
-      when: app_config.proxmox.vm.datastore_disk is defined
+
+    # A stack host that carries another application is not filtered (roles/pbs/README.md).
+    - name: Filter the dedicated stack host's network
+      ansible.builtin.include_role:
+        name: pbs
+        tasks_from: network-filter
+      vars:
+        pbs_filter_vmid: "{{ hostvars[_pbs_docker_host].proxmox_vmid }}"
+        pbs_filter_node: "{{ hostvars[_pbs_docker_host].proxmox_node }}"
+        pbs_filter_type: "{{ 'lxc' if hostvars[_pbs_docker_host].proxmox_vmtype | default('') == 'lxc' else 'qemu' }}"
+        pbs_filter_address: "{{ homelabinfra_instance.stack.ip_address }}"
+        pbs_filter_stack_tags: "{{ hostvars[_pbs_docker_host].proxmox_tags_parsed | default([]) }}"
 
     - name: Attach the retained PBS datastore disk to the stack VM
       ansible.builtin.include_tasks: ../../tasks/proxmox/ensure-pbs-datastore-disk.yml

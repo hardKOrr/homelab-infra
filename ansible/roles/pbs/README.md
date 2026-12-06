@@ -57,6 +57,26 @@ Remove App with `delete_data=true` clears the configuration and state volumes wh
 retaining the datastore and its recovery points. Deploy reattaches that datastore to the
 fresh pods. Use Reclaim Volume to explicitly destroy a detached datastore.
 
+## Guest network filter
+
+Other guests on PBS's VLAN reach it without passing the firewall appliance, so Deploy turns
+on the PBS guest's own Proxmox firewall (`tasks/network-filter-rules.yml` builds the policy,
+[`reconcile-guest-firewall.yml`](../../tasks/proxmox/README.md#guest-firewall) applies it):
+IP and MAC filtering, `ipfilter-net0` holding the assigned address only, inbound and outbound
+default-deny. Inbound TCP 8007 comes from the Proxmox nodes, the runner, the reverse proxy
+(the uptime monitor checks PBS through it) and the Kubernetes nodes that run backup jobs;
+TCP 22 and 8007 from the runner and `network_filter.operator_addresses`. Outbound allows DNS,
+NTP and ICMP to the network's resolvers, drops private, CGNAT, link-local and loopback
+ranges, then allows TCP 80 and 443 for package updates. The second copy is a local sync, so
+it needs no rule. A new native VM gets the policy before its first start; a Docker stack
+host that holds only PBS gets it after the host is found or created. A guest that is not
+tagged `_+lab`, whose `net0` address differs from the assigned one, or on a node whose
+cluster firewall is off, is refused before any change.
+
+It does not apply on Kubernetes (pods share the cluster nodes' guests, so a guest policy
+would filter every workload) or on a stack host shared with other applications (the policy
+would cut their traffic). `network_filter.enabled: false` leaves the guest firewall alone.
+
 ## Optional second copy
 
 `second_copy` is disabled by default. When enabled, it attaches a second retained disk on

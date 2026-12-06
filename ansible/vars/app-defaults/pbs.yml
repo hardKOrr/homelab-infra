@@ -123,6 +123,12 @@ pbs_defaults:
   # Optional local copy on a second Proxmox storage pool. Its retained volume shares the
   # reserved source_vmid above and uses disk slot 2; the operator chooses the storage ID
   # and schedule while the PBS/PVE datastore identities stay stable.
+  # Proxmox guest firewall on a PBS guest of its own (roles/pbs/README.md). Operator
+  # addresses may open TCP 22 and 8007 from outside the platform.
+  network_filter:
+    enabled: true
+    operator_addresses: []
+
   second_copy:
     enabled: false
     datastore_name: homelab-copy

@@ -83,6 +83,15 @@
 #   # Use pbs-enterprise instead if this lab has a Proxmox subscription.
 #   apt_repo_component: pbs-no-subscription
 
+# ── Guest network filter ──────────────────────────────────────────────────────
+# A PBS guest of its own gets the Proxmox guest firewall: IP and MAC filtering and a
+# default-deny policy that admits only the Proxmox nodes, the runner, the reverse proxy
+# and the operator addresses below. See roles/pbs/README.md.
+# network_filter:
+#   enabled: true            # false leaves the guest firewall untouched
+#   operator_addresses:      # may reach TCP 22 and 8007
+#     - 203.0.113.50
+
 # ── Optional second copy ──────────────────────────────────────────────────────
 # This stays off unless enabled. The local PBS sync job copies the primary datastore
 # into a second datastore on the PBS guest, on its own disk. Select a Proxmox storage

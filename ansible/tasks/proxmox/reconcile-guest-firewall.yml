@@ -1,0 +1,44 @@
+---
+# Reconcile one Proxmox guest's own firewall to an exact policy: net0 firewall=1, the
+# guest options, the `ipfilter-net0` IP set (the assigned address only) and the rule list.
+# The behavior and its refusals are described in files/proxmox/guest-firewall.py, which
+# runs on the guest's node. Nothing changes unless every refusal check passes first.
+#
+# Inputs:
+#   guest_fw_node     — the guest's Proxmox node
+#   guest_fw_vmid     — the guest's VMID
+#   guest_fw_type     — qemu | lxc (default qemu)
+#   guest_fw_address  — the address Deploy assigned to net0
+#   guest_fw_rules    — ordered rules: {type, action, proto, dport, source, dest, comment}
+#   guest_fw_options  — optional option overrides merged over the defaults below
+#
+# Sets `guest_fw_changed` for the caller's report.
+
+- name: Guest firewall | Make Proxmox nodes addressable for delegation
+  ansible.builtin.import_tasks: register-nodes.yml
+
+- name: Guest firewall | Reconcile guest {{ guest_fw_vmid }}
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../files/proxmox/guest-firewall.py') }}"
+    stdin: >-
+      {{ {
+        'type': guest_fw_type | default('qemu'),
+        'vmid': guest_fw_vmid,
+        'node': guest_fw_node,
+        'address': guest_fw_address,
+        'options': {'enable': 1, 'ipfilter': 1, 'macfilter': 1, 'dhcp': 0, 'ndp': 0,
+                    'policy_in': 'DROP', 'policy_out': 'DROP'}
+                   | combine(guest_fw_options | default({})),
+        'rules': guest_fw_rules
+      } | to_json }}
+  delegate_to: "{{ guest_fw_node }}"
+  register: _guest_fw_result
+  changed_when: (_guest_fw_result.stdout | from_json).changed | bool
+  # The refusal text is the script's stderr; nothing it prints is secret.
+
+- name: Guest firewall | Record the outcome
+  ansible.builtin.set_fact:
+    guest_fw_changed: "{{ (_guest_fw_result.stdout | from_json).changed | bool }}"

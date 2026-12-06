@@ -18,6 +18,8 @@
 # Inputs:
 #   homelabinfra_cloud_template.{vmid,name}  — from ensure-cloud-template.yml
 #   proxmox_placement_node                  — optional node selected for the local template
+#   vm_clone_guest_firewall                  — optional {rules: [...]}; filters the guest's network
+#                                              with its Proxmox firewall before it first starts
 #   homelabinfra_config.proxmox.*            — API connection, node, vm.* settings
 #   homelabinfra_config.ansible.*            — ssh_user, ssh_public_key
 #   homelabinfra_instance.network.*          — from generate-ip.yml
@@ -267,6 +269,18 @@
   changed_when: >-
     (_vmc_config_before.stdout_lines | reject('match', '^digest:') | list)
     != (_vmc_config_after.stdout_lines | reject('match', '^digest:') | list)
+
+# A caller that sets vm_clone_guest_firewall ({rules: [...]}) has the guest filtered by
+# its own Proxmox firewall before it first starts (reconcile-guest-firewall.yml).
+- name: VM clone | Filter the guest's network before it starts
+  ansible.builtin.include_tasks: reconcile-guest-firewall.yml
+  vars:
+    guest_fw_node: "{{ _vmc_api.node }}"
+    guest_fw_vmid: "{{ _vmc_vmid }}"
+    guest_fw_type: qemu
+    guest_fw_address: "{{ homelabinfra_instance.network.ip_address }}"
+    guest_fw_rules: "{{ vm_clone_guest_firewall.rules }}"
+  when: vm_clone_guest_firewall.rules is defined
 
 - name: VM clone | Size, start and address the VM
   ansible.builtin.import_tasks: vm-clone/ready.yml
