@@ -75,7 +75,7 @@
       register: _mw_config_xml
       failed_when: false
       when: mw_config_path | length > 0
-      no_log: true  # The slurp returns the whole config.xml, including the app-generated API key.
+      no_log: true  # unmaskable: whole-file slurp of config.xml in base64
 
     - name: Extract the API key
       ansible.builtin.set_fact:

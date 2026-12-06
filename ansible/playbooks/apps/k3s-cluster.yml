@@ -383,7 +383,7 @@
       delegate_to: "{{ hostvars['localhost'].k8s_first_node }}"
       become: true
       register: _k3s_kubeconfig_raw
-      no_log: true  # Holds credentials that are not registered for masking yet.
+      no_log: true  # unmaskable: whole-file slurp of the kubeconfig in base64
 
     # The file k3s writes points at 127.0.0.1, which is correct on the node and useless
     # anywhere else. The stored copy is addressed at the founding node so it works from

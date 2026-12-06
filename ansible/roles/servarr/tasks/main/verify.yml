@@ -45,7 +45,7 @@
   retries: "{{ servarr_config_retries }}"
   delay: "{{ servarr_config_delay }}"
   failed_when: false
-  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of config.xml in base64
 
 - name: Resolve the key that is in force
   ansible.builtin.set_fact:

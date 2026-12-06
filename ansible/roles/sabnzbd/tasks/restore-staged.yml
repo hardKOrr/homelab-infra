@@ -4,7 +4,7 @@
   ansible.builtin.slurp:
     src: "{{ recovery_swap_stage }}/data/sabnzbd.ini"
   register: _sabnzbd_config
-  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of the archived sabnzbd.ini in base64
 
 - name: SABnzbd restore | Extract the archived API key
   ansible.builtin.set_fact:

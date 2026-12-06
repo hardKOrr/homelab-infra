@@ -36,7 +36,7 @@
     src: "{{ _sab_ini }}"
   register: _sab_ini_existing
   failed_when: false
-  no_log: true  # the result is the whole sabnzbd.ini in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of sabnzbd.ini in base64
 
 - name: Resolve the API key
   ansible.builtin.set_fact:

@@ -47,7 +47,7 @@
   retries: 30
   delay: 2
   changed_when: false
-  no_log: true  # the file holds the key, so it is unknown to masking until the registration below
+  no_log: true  # unmaskable: whole-file slurp of config.yaml in base64
 
 - name: Extract the Bazarr API key
   ansible.builtin.set_fact:

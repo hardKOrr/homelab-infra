@@ -6,7 +6,7 @@
     src: "{{ _redis_acl_path }}"
   register: _redis_acl_contents
   changed_when: false
-  no_log: true  # the result is the whole ACL file in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of the ACL file in base64
 
 - name: Redis | Collect default ACL rules
   ansible.builtin.set_fact:

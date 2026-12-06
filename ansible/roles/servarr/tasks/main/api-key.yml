@@ -13,7 +13,7 @@
     src: "{{ app_config.app.config_path }}/config.xml"
   register: _servarr_config_existing
   failed_when: false
-  no_log: true  # the result is the whole config.xml in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of config.xml in base64
 
 # Three sources, in the order of what the app actually answers to.
 #

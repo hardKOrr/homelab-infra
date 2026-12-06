@@ -9,7 +9,7 @@
     src: "{{ vaultwarden_env_file }}"
   register: _vw_env_current
   failed_when: false
-  no_log: true  # the result is the whole environment file in base64, which masking cannot match
+  no_log: true  # unmaskable: whole-file slurp of the environment file in base64
   when: not (vaultwarden_kubernetes | bool)
 
 - name: Extract existing admin token hash
