@@ -18,14 +18,18 @@
 #       memory: 8192
 #     media:
 #       guest_type: vm        # lxc | vm; defaults to vm
+#       grow: true            # grow a reused host to its sizing; default true for lxc, false for vm
 #       node: <pve-node-3>       # optional pin for a new stack VM
 #       storage: <vm-image-store> # optional Proxmox VM image storage
 #       template_storage: <vm-image-store> # optional cloud template storage on the pinned node
 #
-# Resizing an existing stack host is a Proxmox operation, not a deploy-time one: these
-# values apply when the host is CREATED. Changing them later does not move a running host;
-# Deploy warns and notifies when a reused host has fewer cores or less memory than its
-# sizing (tasks/stack/report-undersized-host.yml).
+# Sizing applies when a host is created and again when Deploy reuses it: a reused host with
+# fewer cores, less memory or a smaller root disk is grown to its stack's sizing, never
+# shrunk (tasks/stack/grow-host.yml). An LXC takes cores and memory live; a VM's cores and
+# memory need one restart that stops every app on it. So `grow` defaults per guest type
+# (below) and a stack sets `grow: true|false` in `stacks:` to choose. A host that does not
+# grow, or whose node or storage lacks the room, is left alone and Deploy warns and
+# notifies (tasks/stack/report-undersized-host.yml).
 #
 # STACK NAMES ARE BARE CONCEPTS. A stack is `media`, never `media` with a `_stack` suffix:
 # the type is carried by the hostname prefix (`stack-media`) and by the Proxmox tag
@@ -50,6 +54,11 @@
 # `stacks:` in config/infrastructure.yml — a property of the STACK, like `pool` and
 # `ip_address`, because the host is shared and the first app to deploy is what creates it.
 # A lab that has declared no such networks keeps landing on `default`, unchanged.
+
+# Whether Deploy grows a reused host, by guest type, unless the stack sets `grow`.
+stack_grow_defaults:
+  lxc: true
+  vm: false
 
 stack_defaults:
   # Applied to any stack without an entry of its own, so a new stack works before anyone

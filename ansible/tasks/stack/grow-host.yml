@@ -1,0 +1,264 @@
+---
+# Grow a reused Docker stack host to its stack's sizing. Never shrinks: each of cores,
+# memory and root disk is raised only when it is below the target.
+#
+# An LXC takes new cores and memory live and grows its root disk and filesystem online.
+# A VM grows its disk and guest filesystem online; new cores or memory need one
+# shutdown/start, so the Compose projects running before it are recorded and required to
+# be running again afterwards.
+#
+# Inputs:
+#   grow_guest_host    — inventory name of the reused guest (proxmox_* hostvars)
+#   grow_cores         — target cores
+#   grow_memory        — target memory in MiB
+#   grow_disk_size     — target root disk in GiB
+# Sets:
+#   stack_grow_result  — 'unchanged' (already at size), 'grown', or 'blocked' (the node or
+#                        storage lacks room; the guest is untouched and the caller falls
+#                        back to the undersized warning)
+#
+# The guest must carry `_+lab`; anything else fails with its VMID. Capacity is checked for
+# the growth only, and a shortfall leaves the whole guest unchanged.
+
+- name: Grow host | Resolve the guest
+  ansible.builtin.set_fact:
+    _gh_vmid: "{{ hostvars[grow_guest_host].proxmox_vmid | default('') }}"
+    _gh_node: "{{ hostvars[grow_guest_host].proxmox_node | default('') }}"
+    _gh_type: "{{ 'qemu' if hostvars[grow_guest_host].proxmox_vmtype | default('lxc') == 'qemu' else 'lxc' }}"
+    _gh_tags: "{{ hostvars[grow_guest_host].proxmox_tags_parsed | default([]) }}"
+    stack_grow_result: unchanged
+
+- name: Grow host | Refuse a guest this platform does not own
+  ansible.builtin.assert:
+    that:
+      - _gh_vmid | string | length > 0
+      - _gh_node | length > 0
+      - "'_+lab' in _gh_tags"
+    fail_msg: >-
+      Refusing to resize stack host {{ grow_guest_host }} (VMID {{ _gh_vmid }}): it does not
+      carry the _+lab ownership tag.
+
+- name: Grow host | Read the guest configuration
+  ansible.builtin.command:
+    argv: [pvesh, get, "/nodes/{{ _gh_node }}/{{ _gh_type }}/{{ _gh_vmid }}/config", --output-format, json]
+  delegate_to: "{{ _gh_node }}"
+  register: _gh_config_raw
+  changed_when: false
+
+# Sizes read as "<n><K|M|G|T>"; the root disk is rootfs on an LXC and the first
+# disk on a VM.
+- name: Grow host | Measure the guest against the target
+  ansible.builtin.set_fact:
+    _gh_cfg: "{{ _gh_cfg_data }}"
+    _gh_disk_key: "{{ _gh_key }}"
+    _gh_disk_spec: "{{ _gh_cfg_data[_gh_key] | default('') }}"
+    _gh_have_cores: "{{ _gh_cfg_data.cores | default(1) | int }}"
+    _gh_have_memory: "{{ _gh_cfg_data.memory | default(512) | int }}"
+    _gh_have_gib: "{{ ((_gh_bytes | int) / 1024 ** 3) | round(3) }}"
+    _gh_sockets: "{{ _gh_cfg_data.sockets | default(1) | int }}"
+  vars:
+    _gh_cfg_data: "{{ _gh_config_raw.stdout | from_json }}"
+    _gh_key: >-
+      {{ 'rootfs' if _gh_type == 'lxc'
+         else (['scsi0', 'virtio0', 'sata0', 'ide0'] | select('in', _gh_cfg_data) | list | first | default('')) }}
+    _gh_parts: >-
+      {{ (_gh_cfg_data[_gh_key] | default(''))
+         | regex_search('(?:^|,)size=([0-9]+)([KMGT]?)(?:,|$)', '\1', '\2')
+         | default(['0', ''], true) }}
+    _gh_bytes: >-
+      {{ (_gh_parts[0] | int)
+         * {'': 1, 'K': 1024, 'M': 1024 ** 2, 'G': 1024 ** 3, 'T': 1024 ** 4}[_gh_parts[1]] }}
+
+- name: Grow host | Require a root disk to grow
+  ansible.builtin.assert:
+    that: _gh_disk_key | length > 0 and _gh_disk_spec | length > 0
+    fail_msg: "Cannot find the root disk of stack host {{ grow_guest_host }} (VMID {{ _gh_vmid }})."
+
+- name: Grow host | Decide what to raise
+  ansible.builtin.set_fact:
+    _gh_new_cores: "{{ [_gh_have_cores | int, grow_cores | int] | max }}"
+    _gh_new_memory: "{{ [_gh_have_memory | int, grow_memory | int] | max }}"
+    _gh_new_gib: "{{ [_gh_have_gib | float | round(0, 'ceil') | int, grow_disk_size | int] | max }}"
+
+- name: Grow host | Record the changes
+  ansible.builtin.set_fact:
+    _gh_cpu_mem_changed: "{{ _gh_new_cores != _gh_have_cores or _gh_new_memory != _gh_have_memory }}"
+    _gh_disk_changed: "{{ (_gh_new_gib | int) * 1.0 > (_gh_have_gib | float) }}"
+    _gh_changes: >-
+      {{ (['cores ' ~ _gh_have_cores ~ ' -> ' ~ _gh_new_cores] if _gh_new_cores != _gh_have_cores else [])
+         + (['memory ' ~ _gh_have_memory ~ ' MiB -> ' ~ _gh_new_memory ~ ' MiB'] if _gh_new_memory != _gh_have_memory else [])
+         + (['disk ' ~ (_gh_have_gib | float | round(0, 'ceil') | int) ~ ' GiB -> ' ~ _gh_new_gib ~ ' GiB']
+            if (_gh_new_gib | int) > (_gh_have_gib | float | round(0, 'ceil') | int) else []) }}
+
+- name: Grow host | Grow the guest
+  when: _gh_changes | length > 0
+  block:
+    - name: Grow host | Read the node's capacity
+      ansible.builtin.command:
+        argv: [pvesh, get, "/nodes/{{ _gh_node }}/status", --output-format, json]
+      delegate_to: "{{ _gh_node }}"
+      register: _gh_node_status
+      changed_when: false
+
+    - name: Grow host | Read the root disk storage's free space
+      ansible.builtin.command:
+        argv: [pvesh, get, "/nodes/{{ _gh_node }}/storage/{{ _gh_disk_spec.split(':')[0] }}/status", --output-format, json]
+      delegate_to: "{{ _gh_node }}"
+      register: _gh_storage_status
+      changed_when: false
+      when: _gh_disk_changed | bool
+
+    - name: Grow host | Compare the growth with what the node and storage have
+      ansible.builtin.set_fact:
+        _gh_shortfalls: >-
+          {{ ([('node ' ~ _gh_node ~ ' has ' ~ _gh_free_mib ~ ' MiB free memory for the extra '
+                ~ (_gh_new_memory | int - _gh_have_memory | int) ~ ' MiB')]
+              if _gh_new_memory | int > _gh_have_memory | int and (_gh_free_mib | int) < (_gh_new_memory | int - _gh_have_memory | int) else [])
+             + (['node ' ~ _gh_node ~ ' has ' ~ _gh_node_cpus ~ ' CPUs for ' ~ (_gh_new_cores | int * _gh_sockets | int) ~ ' vCPUs']
+                if _gh_new_cores | int > _gh_have_cores | int and (_gh_new_cores | int * _gh_sockets | int) > (_gh_node_cpus | int) else [])
+             + (['storage ' ~ _gh_disk_spec.split(':')[0] ~ ' has ' ~ _gh_free_gib ~ ' GiB free for the extra '
+                 ~ (_gh_new_gib | int - (_gh_have_gib | float | round(0, 'ceil') | int)) ~ ' GiB']
+                if _gh_disk_changed | bool and (_gh_free_gib | float) < (_gh_new_gib | int - _gh_have_gib | float) else []) }}
+      vars:
+        _gh_ns: "{{ _gh_node_status.stdout | from_json }}"
+        _gh_free_mib: >-
+          {{ ((_gh_ns.memory.available if 'available' in _gh_ns.memory
+             else (_gh_ns.memory.total | int) - (_gh_ns.memory.used | int)) | int) // (1024 * 1024) }}
+        _gh_node_cpus: "{{ _gh_ns.cpuinfo.cpus | default(0) }}"
+        _gh_free_gib: >-
+          {{ (((_gh_storage_status.stdout | default('{}') | from_json).avail | default(0)) | int / 1024 ** 3) | round(2) }}
+
+    - name: Grow host | Warn and notify that the node or storage lacks room
+      when: _gh_shortfalls | length > 0
+      block:
+        - name: Grow host | Print the shortfall
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: not growing stack host {{ grow_guest_host }} ({{ _gh_changes | join(', ') }}):
+              {{ _gh_shortfalls | join('; ') }}. The host is unchanged; Deploy continues.
+
+        - name: Grow host | Notify the shortfall
+          ansible.builtin.include_tasks: ../notify.yml
+          vars:
+            notify_title: "Stack host {{ grow_guest_host }} cannot grow"
+            notify_message: >-
+              {{ grow_guest_host }} needs {{ _gh_changes | join(', ') }} but
+              {{ _gh_shortfalls | join('; ') }}. It was left unchanged.
+            notify_priority: high
+
+        - name: Grow host | Record that growth was blocked
+          ansible.builtin.set_fact:
+            stack_grow_result: blocked
+
+    - name: Grow host | Apply the new size
+      when: _gh_shortfalls | length == 0
+      block:
+        # Compose projects up before a VM restart, so the restart can be proven harmless.
+        - name: Grow host | Record the running Compose projects
+          ansible.builtin.command:
+            argv: [docker, compose, ls, --format, json]
+          delegate_to: "{{ grow_guest_host }}"
+          become: true
+          register: _gh_projects_before
+          changed_when: false
+          failed_when: false
+          when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
+
+        - name: Grow host | Raise cores and memory
+          ansible.builtin.command:
+            argv:
+              - "{{ 'qm' if _gh_type == 'qemu' else 'pct' }}"
+              - set
+              - "{{ _gh_vmid | string }}"
+              - --cores
+              - "{{ _gh_new_cores | string }}"
+              - --memory
+              - "{{ _gh_new_memory | string }}"
+          delegate_to: "{{ _gh_node }}"
+          changed_when: true
+          when: _gh_cpu_mem_changed | bool
+
+        - name: Grow host | Raise the root disk
+          ansible.builtin.command:
+            argv:
+              - "{{ 'qm' if _gh_type == 'qemu' else 'pct' }}"
+              - resize
+              - "{{ _gh_vmid | string }}"
+              - "{{ _gh_disk_key }}"
+              - "{{ _gh_new_gib }}G"
+          delegate_to: "{{ _gh_node }}"
+          changed_when: true
+          when: _gh_disk_changed | bool
+
+        # `pct resize` grows the LXC filesystem itself. A VM's partition and filesystem
+        # follow its disk in the guest; growpart's exit 1 means already full size.
+        - name: Grow host | Grow the VM's root partition and filesystem
+          ansible.builtin.shell:
+            executable: /bin/bash
+            cmd: |
+              set -eu
+              src=$(findmnt -no SOURCE /)
+              disk=/dev/$(lsblk -no PKNAME "$src")
+              part=${src##*[!0-9]}
+              growpart "$disk" "$part" || [ $? -eq 1 ]
+              case "$(findmnt -no FSTYPE /)" in
+                xfs) xfs_growfs / ;;
+                *) resize2fs "$src" ;;
+              esac
+          delegate_to: "{{ grow_guest_host }}"
+          become: true
+          changed_when: true
+          when: _gh_type == 'qemu' and _gh_disk_changed | bool
+
+        - name: Grow host | Restart the VM once so the new cores and memory apply
+          ansible.builtin.command:
+            cmd: "{{ item }}"
+          delegate_to: "{{ _gh_node }}"
+          loop:
+            - "qm shutdown {{ _gh_vmid }} --timeout 180 --forceStop 1"
+            - "qm start {{ _gh_vmid }}"
+          changed_when: true
+          when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
+
+        - name: Grow host | Wait for the restarted guest to answer
+          ansible.builtin.wait_for_connection:
+            delay: 5
+            timeout: 300
+          delegate_to: "{{ grow_guest_host }}"
+          when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
+
+        - name: Grow host | Wait for the Compose projects to be running again
+          ansible.builtin.command:
+            argv: [docker, compose, ls, --format, json]
+          delegate_to: "{{ grow_guest_host }}"
+          become: true
+          register: _gh_projects_after
+          changed_when: false
+          retries: 30
+          delay: 5
+          until: >-
+            _gh_projects_after.rc == 0 and
+            (_gh_expected | difference(_gh_running_after)) | length == 0
+          vars:
+            _gh_expected: >-
+              {{ (_gh_projects_before.stdout | default('[]', true) | from_json
+                  | selectattr('Status', 'match', '^running') | map(attribute='Name') | list)
+                 if _gh_projects_before.rc | default(1) == 0 else [] }}
+            _gh_running_after: >-
+              {{ (_gh_projects_after.stdout | default('[]', true) | from_json
+                  | selectattr('Status', 'match', '^running') | map(attribute='Name') | list)
+                 if _gh_projects_after.rc | default(1) == 0 else [] }}
+          when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
+
+        - name: Grow host | Notify that the stack host grew
+          ansible.builtin.include_tasks: ../notify.yml
+          vars:
+            notify_title: "Stack host {{ grow_guest_host }} grown"
+            notify_message: >-
+              {{ grow_guest_host }}: {{ _gh_changes | join(', ') }}.
+              {{ 'Restarted once to apply cores and memory.' if _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
+                 else 'Not restarted.' }}
+
+        - name: Grow host | Record that the guest grew
+          ansible.builtin.set_fact:
+            stack_grow_result: grown

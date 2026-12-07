@@ -427,8 +427,11 @@ vaultwarden:
 # end up sized by deploy order — ansible/vars/stack-defaults.yml holds the git-managed
 # values, and anything here is deep-merged over them.
 #
-# These apply when the stack host is CREATED. Resizing a host that already exists is a
-# Proxmox operation; changing a number here does not move a running guest.
+# These apply when the stack host is CREATED, and Deploy also grows a reused host that is
+# below them (never shrinks one). `grow: true|false` per stack turns that on or off; it
+# defaults to true for an `lxc` stack, which grows without a restart, and false for a `vm`
+# stack, whose new cores or memory need one restart that stops every app on it. With grow
+# off, Deploy warns and notifies that the host is undersized.
 #
 # Omit this block entirely unless a stack needs more than the default:
 #   sso         4 cores / 4096 MB / 32 GB   Authentik, on its own by design
@@ -480,6 +483,7 @@ vaultwarden:
 #     node: <pve-node-3>
 #   media:
 #     guest_type: vm              # lxc | vm; defaults to vm
+#     grow: true                  # grow a reused host to its sizing; default true for lxc, false for vm
 #     pool: media
 #     node: <pve-node-3>          # optional pin for a new stack VM
 #     storage: <vm-image-store>  # optional Proxmox VM image storage
