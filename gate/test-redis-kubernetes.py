@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run database-client.sh against shims that reproduce Redis error replies and a stalled sync: load fails and the target is promoted again.
 
-The static assertions are in gate/proofs/redis/test-redis-kubernetes-config.py."""
+The static assertions are in gate/proofs/redis/test-redis-kubernetes-config.py.
+
+Guards against: database-client.sh misreading Redis error replies or hanging on a stalled server.
+"""
 
 from pathlib import Path
 import subprocess

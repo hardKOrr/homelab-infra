@@ -2,6 +2,8 @@
 """Exercise the missing stack identity repair against socket-free PVE fixtures.
 
 Checks: the missing stack identity repair's plan, execute, repeat and refusal cases.
+
+Guards against: the stack identity repair tagging, or failing to tag, the wrong guest.
 """
 import copy,json,os,subprocess,tempfile
 from pathlib import Path

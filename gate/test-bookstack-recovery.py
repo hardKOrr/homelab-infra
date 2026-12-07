@@ -9,6 +9,8 @@ Remove clears only its validated, unshared database and login. Restore runs the 
 restore swap (the /config owner Deploy gives it, the database and dump) after the recent
 pre-restore point check, and the guest helper only backs up, starting BookStack again even
 when the upload fails.
+
+Guards against: a BookStack backup or restore that loses the database or its staged files.
 """
 
 import os

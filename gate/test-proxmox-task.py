@@ -2,6 +2,8 @@
 """Run the shared Proxmox waiter with real caller expressions and a local pvesh stub.
 
 Checks: guest backup/restore task IDs, exact polling paths and invalid-output guards.
+
+Guards against: the waiter polling the wrong path or accepting invalid task output.
 """
 
 import json

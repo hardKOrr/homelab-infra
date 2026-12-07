@@ -5,6 +5,8 @@ Drives the real script against a stateful fake `pvesh` and `systemctl`: the disa
 firewall, stopped pve-firewall, untagged guest and address mismatch refusals change nothing,
 a first run writes the exact policy, and a second run reports no change. The PBS hook
 (roles/pbs/tasks/network-filter-rules.yml) is rendered through ansible-playbook.
+
+Guards against: the guest firewall reconcile changing an untagged guest, or not converging on a second run.
 """
 
 import json

@@ -2,7 +2,10 @@
 """Run Deemix's Kubernetes settings edit against an existing JSON file.
 
 It preserves unrelated values, types and ownership and reports no change on a repeat.
-The config and dispatch checks are in gate/proofs/deemix/test-deemix-kubernetes-config.py."""
+The config and dispatch checks are in gate/proofs/deemix/test-deemix-kubernetes-config.py.
+
+Guards against: a Deemix settings edit that changes unrelated values or reports change on a repeat.
+"""
 
 from pathlib import Path
 import json

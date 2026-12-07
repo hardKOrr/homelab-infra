@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Require application wiring to reject duplicates and read back one live object."""
+"""Require application wiring to reject duplicates and read back one live object.
+
+Guards against: application wiring accepting duplicates or not reading back one live object."""
 
 from pathlib import Path
 

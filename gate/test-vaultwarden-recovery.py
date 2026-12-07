@@ -4,6 +4,8 @@
 Checks: Vaultwarden's native recovery contract, additional-instance isolation, Remove with
 an absent database backend, and the restore swap inputs with the `db.sqlite3` staged hook
 and the web vault check.
+
+Guards against: native recovery failing, or additional instances not staying isolated.
 """
 
 from pathlib import Path

@@ -5,6 +5,8 @@ Checks: default native LXC deploy, ACL password rotation, `nopass` convergence a
 SAVE` flag preservation, Redis readiness retries, native RDB PBS recovery, the restore swap
 inputs with the RDB and ACL staged hook, Deploy's file modes and the target-password ACL
 reconciliation, and scoped guest removal.
+
+Guards against: Redis's native PBS recovery or dedicated LXC removal drifting from the shared contract.
 """
 
 import hashlib
@@ -63,7 +65,7 @@ def check_defaults_and_deploy():
         for task in tasks_recursive(redis_play)
     )
     # Guest placement and the Deploy hooks: gate/test-database-backend-placement.py and
-    # gate/test-database-backend-deploy.py.
+    # gate/proofs/database-backend/test-database-backend-deploy.py.
 
     redis_main = read_yaml("ansible/roles/redis/tasks/main.yml")
     install_repo = task_named(redis_main, "Redis | Install the pinned PBS client when this lab declares app backups")

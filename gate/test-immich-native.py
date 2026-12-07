@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Immich's native method: one pinned release, verified downloads, the shared-operation inputs."""
+"""Guard Immich's native method: one pinned release, verified downloads, the shared-operation inputs.
+
+Guards against: Immich's native method drifting to an unpinned release, unverified download or wrong shared-operation input.
+"""
 
 import copy
 import os

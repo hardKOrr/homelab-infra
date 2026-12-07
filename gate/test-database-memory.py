@@ -3,6 +3,8 @@
 
 Checks: database memory ratios, LXC/VM guest inputs, per-instance overrides and rendered or
 managed engine settings.
+
+Guards against: a database engine sized with the wrong memory ratio or override.
 """
 
 import os

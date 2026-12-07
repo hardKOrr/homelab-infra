@@ -4,6 +4,8 @@
 Checks: native data archive, restore credential checks, and the restore swap inputs with the
 Bolt and engine staged hook, the operator-token check, and a new target's Vaultwarden
 credentials written on success and put back on rollback.
+
+Guards against: an InfluxDB restore that swaps in a point missing the Bolt or engine data, or loses credentials on rollback.
 """
 from __future__ import annotations
 

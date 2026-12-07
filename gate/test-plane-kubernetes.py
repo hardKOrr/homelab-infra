@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check Plane's opt-in Kubernetes workload and shared recovery contract."""
+"""Check Plane's opt-in Kubernetes workload and shared recovery contract.
+
+Guards against: the Kubernetes workload or recovery contract drifting from the Docker deployment.
+"""
 
 import os
 import subprocess

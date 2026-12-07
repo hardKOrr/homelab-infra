@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard PBS datastore volume reuse, registration and repeat-deploy behavior."""
+"""Guard PBS datastore volume reuse, registration and repeat-deploy behavior.
+
+Guards against: a repeat deploy recreating or losing the datastore volume, or registering it twice.
+"""
 
 import json
 import importlib.util

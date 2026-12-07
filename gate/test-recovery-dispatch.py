@@ -3,6 +3,8 @@
 
 Checks: backup and restore inputs remain available across dispatch plays, and LiteLLM, Plane
 and Odoo Remove guard and delete only their validated, unshared named PostgreSQL state.
+
+Guards against: recovery inputs not reaching the real plays that publish them, or reaching the wrong target.
 """
 
 import json

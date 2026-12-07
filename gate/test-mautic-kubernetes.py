@@ -3,6 +3,8 @@
 
 Checks: Mautic's Docker default, opt-in Kubernetes web/cron/worker workloads, cluster
 database firewall input, and shared backup and restore recovery contracts.
+
+Guards against: Mautic on Kubernetes losing its Docker default, workloads or shared recovery inputs.
 """
 
 import json

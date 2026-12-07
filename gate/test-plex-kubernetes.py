@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Plex's Docker default and its Kubernetes workload, iGPU pinning, claim and recovery."""
+"""Guard Plex's Docker default and its Kubernetes workload, iGPU pinning, claim and recovery.
+
+Guards against: the Docker default changing, or the Kubernetes workload losing iGPU pinning, the claim or recovery.
+"""
 
 from pathlib import Path
 import os

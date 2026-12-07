@@ -4,6 +4,8 @@
 Every application with the same `stack` runs on one stack guest, so two defaults with the
 same `app.port` cannot both start there: the second Deploy fails with "port is already
 allocated".
+
+Guards against: two applications on one stack defaulting to the same host port.
 """
 
 from collections import defaultdict

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Render PBS's manifest with the listener closed and open, and parse the API answer task's JSON and plain-text 401 responses.
 
-The static assertions are in gate/proofs/pbs/test-pbs-kubernetes-config.py."""
+The static assertions are in gate/proofs/pbs/test-pbs-kubernetes-config.py.
+
+Guards against: the manifest exposing the listener when closed, or the API answer task mis-parsing a 401.
+"""
 import json
 import sys
 from pathlib import Path

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Lab Status must not SSH into an ISO appliance, and must still check every other guest."""
+"""Lab Status must not SSH into an ISO appliance, and must still check every other guest.
+
+Guards against: Lab Status reaching into an ISO appliance over SSH or skipping the other guests."""
 from pathlib import Path
 import os
 import subprocess

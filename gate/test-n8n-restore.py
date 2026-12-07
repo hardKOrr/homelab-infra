@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap, the database dump, load and rollback. This test
 proves what n8n adds: the replaced hook gives the target the source key in Vaultwarden and
 in n8n.env, and rollback gives a target its own key back once that happened.
+
+Guards against: a restore leaving the target without the source's encryption key, or rollback not returning the target's own key.
 """
 
 import json

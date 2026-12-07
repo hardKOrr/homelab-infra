@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep duplicate Proxmox guest names distinct in Ansible inventory."""
+"""Keep duplicate Proxmox guest names distinct in Ansible inventory.
+
+Guards against: duplicate guest names collapsing into one inventory host.
+"""
 
 import importlib.util
 from pathlib import Path

@@ -7,7 +7,10 @@ paths; remove.yml after the Compose project stops and before the shared PBS clie
 settings and project directory go; remove-devices.yml after the data paths and before the
 shared device detach. Each hook's tasks run for its own app only, a hook that only declares
 `_rm_database_backend` makes Remove forget the backend's registry entry, and a renamed
-instance (app != instance) resolves to the same plan as the app's own name."""
+instance (app != instance) resolves to the same plan as the app's own name.
+
+Guards against: a Remove hook running out of its place, for another app, or a renamed instance resolving to a different plan.
+"""
 
 import sys
 from pathlib import Path

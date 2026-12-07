@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run gate/check-structure.py on a scratch repository: a clean tree passes, and a big file
 is only a note; a directory nobody maps, an unreachable README, a restated passage, a literal app-name
-comparison in a playbook and a missing per-app path each fail."""
+comparison in a playbook and a missing per-app path each fail.
+
+Guards against: gate/check-structure.py (the repository-size and README rules) missing a violation or flagging a clean tree.
+"""
 
 import shutil
 import subprocess

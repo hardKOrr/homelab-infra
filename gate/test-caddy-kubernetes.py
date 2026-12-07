@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Caddy's Kubernetes method renders its Service and workload, and routes backup, restore
-and the playbook through the shared Kubernetes operations."""
+and the playbook through the shared Kubernetes operations.
+
+Guards against: a Caddy Kubernetes workload that bypasses the shared Kubernetes backup, restore or playbook operations.
+"""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os

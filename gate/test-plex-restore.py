@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap and rollback. This test proves what Plex adds: the
 staged point must hold Preferences.xml and the library databases, and the restored server
 token must work against Plex before it is published.
+
+Guards against: a restored server publishing a token Plex rejects, or a point lacking Preferences.xml or its databases.
 """
 
 import http.server

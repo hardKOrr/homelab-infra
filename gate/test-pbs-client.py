@@ -15,6 +15,8 @@ lookup is replaced by fixed facts. Fake `docker`, `unshare`, `mount` and
   the client runs; a pre-restore point without the archives fails before any extract;
 - every role restore that stops its application before extracting first runs the shared
   preview on every restore, so those failures happen while the application still serves.
+
+Guards against: a backup or restore client call running without its bounded tmpfs, cache or required guards.
 """
 
 import json

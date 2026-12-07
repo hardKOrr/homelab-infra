@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Concurrent guest commands keep their output and exit status separate."""
+"""Concurrent guest commands keep their output and exit status separate.
+
+Guards against: concurrent guest commands mixing their output or exit status.
+"""
 
 import base64
 from concurrent.futures import ThreadPoolExecutor

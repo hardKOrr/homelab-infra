@@ -2,6 +2,8 @@
 """Exercise selected-client wiring and removal against authenticated local APIs.
 
 Checks: unique client wiring, convergence and selected-client removal.
+
+Guards against: a selected download client left unwired, wired with wrong credentials, or left behind on removal.
 """
 import copy
 import http.server

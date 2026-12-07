@@ -7,6 +7,8 @@ empty and comment-only lists select no proofs while the permanent suite still ru
 invalid entries fail `proofs.py check` with their line number; a failing selected proof
 fails the gate; and every selected proof runs exactly once across all shards combined,
 duplicate entries included.
+
+Guards against: gate/test.sh running an unlisted proof, skipping a listed one or ignoring an invalid list entry.
 """
 
 import os

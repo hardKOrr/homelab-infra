@@ -6,6 +6,8 @@ LoadBalancer on the ingress address (no Ingress), the superuser is limited to th
 network, the shared database tasks run psql in
 the server pod for it, and backup and restore go through the shared Kubernetes operations
 and database step.
+
+Guards against: the Kubernetes method becoming the default or exposing the superuser beyond the pod network.
 """
 
 from pathlib import Path

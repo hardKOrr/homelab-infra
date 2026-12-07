@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Guard Sonarr's native method: pins, rendered unit and config, and shared-operation inputs."""
+"""Guard Sonarr's native method: pins, rendered unit and config, and shared-operation inputs.
+
+Guards against: the native method drifting from its pins, rendered unit and config, or the shared operations."""
 
 import subprocess
 import tempfile

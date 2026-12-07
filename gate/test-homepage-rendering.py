@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Render the Homepage workload and check its stateless filesystem contract."""
+"""Render the Homepage workload and check its stateless filesystem contract.
+
+Guards against: a Homepage workload that writes to its filesystem despite the stateless contract.
+"""
 
 import sys
 from pathlib import Path

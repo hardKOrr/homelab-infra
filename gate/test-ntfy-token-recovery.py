@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Ensure a recreated Ntfy guest does not reuse a token absent from that guest."""
+"""Ensure a recreated Ntfy guest does not reuse a token absent from that guest.
+
+Guards against: a recreated guest keeping a token that guest no longer holds.
+"""
 
 import copy
 import os

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Ollama's native method: the pinned release archive and the shared-operation inputs."""
+"""Guard Ollama's native method: the pinned release archive and the shared-operation inputs.
+
+Guards against: the native method dropping its pinned release archive or its shared backup, restore and storage inputs.
+"""
 
 from pathlib import Path
 

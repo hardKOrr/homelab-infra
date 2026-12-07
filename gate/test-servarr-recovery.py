@@ -4,6 +4,8 @@
 Checks: shared four-app dispatch, restore preview, the restore swap inputs and API key
 continuity: the staged hook refuses a point without the database or key, the replaced hook
 adopts the archived key in Compose, and the rollback hook puts the original Compose back.
+
+Guards against: shared Servarr dispatch or restore guards failing, or an archived API key not continuing.
 """
 
 import base64

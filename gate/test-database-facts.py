@@ -3,6 +3,8 @@
 
 Checks: generated database registry cleanup, PostgreSQL privilege/extension setup and
 delete/redeploy cluster lifecycle.
+
+Guards against: an unsafe or unresolvable database registry entry or provisioning step.
 """
 
 import os

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise WireGuard's staged and running-interface recovery checks."""
+"""Exercise WireGuard's staged and running-interface recovery checks.
+
+Guards against: recovery accepting a staged config without wg0.conf or a running interface that fails its check."""
 import tempfile
 from pathlib import Path
 

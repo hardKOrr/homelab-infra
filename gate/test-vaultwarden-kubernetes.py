@@ -3,6 +3,8 @@
 
 Checks: the native default is unchanged, the manifest uses the default StorageClass and
 the admin-token Secret, backup and restore go through the shared Kubernetes operations.
+
+Guards against: the Kubernetes workload or shared recovery path drifting from the opt-in contract.
 """
 
 from pathlib import Path

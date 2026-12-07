@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Keep the explicit k3s cluster removal workflow ordered and ownership-scoped."""
 
+import sys
 from pathlib import Path
 
 import yaml
 
-
-REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT as REPO  # noqa: E402
 
 
 def read_yaml(path):

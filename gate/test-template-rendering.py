@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Render app templates and defaults (Caddy, media apps, Kubernetes manifests) via the templar."""
+"""Render app templates and defaults (Caddy, media apps, Kubernetes manifests) via the templar.
+
+Guards against: app templates and defaults rendering wrong output."""
 
 import json
 import os

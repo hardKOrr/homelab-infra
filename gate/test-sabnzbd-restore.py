@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap and rollback. This test proves what SABnzbd adds:
 the staged point must hold sabnzbd.ini with an API key, and the restored queue API must
 accept that key before it is published.
+
+Guards against: restore-swap hooks passing the wrong archives, paths or ownership to the shared swap.
 """
 
 import http.server

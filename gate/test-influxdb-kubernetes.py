@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run database-client.sh against influx and curl shims: a failed backup leaves no archive and a failed restore returns an error.
 
-The static assertions are in gate/proofs/influxdb/test-influxdb-kubernetes-config.py."""
+The static assertions are in gate/proofs/influxdb/test-influxdb-kubernetes-config.py.
+
+Guards against: a failed InfluxDB backup that leaves an archive, or a failed restore that reports success.
+"""
 
 import os
 from pathlib import Path

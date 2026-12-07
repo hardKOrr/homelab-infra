@@ -5,6 +5,8 @@ The shared pair owns the PBS client environment, its tmpfs, the PBS trust, recov
 identity and retention, the read-only preview and the restore order. Each app supplies
 archives, an optional database step, owner and the Deployments to stop; the per-app check
 renders the app's own inputs through the shared pair.
+
+Guards against: the shared Kubernetes backup and restore Jobs losing PBS trust, retention, or restore order.
 """
 
 import importlib.util

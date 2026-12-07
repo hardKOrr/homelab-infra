@@ -4,6 +4,8 @@
 An ISO appliance such as PBS sets its own address, so its Proxmox config shows none and
 the inventory has no ansible_host for it. Its VMID still encodes the address, and giving
 that address to a new guest derives the same VMID.
+
+Guards against: a new guest given the address an existing guest's VMID already encodes.
 """
 
 import os

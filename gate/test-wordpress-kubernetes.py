@@ -4,6 +4,8 @@
 Checks: WordPress keeps Docker as its default, dispatches Deploy, Backup and Restore by
 `hosting.method`, and renders its default-class content claim, WP-CLI jobs and shared,
 database-consistent Kubernetes recovery inputs.
+
+Guards against: Kubernetes hosting or shared recovery wiring drifting from the contract.
 """
 
 import os

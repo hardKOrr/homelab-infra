@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""GPU-backed stack apps resolve to their device owner's shared VM."""
+"""GPU-backed stack apps resolve to their device owner's shared VM.
+
+Guards against: a GPU-backed stack app placed on a VM other than its device owner's.
+"""
 
 from pathlib import Path
 import os

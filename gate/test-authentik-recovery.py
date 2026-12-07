@@ -7,6 +7,8 @@ PBS client under Compose services.
 Checks: Authentik's quiesced one-archive backup and its restart, and its restore swap
 inputs: the native PBS client, one path per owner (PostgreSQL and Redis keep their live
 owner), and the staged hook refusing a point without a PostgreSQL cluster.
+
+Guards against: an Authentik backup that is not application-consistent or a restore swap fed wrong inputs.
 """
 
 import copy

@@ -6,6 +6,8 @@ to save anything; a restore that copies the archive back as root must hand them 
 
 Checks: every directory ComfyUI's Compose file mounts belongs to its runtime user after
 deploy, and the restore swap hands them back through the same task file.
+
+Guards against: ComfyUI unable to save because its Compose mounts are root-owned.
 """
 
 from pathlib import Path

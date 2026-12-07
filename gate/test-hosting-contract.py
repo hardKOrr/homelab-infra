@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check app hosting declarations, rendered defaults, and preflight refusal."""
+"""Check app hosting declarations, rendered defaults, and preflight refusal.
+
+Guards against: an app hosting declaration that renders wrong defaults or skips the preflight refusal.
+"""
 
 from pathlib import Path
 import os

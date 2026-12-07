@@ -2,6 +2,8 @@
 """The vaulted Vaultwarden login: helper round trip, lab-run.sh loading it, edge copy.
 
 Checks: the vaulted Vaultwarden login round trip and `lab-run.sh` loading it.
+
+Guards against: the vaulted login failing its helper round trip, lab-run.sh not loading it, or the edge copy diverging.
 """
 
 import json

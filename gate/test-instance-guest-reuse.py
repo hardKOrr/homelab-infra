@@ -8,6 +8,8 @@ instead of an inline tag-group lookup, which cannot see a guest Remove kept.
 Checks: `resolve-instance-guest.yml` reuses the one unclaimed same-name guest Remove kept,
 refuses ambiguous, wrong-type or claimed guests, and every own-guest playbook selects its
 guest through it.
+
+Guards against: Deploy not finding the own guest again after Remove withdrew its instance tag.
 """
 
 import os

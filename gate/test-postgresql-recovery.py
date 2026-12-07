@@ -4,6 +4,8 @@
 Checks: native LXC capability, consistent physical PBS backup, manifest and version guards,
 the live-cluster check, and the data directory, owner and mode PostgreSQL gives the restore
 swap.
+
+Guards against: a physical backup that is inconsistent, a version mismatch restoring, or the swap ignoring owner and mode.
 """
 
 from importlib.util import module_from_spec, spec_from_file_location
@@ -117,7 +119,7 @@ def check_contract():
     assert defaults["routing"]["identity"] == "none"
 
     # Guest placement and the Deploy hooks: gate/test-database-backend-placement.py and
-    # gate/test-database-backend-deploy.py.
+    # gate/proofs/database-backend/test-database-backend-deploy.py.
 
     main = task_tree(ROLE / "tasks/native.yml")
     pbs_client = task_named(main, "PostgreSQL | Install the pinned PBS client when backups are enabled")

@@ -3,6 +3,8 @@
 
 Checks: DNS-name renames remove only the instance-owned OPNsense override or the former
 Caddy route hostname in Pi-hole, while preserving foreign and sibling records.
+
+Guards against: a DNS rename that removes a foreign or sibling record.
 """
 
 import base64

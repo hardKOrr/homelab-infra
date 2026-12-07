@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check Home Assistant's optional USB mapping in provisioning and Compose."""
+"""Check Home Assistant's optional USB mapping in provisioning and Compose.
+
+Guards against: a Home Assistant USB mapping applied when none is configured, or lost when it is.
+"""
 
 from pathlib import Path
 

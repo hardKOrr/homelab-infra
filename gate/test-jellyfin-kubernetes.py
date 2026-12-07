@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Jellyfin's Docker default and its Kubernetes workload, iGPU pinning and recovery dispatch."""
+"""Guard Jellyfin's Docker default and its Kubernetes workload, iGPU pinning and recovery dispatch.
+
+Guards against: Jellyfin on Kubernetes losing the Docker default, iGPU pinning or recovery dispatch.
+"""
 
 from pathlib import Path
 import os

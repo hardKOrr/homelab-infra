@@ -4,6 +4,8 @@
 Checks: base aliases and filter rules render from the documented example, validate family-
 specific ICMP, migrate only the legacy Green lab set, preserve foreign rules, converge, and
 restore a pre-write config backup after a failed readback.
+
+Guards against: the OPNsense base firewall example rendering or reconciling wrongly, or touching foreign rules.
 """
 
 import copy

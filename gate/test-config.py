@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Config Doctor, precedence, estates, mail, public DNS validation, provider gates, networks."""
+"""Config Doctor, precedence, estates, mail, public DNS validation, provider gates, networks.
+
+Guards against: config precedence, validation and provider-gate rules that Config Doctor must enforce.
+"""
 
 import importlib.util
 import json

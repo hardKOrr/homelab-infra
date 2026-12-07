@@ -16,6 +16,8 @@ against the same Deploy fixture and compares the resulting facts.
 
 `--dump FILE` writes every app's merged config as JSON instead of comparing, so a change
 to the loader can be checked by dumping before and after it and diffing the two files.
+
+Guards against: an app playbook whose merged config differs from the documented merge.
 """
 
 from __future__ import annotations

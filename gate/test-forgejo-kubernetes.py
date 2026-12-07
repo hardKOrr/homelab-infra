@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run Forgejo's portable database backup and restore: the rendered jobs write the dump into the data archive and read it back, and the restore guard accepts or refuses archive paths.
 
-The static assertions are in gate/proofs/forgejo/test-forgejo-kubernetes-config.py."""
+The static assertions are in gate/proofs/forgejo/test-forgejo-kubernetes-config.py.
+
+Guards against: a Forgejo database backup or restore job that loses the dump or accepts a bad restore.
+"""
 import os
 import importlib.util
 import subprocess

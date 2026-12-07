@@ -4,6 +4,8 @@
 Runs the task's real image-resolve step, then writes the task's own Compose template
 to a temp file. Checks: config's image and tag win; absent config gives the defaults
 from vars/homelabinfra-defaults.yml (the maintained fork); the opt-in label variable stays.
+
+Guards against: the Compose file ignoring a configured Watchtower image or the default.
 """
 import os, subprocess, tempfile
 from pathlib import Path

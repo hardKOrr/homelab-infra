@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep Odoo's private config and data ownership aligned with its image user."""
+"""Keep Odoo's private config and data ownership aligned with its image user.
+
+Guards against: Odoo's config or data being owned by a user other than its image user.
+"""
 
 from pathlib import Path
 

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check Deemix's ARL continuity, backup inputs and restore swap inputs."""
+"""Check Deemix's ARL continuity, backup inputs and restore swap inputs.
+
+Guards against: a Deemix restore that loses the ARL or its swap inputs.
+"""
 
 import copy
 import os

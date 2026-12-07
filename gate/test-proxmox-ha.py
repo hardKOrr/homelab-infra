@@ -3,6 +3,8 @@
 
 Checks: opt-in HA resource creation, idempotence, owned-resource removal, shared-storage
 refusal and Remove ordering.
+
+Guards against: HA reconciliation creating duplicate resources, touching foreign ones or removing in the wrong order.
 """
 
 import json

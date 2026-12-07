@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Remove refuses delete_data on a database backend while another deployed instance's config
-names it (app.database.instance or app.redis.instance); a removed app's config does not count."""
+names it (app.database.instance or app.redis.instance); a removed app's config does not count.
+
+Guards against: Remove deleting data on a database backend another deployed instance still uses.
+"""
 
 import os
 import subprocess

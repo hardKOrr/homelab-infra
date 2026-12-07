@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Mautic's native method: pins, rendered services and shared-operation inputs."""
+"""Guard Mautic's native method: pins, rendered services and shared-operation inputs.
+
+Guards against: Mautic's native method drifting to unpinned releases or wrong rendered services.
+"""
 
 import subprocess
 import tempfile

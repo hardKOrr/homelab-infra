@@ -3,6 +3,8 @@
 
 A point of the target's own group taken within the hour passes; a stale, future,
 malformed, other-group or selected-again point is refused.
+
+Guards against: a restore accepting a stale, future, malformed, other-group or reused pre-restore point.
 """
 
 import os

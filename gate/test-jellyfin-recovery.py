@@ -6,6 +6,8 @@ gate/test-restore-swap.py proves the swap and rollback themselves.
 Checks: Jellyfin's PBS backup, the pre-restore point requirement, and the restore swap
 inputs with the single intact `jellyfin.db` staged hook and the configured-server, source-
 account and library checks.
+
+Guards against: a Jellyfin restore that accepts a point without an intact jellyfin.db, server config or library.
 """
 
 import copy

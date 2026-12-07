@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check optional VM balloon configuration and preflight coverage."""
+"""Check optional VM balloon configuration and preflight coverage.
+
+Guards against: ballooning being applied without opt-in or skipped by the preflight.
+"""
 
 from pathlib import Path
 

@@ -7,17 +7,20 @@ registered consumers before anything else; it has no route, so deploy.yml wires 
 SSO, monitor or DNS name and records no URL; and the Vaultwarden item reaches only the
 Kubernetes method where the engine keeps its server credential there; a MariaDB or MySQL
 Docker backend refuses a stack host holding the other's conflicting client. The registry entry
-the hook writes is rendered in gate/test-database-facts.py, placement in
+the hook writes is rendered in gate/test-database-facts.py, the unrouted Deploy rendering in
+gate/test-database-unrouted-deploy.py, placement in
 gate/test-database-backend-placement.py.
 """
 
+import sys
 from pathlib import Path
 
 import yaml
-from jinja2 import Environment, StrictUndefined
 
 
-REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))
+from repo_root import ROOT as REPO  # noqa: E402
 ENGINES = ("postgresql", "mariadb", "mysql", "redis")
 # Engines whose Vaultwarden item holds a server credential only on Kubernetes; Redis keeps
 # its ACL passwords in the item on every method.
@@ -26,14 +29,6 @@ KUBERNETES_VAULT = {"postgresql", "mariadb", "mysql"}
 
 def read_yaml(path):
     return yaml.safe_load((REPO / path).read_text(encoding="utf-8"))
-
-
-def render(expression, **variables):
-    body = expression.strip()
-    assert body.startswith("{{") and body.endswith("}}"), expression
-    environment = Environment(undefined=StrictUndefined)
-    environment.filters["bool"] = lambda value: value in (True, "True", "true", "yes", 1)
-    return environment.compile_expression(body[2:-2])(**variables)
 
 
 def check_engine(engine):
@@ -59,23 +54,6 @@ def check_engine(engine):
 
 def check_deploy_unrouted():
     plays = read_yaml("ansible/playbooks/apps/deploy.yml")
-    derive = next(t for t in read_yaml("ansible/tasks/apps/deploy-resolve.yml")
-                  if "_deploy_routed" in t.get("ansible.builtin.set_fact", {}))
-    expression = derive["ansible.builtin.set_fact"]["_deploy_routed"]
-    assert render(expression, app_config={"routing": {"proxy": "none"}}) is False
-    assert render(expression, app_config={"routing": {}}) is True
-    # An unrouted backend deploys before any domain fact exists: its hostname is the bare
-    # subdomain. A routed app still requires the domain.
-    domain = derive["vars"]["_deploy_domain"]
-    fqdn = derive["ansible.builtin.set_fact"]["_deploy_fqdn"]
-    unrouted = {"app_config": {"routing": {"proxy": "none"}}, "homelabinfra_infra": {}, "instance": "pg"}
-    unrouted["_deploy_domain"] = render(domain, **unrouted)
-    assert render(fqdn, **unrouted) == "pg"
-    routed = {"app_config": {"routing": {}}, "homelabinfra_infra": {"domain": "example.test"},
-              "instance": "app"}
-    routed["_deploy_domain"] = render(domain, **routed)
-    assert render(fqdn, **routed) == "app.example.test"
-
     wire = plays[3]
     block = next(t for t in wire["tasks"] if "block" in t)
     assert block["when"] == "_deploy_routed | bool"
@@ -85,11 +63,6 @@ def check_deploy_unrouted():
     assert any("dns.provider" in w for w in wired) and any("reverse_proxy.provider" in w for w in wired)
     outside = [str(t.get("ansible.builtin.include_tasks", "")) for t in wire["tasks"] if "block" not in t]
     assert not any("tasks/wiring/" in o for o in outside), outside
-
-    guest = next(t for t in wire["tasks"] if "record-app-on-guest.yml" in str(t.get("ansible.builtin.include_tasks")))
-    url = guest["vars"]["record_guest_url"]
-    assert render(url, _deploy_routed=False, _deploy_fqdn="db.example.test") == ""
-    assert render(url, _deploy_routed=True, _deploy_fqdn="app.example.test") == "https://app.example.test"
 
 
 def check_docker_client_conflict():

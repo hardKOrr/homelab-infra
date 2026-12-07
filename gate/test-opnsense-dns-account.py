@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the owned OPNsense DNS-user lifecycle against a local API and Vaultwarden fake."""
+"""Exercise the owned OPNsense DNS-user lifecycle against a local API and Vaultwarden fake.
+
+Guards against: the DNS account lifecycle creating duplicates, losing its credential or touching a user it does not own.
+"""
 
 import base64
 import hashlib

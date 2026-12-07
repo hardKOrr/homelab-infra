@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check slskd's Docker-default and Kubernetes hosting contract."""
+"""Check slskd's Docker-default and Kubernetes hosting contract.
+
+Guards against: an unsafe media path passing validation, or NFS validation running after directory creation."""
 
 from pathlib import Path
 

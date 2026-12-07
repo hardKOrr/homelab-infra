@@ -5,6 +5,8 @@ Checks: Docker stays the default method, Kubernetes is supported, the media clai
 cluster's default StorageClass, machine learning is pinned to the iGPU node and gets
 /dev/dri only when a GPU is declared, the registered backends are reached through the
 cluster-node alias, and backup and restore go through the shared Kubernetes operations.
+
+Guards against: Immich on Kubernetes losing its StorageClass, iGPU pinning or shared recovery wiring.
 """
 
 import os

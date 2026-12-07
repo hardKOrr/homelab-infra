@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Render Odoo's Kubernetes adapter and check its portable recovery contract."""
+"""Render Odoo's Kubernetes adapter and check its portable recovery contract.
+
+Guards against: the Kubernetes adapter rendering a manifest that breaks the portable recovery contract.
+"""
 
 import hashlib
 import json

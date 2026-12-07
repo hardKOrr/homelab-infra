@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run qBittorrent's init-container config script: a repeat keeps operator settings and restores the managed username and port values without duplicates.
 
-The static assertions are in gate/proofs/qbittorrent/test-qbittorrent-kubernetes-config.py."""
+The static assertions are in gate/proofs/qbittorrent/test-qbittorrent-kubernetes-config.py.
+
+Guards against: the init-container script overwriting operator settings on a repeat run.
+"""
 
 from pathlib import Path
 import subprocess

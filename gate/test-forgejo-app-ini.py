@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""A restored native app.ini gets the target's database, hostname, ports and paths."""
+"""A restored native app.ini gets the target's database, hostname, ports and paths.
+
+Guards against: a restored native app.ini keeping the source's database, hostname, ports or paths.
+"""
 import configparser
 import subprocess
 import tempfile

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check Forgejo Runner's Docker default and its Kubernetes hosting contract."""
+"""Check Forgejo Runner's Docker default and its Kubernetes hosting contract.
+
+Guards against: the saved registration files misread in the pod, and a Kubernetes manifest that exposes a port or route.
+"""
 
 from pathlib import Path
 import subprocess

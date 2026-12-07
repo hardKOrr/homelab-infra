@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Hardware acceptance needs output, not merely a hardware-looking command line."""
+"""Hardware acceptance needs output, not merely a hardware-looking command line.
+
+Guards against: hardware transcoding accepted on a command line that produced no output.
+"""
 import runpy
 from pathlib import Path
 

@@ -3,6 +3,8 @@
 
 Checks: Open WebUI's default Docker bootstrap, Kubernetes PVC/workload/Ingress, cluster
 firewall inputs, and shared backup wiring.
+
+Guards against: the bootstrap, Kubernetes workload, firewall inputs or backup wiring drifting from the declared config.
 """
 
 from pathlib import Path
