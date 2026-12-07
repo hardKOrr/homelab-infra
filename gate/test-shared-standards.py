@@ -180,9 +180,7 @@ ALLOWLIST = {
     "app-firewall-egress": set(),
     "restore-swap": set(),
     "restore-ownership": set(),
-    "compose-deploy": {
-        "ansible/roles/plane/tasks/docker.yml",
-    },
+    "compose-deploy": set(),
     "restart-handler": {
         "ansible/roles/plane/handlers/main.yml",
     },

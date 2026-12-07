@@ -7,44 +7,25 @@
     group: root
     mode: "0750"
 
-- name: Plane | Create persistent service directories
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0750"
-  loop:
-    - "{{ app_config.app.data_path }}"
-    - "{{ app_config.app.data_path }}/api"
-    - "{{ app_config.app.data_path }}/worker"
-    - "{{ app_config.app.data_path }}/beat"
-    - "{{ app_config.app.data_path }}/migrator"
-    - "{{ app_config.app.data_path }}/proxy"
-    - "{{ app_config.app.object_storage_path }}"
-
 - name: Plane | Resolve secrets and backends
   ansible.builtin.include_tasks: prepare.yml
 
-- name: Plane | Render Compose recovery unit
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ plane_project_dir }}/docker-compose.yml"
-    owner: root
-    group: root
-    mode: "0640"
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  notify: Restart Plane
-
-- name: Plane | Pull images
-  community.docker.docker_compose_v2_pull:
-    project_src: "{{ plane_project_dir }}"
-
-- name: Plane | Start the recovery unit
-  community.docker.docker_compose_v2:
-    project_src: "{{ plane_project_dir }}"
-    state: present
-    remove_orphans: true
+# The shared deploy creates the directories, renders the Compose file, and recreates the
+# project in the same up when it or the environment file changed. Migrations and the
+# bucket step run after it and before the readiness probe below.
+- name: Plane | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ plane_project_dir }}"
+    compose_dirs:
+      - "{{ app_config.app.data_path }}"
+      - "{{ app_config.app.data_path }}/api"
+      - "{{ app_config.app.data_path }}/worker"
+      - "{{ app_config.app.data_path }}/beat"
+      - "{{ app_config.app.data_path }}/migrator"
+      - "{{ app_config.app.data_path }}/proxy"
+      - "{{ app_config.app.object_storage_path }}"
+    compose_recreate: "{{ _plane_env_written.changed | default(false) }}"
 
 - name: Plane | Apply database migrations
   ansible.builtin.command:
@@ -80,9 +61,6 @@
   changed_when: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Plane | Apply pending restart
-  ansible.builtin.meta: flush_handlers
-
 - name: Plane | Wait for the recovery unit health endpoint
   ansible.builtin.uri:
     url: "http://localhost:{{ app_config.app.port }}/"
@@ -97,7 +75,6 @@
   retries: 90
   delay: 5
   changed_when: false
-
 
 - name: Plane | Schedule recovery
   ansible.builtin.include_tasks: recovery-timer.yml

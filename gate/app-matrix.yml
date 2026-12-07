@@ -2840,6 +2840,7 @@ plane:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/stack/compose-deploy.yml
     - tasks/backup/resolve-pbs-target.yml
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
