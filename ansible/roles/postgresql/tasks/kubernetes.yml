@@ -111,17 +111,59 @@
           _postgresql_shared_buffers_mib, _postgresql_effective_cache_size_mib,
           _postgresql_work_mem_mib] | to_json | hash('sha256') }}
 
-- name: PostgreSQL Kubernetes | Render the workload
-  ansible.builtin.set_fact:
-    _postgresql_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: PostgreSQL Kubernetes | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: PostgreSQL Kubernetes | Apply the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _postgresql_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: postgresql
+      image: "{{ app_config.kubernetes.image }}"
+      # Recovery Jobs share the instance label but do not serve database connections. The
+      # Deployment was deployed selecting the instance label alone, which cannot change in place.
+      component: server
+      selector_component: ""
+      port: "{{ app_config.app.port }}"
+      container_port: 5432
+      args:
+        - -c
+        - hba_file=/etc/homelab-infra/pg_hba.conf
+        - -c
+        - listen_addresses=*
+        - -c
+        - "shared_buffers={{ _postgresql_shared_buffers_mib }}MB"
+        - -c
+        - "effective_cache_size={{ _postgresql_effective_cache_size_mib }}MB"
+        - -c
+        - "work_mem={{ _postgresql_work_mem_mib }}MB"
+      env:
+        - {name: TZ, value: "{{ homelabinfra_config.timezone | default('UTC') }}"}
+        # Read once, when the data directory is first initialized; the declared
+        # pg_hba.conf keeps the superuser reachable from the pod network only.
+        - {name: POSTGRES_PASSWORD, secret: superuser-password}
+      volumes:
+        - {name: data, storage: "{{ app_config.app.storage }}"}
+      extra_volumes:
+        - {name: config, configMap: {name: "{{ instance }}-config"}}
+      extra_volume_mounts:
+        # A volume's own lost+found would make the first initialization refuse the directory.
+        - {name: data, mountPath: /var/lib/postgresql/data, subPath: data}
+        - {name: config, mountPath: /etc/homelab-infra, readOnly: true}
+      # The image's init server listens on its socket only; ready means the final
+      # server, which also answers on TCP.
+      probe:
+        startup_failures: 60
+        exec: [pg_isready, -h, 127.0.0.1, -p, "5432", -U, postgres]
+      service:
+        type: LoadBalancer
+        port_name: postgresql
+        annotations:
+          # The ingress address, shared with Traefik: a database port, not an HTTP route.
+          metallb.io/loadBalancerIPs: "{{ homelabinfra_infra.kubernetes.ingress_vip }}"
+          metallb.io/allow-shared-ip: "{{ homelabinfra_infra.kubernetes.ingress_vip }}"
+      # A changed access list or tuning restarts the server, which reads them at start.
+      pod_annotations:
+        homelab-infra.io/config-checksum: "{{ _postgresql_config_checksum }}"
+    k8s_app_extra_manifest: "{{ lookup('ansible.builtin.template', 'configmap.yaml.j2') }}"
 
 # The readiness probe already proved the final server answers; this proves the declared
 # access list is the one in force, since the published port answers whatever it says.

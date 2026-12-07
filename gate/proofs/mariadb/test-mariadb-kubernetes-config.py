@@ -37,7 +37,7 @@ assert defaults["routing"]["proxy"] == "none"
 deploy = load("ansible/roles/mariadb/tasks/kubernetes.yml")
 names = [t["name"] for t in deploy]
 assert names.index("MariaDB Kubernetes | Store the root credential") < names.index(
-    "MariaDB Kubernetes | Apply the workload manifest"
+    "MariaDB Kubernetes | Apply the workload"
 )
 backup = next(
     t for t in deploy if str(t.get("ansible.builtin.include_tasks", "")).endswith("recovery-backup.yml")

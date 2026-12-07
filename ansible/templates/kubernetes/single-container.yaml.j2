@@ -16,6 +16,8 @@
 {% set app = k8s_app %}
 {% set container_port = app.container_port | default(app.port | default(none)) %}
 {% set component = app.component | default('web') %}
+{% set selector_component = app.selector_component | default(component) %}
+{% set service = app.service | default({}) %}
 {% set probe_port = app.probe.port | default(container_port) if app.probe is defined else container_port %}
 {% set claims = app.volumes | default([]) | selectattr('storage', 'defined') | list %}
 {% set pvc_mounts = app.volumes | default([]) | rejectattr('nfs', 'defined') | list %}
@@ -24,7 +26,9 @@
     app.kubernetes.io/managed-by: homelab-infra
 {% endset %}
 {% macro probe(period, failures, path) %}
-{%   if app.probe.tcp | default(false) %}
+{%   if app.probe.exec is defined %}
+            exec: {command: {{ app.probe.exec | to_json }}}
+{%   elif app.probe.tcp | default(false) %}
             tcpSocket: {port: {{ probe_port }}}
 {%   else %}
             httpGet: {path: {{ path | to_json }}, port: {{ probe_port }}}
@@ -61,13 +65,17 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/instance: {{ instance }}
-      app.kubernetes.io/component: {{ component }}
+{% if selector_component %}
+      app.kubernetes.io/component: {{ selector_component }}
+{% endif %}
   template:
     metadata:
       labels:
         app.kubernetes.io/instance: {{ instance }}
         app.kubernetes.io/managed-by: homelab-infra
+{% if component %}
         app.kubernetes.io/component: {{ component }}
+{% endif %}
 {% if app.pod_annotations | default({}) | length > 0 %}
       annotations:
 {%   for key, value in app.pod_annotations | dictsort %}
@@ -145,7 +153,7 @@ spec:
 {% endif %}
 {% if app.probe is defined %}
           startupProbe:
-{{ probe(10, 30, app.probe.path | default('')) }}
+{{ probe(10, app.probe.startup_failures | default(30), app.probe.path | default('')) }}
           readinessProbe:
 {{ probe(10, 6, app.probe.path | default('')) }}
           livenessProbe:
@@ -174,15 +182,25 @@ metadata:
   name: {{ instance }}
   labels:
 {{ labels }}
+{% if service.annotations | default({}) | length > 0 %}
+  annotations: {{ service.annotations | to_json }}
+{% endif %}
 spec:
-{% if app.node_port is defined %}
-  type: NodePort
+{% if service.type | default('NodePort' if app.node_port is defined else '') | length > 0 %}
+  type: {{ service.type | default('NodePort') }}
 {% endif %}
   selector:
     app.kubernetes.io/instance: {{ instance }}
+{% if component %}
     app.kubernetes.io/component: {{ component }}
+{% endif %}
   ports:
+{% if service.port_name is defined %}
+    - name: {{ service.port_name }}
+      port: {{ app.port }}
+{% else %}
     - port: {{ app.port }}
+{% endif %}
       targetPort: {{ container_port }}
 {% if app.node_port is defined %}
       nodePort: {{ app.node_port | int }}

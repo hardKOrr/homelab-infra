@@ -15,7 +15,9 @@
 #     component           — optional `app.kubernetes.io/component` (default `web`): the
 #                           Deployment selector and Service selector. A Deployment's selector
 #                           cannot change in place, so an app that was deployed with another
-#                           value (`app`) keeps it here
+#                           value (`app`) keeps it here; `''` for one deployed with none
+#     selector_component  — optional: the Deployment's own selector value when it differs from
+#                           `component` (the pod and Service label); `''` for none
 #     host                — optional Ingress hostname; no Ingress without it
 #     node_port           — optional NodePort; checked with claim-node-port.yml first
 #     env                 — optional list of `{name, value}` or `{name, secret}`, where
@@ -28,9 +30,14 @@
 #                           through extra_volume_mounts (a `subPath` mount, say)
 #     extra_volumes, extra_volume_mounts — optional raw lists, such as
 #                           prepare-media-volumes.yml's k8s_media_volumes and _mounts
-#     probe               — optional `{path}` (HTTP) or `{tcp: true}`, with optional `port`
-#                           and `liveness_path` (default `path`); renders startup, readiness
-#                           and liveness probes
+#     probe               — optional `{path}` (HTTP), `{tcp: true}` or `{exec: [argv]}`, with
+#                           optional `port`, `liveness_path` (default `path`) and
+#                           `startup_failures` (default 30, 10 s apart: a database's first
+#                           initialization may take longer); renders startup, readiness and
+#                           liveness probes
+#     service             — optional `{type, annotations, port_name}`; type is NodePort with a
+#                           `node_port`, else the cluster default (a database backend:
+#                           LoadBalancer with the MetalLB annotations)
 #     security_context    — optional `{run_as_user, run_as_group, fs_group, run_as_non_root,
 #                           seccomp_profile}` (`RuntimeDefault`)
 #     container_security_context — optional raw container securityContext, such as
@@ -43,6 +50,7 @@
 #     pod_annotations     — optional mapping, such as a credentials checksum that rolls
 #                           the pod when a Secret changes
 #     image_pull_policy, command, args — optional
+#   k8s_wait_timeout — optional, seconds to wait for the Deployment (apply-manifest.yml; default 300)
 #   k8s_app_extra_manifest — optional rendered YAML appended to the manifest (a ConfigMap)
 #   k8s_namespace, k8s_api_host — from ensure-namespace.yml and resolve-cluster.yml
 #
@@ -55,7 +63,8 @@
       - k8s_app.name | default('') is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
       - k8s_app.image | default('') | length > 0
       - k8s_app.port is not defined or k8s_app.port | string is match('^[0-9]+$')
-      - k8s_app.component | default('web') is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+      - k8s_app.selector_component | default('') is match('^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$')
+      - k8s_app.component | default('web') is match('^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$')
       - k8s_app.env | default([]) is sequence
       - k8s_app.env | default([]) | rejectattr('name', 'defined') | list | length == 0
       - k8s_app.volumes | default([]) is sequence
@@ -64,11 +73,11 @@
         k8s_app.volumes | default([])
         | rejectattr('storage', 'defined') | rejectattr('claim', 'defined')
         | rejectattr('nfs', 'defined') | list | length == 0
-      - k8s_app.probe is not defined or k8s_app.probe.path is defined or k8s_app.probe.tcp | default(false)
+      - k8s_app.probe is not defined or k8s_app.probe.path is defined or k8s_app.probe.exec is defined or k8s_app.probe.tcp | default(false)
     fail_msg: >-
       single-container.yml needs k8s_app with a legal container name, an image and,
       when given, a numeric port; each env entry needs a name, each volume a name and one
-      of storage, claim or nfs, and a probe needs a path or tcp: true.
+      of storage, claim or nfs, and a probe needs a path, exec or tcp: true.
 
 - name: k8s single container | Check the NodePort is free
   ansible.builtin.include_tasks: claim-node-port.yml

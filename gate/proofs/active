@@ -1,2 +1,3 @@
 gate/proofs/k8s-single-container/test-media-workloads.py
 gate/proofs/k8s-single-container/test-web-ai-workloads.py
+gate/proofs/k8s-single-container/test-database-workloads.py

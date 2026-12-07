@@ -1,0 +1,519 @@
+{
+ "mariadb": [
+  {
+   "apiVersion": "v1",
+   "data": {
+    "z-homelab-infra.cnf": "# Managed by homelab-infra.\n[mariadbd]\nbind-address = 0.0.0.0\ninnodb_buffer_pool_size = 512M\n"
+   },
+   "kind": "ConfigMap",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mariadb-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mariadb-test-config"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "PersistentVolumeClaim",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mariadb-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mariadb-test-data"
+   },
+   "spec": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "resources": {
+     "requests": {
+      "storage": "8Gi"
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mariadb-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mariadb-test"
+   },
+   "spec": {
+    "replicas": 1,
+    "selector": {
+     "matchLabels": {
+      "app.kubernetes.io/instance": "mariadb-test"
+     }
+    },
+    "strategy": {
+     "type": "Recreate"
+    },
+    "template": {
+     "metadata": {
+      "annotations": {
+       "homelab-infra.io/config-checksum": "abc"
+      },
+      "labels": {
+       "app.kubernetes.io/instance": "mariadb-test",
+       "app.kubernetes.io/managed-by": "homelab-infra"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "env": [
+         {
+          "name": "TZ",
+          "value": "UTC"
+         },
+         {
+          "name": "MARIADB_ROOT_PASSWORD",
+          "valueFrom": {
+           "secretKeyRef": {
+            "key": "root-password",
+            "name": "mariadb-test"
+           }
+          }
+         },
+         {
+          "name": "MARIADB_ROOT_HOST",
+          "value": "10.42.%"
+         }
+        ],
+        "image": "mariadb:11.8",
+        "name": "mariadb",
+        "ports": [
+         {
+          "containerPort": 3306
+         }
+        ],
+        "readinessProbe": {
+         "exec": {
+          "command": [
+           "sh",
+           "-c",
+           "MYSQL_PWD=\"$MARIADB_ROOT_PASSWORD\" mariadb --protocol=socket --user=root --batch --skip-column-names --execute='SELECT @@skip_networking' | grep -qx 0"
+          ]
+         },
+         "failureThreshold": 30,
+         "initialDelaySeconds": 10,
+         "periodSeconds": 10
+        },
+        "volumeMounts": [
+         {
+          "mountPath": "/var/lib/mysql",
+          "name": "data"
+         },
+         {
+          "mountPath": "/etc/mysql/conf.d",
+          "name": "config",
+          "readOnly": true
+         }
+        ]
+       }
+      ],
+      "volumes": [
+       {
+        "name": "data",
+        "persistentVolumeClaim": {
+         "claimName": "mariadb-test-data"
+        }
+       },
+       {
+        "configMap": {
+         "name": "mariadb-test-config"
+        },
+        "name": "config"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "annotations": {
+     "metallb.io/allow-shared-ip": "192.0.2.10",
+     "metallb.io/loadBalancerIPs": "192.0.2.10"
+    },
+    "labels": {
+     "app.kubernetes.io/instance": "mariadb-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mariadb-test"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "mysql",
+      "port": 3307,
+      "targetPort": 3306
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/instance": "mariadb-test"
+    },
+    "type": "LoadBalancer"
+   }
+  }
+ ],
+ "mysql": [
+  {
+   "apiVersion": "v1",
+   "data": {
+    "z-homelab-infra.cnf": "# Managed by homelab-infra.\n[mysqld]\nbind-address = 0.0.0.0\nskip-name-resolve\ninnodb_buffer_pool_size = 512M\n"
+   },
+   "kind": "ConfigMap",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mysql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mysql-test-config"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "PersistentVolumeClaim",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mysql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mysql-test-data"
+   },
+   "spec": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "resources": {
+     "requests": {
+      "storage": "8Gi"
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "mysql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mysql-test"
+   },
+   "spec": {
+    "replicas": 1,
+    "selector": {
+     "matchLabels": {
+      "app.kubernetes.io/instance": "mysql-test"
+     }
+    },
+    "strategy": {
+     "type": "Recreate"
+    },
+    "template": {
+     "metadata": {
+      "annotations": {
+       "homelab-infra.io/config-checksum": "abc"
+      },
+      "labels": {
+       "app.kubernetes.io/instance": "mysql-test",
+       "app.kubernetes.io/managed-by": "homelab-infra"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "env": [
+         {
+          "name": "TZ",
+          "value": "UTC"
+         },
+         {
+          "name": "MYSQL_ROOT_PASSWORD",
+          "valueFrom": {
+           "secretKeyRef": {
+            "key": "root-password",
+            "name": "mysql-test"
+           }
+          }
+         },
+         {
+          "name": "MYSQL_ROOT_HOST",
+          "value": "10.42.%"
+         }
+        ],
+        "image": "mysql:8.4",
+        "name": "mysql",
+        "ports": [
+         {
+          "containerPort": 3306
+         }
+        ],
+        "readinessProbe": {
+         "exec": {
+          "command": [
+           "sh",
+           "-c",
+           "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql --protocol=socket --user=root --batch --skip-column-names --execute='SELECT @@skip_networking' | grep -qx 0"
+          ]
+         },
+         "failureThreshold": 30,
+         "initialDelaySeconds": 10,
+         "periodSeconds": 10
+        },
+        "volumeMounts": [
+         {
+          "mountPath": "/var/lib/mysql",
+          "name": "data",
+          "subPath": "data"
+         },
+         {
+          "mountPath": "/etc/mysql/conf.d",
+          "name": "config",
+          "readOnly": true
+         }
+        ]
+       }
+      ],
+      "volumes": [
+       {
+        "name": "data",
+        "persistentVolumeClaim": {
+         "claimName": "mysql-test-data"
+        }
+       },
+       {
+        "configMap": {
+         "name": "mysql-test-config"
+        },
+        "name": "config"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "annotations": {
+     "metallb.io/allow-shared-ip": "192.0.2.10",
+     "metallb.io/loadBalancerIPs": "192.0.2.10"
+    },
+    "labels": {
+     "app.kubernetes.io/instance": "mysql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "mysql-test"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "mysql",
+      "port": 3307,
+      "targetPort": 3306
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/instance": "mysql-test"
+    },
+    "type": "LoadBalancer"
+   }
+  }
+ ],
+ "postgresql": [
+  {
+   "apiVersion": "v1",
+   "data": {
+    "pg_hba.conf": "# Managed by homelab-infra. Local access is the pod's own socket (kubectl exec).\nlocal   all             all                                     trust\n# The superuser connects from the pod network only (the recovery Job).\nhost    all             postgres        10.42.0.0/16          scram-sha-256\nhost    all             postgres        0.0.0.0/0               reject\nhost    all             all             10.0.0.0/8               scram-sha-256\nhost    all             all             192.0.2.0/24               scram-sha-256\n"
+   },
+   "kind": "ConfigMap",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "postgresql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "postgresql-test-config"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "PersistentVolumeClaim",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "postgresql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "postgresql-test-data"
+   },
+   "spec": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "resources": {
+     "requests": {
+      "storage": "8Gi"
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "metadata": {
+    "labels": {
+     "app.kubernetes.io/instance": "postgresql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "postgresql-test"
+   },
+   "spec": {
+    "replicas": 1,
+    "selector": {
+     "matchLabels": {
+      "app.kubernetes.io/instance": "postgresql-test"
+     }
+    },
+    "strategy": {
+     "type": "Recreate"
+    },
+    "template": {
+     "metadata": {
+      "annotations": {
+       "homelab-infra.io/config-checksum": "abc"
+      },
+      "labels": {
+       "app.kubernetes.io/component": "server",
+       "app.kubernetes.io/instance": "postgresql-test",
+       "app.kubernetes.io/managed-by": "homelab-infra"
+      }
+     },
+     "spec": {
+      "containers": [
+       {
+        "args": [
+         "-c",
+         "hba_file=/etc/homelab-infra/pg_hba.conf",
+         "-c",
+         "listen_addresses=*",
+         "-c",
+         "shared_buffers=256MB",
+         "-c",
+         "effective_cache_size=768MB",
+         "-c",
+         "work_mem=4MB"
+        ],
+        "env": [
+         {
+          "name": "TZ",
+          "value": "UTC"
+         },
+         {
+          "name": "POSTGRES_PASSWORD",
+          "valueFrom": {
+           "secretKeyRef": {
+            "key": "superuser-password",
+            "name": "postgresql-test"
+           }
+          }
+         }
+        ],
+        "image": "pgvector/pgvector:pg16",
+        "name": "postgresql",
+        "ports": [
+         {
+          "containerPort": 5432
+         }
+        ],
+        "readinessProbe": {
+         "exec": {
+          "command": [
+           "pg_isready",
+           "-h",
+           "127.0.0.1",
+           "-p",
+           "5432",
+           "-U",
+           "postgres"
+          ]
+         },
+         "failureThreshold": 30,
+         "initialDelaySeconds": 10,
+         "periodSeconds": 10
+        },
+        "volumeMounts": [
+         {
+          "mountPath": "/var/lib/postgresql/data",
+          "name": "data",
+          "subPath": "data"
+         },
+         {
+          "mountPath": "/etc/homelab-infra",
+          "name": "config",
+          "readOnly": true
+         }
+        ]
+       }
+      ],
+      "volumes": [
+       {
+        "name": "data",
+        "persistentVolumeClaim": {
+         "claimName": "postgresql-test-data"
+        }
+       },
+       {
+        "configMap": {
+         "name": "postgresql-test-config"
+        },
+        "name": "config"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "annotations": {
+     "metallb.io/allow-shared-ip": "192.0.2.10",
+     "metallb.io/loadBalancerIPs": "192.0.2.10"
+    },
+    "labels": {
+     "app.kubernetes.io/instance": "postgresql-test",
+     "app.kubernetes.io/managed-by": "homelab-infra"
+    },
+    "name": "postgresql-test"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "postgresql",
+      "port": 5433,
+      "targetPort": 5432
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/component": "server",
+     "app.kubernetes.io/instance": "postgresql-test"
+    },
+    "type": "LoadBalancer"
+   }
+  }
+ ]
+}

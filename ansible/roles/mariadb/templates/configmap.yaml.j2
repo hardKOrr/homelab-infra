@@ -1,0 +1,14 @@
+{# The tuning file MariaDB reads from conf.d. #}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ instance }}-config
+  labels:
+    app.kubernetes.io/instance: {{ instance }}
+    app.kubernetes.io/managed-by: homelab-infra
+data:
+  z-homelab-infra.cnf: |
+    # Managed by homelab-infra.
+    [mariadbd]
+    bind-address = 0.0.0.0
+    innodb_buffer_pool_size = {{ _mariadb_innodb_buffer_pool_size_mib }}M

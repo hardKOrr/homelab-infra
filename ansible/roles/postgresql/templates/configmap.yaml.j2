@@ -1,0 +1,18 @@
+{# The access list the server reads with hba_file. #}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ instance }}-config
+  labels:
+    app.kubernetes.io/instance: {{ instance }}
+    app.kubernetes.io/managed-by: homelab-infra
+data:
+  pg_hba.conf: |
+    # Managed by homelab-infra. Local access is the pod's own socket (kubectl exec).
+    local   all             all                                     trust
+    # The superuser connects from the pod network only (the recovery Job).
+    host    all             postgres        {{ app_config.kubernetes.superuser_cidr }}          scram-sha-256
+    host    all             postgres        0.0.0.0/0               reject
+{% for cidr in app_config.app.client_cidrs %}
+    host    all             all             {{ cidr }}               scram-sha-256
+{% endfor %}

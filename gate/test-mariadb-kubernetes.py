@@ -44,11 +44,10 @@ context = {
         "kubernetes": {"root_host": "10.42.%"},
     },
 }
-environment = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
-template = environment.from_string((ROLE / "templates/manifest.yaml.j2").read_text(encoding="utf-8"))
-objects = {
-    item["kind"]: item for item in yaml.safe_load_all(template.render(**context)) if item
-}
+sys.path.insert(0, str(ROOT / "gate"))
+from k8s_workload import render_workload  # noqa: E402
+
+objects = {item["kind"]: item for item in render_workload("mariadb", context)}
 assert {"ConfigMap", "PersistentVolumeClaim", "Deployment", "Service"} == set(objects)
 pvc = objects["PersistentVolumeClaim"]["spec"]
 assert "storageClassName" not in pvc and pvc["resources"]["requests"]["storage"] == "8Gi"

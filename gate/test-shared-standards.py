@@ -184,11 +184,7 @@ ALLOWLIST = {
     "restart-handler": {
         "ansible/roles/plane/handlers/main.yml",
     },
-    "k8s-single-container": {
-        "ansible/roles/mariadb/templates/manifest.yaml.j2",
-        "ansible/roles/mysql/templates/manifest.yaml.j2",
-        "ansible/roles/postgresql/templates/manifest.yaml.j2",
-    },
+    "k8s-single-container": set(),
 }
 
 JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)
