@@ -7,8 +7,8 @@ host, environment, Secret references, volumes and the Deployment selector.
 `media-legacy-render.json` is each app's former `manifest.yaml.j2`, rendered from the same
 inputs and normalised (named ports resolved, probes left out). The shared template applies
 the same differences to every app and they are listed in DIFFERENCES: probe timings are not
-compared; a `fsGroupChangePolicy` and an explicit default resource request are added; a
-Deployment with no PVC no longer gets Recreate.
+compared; a `fsGroupChangePolicy` and an explicit default resource request are added; an
+explicit `fsGroup` equal to the group is added to Unpackerr.
 """
 
 import copy
@@ -73,7 +73,7 @@ CASES = {
 # Applied by the shared template to every app that lacks the setting; see the PR description.
 DIFFERENCES = {
     "flaresolverr": [("deployment", "resources", {"requests": {"cpu": "100m", "memory": "256Mi"}})],
-    "unpackerr": [("deployment", "strategy", None), ("deployment", "sc", {"fsGroup": 1313, "runAsGroup": 1313, "runAsUser": 1313})],
+    "unpackerr": [("deployment", "sc", {"fsGroup": 1313, "runAsGroup": 1313, "runAsUser": 1313})],
 }
 
 

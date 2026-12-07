@@ -30,6 +30,9 @@
 #     security_context    — optional `{run_as_user, run_as_group, fs_group, run_as_non_root}`
 #     container_security_context — optional raw container securityContext, such as
 #                           `{privileged: true}` for a hostPath device node
+#     strategy            — optional Deployment strategy type; default Recreate when it mounts
+#                           a PVC, else the cluster default. Set Recreate for a worker whose
+#                           two overlapping pods would both write shared files
 #     node_selector       — optional mapping that pins the pod to labelled nodes
 #     resources           — optional; default requests cpu 100m, memory 256Mi
 #     pod_annotations     — optional mapping, such as a credentials checksum that rolls

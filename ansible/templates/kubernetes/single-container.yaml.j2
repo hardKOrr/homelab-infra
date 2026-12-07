@@ -54,9 +54,9 @@ metadata:
 {{ labels }}
 spec:
   replicas: 1
-{% if pvc_mounts | length > 0 %}
+{% if app.strategy is defined or pvc_mounts | length > 0 %}
   strategy:
-    type: Recreate
+    type: {{ app.strategy | default('Recreate') }}
 {% endif %}
   selector:
     matchLabels:

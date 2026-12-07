@@ -67,6 +67,8 @@ def check_component_and_portless_manifest():
     objects, _ = render_manifest({"name": "demo", "image": "x", "host": "demo.lab.example"})
     assert set(objects) == {"Deployment"}, "no port: no Service, no Ingress"
     assert "ports" not in objects["Deployment"]["spec"]["template"]["spec"]["containers"][0]
+    objects, _ = render_manifest({"name": "demo", "image": "x", "strategy": "Recreate"})
+    assert objects["Deployment"]["spec"]["strategy"] == {"type": "Recreate"}, "strategy input without a PVC"
 
 
 def check_full_manifest():

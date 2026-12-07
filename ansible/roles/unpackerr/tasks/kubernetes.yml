@@ -88,6 +88,8 @@
       image: "{{ app_config.app.image }}"
       image_pull_policy: IfNotPresent
       component: app
+      # Two overlapping workers would extract and clean up the same NFS files.
+      strategy: Recreate
       security_context:
         run_as_user: "{{ app_config.app.puid | default(1313) }}"
         run_as_group: "{{ app_config.app.pgid | default(1313) }}"
