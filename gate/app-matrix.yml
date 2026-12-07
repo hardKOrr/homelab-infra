@@ -177,7 +177,7 @@ bazarr:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
@@ -513,7 +513,7 @@ deemix:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -671,8 +671,7 @@ flaresolverr:
     - tasks/kubernetes/open-app-access.yml
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
-    - tasks/kubernetes/claim-node-port.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1666,7 +1665,7 @@ lidarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -2338,7 +2337,7 @@ navidrome:
     - tasks/kubernetes/prepare-media-volumes.yml
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -3124,7 +3123,7 @@ prowlarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -3296,7 +3295,7 @@ radarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -3614,7 +3613,7 @@ slskd:
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -3700,7 +3699,7 @@ sonarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -3857,7 +3856,7 @@ unpackerr:
     - tasks/kubernetes/ensure-nfs-client.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/sync-secret.yml
-    - tasks/kubernetes/apply-manifest.yml
+    - tasks/kubernetes/single-container.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
