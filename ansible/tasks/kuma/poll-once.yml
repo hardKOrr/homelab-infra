@@ -27,8 +27,8 @@
 - name: Kuma poll | Split the batch into frames
   ansible.builtin.set_fact:
     kuma_batch: >-
-      {{ (_kuma_poll.content | default('')) | regex_findall('[^\\x1e]+')
-         | reject('match', '42\\["(heartbeatList|importantHeartbeatList|heartbeat|uptime|avgPing|certInfo)",') | list }}
+      {{ (_kuma_poll.content | default('')) | regex_findall('[^\x1e]+')
+         | reject('match', '42\["(heartbeatList|importantHeartbeatList|heartbeat|uptime|avgPing|certInfo)",') | list }}
   when:
     - not (kuma_call_done | bool)
     - not (kuma_call_dead | bool)
