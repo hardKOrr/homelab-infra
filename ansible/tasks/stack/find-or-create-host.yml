@@ -261,12 +261,27 @@
     ensure_guest_host: "{{ _stack_hosts[0] }}"
   when: _stack_hosts | length > 0
 
+# Growing is on by default for an LXC and off for a VM (stack_grow_defaults); a stack
+# turns it on or off with `grow`. A host that did not grow falls back to the warning.
+- name: Grow an existing stack host to its sizing
+  ansible.builtin.include_tasks: grow-host.yml
+  vars:
+    grow_guest_host: "{{ _stack_hosts[0] }}"
+    grow_cores: "{{ _stack_sizing.cores | default(0) }}"
+    grow_memory: "{{ _stack_sizing.memory | default(0) }}"
+    grow_disk_size: "{{ _stack_sizing.disk_size | default(0) }}"
+  when:
+    - _stack_hosts | length > 0
+    - _stack_sizing.grow | default(_stack_defaults_file.stack_grow_defaults[_stack_sizing.guest_type]) | bool
+
 - name: Report an existing stack host smaller than its sizing
   ansible.builtin.include_tasks: report-undersized-host.yml
   vars:
     report_stack_host: "{{ _stack_hosts[0] }}"
     report_stack_sizing: "{{ _stack_sizing }}"
-  when: _stack_hosts | length > 0
+  when:
+    - _stack_hosts | length > 0
+    - stack_grow_result | default('') != 'grown'
 
 # ── Provision new stack host ───────────────────────────────────────────────────
 - name: Provision new stack host
