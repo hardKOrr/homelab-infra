@@ -19,12 +19,13 @@ case "$(basename "$0")" in
   docker) echo '[{"Name":"web","Status":"running(2)"},{"Name":"old","Status":"exited(1)"}]' ;;
   findmnt) [ "$2" = FSTYPE ] && echo ext4 || echo /dev/sda1 ;;
   lsblk) echo sda ;;
+  growpart) exit ${FAKE_GROWPART_RC:-0} ;;
 esac
 exit 0
 """
 
 
-def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, want=None):
+def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, want=None, growpart_rc=0):
     have = have or {}
     want = want or {"cores": 4, "memory": 8192, "disk_size": 32}
     with tempfile.TemporaryDirectory() as t:
@@ -56,7 +57,7 @@ def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, wa
         }]
         path = t / "play.yml"
         path.write_text(yaml.safe_dump(play))
-        env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", FAKE_DIR=str(t))
+        env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", FAKE_DIR=str(t), FAKE_GROWPART_RC=str(growpart_rc))
         p = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(path)],
                            capture_output=True, text=True, cwd=R / "ansible", env=env)
         return p, (t / "calls.log").read_text()
@@ -93,6 +94,14 @@ p, calls = run("vm", "vm", VM)
 assert result(p) == "grown", p.stdout + p.stderr
 assert calls.count("qm shutdown 100") == 1 and calls.count("qm start 100") == 1, calls
 assert "qm set 100 --cores 4 --memory 8192" in calls and "docker compose ls" in calls, calls
+
+# Resize succeeded earlier but the guest step failed: the rerun sees the disk at size and
+# still finishes the filesystem. Once converged (growpart exit 1) it reports no change.
+done = dict(VM, cores=4, memory=8192, scsi0="pool:vm-100-disk-0,size=32G")
+p, calls = run("fs-retry", "vm", done)
+assert result(p) == "grown" and "qm resize" not in calls and "resize2fs /dev/sda1" in calls, calls
+p, calls = run("fs-converged", "vm", done, growpart_rc=1)
+assert result(p) == "unchanged" and "qm shutdown" not in calls, calls
 
 # Node capacity / storage shortfall leaves the guest untouched and says why.
 for name, kw, text in (

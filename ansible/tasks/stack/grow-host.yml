@@ -190,26 +190,6 @@
           changed_when: true
           when: _gh_disk_changed | bool
 
-        # `pct resize` grows the LXC filesystem itself. A VM's partition and filesystem
-        # follow its disk in the guest; growpart's exit 1 means already full size.
-        - name: Grow host | Grow the VM's root partition and filesystem
-          ansible.builtin.shell:
-            executable: /bin/bash
-            cmd: |
-              set -eu
-              src=$(findmnt -no SOURCE /)
-              disk=/dev/$(lsblk -no PKNAME "$src")
-              part=${src##*[!0-9]}
-              growpart "$disk" "$part" || [ $? -eq 1 ]
-              case "$(findmnt -no FSTYPE /)" in
-                xfs) xfs_growfs / ;;
-                *) resize2fs "$src" ;;
-              esac
-          delegate_to: "{{ grow_guest_host }}"
-          become: true
-          changed_when: true
-          when: _gh_type == 'qemu' and _gh_disk_changed | bool
-
         - name: Grow host | Restart the VM once so the new cores and memory apply
           ansible.builtin.command:
             cmd: "{{ item }}"
@@ -262,3 +242,42 @@
         - name: Grow host | Record that the guest grew
           ansible.builtin.set_fact:
             stack_grow_result: grown
+
+# A VM's partition and filesystem follow its disk in the guest. This runs on every deploy,
+# not only after `qm resize`, so a resize that succeeded before the guest step failed is
+# finished on the next run. (`pct resize` grows an LXC filesystem itself.) growpart exits
+# 1 when the partition already fills the disk, and the step reports changed only when it
+# grew something.
+- name: Grow host | Reconcile the VM's root partition and filesystem with its disk
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -eu
+      src=$(findmnt -no SOURCE /)
+      disk=/dev/$(lsblk -no PKNAME "$src")
+      part=${src##*[!0-9]}
+      rc=0
+      growpart "$disk" "$part" >/dev/null || rc=$?
+      [ "$rc" -le 1 ] || exit "$rc"
+      case "$(findmnt -no FSTYPE /)" in
+        xfs) xfs_growfs / >/dev/null ;;
+        *) resize2fs "$src" >/dev/null 2>&1 ;;
+      esac
+      [ "$rc" -eq 0 ] && echo GROWN || true
+  delegate_to: "{{ grow_guest_host }}"
+  become: true
+  register: _gh_fs
+  changed_when: "'GROWN' in _gh_fs.stdout"
+  when: _gh_type == 'qemu' and stack_grow_result != 'blocked'
+
+- name: Grow host | Notify that the VM's filesystem was grown on a later run
+  ansible.builtin.include_tasks: ../notify.yml
+  vars:
+    notify_title: "Stack host {{ grow_guest_host }} filesystem grown"
+    notify_message: "{{ grow_guest_host }}: root filesystem grown to fill its disk. Not restarted."
+  when: _gh_fs.changed | default(false) and stack_grow_result != 'grown'
+
+- name: Grow host | Record that the filesystem grew
+  ansible.builtin.set_fact:
+    stack_grow_result: grown
+  when: _gh_fs.changed | default(false)
