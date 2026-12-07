@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap and rollback. This test proves what Emby adds: the
 restored server must identify as Emby, accept the source app-owned account and hold a media
 library before that account is recorded for the target instance.
+
+Guards against: an Emby restore published before the server, account and library check out.
 """
 
 import http.server

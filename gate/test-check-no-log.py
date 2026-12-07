@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run gate/check-no-log.py on scratch task files: a hidden assert, a hidden stat inside a
 block, a hidden debug, command and uri without a reason each fail; the same tasks unhidden, an assert whose `no_log` line
-names its secret, a templated `no_log` and a hidden command with a reason pass."""
+names its secret, a templated `no_log` and a hidden command with a reason pass.
+
+Guards against: gate/check-no-log.py (rule: hidden tasks that handle credentials give a reason) missing a violation or flagging a clean task.
+"""
 
 import subprocess
 import sys

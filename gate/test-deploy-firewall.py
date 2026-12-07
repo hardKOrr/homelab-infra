@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check deploy.yml's guest firewall step: when it opens a converted app's access."""
+"""Check deploy.yml's guest firewall step: when it opens a converted app's access.
+
+Guards against: deploy.yml opening a converted app's access at the wrong phase.
+"""
 
 import os
 from pathlib import Path

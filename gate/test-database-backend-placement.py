@@ -3,6 +3,8 @@
 
 Checks: shared backend placement for all five engines, per-instance node/storage defaults,
 legacy type compatibility, mismatch refusal and single-node LXC/VM placement.
+
+Guards against: a database backend placed on the wrong guest, node or storage.
 """
 
 import json

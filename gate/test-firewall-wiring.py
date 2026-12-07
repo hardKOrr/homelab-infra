@@ -3,6 +3,8 @@
 
 Checks: OPNsense app rules and opt-in port forwards plus k3s host alias ownership and
 convergence against a fake API.
+
+Guards against: OPNsense wiring or unwiring that removes or duplicates rules it does not own.
 """
 
 import http.server

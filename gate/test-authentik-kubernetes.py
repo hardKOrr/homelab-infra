@@ -3,6 +3,8 @@
 
 Seed the bootstrap URL under both hosting methods so fresh Deploy avoids Authentik
 2026.11's "No base URL is configured" startup failure.
+
+Guards against: Authentik starting without a base URL ("No base URL is configured") and a Kubernetes workload that drifts from the shared template.
 """
 import hashlib
 import json

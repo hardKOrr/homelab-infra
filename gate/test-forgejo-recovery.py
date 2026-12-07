@@ -5,6 +5,8 @@ gate/test-restore-swap.py proves the swap, the database dump, load and rollback.
 
 Checks: Forgejo's quiesced data archive, and its restore swap inputs with the database dump
 and the staged hook refusing a point without `app.ini`.
+
+Guards against: a Forgejo backup or restore swap that loses the data archive or database dump.
 """
 
 import copy

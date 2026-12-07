@@ -11,13 +11,16 @@ the hook writes is rendered in gate/test-database-facts.py, placement in
 gate/test-database-backend-placement.py.
 """
 
+import sys
 from pathlib import Path
 
 import yaml
 from jinja2 import Environment, StrictUndefined
 
 
-REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))
+from repo_root import ROOT as REPO  # noqa: E402
 ENGINES = ("postgresql", "mariadb", "mysql", "redis")
 # Engines whose Vaultwarden item holds a server credential only on Kubernetes; Redis keeps
 # its ACL passwords in the item on every method.

@@ -4,6 +4,8 @@
 Two processes each add their own key to one temporary facts.yml, the way the registry
 writers do (read, merge, write mode 0600), many times; a killed holder or exited owner frees the lock; every round ends with both keys.
 Also checks every task that rewrites facts.yml takes the lock.
+
+Guards against: concurrent writers of facts.yml losing each other's keys.
 """
 
 import os

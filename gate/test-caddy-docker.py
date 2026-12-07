@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Caddy's Docker method renders a host-network Compose project, compiling in only the
-modules the configuration needs, and the native default keeps its apt path."""
+modules the configuration needs, and the native default keeps its apt path.
+
+Guards against: a Docker Caddy that compiles in modules it does not need or loses the native default.
+"""
 import sys
 from pathlib import Path
 

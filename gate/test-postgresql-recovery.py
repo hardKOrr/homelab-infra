@@ -117,7 +117,7 @@ def check_contract():
     assert defaults["routing"]["identity"] == "none"
 
     # Guest placement and the Deploy hooks: gate/test-database-backend-placement.py and
-    # gate/test-database-backend-deploy.py.
+    # gate/proofs/database-backend/test-database-backend-deploy.py.
 
     main = task_tree(ROLE / "tasks/native.yml")
     pbs_client = task_named(main, "PostgreSQL | Install the pinned PBS client when backups are enabled")

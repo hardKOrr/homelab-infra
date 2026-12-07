@@ -3,6 +3,8 @@
 
 gate/test-restore-swap.py proves the swap and rollback; this test proves Frigate's staged
 check and the inputs it passes.
+
+Guards against: a Frigate backup or restore that passes the wrong inputs or skips the staged check.
 """
 
 import copy

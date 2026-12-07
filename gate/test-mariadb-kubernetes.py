@@ -30,7 +30,7 @@ def load(path):
 defaults = load("ansible/vars/app-defaults/mariadb.yml")["mariadb_defaults"]
 assert defaults["hosting"]["method"] == "native"
 # The Deploy path (shim, hooks, consumer access, registry) is in
-# gate/test-database-backend-deploy.py.
+# gate/proofs/database-backend/test-database-backend-deploy.py.
 
 # ── Manifest ────────────────────────────────────────────────────────────────────────────
 context = {

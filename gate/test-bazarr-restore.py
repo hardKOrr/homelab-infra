@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap and rollback. This test proves what Bazarr adds:
 the staged point must hold the API key Deploy reads, and the restored server must accept it
 before it is published.
+
+Guards against: a restored Bazarr that is published before it accepts the API key Deploy reads.
 """
 
 import base64

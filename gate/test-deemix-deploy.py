@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise Deemix's Lidarr settings and secret-safe login tasks locally."""
+"""Exercise Deemix's Lidarr settings and secret-safe login tasks locally.
+
+Guards against: Deemix Lidarr settings or login tasks that leak or lose a secret.
+"""
 
 import http.server
 import json

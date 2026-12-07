@@ -3,6 +3,8 @@
 
 A multiline templated filename in include_tasks free-form syntax can be parsed as
 module options before templating. Exercise Ansible's parser and target selection.
+
+Guards against: a multiline templated include_tasks filename parsed as module options before templating.
 """
 import os
 from pathlib import Path

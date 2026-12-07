@@ -24,6 +24,8 @@ app's shim imported it. `--preview [app ...]` prints how each app's Deploy row w
 on that move.
 
 `python gate/test-app-matrix.py --update` prints the table computed from the tree.
+
+Guards against: an app whose Deploy, Backup or Restore skips a shared task file its hosting method requires.
 """
 
 from __future__ import annotations

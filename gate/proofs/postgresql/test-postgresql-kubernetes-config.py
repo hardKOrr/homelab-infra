@@ -41,7 +41,7 @@ assert defaults["backup"]["client"]["image"] and defaults["backup"]["schedule"]
 assert defaults["routing"] == {"proxy": "none", "identity": "none"}
 
 # The Deploy path (shim, hooks, consumer access, registry) is in
-# gate/test-database-backend-deploy.py.
+# gate/proofs/database-backend/test-database-backend-deploy.py.
 
 # ── Manifest ────────────────────────────────────────────────────────────────────────────
 context = {

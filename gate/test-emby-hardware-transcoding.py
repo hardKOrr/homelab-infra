@@ -3,6 +3,8 @@
 
 Checks: Emby's VA-API settings and DRI group access follow the declared device, converge on
 repeat runs, and turn hardware encoding off when no device is declared.
+
+Guards against: Emby hardware transcoding that does not follow the declared device or converge.
 """
 
 import json

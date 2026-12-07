@@ -3,6 +3,8 @@
 
 gate/test-restore-swap.py proves the swap and rollback. Actual Budget adds one step after the
 restored server answers: reapplying the Vaultwarden-owned server password when one is set.
+
+Guards against: a restore that leaves Actual Budget without its server password or with a swap input the shared swap cannot use.
 """
 
 import os

@@ -10,6 +10,8 @@
 Checks: shared database client dump and restore per engine (PostgreSQL, MariaDB, MySQL)
 against command shims, the ownership guard before drop or restore, the version-matched
 client image, and Remove dropping every registered-backend database from the controller.
+
+Guards against: a database dump, restore or drop that fails or is not guarded for an engine.
 """
 
 import os

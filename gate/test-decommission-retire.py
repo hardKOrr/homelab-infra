@@ -2,6 +2,8 @@
 """Exercise PBS stamp retirement through execute() without node or private-file access.
 
 Checks: PBS stamp retirement, credential provenance checks and repeat execution.
+
+Guards against: PBS stamp retirement touching a file it does not own or failing on a repeat run.
 """
 
 import copy

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check Forgejo Runner startup and removal API scopes."""
+"""Check Forgejo Runner startup and removal API scopes.
+
+Guards against: Forgejo Runner registration or removal with the wrong API scope.
+"""
 
 import http.server
 import hashlib

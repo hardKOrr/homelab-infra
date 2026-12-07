@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Rebuild deployed routes through the production Caddy wiring task and a fake API."""
+"""Rebuild deployed routes through the production Caddy wiring task and a fake API.
+
+Guards against: a route rebuild that drops or duplicates deployed Caddy routes.
+"""
 
 import http.server
 import json
