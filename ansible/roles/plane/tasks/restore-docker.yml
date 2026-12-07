@@ -183,12 +183,13 @@
         recovery_swap_staged_hook: "{{ role_path }}/tasks/restore-staged.yml"
         recovery_swap_replaced_hook: "{{ role_path }}/tasks/restore-replaced.yml"
         recovery_swap_rollback_hook: "{{ role_path }}/tasks/restore-rollback.yml"
-        recovery_swap_health_url: "http://localhost:{{ app_config.app.port }}/"
+        # The API answers after the proxy does; wait for it, as the first sign-in request needs it.
+        recovery_swap_health_url: "http://localhost:{{ app_config.app.port }}/auth/get-csrf-token/"
         recovery_swap_health_headers:
           Host: "{{ app_config.routing.subdomain | default(restore_target, true) }}.{{ homelabinfra_infra.domain }}"
         # Keep the readiness request local; an isolated target is not wired yet.
         recovery_swap_health_follow_redirects: none
-        recovery_swap_health_status: [200, 301, 302, 303, 307, 308]
+        recovery_swap_health_status: 200
         recovery_swap_health_retries: 90
   always:
     - name: Plane restore | Release the target recovery lock
