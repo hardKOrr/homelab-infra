@@ -1,7 +1,7 @@
 ---
 # Mautic's local.php, for Docker and native alike: seeded once, then only the keys Deploy owns
-# are converged. A change notifies the native restart; on Docker, docker.yml recreates the
-# services from the registered results instead.
+# are converged. A change notifies the native restart; on Docker, docker.yml clears the web cache
+# after the post-install converge and recreates the services from the registered results.
 - name: Mautic | Check whether the configuration already exists
   ansible.builtin.stat:
     path: "{{ mautic_config_file }}"

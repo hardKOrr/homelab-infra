@@ -26,7 +26,9 @@
 # every batch look like one unmatchable frame.
 - name: Kuma poll | Split the batch into frames
   ansible.builtin.set_fact:
-    kuma_batch: "{{ (_kuma_poll.content | default('')) | regex_findall('[^\\x1e]+') }}"
+    kuma_batch: >-
+      {{ (_kuma_poll.content | default('')) | regex_findall('[^\x1e]+')
+         | reject('match', '42\["(heartbeatList|importantHeartbeatList|heartbeat|uptime|avgPing|certInfo)",') | list }}
   when:
     - not (kuma_call_done | bool)
     - not (kuma_call_dead | bool)
@@ -51,6 +53,10 @@
     - not (kuma_call_dead | bool)
     - "'2' in kuma_batch"
 
+# Uptime Kuma pushes every monitor's heartbeat history on sign-in. No caller reads it, and
+# accumulating it into a fact took tens of seconds on a lab with a long history: past the
+# server's ping timeout, so the session died before the first call. The frames dropped
+# above are exactly those; callers read monitorList, notificationList and acknowledgements.
 # Both accumulators grow here, and they grow BEFORE the transport check below, so a batch
 # that carries the acknowledgement alongside a close frame is still read.
 # `kuma_frames` is scoped to the call in flight; `kuma_session_frames` keeps everything

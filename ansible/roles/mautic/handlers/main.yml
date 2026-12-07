@@ -1,8 +1,8 @@
 ---
 # Native restart: Mautic compiles local.php into its cache, so a native restart starts from
 # an empty one. Stop every cache writer before deleting it; the worker and cron can
-# recreate files. On Docker, tasks/docker.yml recreates the services itself when the
-# Compose file or local.php changes.
+# recreate files. On Docker, tasks/docker.yml clears the web cache after the post-install
+# converge and recreates the services itself only when the Compose file changes.
 - name: Stop native Mautic before clearing the cache
   ansible.builtin.systemd:
     name: "{{ item }}"

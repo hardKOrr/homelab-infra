@@ -36,13 +36,6 @@
       - test -r /var/www/html/config/local.php && test -w /var/www/html/config/local.php
   changed_when: false
 
-- name: Mautic | Start background services
-  community.docker.docker_compose_v2:
-    project_src: "{{ mautic_project_dir }}"
-    state: present
-    services: [mautic_cron, mautic_worker]
-    recreate: "{{ 'always' if compose_deploy_changed | bool else 'auto' }}"
-
 # Mautic's schema and admin user are created once, non-interactively, through its own
 # console installer rather than the browser-based setup wizard — the same reasoning as
 # roles/odoo's `--init`: this role has no way to drive a web wizard, and re-running an
@@ -106,3 +99,49 @@
     group: root
     mode: "0600"
   when: not _mautic_installed_marker.stat.exists
+
+# The installer rewrites local.php (db_driver, site_url and a default mailer_dsn), so it is
+# converged again here, before cron and the worker first start. Web reads the file through
+# its cache, which is cleared in place: a first install never restarts or recreates a
+# container. (config.yml registers the marker again, so `_mautic_installed_marker` is true
+# from here on.)
+# Ansible reevaluates a block's condition for every enclosed task, and config.yml registers
+# the marker again, so the first-install answer is kept in a fact before the block.
+- name: Mautic | Record whether this Deploy installed Mautic
+  ansible.builtin.set_fact:
+    _mautic_installed_now: "{{ not _mautic_installed_marker.stat.exists }}"
+
+- name: Mautic | Converge the configuration the installer completed
+  when: _mautic_installed_now | bool
+  block:
+    - name: Mautic | Converge local.php after installation
+      ansible.builtin.include_tasks: config.yml
+
+    - name: Mautic | Clear the web cache so it reads the converged local.php
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ mautic_project_dir }}"
+          - exec
+          - -T
+          - --user
+          - www-data
+          - --workdir
+          - /var/www/html
+          - mautic_web
+          - sh
+          - -c
+          - rm -rf var/cache/*
+      when: mautic_converge_result.changed | default(false)
+
+# Cron and the worker start only now, after web answered and the installer and the converge
+# above ran, so they begin with the final local.php. They are recreated when this deploy
+# changed anything.
+- name: Mautic | Start background services
+  community.docker.docker_compose_v2:
+    project_src: "{{ mautic_project_dir }}"
+    state: present
+    services: [mautic_cron, mautic_worker]
+    recreate: "{{ 'always' if compose_deploy_changed | bool else 'auto' }}"
