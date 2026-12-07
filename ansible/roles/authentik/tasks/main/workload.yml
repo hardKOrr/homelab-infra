@@ -7,45 +7,30 @@
   ansible.builtin.include_tasks: ../kubernetes-workload.yml
   when: app_config.hosting.method | default('docker') == 'kubernetes'
 
+# The shared Compose deploy renders the environment file with the project and recreates the
+# containers when either changed, in the same up that creates them, so a fresh install's
+# first migration is never interrupted by a restart. It also waits for readiness.
 - name: Deploy the Compose workload
-  when: app_config.hosting.method | default('docker') == 'docker'
-  block:
-    - name: Write the compose environment file
-      ansible.builtin.template:
-        src: env.j2
+  ansible.builtin.include_tasks: ../../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ authentik_project_dir }}"
+    compose_files:
+      - src: env.j2
         dest: "{{ authentik_env_file }}"
-        owner: root
-        group: root
         mode: "0600"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-      notify: Restart authentik
-
-    - name: Write docker-compose.yml
-      ansible.builtin.template:
-        src: docker-compose.yml.j2
-        dest: "{{ authentik_project_dir }}/docker-compose.yml"
-        owner: root
-        group: root
-        mode: "0640"
-      notify: Restart authentik
-
-    - name: Pull images
-      community.docker.docker_compose_v2_pull:
-        project_src: "{{ authentik_project_dir }}"
-
-    - name: Start Authentik
-      community.docker.docker_compose_v2:
-        project_src: "{{ authentik_project_dir }}"
-        state: present
-        remove_orphans: true
-
-    - name: Apply pending restarts before the health check
-      ansible.builtin.meta: flush_handlers
-
+    compose_secrets: >-
+      {{ [_authentik_pg_pass, _authentik_secret_key, _authentik_admin_password,
+          _authentik_api_token] | select | list }}
+    compose_health:
+      url: "{{ _authentik_local_url }}/-/health/ready/"
+      status: [200, 204]
+      retries: 60
+  when: app_config.hosting.method | default('docker') == 'docker'
 
 # Authentik answers 204 on ready; migrations on a first start or an upgrade can
 # take a while, hence the long ceiling.
 - name: Wait for Authentik to be ready
+  when: app_config.hosting.method | default('docker') == 'kubernetes'
   ansible.builtin.uri:
     url: "{{ _authentik_local_url }}/-/health/ready/"
     status_code: [200, 204]
