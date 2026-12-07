@@ -9,7 +9,13 @@
 #   k8s_app — the workload:
 #     name                — container name (required)
 #     image               — container image (required)
-#     port                — Service port (required); container_port defaults to it
+#     port                — Service port; container_port defaults to it. Without it the app
+#                           gets no Service, Ingress or containerPort (a worker with no UI)
+#     container_port      — optional, when the container listens on another port
+#     component           — optional `app.kubernetes.io/component` (default `web`): the
+#                           Deployment selector and Service selector. A Deployment's selector
+#                           cannot change in place, so an app that was deployed with another
+#                           value (`app`) keeps it here
 #     host                — optional Ingress hostname; no Ingress without it
 #     node_port           — optional NodePort; checked with claim-node-port.yml first
 #     env                 — optional list of `{name, value}` or `{name, secret}`, where
@@ -21,7 +27,7 @@
 #                           prepare-media-volumes.yml's k8s_media_volumes and _mounts
 #     probe               — optional `{path}` (HTTP) or `{tcp: true}`, with optional `port`;
 #                           renders startup, readiness and liveness probes
-#     security_context    — optional `{run_as_user, run_as_group, fs_group}`
+#     security_context    — optional `{run_as_user, run_as_group, fs_group, run_as_non_root}`
 #     container_security_context — optional raw container securityContext, such as
 #                           `{privileged: true}` for a hostPath device node
 #     node_selector       — optional mapping that pins the pod to labelled nodes
@@ -40,7 +46,8 @@
       - k8s_app is mapping
       - k8s_app.name | default('') is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
       - k8s_app.image | default('') | length > 0
-      - k8s_app.port | default('') | string is match('^[0-9]+$')
+      - k8s_app.port is not defined or k8s_app.port | string is match('^[0-9]+$')
+      - k8s_app.component | default('web') is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
       - k8s_app.env | default([]) is sequence
       - k8s_app.env | default([]) | rejectattr('name', 'defined') | list | length == 0
       - k8s_app.volumes | default([]) is sequence
@@ -52,8 +59,8 @@
         | rejectattr('nfs', 'defined') | list | length == 0
       - k8s_app.probe is not defined or k8s_app.probe.path is defined or k8s_app.probe.tcp | default(false)
     fail_msg: >-
-      single-container.yml needs k8s_app with a legal container name, an image and a
-      numeric port; each env entry needs a name, each volume a name, a mount_path and one
+      single-container.yml needs k8s_app with a legal container name, an image and,
+      when given, a numeric port; each env entry needs a name, each volume a name, a mount_path and one
       of storage, claim or nfs, and a probe needs a path or tcp: true.
 
 - name: k8s single container | Check the NodePort is free

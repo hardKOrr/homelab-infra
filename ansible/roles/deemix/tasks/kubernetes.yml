@@ -29,17 +29,30 @@
 - name: Deemix Kubernetes | Ensure the instance namespace exists
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 
-- name: Deemix Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _deemix_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Deemix Kubernetes | Apply the workload
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Deemix Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _deemix_k8s_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: deemix
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: "{{ app_config.app.container_port | default(app_config.app.port) }}"
+      host: "{{ deemix_fqdn }}"
+      component: app
+      env: >-
+        {{ [{'name': 'PUID', 'value': app_config.app.puid | default(1313)},
+            {'name': 'PGID', 'value': app_config.app.pgid | default(1313)},
+            {'name': 'TZ', 'value': homelabinfra_config.timezone | default('UTC')},
+            {'name': 'UMASK_SET', 'value': '022'},
+            {'name': 'DEEMIX_SINGLE_USER', 'value': 'true'}]
+           + (app_config.app.extra_env | default({}) | dict2items(key_name='name', value_name='value')) }}
+      volumes:
+        - {name: config, mount_path: /config, storage: "{{ app_config.app.storage | default(1) }}"}
+      extra_volumes: "{{ k8s_media_volumes }}"
+      extra_volume_mounts: "{{ k8s_media_volume_mounts }}"
+      probe: {tcp: true}
 
 - name: Deemix Kubernetes | Apply the settings and sign-in
   ansible.builtin.include_tasks: kubernetes-settings.yml

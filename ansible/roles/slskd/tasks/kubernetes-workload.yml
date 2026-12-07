@@ -34,18 +34,46 @@
       slsk-password: "{{ _slskd_soulseek_password }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: slskd Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _slskd_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-- name: slskd Kubernetes | Apply the workload
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: slskd Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _slskd_k8s_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: slskd
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: "{{ app_config.app.container_port | default(app_config.app.port) }}"
+      host: "{{ slskd_fqdn }}"
+      component: app
+      security_context:
+        run_as_user: "{{ app_config.app.puid | default(1000) }}"
+        run_as_group: "{{ app_config.app.pgid | default(1000) }}"
+      env: >-
+        {{ [{'name': 'TZ', 'value': homelabinfra_config.timezone | default('UTC')},
+            {'name': 'SLSKD_HTTP_PORT', 'value': app_config.app.container_port | default(app_config.app.port)},
+            {'name': 'SLSKD_SLSK_LISTEN_PORT', 'value': app_config.app.listen_port},
+            {'name': 'SLSKD_USERNAME', 'value': app_config.app.web_username | default('admin')},
+            {'name': 'SLSKD_DOWNLOADS_DIR', 'value': '/downloads/complete'},
+            {'name': 'SLSKD_INCOMPLETE_DIR', 'value': '/downloads/incomplete'},
+            {'name': 'SLSKD_REMOTE_FILE_MANAGEMENT', 'value': 'true'}]
+           + ([{'name': 'SLSKD_SHARED_DIR',
+                'value': range(app_config.app.shared_dirs | length) | map('string')
+                         | map('regex_replace', '^', '/shared/') | join(';')}]
+              if app_config.app.shared_dirs | default([]) | length > 0 else [])
+           + [{'name': 'SLSKD_API_KEY', 'secret': 'api-key'},
+              {'name': 'SLSKD_PASSWORD', 'secret': 'web-password'},
+              {'name': 'SLSKD_SLSK_USERNAME', 'secret': 'slsk-username'},
+              {'name': 'SLSKD_SLSK_PASSWORD', 'secret': 'slsk-password'}]
+           + (app_config.app.extra_env | default({}) | dict2items(key_name='name', value_name='value')) }}
+      volumes:
+        - {name: config, mount_path: /app, storage: "{{ app_config.app.storage | default(2) }}"}
+      extra_volumes: "{{ k8s_media_volumes }}"
+      extra_volume_mounts: "{{ k8s_media_volume_mounts }}"
+      probe: {tcp: true}
+      # Env from a Secret is read at start: roll the pod on a credential change.
+      pod_annotations:
+        homelab-infra/credential: "{{ (_slskd_api_key ~ _slskd_web_password ~ _slskd_soulseek_username ~ _slskd_soulseek_password) | hash('sha256') }}"
 
 - name: slskd Kubernetes | Schedule its application-consistent backup
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/recovery-backup.yml

@@ -37,17 +37,28 @@
 - name: Bazarr Kubernetes | Ensure the instance namespace exists
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 
-- name: Bazarr Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _bazarr_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Bazarr Kubernetes | Apply the workload
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Bazarr Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _bazarr_k8s_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: bazarr
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: 6767
+      host: "{{ bazarr_fqdn }}"
+      # Deployed before the shared workload with this selector; it cannot change in place.
+      component: app
+      env:
+        - {name: PUID, value: "{{ app_config.app.puid | default(1313) }}"}
+        - {name: PGID, value: "{{ app_config.app.pgid | default(1313) }}"}
+        - {name: TZ, value: "{{ homelabinfra_config.timezone | default('UTC') }}"}
+      volumes:
+        - {name: config, mount_path: /config, storage: "{{ app_config.app.storage | default(2) }}"}
+      extra_volumes: "{{ k8s_media_volumes }}"
+      extra_volume_mounts: "{{ k8s_media_volume_mounts }}"
+      probe: {tcp: true}
 
 - name: Bazarr Kubernetes | Verify and publish the running API key
   ansible.builtin.include_tasks: kubernetes-key.yml

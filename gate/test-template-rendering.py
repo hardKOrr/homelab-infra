@@ -32,6 +32,17 @@ def task_named(tasks, name):
     return next(task for task in tasks if task.get("name") == name)
 
 
+def render_role_workload(role, task_file, variables):
+    """Render a role's `k8s_app` through the shared single-container template."""
+    tasks = yaml.safe_load(read(f"ansible/roles/{role}/tasks/{task_file}"))
+    deploy = next(t for t in tasks if t["name"].endswith("| Deploy the workload"))
+    k8s_app = render(deploy["vars"]["k8s_app"], variables)
+    return render(
+        read("ansible/templates/kubernetes/single-container.yaml.j2"),
+        {**variables, "k8s_app": k8s_app},
+    )
+
+
 def prepare_kubernetes_media_volumes(shares):
     tasks = yaml.safe_load(
         read("ansible/tasks/kubernetes/prepare-media-volumes.yml")
@@ -1111,17 +1122,18 @@ def navidrome_rendering():
         "mount_path": "/music",
         "read_only": True,
     }
-    manifest = render(
-        read("ansible/roles/navidrome/templates/manifest.yaml.j2"),
-        {
-            **manifest_context,
-            **prepare_kubernetes_media_volumes([music_share]),
-        },
+    manifest = render_role_workload(
+        "navidrome",
+        "kubernetes.yml",
+        {**manifest_context, **prepare_kubernetes_media_volumes([music_share])},
     )
     assert "storageClassName:" not in manifest, "the PVC selects the cluster default class"
-    assert 'server: "192.0.2.50"' in manifest, "NFS server renders as YAML string"
-    assert 'path: "/exports/media/music"' in manifest, "only the music subdirectory is mounted"
-    assert manifest.count("readOnly: true") == 2, "both NFS volume and pod mount are read-only"
+    manifest_docs = list(yaml.safe_load_all(manifest))
+    music_pod = next(d for d in manifest_docs if d and d["kind"] == "Deployment")["spec"]["template"]["spec"]
+    assert music_pod["volumes"][1]["nfs"] == {
+        "server": "192.0.2.50", "path": "/exports/media/music", "readOnly": True,
+    }, "only the music subdirectory is mounted, the server a YAML string"
+    assert music_pod["containers"][0]["volumeMounts"][1]["readOnly"] is True, "the pod mount is read-only"
     assert "hostPath:" not in manifest, "cluster nodes do not need a local share mount"
 
     reusable_shares = [
@@ -1134,12 +1146,10 @@ def navidrome_rendering():
             "read_only": False,
         },
     ]
-    reusable_manifest = render(
-        read("ansible/roles/navidrome/templates/manifest.yaml.j2"),
-        {
-            **manifest_context,
-            **prepare_kubernetes_media_volumes(reusable_shares),
-        },
+    reusable_manifest = render_role_workload(
+        "navidrome",
+        "kubernetes.yml",
+        {**manifest_context, **prepare_kubernetes_media_volumes(reusable_shares)},
     )
     rendered_docs = list(yaml.safe_load_all(reusable_manifest))
     deployment = next(doc for doc in rendered_docs if doc["kind"] == "Deployment")
@@ -1637,8 +1647,9 @@ def flaresolverr_rendering():
         **defaults,
         "app": {**defaults["app"], "log_level": "debug"},
     }
-    manifest = render(
-        read("ansible/roles/flaresolverr/templates/manifest.yaml.j2"),
+    manifest = render_role_workload(
+        "flaresolverr",
+        "kubernetes.yml",
         {
             "instance": "flaresolverr",
             "app_config": app_config,

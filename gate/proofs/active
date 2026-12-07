@@ -1,5 +1,1 @@
-# Proofs the test gate runs now, one path per line relative to the repository root.
-# See gate/proofs/README.md.
-gate/proofs/no-log-reasons/test-vaultwarden-group.py
-gate/proofs/no-log-reasons/test-database-recovery-group.py
-gate/proofs/no-log-reasons/test-remainder-group.py
+gate/proofs/k8s-single-container/test-media-workloads.py

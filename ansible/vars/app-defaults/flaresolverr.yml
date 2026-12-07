@@ -17,7 +17,7 @@
 #      and Prowlarr's HTTP client has no use for TLS, Authentik or a domain name.
 #   2. Prowlarr still has to reach it from outside the cluster (Prowlarr's own hosting is
 #      Docker, not Kubernetes), so this role exposes the Service on a fixed NodePort
-#      instead — see roles/flaresolverr/templates/manifest.yaml.j2 for why NodePort was
+#      instead — see roles/flaresolverr/tasks/kubernetes.yml for why NodePort was
 #      chosen over the Ingress+MetalLB-VIP path every routed Kubernetes app uses. The
 #      operator points Prowlarr's FlareSolverr indexer-proxy setting at
 #      `http://<any cluster node's address>:{{ app.node_port }}` by hand — that manual step

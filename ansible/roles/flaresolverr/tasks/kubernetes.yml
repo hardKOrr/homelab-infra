@@ -15,8 +15,8 @@
 # WHAT THIS ROLE DELIBERATELY DOES NOT DO
 #
 # It does not connect itself to Prowlarr. See vars/app-defaults/flaresolverr.yml for why
-# that is a manual Prowlarr-side setting rather than automation this repo runs, and its
-# templates/manifest.yaml.j2 for why the Service is a NodePort rather than the Ingress
+# that is a manual Prowlarr-side setting rather than automation this repo runs, and the
+# header of vars/app-defaults/flaresolverr.yml for why the Service is a NodePort, not the Ingress
 # every routed Kubernetes app in this repo uses. It also installs no backup CronJob —
 # FlareSolverr keeps no state between requests, so vars/app-defaults/flaresolverr.yml
 # declares no `backup:` block and catalog/applications.yml excludes the Backup and
@@ -28,20 +28,19 @@
 - name: FlareSolverr | Ensure the instance namespace exists
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 
-# Checked before every apply: see the "WHY NODE_PORT IS ONE FIXED NUMBER" comment in
-# vars/app-defaults/flaresolverr.yml for why a second instance must pick its own port.
-- name: FlareSolverr | Assert the NodePort is not claimed outside this instance's namespace
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/claim-node-port.yml
+# The shared task checks the NodePort is not claimed outside this instance's namespace before
+# every apply: see "WHY NODE_PORT IS ONE FIXED NUMBER" in vars/app-defaults/flaresolverr.yml.
+- name: FlareSolverr | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_node_port: "{{ app_config.app.node_port }}"
-
-- name: FlareSolverr | Render the workload manifest
-  ansible.builtin.set_fact:
-    _fs_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: FlareSolverr | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
-  vars:
-    k8s_manifest: "{{ _fs_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
+    k8s_app:
+      name: flaresolverr
+      image: "{{ app_config.app.image }}"
+      port: "{{ app_config.app.port }}"
+      node_port: "{{ app_config.app.node_port }}"
+      env:
+        - {name: TZ, value: "{{ homelabinfra_config.timezone | default('UTC') }}"}
+        - {name: PORT, value: "{{ app_config.app.port }}"}
+        - {name: LOG_LEVEL, value: "{{ app_config.app.log_level }}"}
+      # It answers 200 on GET / once its embedded browser has started.
+      probe: {path: /}
