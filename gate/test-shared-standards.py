@@ -181,7 +181,6 @@ ALLOWLIST = {
     "restore-swap": set(),
     "restore-ownership": set(),
     "compose-deploy": {
-        "ansible/roles/immich/tasks/main.yml",
         "ansible/roles/plane/tasks/docker.yml",
     },
     "restart-handler": {
