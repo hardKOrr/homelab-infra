@@ -12,6 +12,8 @@ present here (the change that splits a file), every playbook, including each cat
 split entry inlines to the tasks of its file at the base. Otherwise that comparison prints
 a skip (CI's shallow checkout has no merge base). A pull request that splits a file
 therefore changes no task.
+
+Guards against: a shared task file split into phase files behaving differently from the original.
 """
 
 import os

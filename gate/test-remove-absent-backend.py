@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Remove App skips the database drop only when the backend is gone from the registry and
 from Proxmox; a backend Proxmox still reports by name or tag keeps the drop (and its
-refusal in resolve-app-database.yml)."""
+refusal in resolve-app-database.yml).
+
+Guards against: Remove App dropping from, or refusing on, a database backend that is gone or still present in Proxmox.
+"""
 
 import json
 import os

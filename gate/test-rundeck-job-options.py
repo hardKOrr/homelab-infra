@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise rendered job scripts and the real runner's literal variable transport."""
+"""Exercise rendered job scripts and the real runner's literal variable transport.
+
+Guards against: job scripts mangling option values through the runner's variable transport."""
 
 import importlib.util
 import json

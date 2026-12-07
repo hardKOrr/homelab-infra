@@ -4,6 +4,8 @@
 Checks: grow, never-shrink, no-op rerun, per-guest-type restart decision, node-capacity
 and storage fallback, untagged refusal, plus the grow default per guest type and the
 `grow: false` gate in find-or-create-host.yml.
+
+Guards against: the stack host grow task resizing wrongly or not converging on a repeat run.
 """
 import json, os, stat, subprocess, tempfile
 from pathlib import Path

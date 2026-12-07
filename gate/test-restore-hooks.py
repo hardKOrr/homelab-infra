@@ -5,7 +5,10 @@ restore-provisioned.yml after a new target's stack is reapplied and before the t
 resolved; restore-config.yml after the target is resolved and before the restore runs.
 Each hook runs only for its own role's apps, and only a role named after its app has a
 hook that runs before the recovery capability names the role. The shared
-tasks/recovery/rebase-target-path.yml rebases a path in a real play."""
+tasks/recovery/rebase-target-path.yml rebases a path in a real play.
+
+Guards against: a Restore hook running out of its place, for another app, or a renamed instance resolving to a different plan.
+"""
 
 import json
 import os

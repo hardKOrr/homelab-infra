@@ -5,6 +5,8 @@ Checks: default native LXC deploy, ACL password rotation, `nopass` convergence a
 SAVE` flag preservation, Redis readiness retries, native RDB PBS recovery, the restore swap
 inputs with the RDB and ACL staged hook, Deploy's file modes and the target-password ACL
 reconciliation, and scoped guest removal.
+
+Guards against: Redis's native PBS recovery or dedicated LXC removal drifting from the shared contract.
 """
 
 import hashlib

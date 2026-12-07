@@ -2,6 +2,8 @@
 """Exercise exact owned stack guest starts against socket-free PVE fixtures.
 
 Checks: exact owned stack guest start, readiness, repeat and refusal cases.
+
+Guards against: a stack guest start touching a guest the stack does not own.
 """
 import json,os,subprocess,tempfile
 from pathlib import Path

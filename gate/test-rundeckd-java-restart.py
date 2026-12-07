@@ -8,6 +8,8 @@ execution runs, or when the answer is missing, an error envelope or not valid; e
 mode is given back when an execution appears during the drain; the token never appears in
 curl's arguments; a failed re-enable is finished by the next run. Also checks that
 bootstrap and Guest Maintenance install the files, bootstrap from a root-owned clone.
+
+Guards against: the runner not restarting rundeckd after a Java upgrade, or restarting it needlessly.
 """
 import os
 import subprocess

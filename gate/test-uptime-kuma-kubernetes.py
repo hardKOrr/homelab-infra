@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Uptime Kuma's credential item: the platform instance uses the shared monitoring item; a secondary instance gets its own."""
+"""Uptime Kuma's credential item: the platform instance uses the shared monitoring item; a secondary instance gets its own.
+
+Guards against: the platform Uptime Kuma instance not using the shared monitoring credential item."""
 
 from pathlib import Path
 import os

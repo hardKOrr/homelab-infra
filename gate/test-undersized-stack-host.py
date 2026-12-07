@@ -3,6 +3,8 @@
 
 Checks: a smaller host warns and tries to notify; a host at or above its sizing, or one
 the inventory gives no size for, reports nothing; the deploy continues either way.
+
+Guards against: an undersized stack host going unreported or a right-sized one being reported.
 """
 import subprocess, tempfile
 from pathlib import Path

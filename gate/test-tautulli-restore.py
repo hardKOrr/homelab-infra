@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check Tautulli's Plex connectivity check and its restore swap inputs."""
+"""Check Tautulli's Plex connectivity check and its restore swap inputs.
+
+Guards against: Tautulli's Plex connectivity check or restore swap inputs being wrong."""
 
 import copy
 import http.server

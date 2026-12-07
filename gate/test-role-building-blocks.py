@@ -10,6 +10,8 @@
   refuse bad inputs in their first task, with their message.
 
 gate/test-shared-standards.py checks which roles still carry their own copies.
+
+Guards against: shared role building blocks rendering wrong output without a Docker host or cluster.
 """
 
 import os

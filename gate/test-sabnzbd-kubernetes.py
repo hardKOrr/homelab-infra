@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Run SABnzbd's init-container config script against existing INI files: it replaces or adds the managed API key in [misc] and keeps a same-named key elsewhere.
 
-The static assertions are in gate/proofs/sabnzbd/test-sabnzbd-kubernetes-config.py."""
+The static assertions are in gate/proofs/sabnzbd/test-sabnzbd-kubernetes-config.py.
+
+Guards against: the init-container script overwriting existing INI settings on a repeat run.
+"""
 
 from pathlib import Path
 import subprocess

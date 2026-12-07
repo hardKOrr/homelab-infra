@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Keep vault-runtime's direct and opaque stdin modes aligned."""
+"""Keep vault-runtime's direct and opaque stdin modes aligned.
+
+Guards against: vault-runtime's direct and opaque stdin modes disagreeing."""
 
 import base64
 import json

@@ -4,6 +4,8 @@
 gate/test-restore-swap.py proves the swap and rollback. This test proves the two checks
 qBittorrent adds: the staged point must hold qBittorrent.conf and BT_backup, and the
 restored WebUI must accept the canonical credential.
+
+Guards against: restore-swap hooks passing the wrong archives, paths or ownership to the shared swap.
 """
 
 import http.server

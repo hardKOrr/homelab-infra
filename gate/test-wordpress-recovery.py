@@ -9,6 +9,8 @@ from the point's own group, after the recent pre-restore point check; the replac
 points the site URLs at the target and updates or creates its administrator. The guest
 helper and its env file only back up. It also checks that the bind-mounted data directory is
 accessible to Apache's `www-data` user.
+
+Guards against: restore wiring, its hook or the backup helper behaving wrongly.
 """
 
 import os

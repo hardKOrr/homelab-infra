@@ -3,6 +3,8 @@
 
 Checks: authenticated category creation, unique client wiring, convergence and selected-
 client removal without changing siblings.
+
+Guards against: a selected client left unwired, wired with wrong credentials, or left behind on removal.
 """
 import copy
 import http.server

@@ -4,6 +4,8 @@
 Checks: the native default is unchanged, the pod gets NET_ADMIN and the UDP Service
 shares the ingress VIP, volumes use the default StorageClass, and backup and restore go
 through the shared Kubernetes operations.
+
+Guards against: the Kubernetes workload or shared recovery path drifting from the opt-in contract.
 """
 
 import hashlib

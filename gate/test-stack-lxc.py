@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Render shared stack provisioning for both guest types and reject type drift."""
+"""Render shared stack provisioning for both guest types and reject type drift.
+
+Guards against: shared stack provisioning rendering differently from the guest type it declares."""
 from pathlib import Path
 
 import yaml

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run tasks/recovery/new-target-overlay.yml: a destination=new restore target gets its
-own database name, role and host port, and never the source's."""
+own database name, role and host port, and never the source's.
+
+Guards against: a destination=new restore target inheriting the source's identity or settings.
+"""
 import hashlib
 import os
 from pathlib import Path

@@ -19,6 +19,8 @@ native PBS client, and an owner of `live` keeps the live directory's owner.
 With a database: its dump and ownership are checked before the stop, the live database is dumped after
 it, the archived dump loads before the replaced hook, and a failure once that load started
 loads the live dump back; a failed database rollback keeps the services stopped.
+
+Guards against: the shared restore swap losing data, skipping its guards or leaving a half-swapped target.
 """
 
 import grp

@@ -2,6 +2,8 @@
 """Rendered Rundeck jobs and instance option publishing.
 
 Checks: rendered jobs, YAML aliases, estate options and instance publishing.
+
+Guards against: rendered Rundeck jobs or instance option publishing drifting from the catalog and config.
 """
 
 import re

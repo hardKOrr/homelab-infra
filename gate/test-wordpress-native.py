@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Guard WordPress's native method: exact pins, the rendered config and site, the wiring."""
+"""Guard WordPress's native method: exact pins, the rendered config and site, the wiring.
+
+Guards against: the native method drifting from its pins, rendered config and site, or the shared operations."""
 
 import subprocess
 import tempfile

@@ -14,6 +14,8 @@ Mentions that do not count:
   Python, and shell embedded in YAML block scalars) and Jinja `{# ... #}` comments,
   including multi-line ones. A trailing `# ...` after code is still code, because `#`
   also appears in URLs, `${#var}` and quoted strings.
+
+Guards against: a shared primitive being copied into a role instead of living in its shared code.
 """
 
 from fnmatch import fnmatch

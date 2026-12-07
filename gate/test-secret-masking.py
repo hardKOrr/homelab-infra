@@ -19,6 +19,8 @@ leaves descriptor fields such as `api_token_name` readable.
 A credential used as a mapping key, in a result or a structured diff, must stay masked
 after YAML quotes it.
 A value the channel reader has received but not yet installed must still be masked.
+
+Guards against: the output callback printing a known secret value.
 """
 
 import base64
