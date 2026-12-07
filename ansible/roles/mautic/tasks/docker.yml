@@ -105,8 +105,14 @@
 # its cache, which is cleared in place: a first install never restarts or recreates a
 # container. (config.yml registers the marker again, so `_mautic_installed_marker` is true
 # from here on.)
+# Ansible reevaluates a block's condition for every enclosed task, and config.yml registers
+# the marker again, so the first-install answer is kept in a fact before the block.
+- name: Mautic | Record whether this Deploy installed Mautic
+  ansible.builtin.set_fact:
+    _mautic_installed_now: "{{ not _mautic_installed_marker.stat.exists }}"
+
 - name: Mautic | Converge the configuration the installer completed
-  when: not _mautic_installed_marker.stat.exists
+  when: _mautic_installed_now | bool
   block:
     - name: Mautic | Converge local.php after installation
       ansible.builtin.include_tasks: config.yml

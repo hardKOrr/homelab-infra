@@ -184,6 +184,16 @@ def static_contract():
     ]
     assert deploy_names.index(start_web["name"]) < deploy_names.index(verify_runtime["name"])
     assert deploy_names.index(verify_runtime["name"]) < deploy_names.index(start_background["name"])
+    # The first-install converge keys on a fact set before config.yml re-registers the marker,
+    # and it runs before cron and the worker first start.
+    converge_block = next(task for task in deploy_tasks
+                          if task.get("name") == "Mautic | Converge the configuration the installer completed")
+    record_now = next(task for task in deploy_tasks
+                      if task.get("name") == "Mautic | Record whether this Deploy installed Mautic")
+    assert converge_block["when"] == "_mautic_installed_now | bool"
+    assert "_mautic_installed_marker" in record_now["ansible.builtin.set_fact"]["_mautic_installed_now"]
+    assert deploy_names.index(record_now["name"]) < deploy_names.index(converge_block["name"])
+    assert deploy_names.index(converge_block["name"]) < deploy_names.index(start_background["name"])
 
     assert config["backup"]["client"]["image"] == "buildpack-deps:bookworm-curl"
     upload = next(task for task in tasks_recursive(backup_source)
