@@ -20,17 +20,29 @@
   when: _admin_token_plain | length > 0
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Vaultwarden Kubernetes | Render the workload
-  ansible.builtin.set_fact:
-    _vaultwarden_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Vaultwarden Kubernetes | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Vaultwarden Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _vaultwarden_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: vaultwarden
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: 80
+      host: "{{ vaultwarden_fqdn }}"
+      # secretKeyRef env is read at pod creation: a new admin token must roll the pod.
+      pod_annotations:
+        checksum/admin-token: "{{ _admin_token_plain | hash('sha256') }}"
+      env: >-
+        {{ [{'name': 'SIGNUPS_ALLOWED', 'value': 'true' if app_config.app.signups_allowed | default(false) else 'false'},
+            {'name': 'DOMAIN', 'value': 'https://' ~ vaultwarden_fqdn},
+            {'name': 'TZ', 'value': homelabinfra_config.timezone | default('UTC')}]
+           + ([{'name': 'ADMIN_TOKEN', 'secret': 'admin-token'}] if _admin_token_plain | length > 0 else []) }}
+      volumes:
+        - {name: data, mount_path: /data, storage: "{{ app_config.app.storage }}"}
+      probe: {path: /alive}
+      resources: {requests: {cpu: 50m, memory: 128Mi}}
 
 - name: Vaultwarden Kubernetes | Schedule the application backup
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/recovery-backup.yml

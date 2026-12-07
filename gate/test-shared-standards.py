@@ -184,27 +184,7 @@ ALLOWLIST = {
     "restart-handler": {
         "ansible/roles/plane/handlers/main.yml",
     },
-    "k8s-single-container": {
-        "ansible/roles/bazarr/templates/manifest.yaml.j2",
-        "ansible/roles/bookstack/templates/manifest.yaml.j2",
-        "ansible/roles/deemix/templates/manifest.yaml.j2",
-        "ansible/roles/flaresolverr/templates/manifest.yaml.j2",
-        "ansible/roles/homepage/templates/manifest.yaml.j2",
-        "ansible/roles/litellm/templates/manifest.yaml.j2",
-        "ansible/roles/mariadb/templates/manifest.yaml.j2",
-        "ansible/roles/mysql/templates/manifest.yaml.j2",
-        "ansible/roles/n8n/templates/manifest.yaml.j2",
-        "ansible/roles/navidrome/templates/manifest.yaml.j2",
-        "ansible/roles/ntfy/templates/manifest.yaml.j2",
-        "ansible/roles/ollama/templates/manifest.yaml.j2",
-        "ansible/roles/open-webui/templates/kubernetes-manifest.yaml.j2",
-        "ansible/roles/postgresql/templates/manifest.yaml.j2",
-        "ansible/roles/servarr/templates/manifest.yaml.j2",
-        "ansible/roles/slskd/templates/manifest.yaml.j2",
-        "ansible/roles/unpackerr/templates/manifest.yaml.j2",
-        "ansible/roles/uptime-kuma/templates/manifest.yaml.j2",
-        "ansible/roles/vaultwarden/templates/manifest.yaml.j2",
-    },
+    "k8s-single-container": set(),
 }
 
 JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)

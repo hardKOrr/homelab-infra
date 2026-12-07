@@ -70,17 +70,34 @@
       api-key: "{{ _servarr_api_key }}"
   no_log: "{{ servarr_no_log | default(true) }}"
 
-- name: Servarr Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _servarr_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Servarr Kubernetes | Apply the workload
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Servarr Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _servarr_k8s_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: "{{ _servarr_kind }}"
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: "{{ app_config.app.container_port | default(app_config.app.port) }}"
+      host: "{{ servarr_fqdn }}"
+      component: app
+      # Both key spellings, as in the Docker stack: the key moved from <APP>__APIKEY to
+      # <APP>__AUTH__APIKEY across Servarr v3 to v4 and an unknown override is ignored.
+      env: >-
+        {{ [{'name': 'PUID', 'value': app_config.app.puid | default(1000)},
+            {'name': 'PGID', 'value': app_config.app.pgid | default(1000)},
+            {'name': 'TZ', 'value': homelabinfra_config.timezone | default('UTC')},
+            {'name': _servarr_prefix ~ '__APIKEY', 'secret': 'api-key'},
+            {'name': _servarr_prefix ~ '__AUTH__APIKEY', 'secret': 'api-key'},
+            {'name': _servarr_prefix ~ '__AUTH__METHOD', 'value': app_config.app.auth_method | default('External')},
+            {'name': _servarr_prefix ~ '__AUTH__REQUIRED', 'value': app_config.app.auth_required | default('Enabled')}]
+           + (app_config.app.extra_env | default({}) | dict2items(key_name='name', value_name='value')) }}
+      volumes:
+        - {name: config, mount_path: /config, storage: "{{ app_config.app.storage | default(2) }}"}
+      extra_volumes: "{{ k8s_media_volumes }}"
+      extra_volume_mounts: "{{ k8s_media_volume_mounts }}"
+      probe: {tcp: true}
 
 - name: Servarr Kubernetes | Schedule its application-consistent backup
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/recovery-backup.yml

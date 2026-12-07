@@ -1,0 +1,13 @@
+{# Homepage has no secret or persistent volume. The ConfigMap contains only the allowlisted topology-derived presentation model. #}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ instance }}-config
+  labels:
+    app.kubernetes.io/instance: {{ instance }}
+    app.kubernetes.io/managed-by: homelab-infra
+data:
+  services.yaml: |
+{{ homepage_service_groups | to_nice_yaml(indent=2, width=120) | indent(4, true) }}
+  settings.yaml: |
+{{ homepage_settings | to_nice_yaml(indent=2, width=120) | indent(4, true) }}

@@ -1,0 +1,746 @@
+{
+ "bazarr": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "PUID",
+     "value": "1313"
+    },
+    {
+     "name": "PGID",
+     "value": "1313"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/config",
+     "ro": false
+    },
+    {
+     "name": "media-0",
+     "path": "/media",
+     "ro": false
+    },
+    {
+     "name": "media-1",
+     "path": "/downloads",
+     "ro": false
+    }
+   ],
+   "name": "bazarr",
+   "podComponent": "app",
+   "ports": [
+    6767
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "config",
+     "persistentVolumeClaim": {
+      "claimName": "demo-config"
+     }
+    },
+    {
+     "name": "media-0",
+     "nfs": {
+      "path": "/export/media",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    },
+    {
+     "name": "media-1",
+     "nfs": {
+      "path": "/export/dl",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "bazarr.lab.example",
+   "port": 6767
+  },
+  "pvc/demo-config": "2Gi",
+  "service": {
+   "nodePort": null,
+   "port": 6767,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 6767,
+   "type": null
+  }
+ },
+ "deemix": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "PUID",
+     "value": "1313"
+    },
+    {
+     "name": "PGID",
+     "value": "1313"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "UMASK_SET",
+     "value": "022"
+    },
+    {
+     "name": "DEEMIX_SINGLE_USER",
+     "value": "true"
+    },
+    {
+     "name": "EXTRA",
+     "value": "1"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/config",
+     "ro": false
+    },
+    {
+     "name": "media-0",
+     "path": "/media",
+     "ro": false
+    },
+    {
+     "name": "media-1",
+     "path": "/downloads",
+     "ro": false
+    }
+   ],
+   "name": "deemix",
+   "podComponent": "app",
+   "ports": [
+    6595
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "config",
+     "persistentVolumeClaim": {
+      "claimName": "demo-config"
+     }
+    },
+    {
+     "name": "media-0",
+     "nfs": {
+      "path": "/export/media",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    },
+    {
+     "name": "media-1",
+     "nfs": {
+      "path": "/export/dl",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "deemix.lab.example",
+   "port": 6595
+  },
+  "pvc/demo-config": "1Gi",
+  "service": {
+   "nodePort": null,
+   "port": 6595,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 6595,
+   "type": null
+  }
+ },
+ "flaresolverr": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "PORT",
+     "value": "8191"
+    },
+    {
+     "name": "LOG_LEVEL",
+     "value": "debug"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [],
+   "name": "flaresolverr",
+   "podComponent": "web",
+   "ports": [
+    8191
+   ],
+   "pull": "IfNotPresent",
+   "resources": null,
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": null,
+   "volumes": []
+  },
+  "service": {
+   "nodePort": 30191,
+   "port": 8191,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 8191,
+   "type": "NodePort"
+  }
+ },
+ "navidrome": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "ND_DATAFOLDER",
+     "value": "/data"
+    },
+    {
+     "name": "ND_MUSICFOLDER",
+     "value": "/music"
+    },
+    {
+     "name": "ND_PORT",
+     "value": "4533"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "ND_X",
+     "value": "y"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/data",
+     "ro": false
+    },
+    {
+     "name": "music",
+     "path": "/music",
+     "ro": true
+    }
+   ],
+   "name": "navidrome",
+   "podComponent": "app",
+   "ports": [
+    4533
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {
+    "fsGroup": 1313,
+    "runAsGroup": 1313,
+    "runAsNonRoot": true,
+    "runAsUser": 1313
+   },
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-data"
+     }
+    },
+    {
+     "name": "music",
+     "nfs": {
+      "path": "/export/music",
+      "readOnly": true,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "nav.lab.example",
+   "port": 4533
+  },
+  "pvc/demo-data": "5Gi",
+  "service": {
+   "nodePort": null,
+   "port": 4533,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 4533,
+   "type": null
+  }
+ },
+ "servarr": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "PUID",
+     "value": "1000"
+    },
+    {
+     "name": "PGID",
+     "value": "1000"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "SONARR__APIKEY",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "api-key",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "SONARR__AUTH__APIKEY",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "api-key",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "SONARR__AUTH__METHOD",
+     "value": "External"
+    },
+    {
+     "name": "SONARR__AUTH__REQUIRED",
+     "value": "Enabled"
+    },
+    {
+     "name": "A",
+     "value": "b"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/config",
+     "ro": false
+    },
+    {
+     "name": "media-0",
+     "path": "/media",
+     "ro": false
+    },
+    {
+     "name": "media-1",
+     "path": "/downloads",
+     "ro": false
+    }
+   ],
+   "name": "sonarr",
+   "podComponent": "app",
+   "ports": [
+    8989
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "config",
+     "persistentVolumeClaim": {
+      "claimName": "demo-config"
+     }
+    },
+    {
+     "name": "media-0",
+     "nfs": {
+      "path": "/export/media",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    },
+    {
+     "name": "media-1",
+     "nfs": {
+      "path": "/export/dl",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "sonarr.lab.example",
+   "port": 8989
+  },
+  "pvc/demo-config": "2Gi",
+  "service": {
+   "nodePort": null,
+   "port": 8989,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 8989,
+   "type": null
+  }
+ },
+ "slskd": {
+  "deployment": {
+   "annotations": {
+    "homelab-infra/credential": "d5e781b9115e6b2d590278192482f3a48108afdc8b79b52d6b1c6fb96d07e864"
+   },
+   "env": [
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "SLSKD_HTTP_PORT",
+     "value": "5030"
+    },
+    {
+     "name": "SLSKD_SLSK_LISTEN_PORT",
+     "value": "50300"
+    },
+    {
+     "name": "SLSKD_USERNAME",
+     "value": "admin"
+    },
+    {
+     "name": "SLSKD_DOWNLOADS_DIR",
+     "value": "/downloads/complete"
+    },
+    {
+     "name": "SLSKD_INCOMPLETE_DIR",
+     "value": "/downloads/incomplete"
+    },
+    {
+     "name": "SLSKD_REMOTE_FILE_MANAGEMENT",
+     "value": "true"
+    },
+    {
+     "name": "SLSKD_SHARED_DIR",
+     "value": "/shared/0;/shared/1"
+    },
+    {
+     "name": "SLSKD_API_KEY",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "api-key",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "SLSKD_PASSWORD",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "web-password",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "SLSKD_SLSK_USERNAME",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "slsk-username",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "SLSKD_SLSK_PASSWORD",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "slsk-password",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "Z",
+     "value": "1"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/app",
+     "ro": false
+    },
+    {
+     "name": "media-0",
+     "path": "/media",
+     "ro": false
+    },
+    {
+     "name": "media-1",
+     "path": "/downloads",
+     "ro": false
+    }
+   ],
+   "name": "slskd",
+   "podComponent": "app",
+   "ports": [
+    5030
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {
+    "fsGroup": 1313,
+    "runAsGroup": 1313,
+    "runAsUser": 1313
+   },
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "config",
+     "persistentVolumeClaim": {
+      "claimName": "demo-config"
+     }
+    },
+    {
+     "name": "media-0",
+     "nfs": {
+      "path": "/export/media",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    },
+    {
+     "name": "media-1",
+     "nfs": {
+      "path": "/export/dl",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "slskd.lab.example",
+   "port": 5030
+  },
+  "pvc/demo-config": "2Gi",
+  "service": {
+   "nodePort": null,
+   "port": 5030,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 5030,
+   "type": null
+  }
+ },
+ "unpackerr": {
+  "deployment": {
+   "annotations": {
+    "checksum/credentials": "6783a31eabf68ccc0660f935c0826282bdd2241f3a80a9f2d10d59aea9ebb5d8"
+   },
+   "env": [
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "UN_PARALLEL",
+     "value": "1"
+    },
+    {
+     "name": "UN_SONARR_0_URL",
+     "value": "http://s.example"
+    },
+    {
+     "name": "UN_SONARR_0_API_KEY",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "UN_SONARR_0_API_KEY",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "UN_SONARR_0_PATHS_0",
+     "value": "/downloads"
+    },
+    {
+     "name": "UN_SONARR_0_PROTOCOLS",
+     "value": "usenet,torrent"
+    },
+    {
+     "name": "UN_RADARR_0_URL",
+     "value": "http://r.example"
+    },
+    {
+     "name": "UN_RADARR_0_API_KEY",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "UN_RADARR_0_API_KEY",
+       "name": "demo"
+      }
+     }
+    },
+    {
+     "name": "UN_RADARR_0_PATHS_0",
+     "value": "/downloads"
+    },
+    {
+     "name": "UN_RADARR_0_PROTOCOLS",
+     "value": "usenet,torrent"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "media-0",
+     "path": "/media",
+     "ro": false
+    },
+    {
+     "name": "media-1",
+     "path": "/downloads",
+     "ro": false
+    }
+   ],
+   "name": "unpackerr",
+   "podComponent": "app",
+   "ports": [],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "50m",
+     "memory": "128Mi"
+    }
+   },
+   "sc": {
+    "runAsGroup": 1313,
+    "runAsUser": 1313
+   },
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "media-0",
+     "nfs": {
+      "path": "/export/media",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    },
+    {
+     "name": "media-1",
+     "nfs": {
+      "path": "/export/dl",
+      "readOnly": false,
+      "server": "192.0.2.50"
+     }
+    }
+   ]
+  }
+ }
+}

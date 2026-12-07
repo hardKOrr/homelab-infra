@@ -62,12 +62,26 @@
          if (recovery_restore_config | default(false) | bool)
          else lookup('ansible.builtin.template', 'config.yaml.j2') }}
 
-- name: LiteLLM | Render and apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+# There is deliberately no PVC: the proxy is replaceable, its route config is a ConfigMap,
+# credentials are a Secret, and durable virtual-key/usage state is the separately
+# provisioned PostgreSQL database.
+- name: LiteLLM | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
+    k8s_app_extra_manifest: "{{ lookup('ansible.builtin.template', 'configmap.yaml.j2') }}"
+    k8s_app:
+      name: litellm
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      host: "{{ litellm_fqdn }}"
+      args: ["--config", "/app/config.yaml"]
+      env_from: ["{{ instance }}-runtime"]
+      extra_volumes:
+        - {name: config, configMap: {name: "{{ instance }}-config"}}
+      extra_volume_mounts:
+        - {name: config, mountPath: /app/config.yaml, subPath: config.yaml, readOnly: true}
+      probe: {path: /health/readiness, liveness_path: /health/liveliness}
 
 # ── Application-consistent backup ──────────────────────────────────────────────
 # The external PostgreSQL database is the source of truth for virtual keys, key metadata,

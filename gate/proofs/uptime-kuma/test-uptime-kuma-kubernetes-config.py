@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
                             if (p / "repo_root.py").is_file())))  # noqa: E402
 from repo_root import ROOT as ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
 init_plugin_loader()
 
@@ -60,15 +61,12 @@ assert wire["block"][1]["when"] == "instance == 'uptime-kuma'"
 assert "homelab-infra/monitoring" not in read("ansible/roles/uptime-kuma/tasks/configure.yml")
 assert "homelabinfra_infra.monitoring" not in read("ansible/roles/uptime-kuma/tasks/configure.yml")
 
-manifest = list(yaml.safe_load_all(render(
-    read("ansible/roles/uptime-kuma/templates/manifest.yaml.j2"),
-    {
-        "instance": "uptime-kuma",
-        "uptime_kuma_fqdn": "uptime-kuma.example.test",
-        "homelabinfra_config": {"timezone": "UTC"},
-        "app_config": defaults,
-    },
-)))
+manifest = render_workload("uptime-kuma", {
+    "instance": "uptime-kuma",
+    "uptime_kuma_fqdn": "uptime-kuma.example.test",
+    "homelabinfra_config": {"timezone": "UTC"},
+    "app_config": defaults,
+})
 objects = {doc["kind"]: doc for doc in manifest}
 assert {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"} <= objects.keys()
 
@@ -81,11 +79,11 @@ deployment = objects["Deployment"]
 assert deployment["spec"]["strategy"]["type"] == "Recreate"
 container = deployment["spec"]["template"]["spec"]["containers"][0]
 assert container["image"] == f"louislam/uptime-kuma:{defaults['app']['image_tag']}"
-assert container["volumeMounts"] == [{"name": "data", "mountPath": "/app/data"}]
-assert container["startupProbe"]["httpGet"] == {"path": "/api/entry-page", "port": "http"}
+assert container["volumeMounts"] == [{"name": "storage", "mountPath": "/app/data"}]
+assert container["startupProbe"]["httpGet"] == {"path": "/api/entry-page", "port": 3001}
 
 service = objects["Service"]
-assert service["spec"]["ports"] == [{"port": 3001, "targetPort": "http"}]
+assert service["spec"]["ports"] == [{"port": 3001, "targetPort": 3001}]
 assert objects["Ingress"]["spec"]["rules"][0]["host"] == "uptime-kuma.example.test"
 
 k8s_tasks = yaml.safe_load(read("ansible/roles/uptime-kuma/tasks/kubernetes.yml"))

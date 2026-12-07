@@ -27,7 +27,7 @@ PBS client and restore swap with the `native` runtime.
 ## Kubernetes
 
 `hosting.method: kubernetes` runs one CPU-mode pod (`tasks/kubernetes.yml`,
-`templates/manifest.yaml.j2`) with the model store on a default-StorageClass claim.
+the shared single-container workload) with the model store on a default-StorageClass claim.
 Backup is the shared CronJob and restore the shared Job (`tasks/restore-kubernetes.yml`).
 A GPU is not available there: it would need a dedicated GPU passed to one k3s node VM plus
 a device plugin.

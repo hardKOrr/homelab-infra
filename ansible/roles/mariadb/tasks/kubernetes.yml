@@ -95,17 +95,52 @@
   ansible.builtin.set_fact:
     _mariadb_config_checksum: "{{ _mariadb_innodb_buffer_pool_size_mib | string | hash('sha256') }}"
 
-- name: MariaDB Kubernetes | Render the workload
-  ansible.builtin.set_fact:
-    _mariadb_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: MariaDB Kubernetes | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: MariaDB Kubernetes | Apply the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _mariadb_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    # The Deployment's selector was the instance label alone; it cannot change in place.
+    k8s_app:
+      name: mariadb
+      image: "{{ app_config.app.image }}"
+      component: ""
+      port: "{{ app_config.app.port }}"
+      container_port: 3306
+      env:
+        - {name: TZ, value: "{{ homelabinfra_config.timezone | default('UTC') }}"}
+        - {name: MARIADB_ROOT_PASSWORD, secret: root-password}
+        # root is reachable only from the pod network (the recovery Job) and from the
+        # server's own socket; the Service exposes the port to the lab.
+        - {name: MARIADB_ROOT_HOST, value: "{{ app_config.kubernetes.root_host }}"}
+      volumes:
+        - {name: data, storage: "{{ app_config.app.storage }}"}
+      extra_volumes:
+        - {name: config, configMap: {name: "{{ instance }}-config"}}
+      extra_volume_mounts:
+        # A volume's own lost+found would make the first initialization refuse the directory.
+        - {name: data, mountPath: /var/lib/mysql}
+        - {name: config, mountPath: /etc/mysql/conf.d, readOnly: true}
+      # The image's init server answers on the same socket with networking off. Ready
+      # means the final server, which has networking on.
+      probe:
+        startup_failures: 60
+        exec:
+          - sh
+          - -c
+          - >-
+            MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb --protocol=socket --user=root
+            --batch --skip-column-names --execute='SELECT @@skip_networking' | grep -qx 0
+      service:
+        type: LoadBalancer
+        port_name: mysql
+        annotations:
+          # The ingress address, shared with Traefik: a database port, not an HTTP route.
+          metallb.io/loadBalancerIPs: "{{ homelabinfra_infra.kubernetes.ingress_vip }}"
+          metallb.io/allow-shared-ip: "{{ homelabinfra_infra.kubernetes.ingress_vip }}"
+      # A changed tuning file restarts the server, the one time MariaDB reads it.
+      pod_annotations:
+        homelab-infra.io/config-checksum: "{{ _mariadb_config_checksum }}"
+    k8s_app_extra_manifest: "{{ lookup('ansible.builtin.template', 'configmap.yaml.j2') }}"
 
 # The readiness probe already proved the final server answers on its socket; this proves
 # the account the shared database tasks rely on is the one this credential names, and that

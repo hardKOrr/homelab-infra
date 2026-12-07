@@ -630,7 +630,10 @@ def app_render(app, spec, steps):
     template = role / "templates/manifest.yaml.j2"  # else the shared workload: <instance>-<name>
     manifest = template.read_text(encoding="utf-8") if template.exists() else " ".join(
         "{{ instance }}-" + v["name"]
-        for v in include_vars(tasks, "single-container.yml", "k8s_app")["volumes"])
+        for v in include_vars(tasks, "single-container.yml", "k8s_app").get("volumes", []))
+    configmap = role / "templates/configmap.yaml.j2"  # the shared workload's extra ConfigMap
+    if configmap.exists():
+        manifest += configmap.read_text(encoding="utf-8")
     assert not any((role / f"templates/{name}.yaml.j2").exists() for name in ("backup-cronjob", "restore-job"))
     database = steps[spec["engine"]] if spec["engine"] else {}
     variables = {

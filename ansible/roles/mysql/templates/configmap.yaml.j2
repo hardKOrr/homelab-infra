@@ -1,0 +1,15 @@
+{# The tuning file MySQL reads from conf.d. #}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ instance }}-config
+  labels:
+    app.kubernetes.io/instance: {{ instance }}
+    app.kubernetes.io/managed-by: homelab-infra
+data:
+  z-homelab-infra.cnf: |
+    # Managed by homelab-infra.
+    [mysqld]
+    bind-address = 0.0.0.0
+    skip-name-resolve
+    innodb_buffer_pool_size = {{ _mysql_innodb_buffer_pool_size_mib }}M

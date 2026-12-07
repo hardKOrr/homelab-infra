@@ -14,7 +14,10 @@
   is the only public TLS edge.
 #}
 {% set app = k8s_app %}
-{% set container_port = app.container_port | default(app.port) %}
+{% set container_port = app.container_port | default(app.port | default(none)) %}
+{% set component = app.component | default('web') %}
+{% set selector_component = app.selector_component | default(component) %}
+{% set service = app.service | default({}) %}
 {% set probe_port = app.probe.port | default(container_port) if app.probe is defined else container_port %}
 {% set claims = app.volumes | default([]) | selectattr('storage', 'defined') | list %}
 {% set pvc_mounts = app.volumes | default([]) | rejectattr('nfs', 'defined') | list %}
@@ -22,11 +25,13 @@
     app.kubernetes.io/instance: {{ instance }}
     app.kubernetes.io/managed-by: homelab-infra
 {% endset %}
-{% macro probe(period, failures) %}
-{%   if app.probe.tcp | default(false) %}
+{% macro probe(period, failures, path) %}
+{%   if app.probe.exec is defined %}
+            exec: {command: {{ app.probe.exec | to_json }}}
+{%   elif app.probe.tcp | default(false) %}
             tcpSocket: {port: {{ probe_port }}}
 {%   else %}
-            httpGet: {path: {{ app.probe.path | to_json }}, port: {{ probe_port }}}
+            httpGet: {path: {{ path | to_json }}, port: {{ probe_port }}}
 {%   endif %}
             periodSeconds: {{ period }}
             failureThreshold: {{ failures }}{% endmacro %}
@@ -53,20 +58,24 @@ metadata:
 {{ labels }}
 spec:
   replicas: 1
-{% if pvc_mounts | length > 0 %}
+{% if app.strategy is defined or pvc_mounts | length > 0 %}
   strategy:
-    type: Recreate
+    type: {{ app.strategy | default('Recreate') }}
 {% endif %}
   selector:
     matchLabels:
       app.kubernetes.io/instance: {{ instance }}
-      app.kubernetes.io/component: web
+{% if selector_component %}
+      app.kubernetes.io/component: {{ selector_component }}
+{% endif %}
   template:
     metadata:
       labels:
         app.kubernetes.io/instance: {{ instance }}
         app.kubernetes.io/managed-by: homelab-infra
-        app.kubernetes.io/component: web
+{% if component %}
+        app.kubernetes.io/component: {{ component }}
+{% endif %}
 {% if app.pod_annotations | default({}) | length > 0 %}
       annotations:
 {%   for key, value in app.pod_annotations | dictsort %}
@@ -80,10 +89,16 @@ spec:
 {% endif %}
 {% if app.security_context is defined %}
       securityContext:
+{% if app.security_context.run_as_non_root | default(false) %}
+        runAsNonRoot: true
+{% endif %}
         runAsUser: {{ app.security_context.run_as_user | int }}
         runAsGroup: {{ app.security_context.run_as_group | default(app.security_context.run_as_user) | int }}
         fsGroup: {{ app.security_context.fs_group | default(app.security_context.run_as_group | default(app.security_context.run_as_user)) | int }}
         fsGroupChangePolicy: OnRootMismatch
+{% if app.security_context.seccomp_profile is defined %}
+        seccompProfile: {type: {{ app.security_context.seccomp_profile }}}
+{% endif %}
 {% endif %}
       containers:
         - name: {{ app.name }}
@@ -100,6 +115,12 @@ spec:
 {% if app.container_security_context is defined %}
           securityContext: {{ app.container_security_context | to_json }}
 {% endif %}
+{% if app.env_from | default([]) | length > 0 %}
+          envFrom:
+{%   for name in app.env_from %}
+            - secretRef: {name: {{ name | to_json }}}
+{%   endfor %}
+{% endif %}
 {% if app.env | default([]) | length > 0 %}
           env:
 {%   for var in app.env %}
@@ -112,11 +133,14 @@ spec:
 {%     endif %}
 {%   endfor %}
 {% endif %}
+{% if container_port is not none %}
           ports:
             - containerPort: {{ container_port }}
-{% if app.volumes | default([]) | length > 0 or app.extra_volume_mounts | default([]) | length > 0 %}
+{% endif %}
+{% set mounted = app.volumes | default([]) | selectattr('mount_path', 'defined') | list %}
+{% if mounted | length > 0 or app.extra_volume_mounts | default([]) | length > 0 %}
           volumeMounts:
-{%   for volume in app.volumes | default([]) %}
+{%   for volume in mounted %}
             - name: {{ volume.name }}
               mountPath: {{ volume.mount_path }}
 {%     if volume.read_only | default(false) %}
@@ -129,11 +153,11 @@ spec:
 {% endif %}
 {% if app.probe is defined %}
           startupProbe:
-{{ probe(10, 30) }}
+{{ probe(10, app.probe.startup_failures | default(30), app.probe.path | default('')) }}
           readinessProbe:
-{{ probe(10, 6) }}
+{{ probe(10, 6, app.probe.path | default('')) }}
           livenessProbe:
-{{ probe(30, 3) }}
+{{ probe(30, 3, app.probe.liveness_path | default(app.probe.path | default(''))) }}
 {% endif %}
           resources: {{ app.resources | default({'requests': {'cpu': '100m', 'memory': '256Mi'}}) | to_json }}
 {% if app.volumes | default([]) | length > 0 or app.extra_volumes | default([]) | length > 0 %}
@@ -150,6 +174,7 @@ spec:
         - {{ volume | to_json }}
 {%   endfor %}
 {% endif %}
+{% if app.port is defined %}
 ---
 apiVersion: v1
 kind: Service
@@ -157,20 +182,31 @@ metadata:
   name: {{ instance }}
   labels:
 {{ labels }}
+{% if service.annotations | default({}) | length > 0 %}
+  annotations: {{ service.annotations | to_json }}
+{% endif %}
 spec:
-{% if app.node_port is defined %}
-  type: NodePort
+{% if service.type | default('NodePort' if app.node_port is defined else '') | length > 0 %}
+  type: {{ service.type | default('NodePort') }}
 {% endif %}
   selector:
     app.kubernetes.io/instance: {{ instance }}
-    app.kubernetes.io/component: web
+{% if component %}
+    app.kubernetes.io/component: {{ component }}
+{% endif %}
   ports:
+{% if service.port_name is defined %}
+    - name: {{ service.port_name }}
+      port: {{ app.port }}
+{% else %}
     - port: {{ app.port }}
+{% endif %}
       targetPort: {{ container_port }}
 {% if app.node_port is defined %}
       nodePort: {{ app.node_port | int }}
 {% endif %}
-{% if app.host is defined %}
+{% endif %}
+{% if app.host is defined and app.port is defined %}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

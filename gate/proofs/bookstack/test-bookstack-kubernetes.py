@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
                             if (p / "repo_root.py").is_file())))  # noqa: E402
 from repo_root import ROOT as ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
 ROLE = ROOT / "ansible/roles/bookstack"
 
@@ -148,7 +149,7 @@ def check_defaults_and_dispatch():
 
 
 def check_workload_manifest():
-    rendered = documents("ansible/roles/bookstack/templates/manifest.yaml.j2", fixture())
+    rendered = render_workload("bookstack", fixture())
     objects = {doc["kind"]: doc for doc in rendered if doc}
     assert {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"} <= set(objects)
     assert not {"ConfigMap", "ServiceAccount", "Role", "RoleBinding"} & set(objects)

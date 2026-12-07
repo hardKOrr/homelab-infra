@@ -56,6 +56,21 @@ def check_minimal_manifest():
         assert obj["metadata"]["labels"]["app.kubernetes.io/managed-by"] == "homelab-infra"
 
 
+def check_component_and_portless_manifest():
+    objects, _ = render_manifest({"name": "demo", "image": "x", "port": 80, "component": "app",
+                                  "security_context": {"run_as_user": 5, "run_as_non_root": True}})
+    selector = {"app.kubernetes.io/instance": "demo", "app.kubernetes.io/component": "app"}
+    assert objects["Deployment"]["spec"]["selector"]["matchLabels"] == selector
+    assert objects["Deployment"]["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/component"] == "app"
+    assert objects["Service"]["spec"]["selector"] == selector
+    assert objects["Deployment"]["spec"]["template"]["spec"]["securityContext"]["runAsNonRoot"] is True
+    objects, _ = render_manifest({"name": "demo", "image": "x", "host": "demo.lab.example"})
+    assert set(objects) == {"Deployment"}, "no port: no Service, no Ingress"
+    assert "ports" not in objects["Deployment"]["spec"]["template"]["spec"]["containers"][0]
+    objects, _ = render_manifest({"name": "demo", "image": "x", "strategy": "Recreate"})
+    assert objects["Deployment"]["spec"]["strategy"] == {"type": "Recreate"}, "strategy input without a PVC"
+
+
 def check_full_manifest():
     objects, text = render_manifest({
         "name": "demo",
@@ -255,6 +270,7 @@ def check_inputs_refused():
 def main():
     check_minimal_manifest()
     check_full_manifest()
+    check_component_and_portless_manifest()
     check_compose_renders_then_pulls()
     check_compose_render_failure_prints()
     check_health_failure_prints()

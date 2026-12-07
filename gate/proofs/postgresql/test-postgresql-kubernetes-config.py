@@ -57,11 +57,10 @@ context = {
         "kubernetes": {"image": "pgvector/pgvector:pg16", "superuser_cidr": "10.42.0.0/16"},
     },
 }
-environment = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
-template = environment.from_string((ROLE / "templates/manifest.yaml.j2").read_text(encoding="utf-8"))
-objects = {
-    item["kind"]: item for item in yaml.safe_load_all(template.render(**context)) if item
-}
+sys.path.insert(0, str(ROOT / "gate"))
+from k8s_workload import render_workload  # noqa: E402
+
+objects = {item["kind"]: item for item in render_workload("postgresql", context)}
 assert {"ConfigMap", "PersistentVolumeClaim", "Deployment", "Service"} == set(objects)
 # Shared restore recreates the ConfigMap with these ownership labels; Deploy must
 # accept that shape without a corrective apply after recovery.
@@ -110,7 +109,7 @@ assert "Ingress" not in objects
 deploy = load("ansible/roles/postgresql/tasks/kubernetes.yml")
 names = [t["name"] for t in deploy]
 assert names.index("PostgreSQL Kubernetes | Store the superuser credential") < names.index(
-    "PostgreSQL Kubernetes | Apply the workload manifest"
+    "PostgreSQL Kubernetes | Apply the workload"
 )
 backup = next(
     t for t in deploy if str(t.get("ansible.builtin.include_tasks", "")).endswith("recovery-backup.yml")
