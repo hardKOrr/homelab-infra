@@ -157,9 +157,9 @@ def main():
 
     kubernetes = tasks("kubernetes.yml")
     includes = {t.get("ansible.builtin.include_tasks"): t for t in kubernetes}
-    for shared in ["resolve-cluster", "ensure-namespace", "open-app-access", "sync-secret", "apply-manifest", "recovery-backup"]:
+    for shared in ["resolve-cluster", "ensure-namespace", "sync-secret", "apply-manifest", "recovery-backup"]:
         assert f"../../../tasks/kubernetes/{shared}.yml" in includes
-    assert includes["../../../tasks/kubernetes/open-app-access.yml"]["vars"]["firewall_sends_mail"]
+    assert "../../../tasks/kubernetes/open-app-access.yml" not in includes
     db = "../../../tasks/database/kubernetes-recovery-step.yml"
     assert includes[db]["vars"]["k8s_database_step_source"] == "registered"
     backup = includes["../../../tasks/kubernetes/recovery-backup.yml"]["vars"]["k8s_recovery"]

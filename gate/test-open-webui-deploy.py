@@ -47,8 +47,9 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     )
     cluster = task_named(tasks, "Open WebUI Kubernetes | Resolve the cluster and its API host")
     assert cluster["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/resolve-cluster.yml")
-    firewall = task_named(tasks, "Open WebUI Kubernetes | Open app network access through the cluster alias")
-    assert firewall["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/open-app-access.yml")
+    # Deploy opens the declared access; the role neither includes nor edits it.
+    assert "open-app-access" not in str(tasks)
+    assert "'firewall'" not in str(tasks)
     apply = task_named(tasks, "Open WebUI Kubernetes | Apply the workload manifest")
     assert apply["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/apply-manifest.yml")
     backup = task_named(tasks, "Open WebUI Kubernetes | Configure the shared application backup")
@@ -70,8 +71,9 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     assert "name: {{ instance }}-key" in manifest
 
     # This route must permit the pod's node address to reach the selected Ollama endpoint.
-    assert "upstream-ollama" in tasks[2]["ansible.builtin.set_fact"]["_open_webui_k8s_firewall_egress"]
-    assert "urlsplit" in tasks[2]["vars"]["_open_webui_ollama_host"]
+    egress = {e["name"]: e for e in defaults["firewall"]["egress"]}
+    assert egress["upstream-ollama"]["upstream"] == "upstreams.ollama"
+    assert egress["upstream-litellm"]["upstream"] == "upstreams.litellm"
 
 
 def open_webui_recovery_uploads_through_the_shared_client():
@@ -96,7 +98,35 @@ def open_webui_recovery_uploads_through_the_shared_client():
     assert tasks.index(install) < tasks.index(render)
 
 
+def legacy_upstream_selection_reaches_the_firewall_declaration():
+    """A selection made as app.ollama.instance / app.litellm_instance lands in app.upstreams."""
+    import json, subprocess, tempfile
+    play = [{
+        "hosts": "localhost", "gather_facts": False,
+        "vars": {
+            "instance": "webui",
+            "app_config": {"app": {"upstreams": {"ollama": "", "litellm": ""},
+                                   "ollama": {"instance": "ola"}, "litellm_instance": "llm"}},
+            "homelabinfra_infra": {"apps": {
+                "ola": {"provider": "ollama", "host": "198.51.100.62", "port": 11434},
+                "llm": {"provider": "litellm", "host": "198.51.100.63", "port": 4000}}}},
+        "tasks": [
+            {"ansible.builtin.include_tasks": str(ROOT / "ansible/tasks/app-wiring/open-webui-upstreams.yml")},
+            {"ansible.builtin.debug": {"msg": "UP={{ app_config.app.upstreams | to_json }}"}}],
+    }]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "play.yml"
+        path.write_text(yaml.safe_dump(play))
+        ansible = Path.home() / ".venvs/homelab-ansible/bin/ansible-playbook"
+        out = subprocess.run([str(ansible), "-i", "localhost,", "-c", "local", str(path)],
+                             capture_output=True, text=True, check=False).stdout
+    flat = out.replace("\\", "")
+    assert '"ollama": "ola"' in flat and '"litellm": "llm"' in flat, out[-1500:]
+
+
+
 if __name__ == "__main__":
+    legacy_upstream_selection_reaches_the_firewall_declaration()
     open_webui_release_image_and_docker_bootstrap()
     open_webui_kubernetes_deployment_uses_shared_operations()
     open_webui_recovery_uploads_through_the_shared_client()

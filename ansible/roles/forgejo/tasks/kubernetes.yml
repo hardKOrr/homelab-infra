@@ -10,25 +10,6 @@
     that: app_config.app.database_host is ansible.utils.ipv4_address
   when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
 
-- name: Forgejo Kubernetes | Add the registered database destination
-  ansible.builtin.set_fact:
-    app_config: >-
-      {{ app_config | combine({'firewall': {'egress':
-        ((app_config.firewall | default({})).egress | default([])
-         | rejectattr('name', 'equalto', 'forgejo-database') | list)
-        + [{'name': 'forgejo-database', 'protocol': 'TCP',
-            'port': app_config.app.database_port | string,
-            'destination': app_config.app.database_host}]}}, recursive=True) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
-
-- name: Forgejo Kubernetes | Open access through the cluster node alias
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
-  vars:
-    k8s_firewall_upstream_host: "{{ homelabinfra_infra.kubernetes.nodes[0].ip_address }}"
-    firewall_inbound_ports:
-      forgejo-ssh: "{{ app_config.app.ssh_node_port }}"
-
 - name: Forgejo Kubernetes | Resolve and store application credentials
   ansible.builtin.include_tasks: credentials.yml
 

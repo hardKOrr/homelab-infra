@@ -57,6 +57,19 @@ open_webui_defaults:
       ollama: ""
       litellm: ""
 
+  # Egress to the selected Ollama and LiteLLM instances, dropped while one is unselected;
+  # the entry's port is the default when the instance's registry record has none.
+  firewall:
+    egress:
+      - name: upstream-ollama
+        protocol: TCP
+        upstream: upstreams.ollama
+        port: 11434
+      - name: upstream-litellm
+        protocol: TCP
+        upstream: upstreams.litellm
+        port: 4000
+
   # The recovery drill deploys these apps first: Open WebUI talks to the named Ollama instance.
   drill:
     requires: [ollama]

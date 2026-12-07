@@ -4,7 +4,8 @@
 # remains the inbound NAT target; egress rules use the cluster-node alias as their source,
 # and select the firewall interface from a node address on that same network. NodePort
 # consumers may set k8s_firewall_upstream_host to a registered node address for their
-# inbound NAT target.
+# inbound NAT target (a role's deploy-prepare hook sets it, with `firewall_inbound_ports`
+# for tasks/firewall/open-app-access.yml).
 
 - name: k8s firewall | Open declared cluster access
   when:

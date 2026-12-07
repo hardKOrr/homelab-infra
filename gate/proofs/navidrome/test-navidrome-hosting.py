@@ -49,31 +49,11 @@ def main():
         and "NFS TCP/2049 is" in str(task)
         for task in library
     )
-    assert any(
-        task.get("ansible.builtin.set_fact", {}).get("app_config")
-        and task.get("no_log") == NO_LOG
-        and "navidrome-music-library" in str(task.get("vars", {}))
-        and "_navidrome_nfs_firewall_sequence" in str(task.get("vars", {}))
-        for task in library
-    )
-    assert any(
-        task.get("name") == "Collect configured NFS-blocking firewall sequence numbers"
-        and "homelabinfra_infra.firewall.base.rules" in str(task)
-        and "homelabinfra_infra.firewall.base.enabled" in str(task)
-        and task.get("no_log") == NO_LOG
-        for task in library
-    )
-    assert any(
-        task.get("name") == "Resolve the NFS egress rule sequence before the base policy"
-        and "_navidrome_nfs_block_sequences | min - 1" in str(task)
-        for task in library
-    )
-    assert any(
-        task.get("name") == "Report the NFS firewall exception priority"
-        and "_navidrome_nfs_firewall_sequence" in str(task)
-        and "_navidrome_nfs_block_sequences | length" in str(task)
-        for task in library
-    )
+    assert "'firewall'" not in str(library)
+    egress = defaults["firewall"]["egress"][0]
+    assert egress["name"] == "navidrome-music-library" and egress["port"] == 2049
+    assert egress["destination_from"] == "nfs_server_ip" and egress["sequence_before_base"] is True
+    assert defaults["firewall"]["methods"] == ["kubernetes"]
 
     kubernetes_tasks = read_yaml("ansible/roles/navidrome/tasks/kubernetes.yml")
     includes = [task.get("ansible.builtin.include_tasks", "") for task in kubernetes_tasks]

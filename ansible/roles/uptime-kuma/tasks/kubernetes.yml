@@ -6,9 +6,6 @@
 - name: Uptime Kuma Kubernetes | Resolve the cluster
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/resolve-cluster.yml
 
-- name: Uptime Kuma Kubernetes | Open monitor egress through the cluster node alias
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/open-app-access.yml
-
 - name: Uptime Kuma Kubernetes | Ensure the instance namespace exists
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/ensure-namespace.yml
 

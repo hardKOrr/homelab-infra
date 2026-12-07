@@ -9,7 +9,8 @@
 #
 # Inputs: app_config and homelabinfra_infra, both loaded by the caller.
 # Outputs on localhost: open_webui_ollama_instance, open_webui_litellm_instance,
-# open_webui_ollama_url and open_webui_litellm_url.
+# open_webui_ollama_url and open_webui_litellm_url; app_config.app.upstreams holds the
+# resolved names.
 
 - name: Open WebUI | Resolve named upstream selections
   ansible.builtin.set_fact:
@@ -80,6 +81,15 @@
       deployed LiteLLM endpoint with that name is in homelabinfra_infra.apps. Deploy that
       named LiteLLM instance first; Open WebUI will not invent or select another target.
   when: open_webui_litellm_instance | length > 0
+
+# The declared firewall egress (app-defaults `firewall.egress`, `upstream:`) reads
+# app.upstreams, so fold a selection made through a legacy spelling into it.
+- name: Open WebUI | Record the resolved selections as app.upstreams
+  ansible.builtin.set_fact:
+    app_config: >-
+      {{ app_config | combine({'app': {'upstreams': {
+           'ollama': open_webui_ollama_instance,
+           'litellm': open_webui_litellm_instance}}}, recursive=True) }}
 
 - name: Open WebUI | Derive the selected upstream base URLs
   ansible.builtin.set_fact:

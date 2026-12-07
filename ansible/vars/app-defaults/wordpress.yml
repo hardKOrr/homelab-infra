@@ -65,6 +65,14 @@ wordpress_defaults:
     # and content choices.
     default_theme: twentytwentyfive
 
+  # Egress to the registered MariaDB database, opened for every hosting method.
+  firewall:
+    egress:
+      - name: wordpress-database
+        protocol: TCP
+        destination_from: database_host
+        port_from: database_port
+
   routing:
     subdomain: wordpress
     proxy: internal

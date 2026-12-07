@@ -89,12 +89,8 @@ assert service["spec"]["ports"] == [{"port": 3001, "targetPort": "http"}]
 assert objects["Ingress"]["spec"]["rules"][0]["host"] == "uptime-kuma.example.test"
 
 k8s_tasks = yaml.safe_load(read("ansible/roles/uptime-kuma/tasks/kubernetes.yml"))
-open_access = task_named(
-    k8s_tasks, "Uptime Kuma Kubernetes | Open monitor egress through the cluster node alias"
-)
-assert open_access["ansible.builtin.include_tasks"].endswith(
-    "tasks/kubernetes/open-app-access.yml"
-)
+# Deploy opens the declared egress; the role does not include the shared file again.
+assert "open-app-access" not in str(k8s_tasks)
 backup = task_named(k8s_tasks, "Uptime Kuma Kubernetes | Schedule the shared application recovery")
 assert backup["ansible.builtin.include_tasks"].endswith(
     "tasks/kubernetes/recovery-backup.yml"
