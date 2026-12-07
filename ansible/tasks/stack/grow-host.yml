@@ -153,15 +153,16 @@
     - name: Grow host | Apply the new size
       when: _gh_shortfalls | length == 0
       block:
-        # Compose projects up before a VM restart, so the restart can be proven harmless.
-        - name: Grow host | Record the running Compose projects
+        # Running Compose containers before a VM restart, so the restart can be proven
+        # harmless container by container. A failed snapshot fails the run before anything
+        # restarts.
+        - name: Grow host | Record the running Compose containers
           ansible.builtin.command:
-            argv: [docker, compose, ls, --format, json]
+            argv: [docker, ps, --filter, "label=com.docker.compose.project", --format, "{{ '{{.Names}}' }}"]
           delegate_to: "{{ grow_guest_host }}"
           become: true
-          register: _gh_projects_before
+          register: _gh_containers_before
           changed_when: false
-          failed_when: false
           when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
 
         - name: Grow host | Raise cores and memory
@@ -207,27 +208,18 @@
           delegate_to: "{{ grow_guest_host }}"
           when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
 
-        - name: Grow host | Wait for the Compose projects to be running again
+        - name: Grow host | Wait for the Compose containers to be running again
           ansible.builtin.command:
-            argv: [docker, compose, ls, --format, json]
+            argv: [docker, ps, --filter, "label=com.docker.compose.project", --format, "{{ '{{.Names}}' }}"]
           delegate_to: "{{ grow_guest_host }}"
           become: true
-          register: _gh_projects_after
+          register: _gh_containers_after
           changed_when: false
           retries: 30
           delay: 5
           until: >-
-            _gh_projects_after.rc == 0 and
-            (_gh_expected | difference(_gh_running_after)) | length == 0
-          vars:
-            _gh_expected: >-
-              {{ (_gh_projects_before.stdout | default('[]', true) | from_json
-                  | selectattr('Status', 'match', '^running') | map(attribute='Name') | list)
-                 if _gh_projects_before.rc | default(1) == 0 else [] }}
-            _gh_running_after: >-
-              {{ (_gh_projects_after.stdout | default('[]', true) | from_json
-                  | selectattr('Status', 'match', '^running') | map(attribute='Name') | list)
-                 if _gh_projects_after.rc | default(1) == 0 else [] }}
+            _gh_containers_after.rc == 0 and
+            (_gh_containers_before.stdout_lines | difference(_gh_containers_after.stdout_lines)) | length == 0
           when: _gh_type == 'qemu' and _gh_cpu_mem_changed | bool
 
         - name: Grow host | Notify that the stack host grew

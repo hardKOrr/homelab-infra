@@ -16,7 +16,8 @@ FAKE = r"""#!/bin/bash
 echo "$(basename "$0") $*" >> "$FAKE_DIR/calls.log"
 case "$(basename "$0")" in
   pvesh) f="$FAKE_DIR/$(echo "$2" | tr / _).json"; cat "$f" ;;
-  docker) echo '[{"Name":"web","Status":"running(2)"},{"Name":"old","Status":"exited(1)"}]' ;;
+  docker) if [ -n "$FAKE_PARTIAL" ] && grep -q "qm start" "$FAKE_DIR/calls.log"; then echo web-1; else printf 'web-1\\nweb-2\\n'; fi
+          [ -z "$FAKE_DOCKER_FAIL" ] || exit 1 ;;
   findmnt) [ "$2" = FSTYPE ] && echo ext4 || echo /dev/sda1 ;;
   lsblk) echo sda ;;
   growpart) exit ${FAKE_GROWPART_RC:-0} ;;
@@ -25,7 +26,7 @@ exit 0
 """
 
 
-def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, want=None, growpart_rc=0):
+def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, want=None, growpart_rc=0, extra_env=None):
     have = have or {}
     want = want or {"cores": 4, "memory": 8192, "disk_size": 32}
     with tempfile.TemporaryDirectory() as t:
@@ -57,7 +58,7 @@ def run(case, kind, cfg, node=None, storage=None, tags=("_+lab",), have=None, wa
         }]
         path = t / "play.yml"
         path.write_text(yaml.safe_dump(play))
-        env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", FAKE_DIR=str(t), FAKE_GROWPART_RC=str(growpart_rc))
+        env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", FAKE_DIR=str(t), FAKE_GROWPART_RC=str(growpart_rc), **(extra_env or {}))
         p = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(path)],
                            capture_output=True, text=True, cwd=R / "ansible", env=env)
         return p, (t / "calls.log").read_text()
@@ -93,7 +94,14 @@ assert "qm shutdown" not in calls and "growpart /dev/sda 1" in calls and "resize
 p, calls = run("vm", "vm", VM)
 assert result(p) == "grown", p.stdout + p.stderr
 assert calls.count("qm shutdown 100") == 1 and calls.count("qm start 100") == 1, calls
-assert "qm set 100 --cores 4 --memory 8192" in calls and "docker compose ls" in calls, calls
+assert "qm set 100 --cores 4 --memory 8192" in calls and "docker ps" in calls, calls
+
+# Only part of a project returning is a failure; so is a failed pre-restart snapshot,
+# which must stop the run before the restart.
+p, calls = run("partial", "vm", VM, extra_env={"FAKE_PARTIAL": "1"})
+assert p.returncode != 0, p.stdout
+p, calls = run("snapshot-fails", "vm", VM, extra_env={"FAKE_DOCKER_FAIL": "1"})
+assert p.returncode != 0 and "qm shutdown" not in calls and "qm start" not in calls, calls
 
 # Resize succeeded earlier but the guest step failed: the rerun sees the disk at size and
 # still finishes the filesystem. Once converged (growpart exit 1) it reports no change.
