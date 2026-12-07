@@ -6,6 +6,8 @@ gate/test-restore-swap.py proves the swap's preview, staging, ownership and roll
 Checks: both-service quiescence, the complete data archive, and the restore swap inputs:
 Prometheus and Grafana trees with their own uids, the staged Grafana database hook and the
 Grafana health hook.
+
+Guards against: a restore swapping only one of Prometheus and Grafana, or a backup taken with services running.
 """
 
 import copy

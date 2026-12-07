@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise native form sessions, XML export and fail-closed restore uploads."""
+"""Exercise native form sessions, XML export and fail-closed restore uploads.
+
+Guards against: a restore upload being accepted after an export or session failure.
+"""
 import importlib.util
 import json
 import os

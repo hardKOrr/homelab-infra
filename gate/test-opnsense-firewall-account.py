@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the firewall account through Ansible against the shared API/Vaultwarden fake."""
+"""Exercise the firewall account through Ansible against the shared API/Vaultwarden fake.
+
+Guards against: the firewall account being recreated, or its credential lost, on repeat runs.
+"""
 import importlib.util
 from pathlib import Path
 import tempfile

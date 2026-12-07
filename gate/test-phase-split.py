@@ -6,7 +6,10 @@ one of the three playbooks, and every include path in a playbook expanded by
 remove_plan.load_playbook names an existing file. Against the merge base with master,
 when this clone holds it and it predates the phase files, the expanded playbooks equal
 the base playbooks and the resolved plan of every catalog app is unchanged; otherwise
-that comparison prints a skip (CI's shallow checkout has no merge base)."""
+that comparison prints a skip (CI's shallow checkout has no merge base).
+
+Guards against: a playbook including a missing phase file, or the phase split changing what the playbooks do.
+"""
 
 import subprocess
 import sys

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Check Navidrome Restore's inputs to the shared restore swap."""
 
-from restore_swap_inputs import swap_inputs
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from restore_swap_inputs import swap_inputs  # noqa: E402
 
 
 def main():

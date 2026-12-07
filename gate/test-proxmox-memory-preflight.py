@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check shared memory preflight coverage and placement before Proxmox mutations."""
+"""Check shared memory preflight coverage and placement before Proxmox mutations.
+
+Guards against: a Proxmox mutation running before the shared memory preflight.
+"""
 
 import json
 from pathlib import Path

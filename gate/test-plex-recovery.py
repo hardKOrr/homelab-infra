@@ -3,6 +3,8 @@
 
 Checks: Plex native capability/dispatch, non-mutating restore preview, the source-group
 check and both server-token guards.
+
+Guards against: a restore preview mutating the server, or a server-token guard letting a wrong token through.
 """
 
 import base64

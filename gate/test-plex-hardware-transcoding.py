@@ -3,6 +3,8 @@
 
 Checks: Plex hardware decoding/encoding preferences follow the declared `/dev/dri` device
 and converge on repeat runs.
+
+Guards against: hardware transcoding preferences ignoring the declared /dev/dri device or flapping on repeat runs.
 """
 
 import base64

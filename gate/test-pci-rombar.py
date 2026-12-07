@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Render production PCI assignment tasks: ROM boot workaround, updates and provenance."""
+"""Render production PCI assignment tasks: ROM boot workaround, updates and provenance.
+
+Guards against: a PCI assignment dropping the ROM boot workaround or rewriting an unchanged device on update.
+"""
 import sys
 from pathlib import Path
 

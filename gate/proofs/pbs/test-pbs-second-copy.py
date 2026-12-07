@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Guard the opt-in PBS second datastore, local sync and restore source selection."""
 
+import sys
 from pathlib import Path
 
 import yaml
-from remove_plan import load_playbook
-import task_parts
 
-
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT  # noqa: E402
+from remove_plan import load_playbook  # noqa: E402
+import task_parts  # noqa: E402
 
 
 def load_yaml(path):

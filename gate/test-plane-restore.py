@@ -9,6 +9,8 @@ Vaultwarden stubbed.
 Checks: Plane's restore swap inputs (every data bind mount, the whole project stopped, the
 routed health check) under its lock, the staged release and RDB checks, and the Redis RDB
 swapped on the backend guest and put back on rollback with the target's own keys.
+
+Guards against: a restore swap missing a data mount, the Redis RDB or the target's own keys on rollback.
 """
 
 import tempfile

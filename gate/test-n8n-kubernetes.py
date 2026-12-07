@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard n8n's opt-in Kubernetes deployment and paired PBS recovery path."""
+"""Guard n8n's opt-in Kubernetes deployment and paired PBS recovery path.
+
+Guards against: the Kubernetes method losing its pairing with PBS recovery or becoming the default.
+"""
 
 from pathlib import Path
 

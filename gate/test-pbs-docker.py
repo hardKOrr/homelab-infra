@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """PBS's Docker method renders one container with the datastore at its configured path, runs
-proxmox-backup-manager through docker exec, and the native default is unchanged."""
+proxmox-backup-manager through docker exec, and the native default is unchanged.
+
+Guards against: the Docker method changing the native default or putting the datastore outside its configured path.
+"""
 import sys
 from pathlib import Path
 

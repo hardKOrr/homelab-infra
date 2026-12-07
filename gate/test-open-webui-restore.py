@@ -8,6 +8,8 @@ hook gives it its own key back.
 
 Checks: Open WebUI's Docker restore swap inputs and key hooks, plus Kubernetes recovery Job
 inputs and the key hook that updates Vaultwarden and the target Secret before startup.
+
+Guards against: a restore swapping data without the backup lock, or a key hook leaving the target with the wrong application key.
 """
 
 import tempfile

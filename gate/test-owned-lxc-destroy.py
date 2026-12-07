@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Run the guarded native LXC destroy path with local Proxmox command stubs."""
+"""Run the guarded native LXC destroy path with local Proxmox command stubs.
+
+Guards against: the native LXC destroy removing an untagged or unowned guest.
+"""
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

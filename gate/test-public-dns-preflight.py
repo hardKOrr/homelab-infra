@@ -3,6 +3,8 @@
 
 Checks: public address lookup agreement, unsafe address refusal, Cloudflare record ownership
 preflight, adoption, safe API failures, delayed record marking and its bounded timeout.
+
+Guards against: an unsafe address, or a record the lab does not own, being adopted or overwritten.
 """
 
 import importlib.util

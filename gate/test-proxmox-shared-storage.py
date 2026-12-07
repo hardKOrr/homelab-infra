@@ -4,6 +4,8 @@
 Checks: runs the read-only shared storage tasks against fake pvesh responses; all-active,
 absent, inactive and query-error cases check exit status, every node report, repeat output
 and zero changes.
+
+Guards against: the storage check mutating, or reporting wrongly for inactive, absent or erroring storage.
 """
 import json
 import os

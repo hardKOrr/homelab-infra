@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Plex's native method: one pinned release, the shared-operation inputs and the iGPU rule."""
+"""Guard Plex's native method: one pinned release, the shared-operation inputs and the iGPU rule.
+
+Guards against: the native method using an unpinned release or ignoring the iGPU rule.
+"""
 
 from pathlib import Path
 

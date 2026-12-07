@@ -4,7 +4,10 @@
 Without a remove-units.yml hook, Remove stops `app.service_name`, else a unit named after
 the instance. So every systemd unit file a native role writes, after its role defaults
 are expanded, must be named `{{ instance }}` or `{{ app_config.app.service_name }}`
-(declared in vars/app-defaults/<app>.yml), or the role must have the hook."""
+(declared in vars/app-defaults/<app>.yml), or the role must have the hook.
+
+Guards against: Remove App leaving a native unit running because its name matches neither the instance nor service_name.
+"""
 
 import re
 import sys

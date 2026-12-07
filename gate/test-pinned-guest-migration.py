@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise live-config migration decisions and the shared execution boundary."""
+"""Exercise live-config migration decisions and the shared execution boundary.
+
+Guards against: a live-config migration moving a pinned guest or running outside the shared execution boundary.
+"""
 import copy
 import json
 import os

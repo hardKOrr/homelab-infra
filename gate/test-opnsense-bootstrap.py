@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Render the example bootstrap through Ansible; exercise ownership and reuse guards."""
+"""Render the example bootstrap through Ansible; exercise ownership and reuse guards.
+
+Guards against: a bootstrap run reusing or modifying an OPNsense it does not own, or not converging on repeat.
+"""
 import os
 from pathlib import Path
 import secrets

@@ -4,6 +4,8 @@
 Checks: Proxmox datacenter and node rules render from the documented example, migrate only
 the legacy host-firewall rule shapes, preserve per-app/foreign rules, converge, and open a
 configured joining node as a peer.
+
+Guards against: the host-firewall baseline dropping per-app or foreign rules, or failing to converge.
 """
 
 import copy

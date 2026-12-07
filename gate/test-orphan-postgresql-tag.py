@@ -2,6 +2,8 @@
 """Exercise PostgreSQL orphan-tag repair against socket-free PVE fixtures.
 
 Checks: exact owned-guest selection, plan, tag-only repair, repeat and refusal cases.
+
+Guards against: the tag repair touching a guest it does not own or changing more than the tag.
 """
 
 import copy

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Ntfy's credential item: only the platform instance uses the shared notifications item; a second instance gets its own."""
+"""Ntfy's credential item: only the platform instance uses the shared notifications item; a second instance gets its own.
+
+Guards against: a second instance overwriting the platform's shared notifications credential item.
+"""
 
 from pathlib import Path
 import os

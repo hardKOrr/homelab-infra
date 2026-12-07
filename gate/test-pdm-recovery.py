@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep PDM lifecycle wiring and recovery aligned with its authored config shape."""
+"""Keep PDM lifecycle wiring and recovery aligned with its authored config shape.
+
+Guards against: PDM lifecycle wiring or recovery drifting from the authored config shape.
+"""
 
 from pathlib import Path
 import json

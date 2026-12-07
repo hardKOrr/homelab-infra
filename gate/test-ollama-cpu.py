@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""CPU Ollama deployments omit GPU placement, host checks, and Compose requests."""
+"""CPU Ollama deployments omit GPU placement, host checks, and Compose requests.
+
+Guards against: a CPU deployment still requesting GPU placement, host checks or Compose devices.
+"""
 
 from pathlib import Path
 

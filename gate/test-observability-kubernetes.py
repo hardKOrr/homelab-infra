@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Render Observability's credential reset Job for distinct source and target instances: it mounts the target PVC and reads the target Secret.
 
-The static assertions are in gate/proofs/observability/test-observability-kubernetes-config.py."""
+The static assertions are in gate/proofs/observability/test-observability-kubernetes-config.py.
+
+Guards against: the credential reset Job reading or mounting the source instance's PVC or Secret.
+"""
 
 import hashlib
 import json

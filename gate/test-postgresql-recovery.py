@@ -4,6 +4,8 @@
 Checks: native LXC capability, consistent physical PBS backup, manifest and version guards,
 the live-cluster check, and the data directory, owner and mode PostgreSQL gives the restore
 swap.
+
+Guards against: a physical backup that is inconsistent, a version mismatch restoring, or the swap ignoring owner and mode.
 """
 
 from importlib.util import module_from_spec, spec_from_file_location

@@ -3,6 +3,8 @@
 
 Checks: public resolver matches, drift, missing answers, resolver failure, disabled estates
 and unchanged output when public DNS is not configured.
+
+Guards against: Lab Status reporting a wrong public DNS decision, or changing output when public DNS is unconfigured.
 """
 
 import http.client
