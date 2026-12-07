@@ -3,6 +3,8 @@
 
 Checks: one-archive backup of both persistent volumes, and the two restore swap paths from
 that archive with the owner Deploy also applies.
+
+Guards against: a Karakeep backup or restore that covers only one of its two persistent directories.
 """
 
 import copy

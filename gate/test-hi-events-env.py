@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Render Hi.Events' Docker env file and read it back as Compose's env_file does."""
+"""Render Hi.Events' Docker env file and read it back as Compose's env_file does.
+
+Guards against: a Hi.Events env value that Compose reads back differently from what was configured.
+"""
 
 import re
 from pathlib import Path

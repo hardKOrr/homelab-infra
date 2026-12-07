@@ -3,6 +3,8 @@
 
 Without trust Traefik replaces X-Forwarded-Proto: https with http and WordPress's login
 redirects to itself. Renders the k3s role's defaults and Traefik template in a real play.
+
+Guards against: Traefik replacing the forwarded scheme Caddy sends, so WordPress login redirects loop.
 """
 import subprocess
 import tempfile

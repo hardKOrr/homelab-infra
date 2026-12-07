@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Jellyfin's native method: one pinned release, the shared-operation inputs and the iGPU rule."""
+"""Guard Jellyfin's native method: one pinned release, the shared-operation inputs and the iGPU rule.
+
+Guards against: Jellyfin's native method drifting to an unpinned release or wrong DRI group handling.
+"""
 
 from pathlib import Path
 

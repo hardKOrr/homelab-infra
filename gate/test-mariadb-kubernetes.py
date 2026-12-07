@@ -5,6 +5,8 @@ Checks: guests stay the default, the pod uses the default StorageClass and a Met
 LoadBalancer on the ingress address (no Ingress),
 the shared database tasks run SQL in the server pod for it, and backup and restore go
 through the shared Kubernetes operations and database step.
+
+Guards against: MariaDB on Kubernetes losing the guest default, its LoadBalancer or the shared recovery path.
 """
 
 from pathlib import Path

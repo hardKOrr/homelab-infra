@@ -3,6 +3,8 @@
 
 Checks: Jellyfin's VA-API settings and DRI group access follow the declared device, converge
 on repeat runs, and turn hardware encoding off when no device is declared.
+
+Guards against: Jellyfin hardware transcoding that does not follow the declared device or stay on after the device is gone.
 """
 
 import json

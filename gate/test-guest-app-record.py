@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep guest app records tied to the selected Proxmox VMID when names collide."""
+"""Keep guest app records tied to the selected Proxmox VMID when names collide.
+
+Guards against: an app record attached to the wrong guest when two guests share a name.
+"""
 
 import importlib.util
 import json

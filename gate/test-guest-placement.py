@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Placement on a pvesh fixture: database pinning, floating node order, class storage, refusals."""
+"""Placement on a pvesh fixture: database pinning, floating node order, class storage, refusals.
+
+Guards against: placement choosing the wrong node or storage, or not refusing an impossible request.
+"""
 
 import json
 import hashlib

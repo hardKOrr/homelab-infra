@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Keep empty Kubernetes Secret values as present environment variables."""
+"""Keep empty Kubernetes Secret values as present environment variables.
+
+Guards against: an empty Kubernetes Secret value dropped instead of set as an empty environment variable.
+"""
 
 import base64
 import os

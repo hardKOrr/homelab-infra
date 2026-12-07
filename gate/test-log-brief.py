@@ -3,6 +3,8 @@
 
 LAB_LOG_BRIEF=1 makes the homelab callback print a TASK banner only for a task that reports
 something; rundeck/log-brief.py applies the same cut to a followed Rundeck log.
+
+Guards against: brief logs hiding findings, or a full log being altered.
 """
 import importlib.util
 import os

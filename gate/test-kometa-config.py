@@ -3,6 +3,8 @@
 
 Checks: optional operator-owned collection YAML stays in the Kubernetes Secret and mounts
 read-only only when configured.
+
+Guards against: Kometa's operator-owned collection file leaving the Secret or mounting writable.
 """
 
 import os

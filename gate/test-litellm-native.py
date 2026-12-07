@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard LiteLLM's native method: exact pins, the rendered unit and the env file."""
+"""Guard LiteLLM's native method: exact pins, the rendered unit and the env file.
+
+Guards against: LiteLLM's native method drifting to unpinned versions or a wrong unit or env file.
+"""
 
 import subprocess
 import tempfile

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""LiteLLM on Docker renders its routing config, but keeps the restored one on restore."""
+"""LiteLLM on Docker renders its routing config, but keeps the restored one on restore.
+
+Guards against: a LiteLLM restore overwritten by a freshly rendered routing config.
+"""
 
 import os
 import shutil

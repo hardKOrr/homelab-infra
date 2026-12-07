@@ -4,6 +4,8 @@
 Checks: the shared `server-recovery.py` for MySQL: export flags, manifest, a point in the
 older `mysql-version.txt` format still restoring, the version guard, and reapplying the pre-
 restore point when a load fails.
+
+Guards against: a MySQL restore that skips the version guard, fails on an older manifest, or does not roll back.
 """
 
 from importlib.util import module_from_spec, spec_from_file_location

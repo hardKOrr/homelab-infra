@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check dynamic app instance keys are published under their resolved names."""
+"""Check dynamic app instance keys are published under their resolved names.
+
+Guards against: an app instance's facts published under the template key instead of the resolved instance name.
+"""
 
 import os
 from pathlib import Path

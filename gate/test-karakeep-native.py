@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Karakeep's native method: pins, rendered configuration and shared-operation inputs."""
+"""Guard Karakeep's native method: pins, rendered configuration and shared-operation inputs.
+
+Guards against: Karakeep's native method drifting to unpinned releases or wrong rendered configuration.
+"""
 
 import subprocess
 import tempfile

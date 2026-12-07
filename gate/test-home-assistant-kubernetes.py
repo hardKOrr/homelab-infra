@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard Home Assistant's Kubernetes workload, USB pinning and recovery dispatch."""
+"""Guard Home Assistant's Kubernetes workload, USB pinning and recovery dispatch.
+
+Guards against: Home Assistant on Kubernetes losing its USB pinning or recovery dispatch.
+"""
 
 from pathlib import Path
 import os

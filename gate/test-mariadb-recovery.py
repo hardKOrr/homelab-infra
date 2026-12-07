@@ -4,6 +4,8 @@
 Checks: the shared `server-recovery.py` for MariaDB: root-socket export, global consistency
 lock, PBS dispatch, manifest integrity, version guard, and same-filesystem rebuild with
 rollback.
+
+Guards against: a MariaDB restore that skips the version guard, manifest check or rollback.
 """
 
 from importlib.util import module_from_spec, spec_from_file_location
