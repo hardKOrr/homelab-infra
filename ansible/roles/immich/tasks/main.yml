@@ -77,23 +77,6 @@
       {{ _immich_media_path }}, not under /opt/{{ instance }}. Attach an existing host
       directory with an explicit media_storage.owner before deploying.
 
-- name: Immich | Create the project directory
-  ansible.builtin.file:
-    path: "{{ immich_project_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0750"
-
-- name: Immich | Create the disposable model-cache directory
-  ansible.builtin.file:
-    path: "{{ app_config.app.model_cache_path }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0750"
-  when: not (immich_native | bool)
-
 - name: Immich | Store the backend and device contract in Vaultwarden
   ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
   vars:
@@ -117,7 +100,34 @@
     vault_item_secret_fields: [database_password, redis_password]
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Immich | Render runtime environment
+# Docker: the shared Compose deploy renders the environment file and Compose file, and
+# recreates the containers when either changed, in the same up that creates them.
+- name: Immich | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ immich_project_dir }}"
+    compose_dirs: ["{{ app_config.app.model_cache_path }}"]
+    compose_files:
+      - src: immich.env.j2
+        dest: "{{ immich_env_file }}"
+        mode: "0600"
+    compose_secrets: >-
+      {{ [app_config.app.database_password, _immich_redis_password] | select | list }}
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/api/server/ping"
+      retries: 60
+  when: not (immich_native | bool)
+
+- name: Immich | Create the native project directory
+  ansible.builtin.file:
+    path: "{{ immich_project_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  when: immich_native | bool
+
+- name: Immich | Render runtime environment for the native units
   ansible.builtin.template:
     src: immich.env.j2
     dest: "{{ immich_env_file }}"
@@ -126,29 +136,7 @@
     mode: "0600"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Immich
-
-- name: Immich | Render Compose project
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ immich_compose_file }}"
-    owner: root
-    group: root
-    mode: "0640"
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  notify: Restart Immich
-  when: not (immich_native | bool)
-
-- name: Immich | Pull images
-  community.docker.docker_compose_v2_pull:
-    project_src: "{{ immich_project_dir }}"
-  when: not (immich_native | bool)
-
-- name: Immich | Start the application
-  community.docker.docker_compose_v2:
-    project_src: "{{ immich_project_dir }}"
-    state: present
-    remove_orphans: true
-  when: not (immich_native | bool)
+  when: immich_native | bool
 
 - name: Immich | Resolve the shared iGPU group ids for the native units
   ansible.builtin.include_tasks: native-devices.yml
@@ -160,8 +148,10 @@
 
 - name: Immich | Apply pending restart
   ansible.builtin.meta: flush_handlers
+  when: immich_native | bool
 
-- name: Immich | Wait for the server health endpoint
+- name: Immich | Wait for the native server health endpoint
+  when: immich_native | bool
   ansible.builtin.uri:
     url: "http://localhost:{{ app_config.app.port }}/api/server/ping"
     status_code: 200

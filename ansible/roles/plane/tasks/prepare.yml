@@ -94,5 +94,6 @@
     owner: root
     group: root
     mode: "0600"
+  register: _plane_env_written
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   notify: Restart Plane

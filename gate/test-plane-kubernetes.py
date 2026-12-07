@@ -158,7 +158,7 @@ def test_defaults_and_dispatch():
     assert any(task.get("ansible.builtin.include_tasks") == "restore-kubernetes.yml" for task in restore)
 
     docker = load_tasks("tasks/docker.yml")
-    assert any("docker_compose_v2" in str(task) for task in docker)
+    assert any("compose-deploy.yml" in str(task.get("ansible.builtin.include_tasks")) for task in docker)
     assert (ROLE / "files/plane-recovery").is_file()
 
 

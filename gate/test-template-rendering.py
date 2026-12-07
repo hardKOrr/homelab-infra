@@ -2106,10 +2106,11 @@ def plane_health_probes_do_not_follow_the_unwired_https_hostname():
     assert request["status_code"] == accepted_statuses
     assert task["until"] == "_plane_health.status | default(0) in [200, 301, 302, 303, 307, 308]"
 
-    # The restore waits through the shared swap with the same request.
+    # The restore waits through the shared swap for the API, which answers after the proxy.
     swap = swap_inputs("plane", "restore-docker.yml")
     assert swap["recovery_swap_health_follow_redirects"] == "none"
-    assert swap["recovery_swap_health_status"] == accepted_statuses
+    assert swap["recovery_swap_health_url"].endswith("/auth/get-csrf-token/")
+    assert swap["recovery_swap_health_status"] == 200
 
 
 if __name__ == "__main__":

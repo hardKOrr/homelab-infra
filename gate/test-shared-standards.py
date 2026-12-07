@@ -180,13 +180,8 @@ ALLOWLIST = {
     "app-firewall-egress": set(),
     "restore-swap": set(),
     "restore-ownership": set(),
-    "compose-deploy": {
-        "ansible/roles/authentik/tasks/main/workload.yml",
-        "ansible/roles/immich/tasks/main.yml",
-        "ansible/roles/plane/tasks/docker.yml",
-    },
+    "compose-deploy": set(),
     "restart-handler": {
-        "ansible/roles/authentik/handlers/main.yml",
         "ansible/roles/plane/handlers/main.yml",
     },
     "k8s-single-container": {

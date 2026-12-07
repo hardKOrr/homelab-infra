@@ -38,8 +38,8 @@ def check_swap_inputs():
         "{{", "_plane_restore_paths", "+", "([]", "if", "plane_native", "|", "bool", "else",
         "_plane_restore_docker_paths)", "}}"]
     paths = {p["source"]: p for p in facts["_plane_restore_paths"] + facts["_plane_restore_docker_paths"]}
-    created = next(t for t in deploy if t.get("name") == "Plane | Create persistent service directories")
-    for directory in created["loop"][1:-1]:
+    created = next(t for t in deploy if t.get("name") == "Plane | Deploy the Compose project")
+    for directory in created["vars"]["compose_dirs"][1:-1]:
         name = directory.rsplit("/", 1)[1]
         assert paths[f"data/{name}"]["path"] == "{{ _plane_restore_data_path }}/" + name, name
         assert (paths[f"data/{name}"]["owner"], paths[f"data/{name}"]["group"]) == ("{{ plane_native_owner }}",) * 2
