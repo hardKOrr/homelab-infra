@@ -23,11 +23,11 @@
     app.kubernetes.io/instance: {{ instance }}
     app.kubernetes.io/managed-by: homelab-infra
 {% endset %}
-{% macro probe(period, failures) %}
+{% macro probe(period, failures, path) %}
 {%   if app.probe.tcp | default(false) %}
             tcpSocket: {port: {{ probe_port }}}
 {%   else %}
-            httpGet: {path: {{ app.probe.path | to_json }}, port: {{ probe_port }}}
+            httpGet: {path: {{ path | to_json }}, port: {{ probe_port }}}
 {%   endif %}
             periodSeconds: {{ period }}
             failureThreshold: {{ failures }}{% endmacro %}
@@ -88,6 +88,9 @@ spec:
         runAsGroup: {{ app.security_context.run_as_group | default(app.security_context.run_as_user) | int }}
         fsGroup: {{ app.security_context.fs_group | default(app.security_context.run_as_group | default(app.security_context.run_as_user)) | int }}
         fsGroupChangePolicy: OnRootMismatch
+{% if app.security_context.seccomp_profile is defined %}
+        seccompProfile: {type: {{ app.security_context.seccomp_profile }}}
+{% endif %}
 {% endif %}
       containers:
         - name: {{ app.name }}
@@ -103,6 +106,12 @@ spec:
 {% endif %}
 {% if app.container_security_context is defined %}
           securityContext: {{ app.container_security_context | to_json }}
+{% endif %}
+{% if app.env_from | default([]) | length > 0 %}
+          envFrom:
+{%   for name in app.env_from %}
+            - secretRef: {name: {{ name | to_json }}}
+{%   endfor %}
 {% endif %}
 {% if app.env | default([]) | length > 0 %}
           env:
@@ -120,9 +129,10 @@ spec:
           ports:
             - containerPort: {{ container_port }}
 {% endif %}
-{% if app.volumes | default([]) | length > 0 or app.extra_volume_mounts | default([]) | length > 0 %}
+{% set mounted = app.volumes | default([]) | selectattr('mount_path', 'defined') | list %}
+{% if mounted | length > 0 or app.extra_volume_mounts | default([]) | length > 0 %}
           volumeMounts:
-{%   for volume in app.volumes | default([]) %}
+{%   for volume in mounted %}
             - name: {{ volume.name }}
               mountPath: {{ volume.mount_path }}
 {%     if volume.read_only | default(false) %}
@@ -135,11 +145,11 @@ spec:
 {% endif %}
 {% if app.probe is defined %}
           startupProbe:
-{{ probe(10, 30) }}
+{{ probe(10, 30, app.probe.path | default('')) }}
           readinessProbe:
-{{ probe(10, 6) }}
+{{ probe(10, 6, app.probe.path | default('')) }}
           livenessProbe:
-{{ probe(30, 3) }}
+{{ probe(30, 3, app.probe.liveness_path | default(app.probe.path | default(''))) }}
 {% endif %}
           resources: {{ app.resources | default({'requests': {'cpu': '100m', 'memory': '256Mi'}}) | to_json }}
 {% if app.volumes | default([]) | length > 0 or app.extra_volumes | default([]) | length > 0 %}

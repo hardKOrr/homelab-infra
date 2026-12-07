@@ -40,17 +40,32 @@
       publish-password: "{{ _ntfy_password }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Ntfy Kubernetes | Render the workload and server configuration
-  ansible.builtin.set_fact:
-    _ntfy_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Ntfy Kubernetes | Apply the workload
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+# One claim holds both Ntfy's SQLite auth database and its message/attachment cache.
+- name: Ntfy Kubernetes | Deploy the workload and server configuration
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _ntfy_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app_extra_manifest: "{{ lookup('ansible.builtin.template', 'configmap.yaml.j2') }}"
+    k8s_app:
+      name: ntfy
+      component: server
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      host: "{{ ntfy_fqdn }}"
+      args: [serve]
+      env:
+        - {name: NTFY_PASSWORD, secret: publish-password}
+      volumes:
+        - {name: storage, storage: "{{ app_config.app.storage }}"}
+      extra_volumes:
+        - {name: config, configMap: {name: "{{ instance }}-config"}}
+      extra_volume_mounts:
+        - {name: config, mountPath: /etc/ntfy/server.yml, subPath: server.yml, readOnly: true}
+        - {name: storage, mountPath: "{{ app_config.app.data_path }}", subPath: data}
+        - {name: storage, mountPath: "{{ app_config.app.cache_path }}", subPath: cache}
+      probe: {path: /v1/health}
+      resources: {requests: {cpu: 100m, memory: 128Mi}}
 
 - name: Ntfy Kubernetes | Wait for the public health endpoint
   ansible.builtin.uri:

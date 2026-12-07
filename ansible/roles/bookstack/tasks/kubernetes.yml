@@ -42,16 +42,20 @@
       MAIL_PASSWORD: "{{ wiring_mail.password | default('', true) }}"
       MAIL_ENCRYPTION: "{{ wiring_mail.encryption | default('', true) }}"
 
-- name: BookStack Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _bookstack_k8s_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: BookStack Kubernetes | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: BookStack Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _bookstack_k8s_manifest }}"
-    k8s_wait_for: ["deployment/{{ instance }}"]
     k8s_wait_timeout: 600
+    k8s_app:
+      name: bookstack
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.container_port }}"
+      host: "{{ bookstack_fqdn }}"
+      env_from: ["{{ instance }}-env"]
+      volumes:
+        - {name: config, mount_path: /config, storage: "{{ app_config.app.storage | int }}"}
+      probe: {path: /login}
 
 - name: BookStack Kubernetes | Check administrator initialization marker
   ansible.builtin.command:

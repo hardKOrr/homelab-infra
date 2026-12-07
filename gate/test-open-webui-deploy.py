@@ -50,8 +50,8 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     # Deploy opens the declared access; the role neither includes nor edits it.
     assert "open-app-access" not in str(tasks)
     assert "'firewall'" not in str(tasks)
-    apply = task_named(tasks, "Open WebUI Kubernetes | Apply the workload manifest")
-    assert apply["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/apply-manifest.yml")
+    apply = task_named(tasks, "Open WebUI Kubernetes | Deploy the workload")
+    assert apply["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/single-container.yml")
     backup = task_named(tasks, "Open WebUI Kubernetes | Configure the shared application backup")
     assert backup["ansible.builtin.include_tasks"].endswith("tasks/kubernetes/recovery-backup.yml")
     assert backup["vars"]["k8s_recovery"]["archives"] == [
@@ -59,16 +59,12 @@ def open_webui_kubernetes_deployment_uses_shared_operations():
     ]
     assert backup["vars"]["k8s_recovery"]["stop"] == ["{{ instance }}"]
 
-    manifest = (
-        ROOT / "ansible/roles/open-webui/templates/kubernetes-manifest.yaml.j2"
-    ).read_text(encoding="utf-8")
-    assert "kind: PersistentVolumeClaim" in manifest
-    assert "storageClassName:" not in manifest
-    assert "mountPath: {{ app_config.app.data_mount_path }}" in manifest
-    assert "containerPort: {{ app_config.app.container_port }}" in manifest
-    assert "path: /health" in manifest
-    assert "kind: Ingress" in manifest
-    assert "name: {{ instance }}-key" in manifest
+    app = apply["vars"]["k8s_app"]
+    assert app["volumes"][0]["mount_path"] == "{{ app_config.app.data_mount_path }}"
+    assert app["container_port"] == "{{ app_config.app.container_port }}"
+    assert app["probe"] == {"path": "/health"}
+    assert app["host"] == "{{ open_webui_fqdn }}"
+    assert "{{ instance }}-key" in app["env_from"]
 
     # This route must permit the pod's node address to reach the selected Ollama endpoint.
     egress = {e["name"]: e for e in defaults["firewall"]["egress"]}

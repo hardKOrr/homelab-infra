@@ -20,14 +20,19 @@
 #     node_port           — optional NodePort; checked with claim-node-port.yml first
 #     env                 — optional list of `{name, value}` or `{name, secret}`, where
 #                           `secret` is a key of the Secret `secret_name` (default: instance)
+#     env_from            — optional list of Secret names whose keys all become env vars
 #     volumes             — optional list of `{name, mount_path}` plus one of `storage`
 #                           (Gi; creates PVC `<instance>-<name>`), `claim` (an existing
-#                           PVC) or `nfs: {server, path}`; optional `read_only`
+#                           PVC) or `nfs: {server, path}`; optional `read_only`. Without
+#                           `mount_path` the volume is declared but not mounted: mount it
+#                           through extra_volume_mounts (a `subPath` mount, say)
 #     extra_volumes, extra_volume_mounts — optional raw lists, such as
 #                           prepare-media-volumes.yml's k8s_media_volumes and _mounts
-#     probe               — optional `{path}` (HTTP) or `{tcp: true}`, with optional `port`;
-#                           renders startup, readiness and liveness probes
-#     security_context    — optional `{run_as_user, run_as_group, fs_group, run_as_non_root}`
+#     probe               — optional `{path}` (HTTP) or `{tcp: true}`, with optional `port`
+#                           and `liveness_path` (default `path`); renders startup, readiness
+#                           and liveness probes
+#     security_context    — optional `{run_as_user, run_as_group, fs_group, run_as_non_root,
+#                           seccomp_profile}` (`RuntimeDefault`)
 #     container_security_context — optional raw container securityContext, such as
 #                           `{privileged: true}` for a hostPath device node
 #     strategy            — optional Deployment strategy type; default Recreate when it mounts
@@ -55,7 +60,6 @@
       - k8s_app.env | default([]) | rejectattr('name', 'defined') | list | length == 0
       - k8s_app.volumes | default([]) is sequence
       - k8s_app.volumes | default([]) | rejectattr('name', 'defined') | list | length == 0
-      - k8s_app.volumes | default([]) | rejectattr('mount_path', 'defined') | list | length == 0
       - >-
         k8s_app.volumes | default([])
         | rejectattr('storage', 'defined') | rejectattr('claim', 'defined')
@@ -63,7 +67,7 @@
       - k8s_app.probe is not defined or k8s_app.probe.path is defined or k8s_app.probe.tcp | default(false)
     fail_msg: >-
       single-container.yml needs k8s_app with a legal container name, an image and,
-      when given, a numeric port; each env entry needs a name, each volume a name, a mount_path and one
+      when given, a numeric port; each env entry needs a name, each volume a name and one
       of storage, claim or nfs, and a probe needs a path or tcp: true.
 
 - name: k8s single container | Check the NodePort is free

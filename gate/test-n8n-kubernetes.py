@@ -3,25 +3,17 @@
 
 from pathlib import Path
 
-from jinja2 import Environment, StrictUndefined
 import yaml
 
+from k8s_workload import render_workload
 from restore_swap_inputs import swap_inputs
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = ROOT / "ansible/roles/n8n/templates"
 
 
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
-
-
-def render(path, context):
-    environment = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
-    return environment.from_string((TEMPLATES / path).read_text(encoding="utf-8")).render(
-        **context
-    )
 
 
 defaults = yaml.safe_load(read("ansible/vars/app-defaults/n8n.yml"))["n8n_defaults"]
@@ -83,7 +75,7 @@ context = {
     },
 }
 
-workload = list(yaml.safe_load_all(render("manifest.yaml.j2", context)))
+workload = render_workload("n8n", context)
 pvc = next(item for item in workload if item["kind"] == "PersistentVolumeClaim")
 deployment = next(item for item in workload if item["kind"] == "Deployment")
 service = next(item for item in workload if item["kind"] == "Service")

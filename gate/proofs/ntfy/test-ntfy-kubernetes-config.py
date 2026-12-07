@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
                             if (p / "repo_root.py").is_file())))  # noqa: E402
 from repo_root import ROOT as ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 ROLE = ROOT / "ansible/roles/ntfy"
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
 init_plugin_loader()
@@ -61,8 +62,8 @@ estate = role_tasks[0]
 assert estate["ansible.builtin.include_tasks"] == "../../../tasks/resolve-estate.yml"
 assert estate["vars"]["resolve_estate_name"] == "{{ app_config.routing.estate | default('') }}"
 apply = next(task for task in role_tasks
-             if task.get("ansible.builtin.include_tasks", "").endswith("tasks/kubernetes/apply-manifest.yml"))
-assert apply["vars"]["k8s_wait_for"] == ["deployment/{{ instance }}"]
+             if task.get("ansible.builtin.include_tasks", "").endswith("tasks/kubernetes/single-container.yml"))
+assert apply["vars"]["k8s_wait_timeout"] == 600
 backup = next(task for task in role_tasks
               if task.get("ansible.builtin.include_tasks", "").endswith("tasks/kubernetes/recovery-backup.yml"))
 assert backup["vars"]["k8s_recovery"]["archives"] == [
@@ -104,9 +105,7 @@ context = {
     "ntfy_cache_file": "/var/cache/ntfy/cache.db",
     "app_config": defaults,
 }
-documents = list(yaml.safe_load_all(render(
-    read("ansible/roles/ntfy/templates/manifest.yaml.j2"), context
-)))
+documents = render_workload("ntfy", context)
 objects = {document["kind"]: document for document in documents}
 assert set(objects) == {"ConfigMap", "PersistentVolumeClaim", "Deployment", "Service", "Ingress"}
 
@@ -134,7 +133,7 @@ assert "cache-file: \"/var/cache/ntfy/cache.db\"" in config
 assert "auth-default-access: \"deny-all\"" in config
 
 service = objects["Service"]
-assert service["spec"]["ports"] == [{"port": 80, "targetPort": "http"}]
+assert service["spec"]["ports"] == [{"port": 80, "targetPort": 80}]
 assert objects["Ingress"]["spec"]["rules"][0]["host"] == "ntfy.example.test"
 
 print("Ntfy keeps native as default and renders its Kubernetes workload and shared recovery inputs")

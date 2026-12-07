@@ -5,16 +5,15 @@ Checks: the native default is unchanged, the manifest uses the default StorageCl
 the admin-token Secret, backup and restore go through the shared Kubernetes operations.
 """
 
-import hashlib
 from pathlib import Path
 
-from jinja2 import Environment, StrictUndefined
 import yaml
 
 import sys
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
                             if (p / "repo_root.py").is_file())))  # noqa: E402
 from repo_root import ROOT as ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 ROLE = ROOT / "ansible/roles/vaultwarden"
 
 
@@ -43,18 +42,10 @@ context = {
         }
     },
 }
-environment = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
-environment.filters["hash"] = lambda value, algorithm: hashlib.new(
-    algorithm, str(value).encode()
-).hexdigest()
-template = environment.from_string(
-    (ROLE / "templates/manifest.yaml.j2").read_text(encoding="utf-8")
-)
 
 
 def render(**overrides):
-    rendered = template.render(**{**context, **overrides})
-    return {item["kind"]: item for item in yaml.safe_load_all(rendered) if item}
+    return {item["kind"]: item for item in render_workload("vaultwarden", {**context, **overrides})}
 
 
 def pod_annotations(objects):

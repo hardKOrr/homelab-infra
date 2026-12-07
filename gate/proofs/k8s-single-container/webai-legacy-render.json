@@ -1,0 +1,798 @@
+{
+ "bookstack": {
+  "deployment": {
+   "annotations": null,
+   "env": [],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/config",
+     "ro": false
+    }
+   ],
+   "name": "bookstack",
+   "podComponent": "web",
+   "ports": [
+    80
+   ],
+   "pull": "IfNotPresent",
+   "resources": null,
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "config",
+     "persistentVolumeClaim": {
+      "claimName": "demo-config"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "wiki.lab.example",
+   "port": 80
+  },
+  "pod": {
+   "args": null,
+   "automount": false,
+   "csc": null,
+   "envFrom": [
+    {
+     "secretRef": {
+      "name": "demo-env"
+     }
+    }
+   ]
+  },
+  "pvc/demo-config": "2Gi",
+  "service": {
+   "nodePort": null,
+   "port": 80,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 80,
+   "type": null
+  }
+ },
+ "homepage": {
+  "configmap/demo-config": {
+   "data": {
+    "services.yaml": "- Apps:\n  - Wiki:\n      href: https://wiki.lab.example\n",
+    "settings.yaml": "title: Lab\n"
+   },
+   "labels": {
+    "app.kubernetes.io/instance": "demo",
+    "app.kubernetes.io/managed-by": "homelab-infra"
+   }
+  },
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "HOMEPAGE_ALLOWED_HOSTS",
+     "value": "home.lab.example"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config-runtime",
+     "path": "/app/config",
+     "ro": false
+    },
+    {
+     "name": "config",
+     "path": "/app/config/services.yaml",
+     "ro": true
+    },
+    {
+     "name": "config",
+     "path": "/app/config/settings.yaml",
+     "ro": true
+    },
+    {
+     "name": "tmp",
+     "path": "/tmp",
+     "ro": false
+    }
+   ],
+   "name": "homepage",
+   "podComponent": "dashboard",
+   "ports": [
+    3000
+   ],
+   "pull": "IfNotPresent",
+   "resources": null,
+   "sc": {
+    "fsGroup": 1000,
+    "runAsGroup": 1000,
+    "runAsNonRoot": true,
+    "runAsUser": 1000,
+    "seccompProfile": {
+     "type": "RuntimeDefault"
+    }
+   },
+   "selector": {
+    "app.kubernetes.io/component": "dashboard",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": null,
+   "volumes": [
+    {
+     "emptyDir": {
+      "sizeLimit": "64Mi"
+     },
+     "name": "config-runtime"
+    },
+    {
+     "configMap": {
+      "name": "demo-config"
+     },
+     "name": "config"
+    },
+    {
+     "emptyDir": {},
+     "name": "tmp"
+    }
+   ]
+  },
+  "ingress": {
+   "host": "home.lab.example",
+   "port": 3000
+  },
+  "pod": {
+   "args": null,
+   "automount": false,
+   "csc": {
+    "allowPrivilegeEscalation": false,
+    "capabilities": {
+     "drop": [
+      "ALL"
+     ]
+    },
+    "readOnlyRootFilesystem": true
+   },
+   "envFrom": null
+  },
+  "service": {
+   "nodePort": null,
+   "port": 3000,
+   "selector": {
+    "app.kubernetes.io/component": "dashboard",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 3000,
+   "type": null
+  }
+ },
+ "litellm": {
+  "configmap/demo-config": {
+   "data": {
+    "config.yaml": "model_list: []\n"
+   },
+   "labels": {
+    "app.kubernetes.io/instance": "demo",
+    "app.kubernetes.io/managed-by": "homelab-infra"
+   }
+  },
+  "deployment": {
+   "annotations": null,
+   "env": [],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/app/config.yaml",
+     "ro": true
+    }
+   ],
+   "name": "litellm",
+   "podComponent": "web",
+   "ports": [
+    4000
+   ],
+   "pull": "IfNotPresent",
+   "resources": null,
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": null,
+   "volumes": [
+    {
+     "configMap": {
+      "name": "demo-config"
+     },
+     "name": "config"
+    }
+   ]
+  },
+  "ingress": {
+   "host": "llm.lab.example",
+   "port": 4000
+  },
+  "pod": {
+   "args": [
+    "--config",
+    "/app/config.yaml"
+   ],
+   "automount": null,
+   "csc": null,
+   "envFrom": [
+    {
+     "secretRef": {
+      "name": "demo-runtime"
+     }
+    }
+   ]
+  },
+  "service": {
+   "nodePort": null,
+   "port": 4000,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 4000,
+   "type": null
+  }
+ },
+ "n8n": {
+  "deployment": {
+   "annotations": null,
+   "env": [],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/home/node/.n8n",
+     "ro": false
+    }
+   ],
+   "name": "n8n",
+   "podComponent": "web",
+   "ports": [
+    5678
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {
+    "fsGroup": 1000,
+    "runAsGroup": 1000,
+    "runAsUser": 1000
+   },
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-storage"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "n8n.lab.example",
+   "port": 5678
+  },
+  "pod": {
+   "args": null,
+   "automount": null,
+   "csc": null,
+   "envFrom": [
+    {
+     "secretRef": {
+      "name": "demo-env"
+     }
+    }
+   ]
+  },
+  "pvc/demo-storage": "5Gi",
+  "service": {
+   "nodePort": null,
+   "port": 5678,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 5678,
+   "type": null
+  }
+ },
+ "ntfy": {
+  "configmap/demo-config": {
+   "data": {
+    "server.yml": "base-url: https://ntfy.lab.example\n"
+   },
+   "labels": {
+    "app.kubernetes.io/instance": "demo",
+    "app.kubernetes.io/managed-by": "homelab-infra"
+   }
+  },
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "NTFY_PASSWORD",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "publish-password",
+       "name": "demo"
+      }
+     }
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "config",
+     "path": "/etc/ntfy/server.yml",
+     "ro": true
+    },
+    {
+     "name": "storage",
+     "path": "/var/lib/ntfy",
+     "ro": false
+    },
+    {
+     "name": "storage",
+     "path": "/var/cache/ntfy",
+     "ro": false
+    }
+   ],
+   "name": "ntfy",
+   "podComponent": "server",
+   "ports": [
+    8080
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "128Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "server",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "configMap": {
+      "name": "demo-config"
+     },
+     "name": "config"
+    },
+    {
+     "name": "storage",
+     "persistentVolumeClaim": {
+      "claimName": "demo-storage"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "ntfy.lab.example",
+   "port": 8080
+  },
+  "pod": {
+   "args": [
+    "serve"
+   ],
+   "automount": null,
+   "csc": null,
+   "envFrom": null
+  },
+  "pvc/demo-storage": "1Gi",
+  "service": {
+   "nodePort": null,
+   "port": 8080,
+   "selector": {
+    "app.kubernetes.io/component": "server",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 8080,
+   "type": null
+  }
+ },
+ "ollama": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "OLLAMA_HOST",
+     "value": "0.0.0.0:11434"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/root/.ollama",
+     "ro": false
+    }
+   ],
+   "name": "ollama",
+   "podComponent": "web",
+   "ports": [
+    11434
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "500m",
+     "memory": "2Gi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-storage"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "ollama.lab.example",
+   "port": 80
+  },
+  "pod": {
+   "args": null,
+   "automount": null,
+   "csc": null,
+   "envFrom": null
+  },
+  "pvc/demo-storage": "20Gi",
+  "service": {
+   "nodePort": null,
+   "port": 80,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 11434,
+   "type": null
+  }
+ },
+ "open-webui": {
+  "deployment": {
+   "annotations": null,
+   "env": [],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/app/backend/data",
+     "ro": false
+    }
+   ],
+   "name": "open-webui",
+   "podComponent": "web",
+   "ports": [
+    8081
+   ],
+   "pull": "IfNotPresent",
+   "resources": null,
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-data"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "chat.lab.example",
+   "port": 8080
+  },
+  "pod": {
+   "args": null,
+   "automount": null,
+   "csc": null,
+   "envFrom": [
+    {
+     "secretRef": {
+      "name": "demo-env"
+     }
+    },
+    {
+     "secretRef": {
+      "name": "demo-upstream"
+     }
+    },
+    {
+     "secretRef": {
+      "name": "demo-key"
+     }
+    }
+   ]
+  },
+  "pvc/demo-data": "5Gi",
+  "service": {
+   "nodePort": null,
+   "port": 8080,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 8081,
+   "type": null
+  }
+ },
+ "uptime-kuma": {
+  "deployment": {
+   "annotations": null,
+   "env": [
+    {
+     "name": "TZ",
+     "value": "UTC"
+    }
+   ],
+   "image": "louislam/uptime-kuma:2",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/app/data",
+     "ro": false
+    }
+   ],
+   "name": "uptime-kuma",
+   "podComponent": "app",
+   "ports": [
+    3001
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-storage"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "up.lab.example",
+   "port": 3001
+  },
+  "pod": {
+   "args": null,
+   "automount": null,
+   "csc": null,
+   "envFrom": null
+  },
+  "pvc/demo-storage": "1Gi",
+  "service": {
+   "nodePort": null,
+   "port": 3001,
+   "selector": {
+    "app.kubernetes.io/component": "app",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 3001,
+   "type": null
+  }
+ },
+ "vaultwarden": {
+  "deployment": {
+   "annotations": {
+    "checksum/admin-token": "1a7674eb4ee78df7e1ac439a93c3fa8e3c945784d4dec9fd8e3011738b2f1d62"
+   },
+   "env": [
+    {
+     "name": "SIGNUPS_ALLOWED",
+     "value": "true"
+    },
+    {
+     "name": "DOMAIN",
+     "value": "https://vault.lab.example"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    },
+    {
+     "name": "ADMIN_TOKEN",
+     "valueFrom": {
+      "secretKeyRef": {
+       "key": "admin-token",
+       "name": "demo"
+      }
+     }
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/data",
+     "ro": false
+    }
+   ],
+   "name": "vaultwarden",
+   "podComponent": "web",
+   "ports": [
+    80
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "50m",
+     "memory": "128Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-data"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "vault.lab.example",
+   "port": 80
+  },
+  "pod": {
+   "args": null,
+   "automount": false,
+   "csc": null,
+   "envFrom": null
+  },
+  "pvc/demo-data": "1Gi",
+  "service": {
+   "nodePort": null,
+   "port": 80,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 80,
+   "type": null
+  }
+ },
+ "vaultwarden-no-token": {
+  "deployment": {
+   "annotations": {
+    "checksum/admin-token": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "env": [
+    {
+     "name": "SIGNUPS_ALLOWED",
+     "value": "false"
+    },
+    {
+     "name": "DOMAIN",
+     "value": "https://vault.lab.example"
+    },
+    {
+     "name": "TZ",
+     "value": "UTC"
+    }
+   ],
+   "image": "example/demo:1",
+   "mounts": [
+    {
+     "name": "data",
+     "path": "/data",
+     "ro": false
+    }
+   ],
+   "name": "vaultwarden",
+   "podComponent": "web",
+   "ports": [
+    80
+   ],
+   "pull": "IfNotPresent",
+   "resources": {
+    "requests": {
+     "cpu": "50m",
+     "memory": "128Mi"
+    }
+   },
+   "sc": {},
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "strategy": {
+    "type": "Recreate"
+   },
+   "volumes": [
+    {
+     "name": "data",
+     "persistentVolumeClaim": {
+      "claimName": "demo-data"
+     }
+    }
+   ]
+  },
+  "ingress": {
+   "host": "vault.lab.example",
+   "port": 8000
+  },
+  "pod": {
+   "args": null,
+   "automount": false,
+   "csc": null,
+   "envFrom": null
+  },
+  "pvc/demo-data": "1Gi",
+  "service": {
+   "nodePort": null,
+   "port": 8000,
+   "selector": {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/instance": "demo"
+   },
+   "targetPort": 80,
+   "type": null
+  }
+ }
+}

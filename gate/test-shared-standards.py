@@ -185,18 +185,9 @@ ALLOWLIST = {
         "ansible/roles/plane/handlers/main.yml",
     },
     "k8s-single-container": {
-        "ansible/roles/bookstack/templates/manifest.yaml.j2",
-        "ansible/roles/homepage/templates/manifest.yaml.j2",
-        "ansible/roles/litellm/templates/manifest.yaml.j2",
         "ansible/roles/mariadb/templates/manifest.yaml.j2",
         "ansible/roles/mysql/templates/manifest.yaml.j2",
-        "ansible/roles/n8n/templates/manifest.yaml.j2",
-        "ansible/roles/ntfy/templates/manifest.yaml.j2",
-        "ansible/roles/ollama/templates/manifest.yaml.j2",
-        "ansible/roles/open-webui/templates/kubernetes-manifest.yaml.j2",
         "ansible/roles/postgresql/templates/manifest.yaml.j2",
-        "ansible/roles/uptime-kuma/templates/manifest.yaml.j2",
-        "ansible/roles/vaultwarden/templates/manifest.yaml.j2",
     },
 }
 

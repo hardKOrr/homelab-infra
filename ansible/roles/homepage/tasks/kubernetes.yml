@@ -11,13 +11,36 @@
 - name: Homepage | Generate the dashboard configuration
   ansible.builtin.include_tasks: dashboard.yml
 
-- name: Homepage | Render the workload manifest
-  ansible.builtin.set_fact:
-    _homepage_manifest: "{{ lookup('ansible.builtin.template', 'manifest.yaml.j2') }}"
-
-- name: Homepage | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Homepage | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _homepage_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
+    k8s_app_extra_manifest: "{{ lookup('ansible.builtin.template', 'configmap.yaml.j2') }}"
+    k8s_app:
+      name: homepage
+      component: dashboard
+      image: "{{ app_config.app.image }}"
+      port: "{{ app_config.app.port }}"
+      host: "{{ homepage_fqdn }}"
+      security_context:
+        run_as_non_root: true
+        run_as_user: 1000
+        seccomp_profile: RuntimeDefault
+      container_security_context:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+        readOnlyRootFilesystem: true
+      env:
+        - {name: HOMEPAGE_ALLOWED_HOSTS, value: "{{ homepage_fqdn }}"}
+      # Homepage creates /app/config/logs at startup. The image's config directory is
+      # absent here, so provide an ephemeral parent and overlay the ConfigMap files below
+      # as read-only subpaths.
+      extra_volumes:
+        - {name: config-runtime, emptyDir: {sizeLimit: 64Mi}}
+        - {name: config, configMap: {name: "{{ instance }}-config"}}
+        - {name: tmp, emptyDir: {}}
+      extra_volume_mounts:
+        - {name: config-runtime, mountPath: /app/config}
+        - {name: config, mountPath: /app/config/services.yaml, subPath: services.yaml, readOnly: true}
+        - {name: config, mountPath: /app/config/settings.yaml, subPath: settings.yaml, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+      probe: {path: /}

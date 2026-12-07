@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render the Homepage workload and check its stateless filesystem contract."""
 
+import sys
 from pathlib import Path
 
 import yaml
@@ -8,8 +9,10 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 
-ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "ansible/roles/homepage/templates/manifest.yaml.j2"
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))  # noqa: E402
+from repo_root import ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 DASHBOARD_TASKS = ROOT / "ansible/roles/homepage/tasks/dashboard.yml"
 
 
@@ -97,9 +100,7 @@ def render_manifest():
         "homepage_settings": settings,
         "homepage_fqdn": "homepage.example.test",
     }
-    source = TEMPLATE.read_text(encoding="utf-8")
-    rendered = render_expression(source, variables)
-    return list(yaml.safe_load_all(rendered))
+    return render_workload("homepage", variables)
 
 
 def homepage_renders_named_services_and_ephemeral_writable_config():

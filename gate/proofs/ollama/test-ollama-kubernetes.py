@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
                             if (p / "repo_root.py").is_file())))  # noqa: E402
 from repo_root import ROOT as ROOT  # noqa: E402
+from k8s_workload import render_workload  # noqa: E402
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
 init_plugin_loader()
 
@@ -44,9 +45,7 @@ context = {
     "ollama_fqdn": "ollama.example.test",
     "app_config": defaults,
 }
-documents = list(yaml.safe_load_all(render(
-    read("ansible/roles/ollama/templates/manifest.yaml.j2"), context
-)))
+documents = render_workload("ollama", context)
 objects = {document["kind"]: document for document in documents}
 assert {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"} == objects.keys()
 
@@ -60,10 +59,10 @@ assert deployment["spec"]["strategy"]["type"] == "Recreate"
 pod = deployment["spec"]["template"]["spec"]
 (container,) = pod["containers"]
 assert container["image"] == defaults["app"]["image"]
-assert container["volumeMounts"] == [{"name": "data", "mountPath": "/root/.ollama"}]
+assert container["volumeMounts"] == [{"name": "storage", "mountPath": "/root/.ollama"}]
 assert "resources" in container and "limits" not in container["resources"]
 assert "nvidia.com/gpu" not in str(deployment), "CPU mode only"
-assert container["startupProbe"]["httpGet"] == {"path": "/api/tags", "port": "web"}
+assert container["startupProbe"]["httpGet"] == {"path": "/api/tags", "port": 11434}
 assert objects["Ingress"]["spec"]["rules"][0]["host"] == "ollama.example.test"
 
 role_tasks = yaml.safe_load(read("ansible/roles/ollama/tasks/kubernetes.yml"))

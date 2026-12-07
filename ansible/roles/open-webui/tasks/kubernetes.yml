@@ -69,17 +69,21 @@
       DO_NOT_TRACK: "true"
       ANONYMIZED_TELEMETRY: "false"
 
-- name: Open WebUI Kubernetes | Render the workload manifest
-  ansible.builtin.set_fact:
-    _open_webui_manifest: "{{ lookup('ansible.builtin.template', 'kubernetes-manifest.yaml.j2') }}"
-
-- name: Open WebUI Kubernetes | Apply the workload manifest
-  ansible.builtin.include_tasks: ../../../tasks/kubernetes/apply-manifest.yml
+- name: Open WebUI Kubernetes | Deploy the workload
+  ansible.builtin.include_tasks: ../../../tasks/kubernetes/single-container.yml
   vars:
-    k8s_manifest: "{{ _open_webui_manifest }}"
-    k8s_wait_for:
-      - "deployment/{{ instance }}"
     k8s_wait_timeout: 600
+    k8s_app:
+      name: open-webui
+      image: "{{ app_config.app.image }}"
+      image_pull_policy: IfNotPresent
+      port: "{{ app_config.app.port }}"
+      container_port: "{{ app_config.app.container_port }}"
+      host: "{{ open_webui_fqdn }}"
+      env_from: ["{{ instance }}-env", "{{ instance }}-upstream", "{{ instance }}-key"]
+      volumes:
+        - {name: data, mount_path: "{{ app_config.app.data_mount_path }}", storage: "{{ app_config.app.storage }}"}
+      probe: {path: /health}
 
 - name: Open WebUI Kubernetes | Validate the application backup contract
   ansible.builtin.assert:
