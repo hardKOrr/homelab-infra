@@ -368,13 +368,15 @@ def management_path(address: str, runner: str, tables: dict) -> dict:
     return path
 
 
-def _members(item: dict) -> set:
-    found = set()
-    for field in ("tagged", "untagged"):
+def _membership(item: dict) -> dict:
+    """Each member of a bridge VLAN entry and how it carries the VLAN: tagged or untagged."""
+    found = {}
+    for field in ("untagged", "tagged"):
         value = item.get(field)
         if isinstance(value, str):
             value = [v for v in value.split(",") if v]
-        found |= {str(v) for v in value or []}
+        for member in value or []:
+            found[str(member)] = field
     return found
 
 
@@ -434,8 +436,13 @@ def _vlan_reason(change: dict, path: dict, on_path) -> str | None:
         return f"it removes management VLAN {path['vid']}"
     if {"vlan-ids", "bridge"} & set(change["props"]):
         return f"it moves management VLAN {path['vid']}"
-    before, after = _members(item), _members({**item, **change["props"]})
-    lost = {m for m in before - after if m == path["bridge"] or on_path(m)}
-    if lost:
-        return f"it drops {', '.join(sorted(lost))} from management VLAN {path['vid']}"
+    if "disabled" in change["props"] and norm(change["props"]["disabled"]) == "yes":
+        return f"it disables management VLAN {path['vid']}"
+    before, after = _membership(item), _membership({**item, **change["props"]})
+    moved = sorted(m for m, how in before.items()
+                   if (m == path["bridge"] or on_path(m)) and after.get(m) != how)
+    if moved:
+        return "it changes how " + ", ".join(
+            f"{m} carries management VLAN {path['vid']} ({before[m]} -> "
+            f"{after.get(m, 'not a member')})" for m in moved)
     return None

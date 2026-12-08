@@ -165,12 +165,20 @@ check(not (lab.state_dir / "access-1").exists(), "a refused apply saved an expor
 for name, edit in {
     "management address": lambda d: d.update(address="192.0.2.3"),
     "management route": lambda d: d["management"].update(network="management-alt"),
+    # The uplink stays a member but untagged: same member set, management traffic lost.
+    "management VLAN untagged on the uplink": lambda d: d["vlans"].update(
+        management={"tagged": ["bridge"], "untagged": ["sfp1"]}),
+    "management VLAN disabled": lambda d: d["vlans"].update(
+        management={"tagged": ["bridge", "sfp1"], "disabled": True}),
 }.items():
     lab = Lab()
     device = copy.deepcopy(DEVICE)
     edit(device)
     code, result = lab.run("apply", device)
     check(code == 3 and result["refused"], f"{name} change was not refused: {code} {result}")
+    if name.startswith("management VLAN"):
+        check(any("management VLAN 99" in r for r in result["refused"]),
+              f"{name} refusal does not name the management VLAN: {result['refused']}")
     check(not changes_in(lab.statements()), f"refused {name} change touched the switch")
 
 # An unmanaged device is refused before any connection, in either mode.
