@@ -26,7 +26,8 @@ import urllib.request
 BASE = "http://127.0.0.1:8123"
 # A ZHA entry whose stored network no longer matches the radio (a restore brought back an older
 # zigbee.db) is repaired through its options flow, which writes the stored backup to the radio.
-MENU_PREFERENCE = ["intent_reconfigure", "setup_strategy_advanced", "choose_automatic_backup",
+MENU_PREFERENCE = ["intent_reconfigure", "migration_strategy_recommended", "setup_strategy_advanced",
+                   "choose_automatic_backup",
                    "form_new_network", "form_initial_network", "reuse_settings"]
 # Values for the ZHA flow's form fields, by field name.
 ZHA_FIELDS = {"path": "Enter Manually", "radio_type": "ezsp", "baudrate": 115200,
