@@ -52,11 +52,6 @@
       register: _seed_parse
       no_log: true  # registered after: the first plain read of the seed values; the next task registers them
 
-    - name: Seed import | Stop on a seed file that is not JSON
-      ansible.builtin.fail:
-        msg: "{{ _seed_stat.stat.path }} is not valid JSON; nothing was imported."
-      when: _seed_parse.failed | default(false) or _seed is not defined
-
     # username and ssh_public_key are identifiers, not secrets: masking a device's login
     # name would hide it, and every item name it appears in, from all later output.
     - name: Seed import | Register the seed values for masking
@@ -64,7 +59,7 @@
       vars:
         register_secret_values: >-
           {%- set out = [] -%}
-          {%- for value in (_seed.values() if _seed is mapping else []) if value is mapping -%}
+          {%- for value in ((_seed | default({})).values() if _seed | default({}) is mapping else []) if value is mapping -%}
           {%- for name, entry in value.items() -%}
           {%- if entry is mapping -%}
           {%- for field, secret in entry.items() if field not in _seed_public_fields -%}
@@ -76,6 +71,11 @@
           {%- endfor -%}
           {%- endfor -%}
           {{ out }}
+
+    - name: Seed import | Stop on a seed file that is not JSON
+      ansible.builtin.fail:
+        msg: "{{ _seed_stat.stat.path }} is not valid JSON; nothing was imported."
+      when: _seed_parse.failed | default(false) or _seed is not defined
 
     # Names only: the problems list holds key paths, never a value.
     - name: Seed import | Check the seed's shape
