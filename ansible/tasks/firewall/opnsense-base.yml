@@ -25,12 +25,12 @@
 
 - name: Firewall base | Resolve OPNsense API settings
   ansible.builtin.set_fact:
-    fw_base: >-
+    _fw_base_api: >-
       {{ homelabinfra_infra.firewall.host
          if homelabinfra_infra.firewall.host is search('^https?://')
          else 'https://' ~ homelabinfra_infra.firewall.host }}
-    fw_validate: "{{ homelabinfra_infra.firewall.validate_certs | default(false) }}"
-    fw_owner_prefix: "homelab-infra: base "
+    _fw_base_tls: "{{ homelabinfra_infra.firewall.validate_certs | default(false) }}"
+    _fw_base_prefix: "homelab-infra: base "
     _fw_base_config: "{{ homelabinfra_config.infrastructure.firewall.base }}"
 
 - name: Firewall base | Assert configured aliases and rules are mappings and lists
@@ -62,12 +62,12 @@
 
 - name: Firewall base | Search OPNsense base aliases
   ansible.builtin.uri:
-    url: "{{ fw_base }}/api/firewall/alias/searchItem"
+    url: "{{ _fw_base_api }}/api/firewall/alias/searchItem"
     method: POST
     url_username: "{{ homelabinfra_infra.firewall.api_key }}"
     url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
     force_basic_auth: true
-    validate_certs: "{{ fw_validate | bool }}"
+    validate_certs: "{{ _fw_base_tls | bool }}"
     body_format: json
     body: {current: 1, rowCount: 1000, searchPhrase: "hli_"}
     status_code: [200, 401, 403]
@@ -150,7 +150,7 @@
       {%-   set ports = rule.ports | default([]) | map('string') | list -%}
       {%-   set port_values = ports if ports | length > 0 else [''] -%}
       {%-   for port in port_values -%}
-      {%-     set description = fw_owner_prefix ~ rule.name
+      {%-     set description = _fw_base_prefix ~ rule.name
                 ~ (' port ' ~ port if ports | length > 1 else '') -%}
       {%-     set source_values = (_fw_base_config.aliases[rule.source]
                 if rule.source != 'any' else []) | default([]) -%}
@@ -187,6 +187,9 @@
 - name: Firewall base | Plan owned filter rules
   ansible.builtin.include_tasks: opnsense-reconcile.yml
   vars:
+    fw_base: "{{ _fw_base_api }}"
+    fw_validate: "{{ _fw_base_tls }}"
+    fw_owner_prefix: "{{ _fw_base_prefix }}"
     fw_model: filter
     fw_desc_field: description
     fw_desired: "{{ _fw_base_filter_desired }}"
@@ -201,12 +204,12 @@
 
 - name: Firewall base | Search legacy Green lab rules
   ansible.builtin.uri:
-    url: "{{ fw_base }}/api/firewall/filter/searchRule"
+    url: "{{ _fw_base_api }}/api/firewall/filter/searchRule"
     method: POST
     url_username: "{{ homelabinfra_infra.firewall.api_key }}"
     url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
     force_basic_auth: true
-    validate_certs: "{{ fw_validate | bool }}"
+    validate_certs: "{{ _fw_base_tls | bool }}"
     body_format: json
     body: {current: 1, rowCount: 1000, searchPhrase: "Green lab: "}
     status_code: [200, 401, 403]
@@ -277,12 +280,12 @@
 
 - name: Firewall base | Record the newest config backup before owned-rule writes
   ansible.builtin.uri:
-    url: "{{ fw_base }}/api/core/backup/backups/this"
+    url: "{{ _fw_base_api }}/api/core/backup/backups/this"
     method: GET
     url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
     url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
     force_basic_auth: true
-    validate_certs: "{{ fw_validate | bool }}"
+    validate_certs: "{{ _fw_base_tls | bool }}"
     status_code: 200
   register: _fw_base_rules_backup_list
   changed_when: false
@@ -319,12 +322,12 @@
 
 - name: Firewall base | Record the newest config backup before legacy cleanup
   ansible.builtin.uri:
-    url: "{{ fw_base }}/api/core/backup/backups/this"
+    url: "{{ _fw_base_api }}/api/core/backup/backups/this"
     method: GET
     url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
     url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
     force_basic_auth: true
-    validate_certs: "{{ fw_validate | bool }}"
+    validate_certs: "{{ _fw_base_tls | bool }}"
     status_code: 200
   register: _fw_base_legacy_backup_list
   changed_when: false
