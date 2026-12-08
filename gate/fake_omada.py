@@ -38,7 +38,7 @@ def render(cfg):
     out += [f"vlan {v}" for v in cfg["vlans"] if v != 1]
     m = cfg["mgmt"]
     out += ["#", f"interface vlan {m['vlan']}",
-            f" ip address-alloc static ip-addr {m['address']} mask {m['mask']}"]
+            f" ip address {m['address']} {m['mask']}"]
     for name, p in cfg["ports"].items():
         lines = []
         for vlan, kind in sorted(p["member"].items(), key=lambda kv: int(kv[0])):
@@ -182,7 +182,7 @@ def main():
         elif level == "config" and ctx and ctx[0] == "if":
             kind = ctx[1]
             if kind.startswith("vlan"):
-                match = re.match(r"ip address-alloc static ip-addr (\S+) mask (\S+)$", command)
+                match = re.match(r"ip address (\S+) (\S+)$", command)
                 if match:
                     run["mgmt"] = {"vlan": int(kind.split()[1]), "address": match[1],
                                    "mask": match[2]}

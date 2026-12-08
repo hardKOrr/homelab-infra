@@ -62,8 +62,8 @@ def compile_desired(device: dict, networks: dict) -> dict:
     ntp = device.get("ntp_client")
     if ntp is not None:
         servers = [str(s) for s in ntp.get("servers") or []]
-        if not ntp.get("timezone") or not 1 <= len(servers) <= 2:
-            raise ConfigError("ntp_client needs timezone (e.g. UTC-06:00) and one or two servers")
+        if not ntp.get("timezone") or len(servers) != 2:
+            raise ConfigError("ntp_client needs timezone (e.g. UTC-06:00) and exactly two servers (primary, backup)")
         want["ntp"] = {"timezone": str(ntp["timezone"]), "servers": servers,
                        "interval": int(ntp.get("interval_hours", 11))}
     mgmt = device.get("management")
@@ -130,7 +130,9 @@ def parse_config(text: str) -> dict:
     scope, targets = None, []
     for raw in text.splitlines():
         line = raw.strip()
-        if not line or line[0] in "#!":
+        if not line:
+            continue  # the switch prints a blank line inside a port's block
+        if line[0] in "#!":
             scope = None
             continue
         words = line.split()
@@ -140,8 +142,13 @@ def parse_config(text: str) -> dict:
             if words[0] == "hostname":
                 state["identity"] = line.split(None, 1)[1].strip('"')
             elif words[:2] == ["system-time", "ntp"] and len(words) >= 5:
-                state["ntp"] = {"timezone": words[2], "servers": words[3:-1],
-                                "interval": int(words[-1])}
+                # The switch prints `<tz> <server> [<server>] <hours>` and may follow it with
+                # further servers; the declared pair and interval come before them.
+                rest = words[3:]
+                cut = next((i for i, w in enumerate(rest) if w.isdigit()), len(rest) - 1)
+                state["ntp"] = {"timezone": words[2], "servers": rest[:cut],
+                                "interval": int(rest[cut]) if rest[cut:cut + 1] and
+                                rest[cut].isdigit() else 0}
             elif words[:3] == ["ip", "route", "0.0.0.0"] and len(words) >= 5:
                 state["gateway"] = words[4]
             elif words[0] == "vlan" and len(words) == 2:
@@ -161,9 +168,6 @@ def parse_config(text: str) -> dict:
             vlan = targets[0]
             if words[:2] == ["ip", "address"] and len(words) >= 4:
                 state.update(mgmt_vlan=vlan, address=words[2], mask=words[3])
-            elif "ip-addr" in words and "mask" in words:
-                state.update(mgmt_vlan=vlan, address=words[words.index("ip-addr") + 1],
-                             mask=words[words.index("mask") + 1])
         elif scope == "port":
             for name in targets:
                 port = state["ports"][name]
@@ -203,7 +207,7 @@ def diff(want: dict, state: dict) -> list[dict]:
             add("management", f"management: set address {state['address']} on VLAN "
                 f"{state['mgmt_vlan']} -> {mgmt['address']}/{mgmt['mask']} on VLAN "
                 f"{mgmt['vlan']}",
-                [f"ip address-alloc static ip-addr {mgmt['address']} mask {mgmt['mask']}"],
+                [f"ip address {mgmt['address']} {mgmt['mask']}"],
                 f"interface vlan {mgmt['vlan']}", vlan=mgmt["vlan"], moved=True)
         if state["gateway"] != mgmt["gateway"]:
             add("management", f"management: set default gateway {state['gateway']} -> "

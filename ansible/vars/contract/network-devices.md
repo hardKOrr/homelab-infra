@@ -54,7 +54,7 @@ owns. The standalone sections, all optional (a section left out is never read or
 | Key | Matching |
 |---|---|
 | `identity` | the hostname |
-| `ntp_client` | `{timezone: "UTC-06:00", servers: [one or two], interval_hours: 11}` |
+| `ntp_client` | `{timezone: "UTC-06:00", servers: [primary, backup], interval_hours: 11}` |
 | `management` | `{network}`: the entry's `address` on that network's VLAN, its prefix, and a default route to its gateway |
 | `ports` | `"<type> 1/0/N": {pvid: <network>, tagged: [...], untagged: [...], poe: true\|false}`, named as the switch does (`two-gigabitEthernet`, `ten-gigabitEthernet`). A port that lists `tagged` or `untagged` has exactly those VLANs, so leaving VLAN 1 out removes it; a property a port leaves out is kept; a port not listed is never touched |
 

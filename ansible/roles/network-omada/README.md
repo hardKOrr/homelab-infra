@@ -39,7 +39,7 @@ from the manual only, and the lab run confirms or replaces them:
   rejected), and that the running configuration then shows the port without VLAN 1.
 - The running-configuration layout read here: `hostname "<name>"`,
   `system-time ntp <UTC±HH:MM> <server> [<server>] <hours>`, `interface vlan <id>` with
-  `ip address-alloc static ip-addr <a> mask <m>`, `ip route 0.0.0.0 0.0.0.0 <gateway>`,
+  `ip address <a> <m>`, `ip route 0.0.0.0 0.0.0.0 <gateway>`,
   `interface <type> 1/0/N`, and VLAN 1 untagged as an implicit default.
 - `interface <type> 1/0/N` for a single port, `vlan <id>`, `copy running-config
   startup-config` and `show startup-config`, `terminal length 0`, and that `ssh` needs

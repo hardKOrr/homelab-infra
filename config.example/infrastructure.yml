@@ -551,7 +551,7 @@ vaultwarden:
 #     address: "192.0.2.13"
 #     managed: false
 #     identity: poe-switch
-#     ntp_client: {timezone: "UTC-06:00", servers: ["192.0.2.1"]}
+#     ntp_client: {timezone: "UTC-06:00", servers: ["192.0.2.1", "192.0.2.2"]}
 #     management: {network: management}
 #     ports:
 #       "ten-gigabitEthernet 1/0/9": {tagged: [management, personal], pvid: management}

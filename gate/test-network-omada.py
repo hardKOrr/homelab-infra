@@ -43,7 +43,7 @@ P1, P2, P3, UP = ("two-gigabitEthernet 1/0/1", "two-gigabitEthernet 1/0/2",
 DEVICE = {
     "kind": "omada", "address": "192.0.2.13", "managed": True, "confirm_seconds": 2,
     "identity": "sw-poe-13",
-    "ntp_client": {"timezone": "UTC-06:00", "servers": ["192.0.2.1"], "interval_hours": 11},
+    "ntp_client": {"timezone": "UTC-06:00", "servers": ["192.0.2.1", "192.0.2.2"], "interval_hours": 11},
     "management": {"network": "management"},
     "ports": {
         UP: {"tagged": ["management", "servers", "iot"], "pvid": "management"},
