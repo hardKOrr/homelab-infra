@@ -64,6 +64,7 @@ def running_with_management():
     cfg["ports"] = {p: {"member": {"1": "untagged"}, "pvid": 1, "poe": True}
                     for p in fake.PORTS}
     cfg["ports"][UP]["member"] = {"99": "tagged", "1": "untagged"}
+    cfg["ports"][UP]["pvid"] = 99
     return cfg
 
 
@@ -197,6 +198,8 @@ for name, edit in {
     "removed from the uplink": lambda d: d["ports"].update({UP: {"tagged": ["servers"]}}),
     "retagged on the uplink": lambda d: d["ports"].update(
         {UP: {"untagged": ["management"], "tagged": ["servers"]}}),
+    "management PVID moved on a port that tags it": lambda d: d["ports"].update(
+        {UP: {"tagged": ["management"], "pvid": "servers"}}),
     "management address": lambda d: d.update(address="192.0.2.14"),
 }.items():
     lab = Lab()

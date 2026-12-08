@@ -263,7 +263,7 @@ def guard(changes: list[dict], want: dict, state: dict) -> list[str]:
         elif c.get("vlan") == mvlan and c.get("member") and c["member"] != have["member"][mvlan]:
             refused.append(f"{c['describe']}: management VLAN {mvlan} would change tagging "
                            "on a port that carries it")
-        elif "pvid" in c and have["member"][mvlan] == "untagged" and have["pvid"] == mvlan:
-            refused.append(f"{c['describe']}: management VLAN {mvlan} is this port's untagged "
-                           "VLAN")
+        elif "pvid" in c and have["pvid"] == mvlan and c["pvid"] != mvlan:
+            # Untagged ingress is classified by PVID whatever the egress tagging is.
+            refused.append(f"{c['describe']}: management VLAN {mvlan} is this port's PVID")
     return refused
