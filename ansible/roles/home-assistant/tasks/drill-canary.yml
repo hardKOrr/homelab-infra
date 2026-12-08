@@ -81,7 +81,16 @@
   ansible.builtin.assert:
     that: not (_hac_state.onboarded | bool)
     fail_msg: "{{ instance }} already has users on a fresh install: data survived Remove."
-  when: drill_canary_action == 'fresh'
+  when: drill_canary_action == 'fresh' and _hac_integrations.password | default('') | length == 0
+
+# Deploy made the integrations owner, so a fresh instance has that user but not the canary.
+- name: Home Assistant drill canary | Require an instance without the canary when fresh
+  ansible.builtin.assert:
+    that:
+      - _hac_state.helpers == []
+      - _hac_state.location != _hac_canary
+    fail_msg: "{{ instance }} still holds the canary on a fresh install: data survived Remove."
+  when: drill_canary_action == 'fresh' and _hac_integrations.password | default('') | length > 0
 
 - name: Home Assistant drill canary | Require the helper and the setting
   ansible.builtin.assert:
