@@ -13,7 +13,7 @@ HOMELABINFRA_VAULT_FILE run as on the workstation):
   - devices.yml with bring_up=true applies a fake MikroTik and checks a fake Omada switch with
     the seed logins, records host keys and the 0600 pre-change export under
     config/seed/network-devices/, records a device with no seed login as failed naming
-    prepare.yml while the others run, writes nothing to Vaultwarden and prints no secret;
+    prepare.yml while the others run, never calls the Vaultwarden CLI and prints no secret;
   - rundeck/config-intake.py known-hosts merges the seed's known_hosts into the runner's and
     stops naming the device whose entry differs.
 """
@@ -164,6 +164,13 @@ check(after["tables"]["/user ssh-keys"] == keys and not [
 # leaves: its kind reaches the device over HTTP, which no fake stands in for here.
 del infra["network_devices"]["zb-1"]
 (config / "infrastructure.yml").write_text(yaml.safe_dump(infra))
+# Every Vaultwarden write goes through the bw CLI; a recording stand-in proves none happens.
+fake_bin = root / "bin"
+fake_bin.mkdir()
+bw_calls = root / "bw-calls"
+(fake_bin / "bw").write_text(f"#!/bin/sh\necho \"$*\" >> {bw_calls}\nexit 1\n")
+(fake_bin / "bw").chmod(0o755)
+ros_env = {**ros_env, "PATH": f"{fake_bin}:{os.environ['PATH']}"}
 del doc["network-devices"]["sw-poe-13"]
 partial = root / "partial-seed.json"
 partial.write_text(json.dumps(doc))
@@ -175,8 +182,8 @@ check(code != 0 and "sw-poe-13:" in output and "prepare.yml" in output,
       f"bring-up did not report the device without a login:\n{output[-3000:]}")
 check("access-1" in output and "status: applied" in output,
       f"bring-up did not apply access-1:\n{output[-3000:]}")
-check("Vaultwarden" not in output and "upsert" not in output.lower(),
-      "bring-up wrote to Vaultwarden")
+check(not bw_calls.exists() and "bitwarden/upsert-item.yml for" not in output,
+      "bring-up reached a Vaultwarden write (upsert-item.yml or the bw CLI)")
 state_dir = config / "seed/network-devices"
 known = state_dir / "known_hosts"
 check(known.is_file() and "hli-access-1 " in known.read_text(), "no host key recorded")
@@ -199,10 +206,13 @@ omada_state.write_text(json.dumps({"host_key": "ssh-rsa AAAAfakekeyone", "runnin
                                    "startup": running, "log": []}))
 code, output = play("devices.yml", "-e", "bring_up=true", "-e", "device=sw-poe-13",
                     "-e", f"network_device_ssh={FAKE_OMADA}",
-                    env={"FAKE_OMADA_STATE": str(omada_state), "HOMELABINFRA_VAULT_FILE": str(seed)})
+                    env={"FAKE_OMADA_STATE": str(omada_state), "HOMELABINFRA_VAULT_FILE": str(seed),
+                         "PATH": ros_env["PATH"]})
 check(code == 0 and "identity: set name" in output, f"bring-up check of Omada:\n{output[-3000:]}")
 check("hli-sw-poe-13 " in known.read_text(), "no Omada host key recorded")
 check(not [s for s in secrets if s in output], "Omada bring-up printed a seed value")
+check(not bw_calls.exists() and "bitwarden/upsert-item.yml for" not in output,
+      "Omada bring-up reached a Vaultwarden write")
 
 # The runner takes the seed's known_hosts, keeping its own entries and refusing a conflict.
 intake = [sys.executable, str(ROOT / "rundeck/config-intake.py"), "known-hosts"]
