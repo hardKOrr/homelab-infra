@@ -1,0 +1,46 @@
+# `network_devices:` in `config/infrastructure.yml`
+
+Each entry describes one switch, access point or coordinator that the
+[network device job](../../playbooks/network/devices.yml) checks or applies. The entry's
+`kind` selects the role `roles/network-<kind>/`; the kinds today are listed below.
+
+| Key | Required? | Default / notes |
+|---|---|---|
+| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch) |
+| `network_devices.<name>.address` | required | the device's IPv4 management address; the runner reaches it here |
+| `network_devices.<name>.managed` | optional, default `false` | only `true` lets the job read or change the device. Anything else leaves it untouched and withdraws the runner's firewall access to it |
+| `network_devices.<name>.ssh_port` | optional, default `22` | the port the runner logs in on; the managed firewall rule opens only this port to `address` |
+| `network_devices.<name>.ssh_host_key` | optional | `<type> <base64>` pin. Absent, the first contact records the key in `$LAB_STATE_DIR/network-devices/known_hosts`; a different key afterwards stops the run before it logs in |
+| `network_devices.<name>.rollback_seconds` | optional, default `300`, at least `60` | how long after a change the device waits before loading its pre-change backup by itself |
+| `network_devices.<name>.confirm_seconds` | optional, default half of `rollback_seconds` | how long the runner keeps trying to log in again after a change before it gives up and lets the rollback fire |
+
+Every VLAN a device entry uses is a network key under `networks:` in `config/proxmox.yml`;
+the job takes the VLAN ID from that network's `vlan` (after `networks.default` inheritance)
+and refuses an entry that writes `pvid`, `vlan-id` or `vlan-ids` itself.
+
+## `kind: mikrotik`
+
+The other keys are RouterOS sections. A section the entry leaves out is never read for
+differences and never changed. Property names are RouterOS's own (`vlan-filtering`,
+`frame-types`); a property a section leaves out keeps its value on the switch.
+
+| Section | RouterOS menu | Matching |
+|---|---|---|
+| `identity` | `/system identity` | the name |
+| `clock` | `/system clock` | declared properties, e.g. `time-zone-name` |
+| `ntp_client` | `/system ntp client`, and `servers:` → `/system ntp client servers` | declared properties; the server list exactly |
+| `services` | `/ip service` | `<service>: {properties}`; services cannot be added or removed |
+| `bridges` | `/interface bridge` | `<bridge>: {properties}`; other bridges are removed |
+| `ports` | `/interface bridge port` | `<interface>: {bridge (default bridge), pvid: <network>, properties}`; other static ports are removed |
+| `vlans` | `/interface bridge vlan` | `<network>: {bridge, tagged: [...], untagged: [...]}`; other static entries are removed |
+| `management` | `/interface vlan`, `/ip address`, `/ip route` | `{network, interface (default vlan<id>), bridge}`: one VLAN interface on the network's VLAN, `address` with the network's prefix on it, and a default route to the network's gateway; other static entries in those menus are removed |
+| `ethernet` | `/interface ethernet` | `<name>: {properties}`; interfaces cannot be added or removed |
+| `menus` | any other menu | `"<path>": {set: {properties}}`, or `{key: <property>, items: [...]}` (add `add: false` for items the switch owns), e.g. the CRS3xx switch QoS menus |
+
+`menus` refuses the named sections' menus and the ones that decide who reaches the switch or
+hold its rollback (firewall, bridge filter, switch rules, users, SSH, backup, scheduler,
+scripts, files). The [role README](../../roles/network-mikrotik/README.md) describes the
+check, the management-path guard and the rollback.
+
+The runner's login lives in the Vaultwarden item `homelab-infra/network-devices/<name>`
+([secrets](secrets.md)).

@@ -1,0 +1,43 @@
+---
+# Install a network device's runner login: the public key the network device job printed
+# when it generated the login, as user homelab-infra. Run once per device from a machine
+# that reaches the device with an admin login of its own; it reads no config/ and no vault.
+#
+# Usage (from ansible/):
+#   ansible-playbook playbooks/network/bootstrap-device.yml -e device=<name> -e kind=mikrotik \
+#     -e bootstrap_host=<address> [-e bootstrap_port=22] [-e bootstrap_user=admin] \
+#     [-e bootstrap_identity=~/.ssh/<key>] -e public_key='ssh-rsa AAAA... homelab-infra@<name>'
+#
+# The caller's login and connection are used as given; the device's host key is checked
+# against the caller's own known_hosts. Per-kind behavior is roles/network-<kind>/tasks/bootstrap.yml.
+
+- name: Network device | Install the runner's login
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  tasks:
+    - name: Network device bootstrap | Assert inputs
+      ansible.builtin.assert:
+        that:
+          - device | default('') is match('^[A-Za-z0-9_.-]+$')
+          - kind | default('') is match('^[a-z][a-z0-9-]*$')
+          - (playbook_dir ~ '/../../roles/network-' ~ kind ~ '/tasks/bootstrap.yml') is file
+          - bootstrap_host | default('') | length > 0
+          - public_key | default('') is match('^(ssh-|ecdsa-)\S+ \S+')
+        fail_msg: >-
+          Give device, kind (a role roles/network-<kind>/ with a bootstrap hook),
+          bootstrap_host and public_key (the OpenSSH public key the network device job printed).
+
+    - name: Network device bootstrap | Install through the kind's role
+      ansible.builtin.include_role:
+        name: "network-{{ kind }}"
+        tasks_from: bootstrap
+      vars:
+        network_device_name: "{{ device }}"
+        network_device_bootstrap:
+          host: "{{ bootstrap_host }}"
+          port: "{{ bootstrap_port | default(22) }}"
+          user: "{{ bootstrap_user | default('admin') }}"
+          identity: "{{ bootstrap_identity | default('') }}"
+          public_key: "{{ public_key }}"

@@ -1,0 +1,8 @@
+---
+# Hook (tasks/network/device.yml): the port the runner reaches a RouterOS switch on.
+# Output: network_device_access {protocol, port}. The switch is driven over SSH.
+- name: MikroTik | The runner reaches RouterOS over SSH
+  ansible.builtin.set_fact:
+    network_device_access:
+      protocol: TCP
+      port: "{{ network_device.ssh_port | default(22) | int }}"

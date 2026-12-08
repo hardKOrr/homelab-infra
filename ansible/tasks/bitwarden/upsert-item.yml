@@ -596,7 +596,7 @@
       {%- if _vault_item_parts | length == 1 -%}
       {{ {_vault_item_parts[0]: _vault_effective_values} | to_json }}
       {%- elif _vault_item_parts | length == 2
-                and _vault_item_parts[0] in ['apps', 'media'] -%}
+                and _vault_item_parts[0] in ['apps', 'media', 'network-devices'] -%}
       {{ {_vault_item_parts[0]: {_vault_item_parts[1]: _vault_effective_values}} | to_json }}
       {%- elif _vault_item_parts | length == 3
                 and _vault_item_parts[0] == 'estates' -%}

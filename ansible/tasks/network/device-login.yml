@@ -1,0 +1,79 @@
+---
+# The runner's own login to one network device, kept in the Vaultwarden item
+# homelab-infra/network-devices/<name>. Called by device.yml.
+#
+# Input: network_device_name. Output: network_device_login with username, ssh_private_key,
+# ssh_public_key and backup_password (the password the device's rollback backups use).
+#
+# A missing key or password is generated on the runner and stored before anything uses it;
+# a stored one is kept, so a run never replaces a login the device already trusts. A newly
+# generated key is not on the device yet: the run prints its public key (not a secret) and
+# stops this device until playbooks/network/bootstrap-device.yml installs it.
+
+- name: Network login | Read the stored login
+  ansible.builtin.set_fact:
+    _netdev_stored: >-
+      {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Network login | Generate a key on the runner
+  ansible.builtin.shell: |
+    set -eu
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    ssh-keygen -q -t rsa -b 4096 -N '' -C "homelab-infra@{{ network_device_name }}" -f "$dir/id"
+    cat "$dir/id"
+    printf '%s\n' '--- public ---'
+    cat "$dir/id.pub"
+  args:
+    executable: /bin/bash
+  register: _netdev_keygen
+  changed_when: true
+  when: _netdev_stored.ssh_private_key | default('') | length == 0
+  no_log: true  # registered after: ssh-keygen prints the new private key; the next task registers it
+
+- name: Network login | Choose the login and backup password
+  ansible.builtin.set_fact:
+    network_device_login:
+      username: homelab-infra
+      ssh_private_key: >-
+        {{ _netdev_stored.ssh_private_key
+           if _netdev_stored.ssh_private_key | default('') | length > 0
+           else (_netdev_keygen.stdout.split('--- public ---')[0] | trim) ~ '\n' }}
+      ssh_public_key: >-
+        {{ _netdev_stored.ssh_public_key | default('', true)
+           if _netdev_stored.ssh_private_key | default('') | length > 0
+           else _netdev_keygen.stdout.split('--- public ---')[1] | trim }}
+      backup_password: >-
+        {{ _netdev_stored.backup_password | default('', true)
+           or lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits') }}
+  no_log: true  # registered after: the login just generated or read; the next task registers it
+
+- name: Network login | Register the login for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ network_device_login.ssh_private_key }}"
+      - "{{ network_device_login.ssh_private_key | trim }}"
+      - "{{ network_device_login.backup_password }}"
+
+- name: Network login | Store a new login in Vaultwarden
+  ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/network-devices/{{ network_device_name }}"
+    vault_item_merge: true
+    vault_item_fields: "{{ network_device_login }}"
+    vault_item_secret_fields: [ssh_private_key, backup_password]
+  when: >-
+    _netdev_stored.ssh_private_key | default('') | length == 0
+    or _netdev_stored.backup_password | default('') | length == 0
+    or _netdev_stored.ssh_public_key | default('') | length == 0
+
+- name: Network login | Stop until the new key is on the device
+  ansible.builtin.fail:
+    msg: >-
+      Generated the runner's login for {{ network_device_name }} and stored it in
+      homelab-infra/network-devices/{{ network_device_name }}. Install its public key on the
+      device with playbooks/network/bootstrap-device.yml (-e device={{ network_device_name }}
+      -e public_key='{{ network_device_login.ssh_public_key }}'), then run this job again.
+  when: _netdev_keygen is changed

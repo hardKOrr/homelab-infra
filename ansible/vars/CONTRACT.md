@@ -274,6 +274,8 @@ Each config file's keys, and the contracts that sit beside them, live in `contra
 - [`config/infrastructure.yml`](contract/infrastructure.md), including stack identity and
   estate isolation and maintenance schedules
 - [Estates, public DNS and per-estate DNS](contract/estates.md): the `domains:` map
+- [Network devices](contract/network-devices.md): the `network_devices:` map of switches and
+  other devices the network device job checks or applies
 - [Recovery and application state](contract/recovery.md): PBS datastore recovery mode, the
   `recovery:` contract, application database provisioning and LiteLLM external state
 - [Secrets and config history](contract/secrets.md): runtime secrets, the Seed-mode
