@@ -37,8 +37,12 @@ def call(url, body=None, auth=None, form=False):
     if auth:
         headers["Authorization"] = "Bearer " + auth
     request = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.loads(response.read().decode() or "null")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read().decode() or "null")
+    except urllib.error.HTTPError as refused:
+        refused.detail = refused.read().decode(errors="replace")[:300]
+        raise
 
 
 def token_from_code(base, code):
@@ -142,4 +146,5 @@ try:
 except SystemExit as stop:
     print(json.dumps({"error": str(stop.code)}))
 except Exception as failure:  # reported, not raised: see the header
-    print(json.dumps({"error": "%s: %s" % (type(failure).__name__, failure)}))
+    print(json.dumps({"error": "%s: %s %s" % (type(failure).__name__, failure,
+                                              getattr(failure, "detail", ""))}))
