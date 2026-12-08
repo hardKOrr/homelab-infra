@@ -72,8 +72,8 @@ pbs_defaults:
     # and a template this platform already built is adopted wherever it sits. Set
     # `vmid:` only to demand a particular slot.
     cloud_template:
-      name: debian-12-cloud
-      image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
+      name: debian-13-pbs-cloud
+      image_url: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-amd64-20261130-2678.qcow2"
 
   # Docker and Kubernetes: the configuration directory or volume is the recovery point (see
   # the role README).

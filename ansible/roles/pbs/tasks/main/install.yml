@@ -7,21 +7,22 @@
 # FIRST, before any apt operation in this role.
 #
 # The proxmox-backup-server package installs its own
-# /etc/apt/sources.list.d/pbs-enterprise.list pointing at the subscription-only enterprise
+# /etc/apt/sources.list.d/pbs-enterprise.sources pointing at the subscription-only enterprise
 # repository, which answers 401 for a lab without a subscription. Once that file exists —
 # which it does from the moment PBS is first installed — EVERY apt call on this guest
 # fails, including the very first task of this role:
 #
 #   TASK [pbs : Install apt repository prerequisites]
-#   E:Failed to fetch https://enterprise.proxmox.com/debian/pbs/dists/bookworm/InRelease
+#   E:Failed to fetch https://enterprise.proxmox.com/debian/pbs/dists/trixie/InRelease
 #   401 Unauthorized
 #
 # so the removal has to precede the first `update_cache`, not merely the install. It is
 # repeated after the install below, because that is when a FIRST deploy creates the file.
 - name: Disable the subscription-only enterprise repository before any apt call
   ansible.builtin.file:
-    path: /etc/apt/sources.list.d/pbs-enterprise.list
+    path: "/etc/apt/sources.list.d/{{ item }}"
     state: absent
+  loop: [pbs-enterprise.sources, pbs-enterprise.list]
 
 - name: Install apt repository prerequisites
   ansible.builtin.apt:
@@ -29,6 +30,7 @@
       - ca-certificates
       - curl
       - gnupg
+      - python3-debian
     state: present
     update_cache: true
 
@@ -77,14 +79,19 @@
     mode: "0644"
 
 - name: Add the Proxmox Backup Server apt repository
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [signed-by={{ pbs_apt_keyring }}] {{ pbs_apt_repo_url }}
-      {{ ansible_distribution_release }}
-      {{ app_config.app.apt_repo_component | default('pbs-no-subscription') }}
-    filename: pbs
+  ansible.builtin.deb822_repository:
+    name: pbs
+    types: deb
+    uris: "{{ pbs_apt_repo_url }}"
+    suites: "{{ ansible_distribution_release }}"
+    components: "{{ app_config.app.apt_repo_component | default('pbs-no-subscription') }}"
+    signed_by: "{{ pbs_apt_keyring }}"
     state: present
+
+- name: Refresh apt for the Proxmox Backup Server repository
+  ansible.builtin.apt:
     update_cache: true
+  changed_when: false
 
 - name: Install Proxmox Backup Server
   ansible.builtin.apt:
@@ -100,8 +107,9 @@
 
 - name: Disable the subscription-only enterprise repository (installed by the package)
   ansible.builtin.file:
-    path: /etc/apt/sources.list.d/pbs-enterprise.list
+    path: "/etc/apt/sources.list.d/{{ item }}"
     state: absent
+  loop: [pbs-enterprise.sources, pbs-enterprise.list]
 
 - name: Read the new PBS datastore directory marker
   ansible.builtin.stat:

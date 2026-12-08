@@ -14,6 +14,17 @@ recreation, vault write, ACL, proof), then exports the endpoint. `tasks/datastor
 mounts one declared disk through `tasks/datastore-disk/`: `device.yml`, `stage.yml`,
 `copy.yml` and `mount.yml`.
 
+## Native install
+
+The native guest clones its own Debian 13 (trixie) cloud template, `debian-13-pbs-cloud`
+(`proxmox.cloud_template` in `vars/app-defaults/pbs.yml`, a pinned image), so the
+`debian-12-cloud` template other apps clone is never rebuilt by PBS. `tasks/main/install.yml`
+adds Proxmox's trixie `pbs-no-subscription` repository as a deb822 source signed by
+`proxmox-archive-keyring-trixie.gpg` and installs PBS 4.2. homelab-infra supports PBS 4 and
+later only; Deploy neither upgrades nor checks a 3.x guest (see datastore reuse below for
+replacing one). The guest-side client pin for each Debian suite is in
+[`vars/pbs-client.yml`](../../vars/pbs-client.yml).
+
 ## Docker hosting
 
 `hosting.method: docker` with `stack: <name>` runs the community image
@@ -190,10 +201,9 @@ mode. If the new PBS guest has no datastore registration, it uses
 directory; the normal API create/initialise path is not used. A registration at a different
 path still fails closed.
 
-PBS 3.4 does not expose the native reuse option. On that version, Deploy verifies the
-existing chunk directory, lock file, ownership and permissions, then writes only the
-`datastore.cfg` registration when that file is missing or empty. It refuses to overwrite
-an unrecognised datastore config and never calls the initialising create path.
+A guest on PBS 3.x is not upgraded or checked. Replace it with a fresh native guest and
+`datastore_mode: reuse`; PBS 4.2 registers the datastore the 3.x guest wrote and lists its
+snapshots.
 
 When a fresh PBS creates a new API token, Deploy updates the existing PVE PBS storage
 entry with the fingerprint and token, then waits for the storage to become active. The PVE
