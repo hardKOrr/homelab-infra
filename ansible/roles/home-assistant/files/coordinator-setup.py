@@ -216,16 +216,23 @@ def main():
     if req.get("otbr_url"):
         wanted["otbr"] = ("otbr", {"url": req["otbr_url"]})
     for domain, fields in wanted.values():
+        options = False
         have = [e for e in entries() if e["domain"] == domain]
         if have and domain == "zha" and have[0]["state"] == "setup_error":
             out["notes"].append("zha restored from its stored backup")
+            options = True
             done = run_flow(base, token, have[0]["entry_id"], fields, out["notes"], options=True)
+        elif have and have[0]["state"] == "not_loaded":
+            call(base + "/api/config/config_entries/entry/%s/reload" % have[0]["entry_id"], {}, token)
+            continue
         elif not have:
             done = run_flow(base, token, domain, fields, out["notes"])
         else:
             continue
-        if done["type"] != "create_entry":
+        if done["type"] != "create_entry" and not (options and done["type"] == "abort"):
             sys.exit("%s flow ended with %s: %s" % (domain, done["type"], done.get("reason")))
+        if options:  # the options flow unloaded the entry; a reload is harmless when it is back
+            call(base + "/api/config/config_entries/entry/%s/reload" % have[0]["entry_id"], {}, token)
     deadline = time.monotonic() + LOAD_SECONDS
     while True:
         found = {e["domain"]: e["state"] for e in entries()}

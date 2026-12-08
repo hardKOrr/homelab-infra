@@ -219,6 +219,8 @@ class FakeHA:
                                      else {"type": "form", "errors": {"base": "invalid_auth"}})
                 if self.headers.get("Authorization") != "Bearer tok":
                     return self.send({}, 401)
+                if self.path.endswith("/reload"):
+                    return self.send({"require_restart": False})
                 if self.path.startswith("/api/config/config_entries/options/flow"):
                     if self.path.endswith("/flow"):
                         ha.options_for = json.loads(raw)["handler"]
