@@ -282,6 +282,9 @@ assert "attach" in str(task(disk_tasks, "PBS datastore disk | Validate the path 
 attach_guard = task(disk_tasks, "PBS datastore disk | Refuse to hide existing data when attaching a retained disk")
 assert "pbs_datastore_disk_mode == 'attach'" in str(attach_guard["when"])
 
+install_tasks = load_yaml("ansible/roles/pbs/tasks/main/install.yml")
+assert "python3-debian" in task(install_tasks, "Install apt repository prerequisites")["ansible.builtin.apt"]["name"]
+
 register_tasks = load_yaml("ansible/roles/pbs/tasks/register-reused-datastore.yml")
 register_existing = task(register_tasks, "PBS datastore reuse | Register the retained directory without initialising it")
 assert "'--reuse-datastore', 'true']" in register_existing["ansible.builtin.command"]["argv"]
