@@ -1939,6 +1939,17 @@ EOF
   info "wrote config/proxmox.yml and config/infrastructure.yml"
 fi
 
+# Every guest is created with config's ansible.ssh_public_key and lab-run connects with
+# $LAB_SSH_KEY, so the two must be one identity before anything is deployed. A supplied
+# config keeps its key; a different runner key means the retained private key was not
+# given to this rebuild.
+LAB_SSH_PUBKEY="$(in_ct cat "${LAB_SSH_KEY}.pub" 2>/dev/null || true)"
+[ -n "$LAB_SSH_PUBKEY" ] || die "the platform SSH key was not generated at ${LAB_SSH_KEY}.pub"
+if ! in_ct "$VENV_DIR/bin/python3" "$REPO_DIR/rundeck/config-intake.py" same-key \
+     "$CONFIG_PROXMOX" "$LAB_SSH_PUBKEY"; then
+  die "config/proxmox.yml's ansible.ssh_public_key is not the runner's platform key (${LAB_SSH_KEY}.pub), so guests would refuse the runner. Nothing has been deployed and the configured key was kept. The runner keeps the key it already holds, so either destroy runner container $VMID and re-run with PLATFORM_SSH_KEY_FILE=<the retained private key for that public key>, which a new runner adopts, or remove ansible.ssh_public_key${LAB_CONFIG_DIR:+ from $LAB_CONFIG_DIR/proxmox.yml} and re-run with FORCE_CONFIG=1 to use the new key."
+fi
+
 # Resolve the enrollment metadata on both fresh and converged runs. These values are
 # identifiers, not credentials. The master passwords are generated later, in the Seed
 # phase, and recorded in $CRED_FILE; see "Vaultwarden master passwords" below.

@@ -7,6 +7,10 @@ which has PyYAML) once it has pushed LAB_CONFIG_DIR's files to a staging directo
 Usage:
   config-intake.py get FILE KEY.PATH
       Print the scalar at KEY.PATH in FILE, or nothing when it is absent.
+  config-intake.py same-key FILE PUBKEY
+      Exit 0 when FILE's ansible.ssh_public_key is absent or is PUBKEY (type and key
+      material; the comment is ignored), else name the mismatch and exit 1. Guests get
+      the configured key while the runner connects with its own, so they must agree.
   config-intake.py apply --source DIR --dest DIR [--set FILE:KEY.PATH=VALUE ...]
                         [--defaults JSON] [--force]
       DIR holds proxmox.yml, infrastructure.yml and optionally apps/*.yml.
@@ -218,12 +222,20 @@ def get(path: Path, key: str) -> str:
     return "" if node is None or isinstance(node, (dict, list)) else str(node)
 
 
+def same_key(path: Path, pubkey: str) -> bool:
+    configured = get(path, "ansible.ssh_public_key")
+    return not configured or configured.split()[:2] == pubkey.split()[:2]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     g = sub.add_parser("get")
     g.add_argument("file", type=Path)
     g.add_argument("key")
+    k = sub.add_parser("same-key")
+    k.add_argument("file", type=Path)
+    k.add_argument("pubkey")
     a = sub.add_parser("apply")
     a.add_argument("--source", type=Path, required=True)
     a.add_argument("--dest", type=Path, required=True)
@@ -234,6 +246,12 @@ def main() -> int:
     if args.command == "get":
         print(get(args.file, args.key))
         return 0
+    if args.command == "same-key":
+        if same_key(args.file, args.pubkey):
+            return 0
+        print(f"{args.file.name}: ansible.ssh_public_key is not the public half of the "
+              "runner's platform key", file=sys.stderr)
+        return 1
     defaults = json.loads(args.defaults.read_text()) if args.defaults else {}
     for spec in args.set:
         parse_set(defaults, spec)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Exercise bootstrap-rundeck.sh's config-directory intake without a Proxmox node.
 
-Guards against: a supplied config value being overwritten, a supplied config replacing a
+Guards against: a supplied config value being overwritten, a supplied platform public key
+that is not the runner's key going unnoticed until guests refuse the runner, a supplied config replacing a
 runner config without FORCE_CONFIG=1, an apps/ file the directory does not supply being
 dropped, an incomplete directory or an exposed seed file getting past preflight, and the
 seed file's content being printed.
@@ -151,6 +152,32 @@ def test_missing_key_is_added_and_get():
                      "vaultwarden.instance").stdout.strip() == "vaultwarden")
 
 
+def test_platform_key():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source, dest = supplied(root), root / "config"
+        text = PROXMOX + "ansible:\n  ssh_public_key: ssh-ed25519 AAAAsaved old-runner\n"
+        (source / "proxmox.yml").write_text(text)
+        result = intake("apply", "--source", str(source), "--dest", str(dest), *defaults())
+        check("a supplied ssh_public_key is kept over the runner's key",
+              result.returncode == 0
+              and yaml.safe_load((dest / "proxmox.yml").read_text())["ansible"]["ssh_public_key"]
+              == "ssh-ed25519 AAAAsaved old-runner", result.stderr)
+        result = intake("same-key", str(dest / "proxmox.yml"), "ssh-ed25519 AAAAfixture runner")
+        check("a supplied key that is not the runner's key is refused and named",
+              result.returncode == 1 and "ansible.ssh_public_key" in result.stderr, result.stderr)
+        result = intake("same-key", str(dest / "proxmox.yml"),
+                        "ssh-ed25519 AAAAsaved homelab-infra platform key")
+        check("the runner's own key matches whatever its comment",
+              result.returncode == 0, result.stderr)
+        (dest / "proxmox.yml").write_text(PROXMOX)
+        result = intake("same-key", str(dest / "proxmox.yml"), "ssh-ed25519 AAAAfixture")
+        check("an absent ssh_public_key passes the check", result.returncode == 0, result.stderr)
+    text = SCRIPT.read_text()
+    check("the script compares the configured key with the runner's before Caddy",
+          text.index('config-intake.py" same-key') < text.index("playbooks/apps/caddy.yml"))
+
+
 def shell_function(name):
     text = SCRIPT.read_text()
     match = re.search(rf"^{name}\(\) \{{.*?^\}}", text, re.S | re.M)
@@ -239,6 +266,7 @@ def main():
     test_existing_and_force()
     test_missing_key_is_added_and_get()
     test_preflight()
+    test_platform_key()
     test_script_rules()
     if failures:
         print(f"bootstrap config intake test: {len(failures)} failure(s)")
