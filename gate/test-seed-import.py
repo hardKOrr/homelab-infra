@@ -123,7 +123,8 @@ def run(case, items, seed_data, *, infra=None):
                 "network_devices": {"core-switch": {"kind": "mikrotik", "managed": True}},
                 "firewall": {"provider": "opnsense"}}},
             "seed_import_file": str(seed_path),
-            "seed_import_apps_dir": str(apps),
+            "load_config_config_dir": str(directory),
+            "load_config_defaults_dir": str(repo / "ansible/vars"),
         },
         "tasks": [{"ansible.builtin.include_tasks": str(TASK)}],
     }]

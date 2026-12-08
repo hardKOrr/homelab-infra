@@ -24,8 +24,7 @@
 #
 # Inputs:
 #   seed_import_file      default /etc/homelab-infra/secrets.d/seed.json
-#   seed_import_apps_dir  the config/apps/ directory (required)
-#   homelabinfra_config   loaded by load-user-vars.yml
+#   homelabinfra_config   and the config location, loaded by load-user-vars.yml
 
 - name: Seed import | Name the seed fields that are not secret
   ansible.builtin.set_fact:
@@ -213,6 +212,19 @@
         loop_var: _seed_item
         label: "{{ _seed_item.name }}"
 
+    - name: Seed import | Check which seeded apps have an instance file
+      ansible.builtin.include_tasks: ../apps/load-config.yml
+      vars:
+        load_config_app: ""
+        load_config_instance: "{{ _seed_app }}"
+        load_config_defaults_required: false
+        load_config_vault_methods: []
+        load_config_fact: _seed_app_config
+        load_config_exists_map: _seed_app_files
+      loop: "{{ (_seed['apps'] | default({})).keys() | list }}"
+      loop_control:
+        loop_var: _seed_app
+
     - name: Seed import | Find seed entries config does not use yet
       ansible.builtin.set_fact:
         _seed_unused: >-
@@ -220,8 +232,8 @@
           {%- set opnsense = (infra.firewall | default({}, true)).provider | default('none') == 'opnsense' -%}
           {%- set dns_provider = (infra.dns | default({}, true)).provider | default('none', true) -%}
           {%- set devices = infra.network_devices | default({}, true) -%}
-          {%- set app_files = query('ansible.builtin.fileglob', seed_import_apps_dir ~ '/*.yml')
-                              | map('basename') | map('regex_replace', '\.yml$', '') | list -%}
+          {%- set app_files = _seed_app_files | default({}) | dict2items
+                              | selectattr('value') | map(attribute='key') | list -%}
           {%- set out = [] -%}
           {%- for name in (_seed['network-devices'] | default({})).keys() if name not in devices -%}
           {%- set _ = out.append('network-devices.' ~ name ~ ' (no network_devices.' ~ name ~ ')') -%}

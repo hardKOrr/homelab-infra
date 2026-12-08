@@ -254,7 +254,6 @@
       ansible.builtin.include_tasks: ../../tasks/bitwarden/import-seed.yml
       vars:
         seed_import_file: /etc/homelab-infra/secrets.d/seed.json
-        seed_import_apps_dir: "{{ playbook_dir }}/../../../config/apps"
 
     - name: Remove superseded Proxmox and SSH Key Storage copies
       ansible.builtin.uri:
