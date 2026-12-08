@@ -72,3 +72,7 @@
       describe: >-
         the Home Assistant config directory (configuration, automations, integrations and
         the recorder database) in one application-consistent recovery point
+
+- name: Home Assistant | Set up the network coordinator's integrations
+  ansible.builtin.include_tasks: coordinator.yml
+  when: app_config.app.coordinator | default('usb') == 'network'

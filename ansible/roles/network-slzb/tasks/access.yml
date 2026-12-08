@@ -1,0 +1,8 @@
+---
+# Hook (tasks/network/device.yml): the port the runner reaches a coordinator on. The API is
+# plain HTTP on the device's web port.
+- name: SLZB | The runner reaches the coordinator's HTTP API
+  ansible.builtin.set_fact:
+    network_device_access:
+      protocol: TCP
+      port: "{{ network_device.http_port | default(80) | int }}"

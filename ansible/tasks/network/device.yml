@@ -7,8 +7,8 @@
 # An entry without `managed: true` changes nothing on the device; the runner's firewall
 # access to it is withdrawn. A managed device gets, in order: the runner's firewall access
 # to its management address on its kind's port (roles/network-<kind>/tasks/access.yml), its
-# login (device-login.yml), and its kind's check or apply (reconcile.yml). A failure is
-# recorded in _netdev_failures and the next device runs.
+# login (device-login.yml, or the kind's own tasks/login.yml), and its kind's check or apply
+# (reconcile.yml). A failure is recorded in _netdev_failures and the next device runs.
 
 - name: Network device | {{ network_device_name }}
   vars:
@@ -69,7 +69,17 @@
 
     - name: Network device | Resolve the runner's login
       ansible.builtin.include_tasks: device-login.yml
-      when: _netdev_managed
+      when:
+        - _netdev_managed
+        - not ((playbook_dir ~ '/../../roles/' ~ _netdev_role ~ '/tasks/login.yml') is file)
+
+    - name: Network device | Resolve the runner's login through the kind's own hook
+      ansible.builtin.include_role:
+        name: "{{ _netdev_role }}"
+        tasks_from: login
+      when:
+        - _netdev_managed
+        - (playbook_dir ~ '/../../roles/' ~ _netdev_role ~ '/tasks/login.yml') is file
 
     - name: Network device | Check or apply through the kind's role
       ansible.builtin.include_role:

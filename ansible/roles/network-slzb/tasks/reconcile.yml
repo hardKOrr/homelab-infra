@@ -1,0 +1,42 @@
+---
+# Hook (tasks/network/device.yml): check or apply one SMLIGHT coordinator with files/slzb.py,
+# which drives its HTTP API and prints a JSON result.
+#
+# Inputs: network_device_name, network_device, network_device_mode (check | apply),
+# network_device_login (login.yml), optional network_slzb_catalog_url (the gate passes a
+# fake vendor catalog). The login reaches the script only through its environment.
+
+- name: SLZB | {{ network_device_mode | capitalize }} {{ network_device_name }}
+  ansible.builtin.command:
+    argv: >-
+      {{ [ansible_playbook_python, role_path ~ '/files/slzb.py',
+          'apply' if network_device_mode == 'apply' else 'plan']
+         + (['--catalog-url', network_slzb_catalog_url] if network_slzb_catalog_url is defined else []) }}
+    stdin: >-
+      {{ {'name': network_device_name, 'device': network_device,
+          'networks': homelabinfra_config.networks | default({}),
+          'default_firmware': network_slzb_firmware} | to_json }}
+  environment:
+    SLZB_USER: "{{ network_device_login.username }}"
+    SLZB_PASSWORD: "{{ network_device_login.password }}"
+  register: _slzb_run
+  changed_when: (_slzb_run.stdout | from_json).status | default('') == 'applied'
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: SLZB | Read the result
+  ansible.builtin.set_fact:
+    _slzb_result: "{{ _slzb_run.stdout | from_json }}"
+
+- name: SLZB | Report {{ network_device_name }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ {'status': _slzb_result.status | default('failed'),
+          'differences': _slzb_result.changes | default([]),
+          'refused': _slzb_result.refused | default([]),
+          'notes': _slzb_result.notes | default([])} }}
+
+- name: SLZB | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ _slzb_result.error | default('slzb.py exited ' ~ _slzb_run.rc) }}"
+  when: _slzb_run.rc != 0

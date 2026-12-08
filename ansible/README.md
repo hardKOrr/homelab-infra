@@ -161,7 +161,7 @@ are the live procedures for one instance; moving PBS with its datastore is in
   [comfyui](roles/comfyui/README.md), [deemix](roles/deemix/README.md),
   [forgejo](roles/forgejo/README.md), [forgejo-runner](roles/forgejo-runner/README.md), [frigate](roles/frigate/README.md),
   [home-assistant](roles/home-assistant/README.md), [influxdb](roles/influxdb/README.md), [mariadb](roles/mariadb/README.md), [mysql](roles/mysql/README.md),
-  [network-mikrotik](roles/network-mikrotik/README.md), [network-omada](roles/network-omada/README.md),
+  [network-mikrotik](roles/network-mikrotik/README.md), [network-omada](roles/network-omada/README.md), [network-slzb](roles/network-slzb/README.md),
   [navidrome](roles/navidrome/README.md), [observability](roles/observability/README.md),
   [ollama](roles/ollama/README.md), [opnsense](roles/opnsense/README.md), [pbs](roles/pbs/README.md), [pdm](roles/pdm/README.md),
   [plex](roles/plex/README.md), [postgresql](roles/postgresql/README.md), [redis](roles/redis/README.md),

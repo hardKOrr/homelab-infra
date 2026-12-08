@@ -272,6 +272,11 @@ networks:
   #   dns_servers: ["192.0.2.1"]
   #   vlan: 99
   #   reserved: ["192.0.2.2-192.0.2.9"]
+  # iot:                         # the network of a `kind: slzb` coordinator
+  #   cidr: "192.0.2.128/25"
+  #   gateway: "192.0.2.129"
+  #   dns_servers: ["192.0.2.129"]
+  #   vlan: 70
 
 ansible:
   ssh_user: root

@@ -1,0 +1,5 @@
+---
+# The SLZB-OS release a coordinator entry runs when it sets no `firmware:`: the newest stable
+# release in the vendor catalog (type=ESPs3) that carries the on-device OpenThread Border
+# Router ("Thread + OTBR running on device", stable since v3.3.1).
+network_slzb_firmware: v3.4.7

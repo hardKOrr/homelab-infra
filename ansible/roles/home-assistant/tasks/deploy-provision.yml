@@ -70,6 +70,18 @@
            and hostvars[groups['deploy_' ~ instance][0]].proxmox_vmtype | default('') == 'lxc')
           or (app_config.hosting.method == 'native' and _native_guest_guest_type | default('') == 'lxc')
 
+    # Thread: a border router advertises its routes on its own link, so the guest needs an
+    # interface there (resolve-coordinator.yml checked the address).
+    - name: Home Assistant | Join the guest to the coordinator's network
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/attach-guest-network.yml
+      vars:
+        guest_network_guest: "{{ groups['deploy_' ~ instance][0] }}"
+        guest_network_network: "{{ homelabinfra_config.infrastructure.network_devices[app_config.app.coordinator_device].network }}"
+        guest_network_address: "{{ app_config.app.coordinator_interface_address }}"
+      when:
+        - app_config.app.coordinator | default('usb') == 'network'
+        - app_config.app.coordinator_thread | default(false) | bool
+
     - name: Home Assistant | Skip deploy.yml's stack and native guest steps
       ansible.builtin.set_fact:
         deploy_guest_provided: true

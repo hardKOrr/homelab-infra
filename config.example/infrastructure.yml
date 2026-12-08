@@ -556,3 +556,12 @@ vaultwarden:
 #     ports:
 #       "ten-gigabitEthernet 1/0/9": {tagged: [management, personal], pvid: management}
 #       "two-gigabitEthernet 1/0/1": {untagged: [personal], pvid: personal, poe: true}
+#   zigbee-coordinator:
+#     kind: slzb                    # SMLIGHT SLZB-MR3U: roles/network-slzb/
+#     address: "192.0.2.140"        # its DHCP reservation; the job never moves it
+#     managed: false
+#     network: iot                  # networks: key; the address must lie in its cidr
+#     # firmware: v3.4.7            # pinned SLZB-OS release; defaults to the role's stable pin
+#     # zigbee_mode: coordinator    # radio 0: coordinator (default) or router
+#     thread: true                  # radio 1 runs the on-device OpenThread Border Router
+#     # http_port: 80               # the coordinator's web and API port

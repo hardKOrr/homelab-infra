@@ -1,7 +1,11 @@
 ---
 # Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning): Home Assistant's
-# guest and Zigbee USB contract. A coordinator uses a Proxmox USB resource mapping, never a
-# raw vendor:product pair; an empty mapping disables passthrough.
+# guest and Zigbee coordinator contract. A USB coordinator uses a Proxmox USB resource
+# mapping, never a raw vendor:product pair; an empty mapping disables passthrough. A network
+# coordinator is resolved by resolve-coordinator.yml and attaches no USB device.
+- name: Home Assistant | Resolve the coordinator
+  ansible.builtin.include_tasks: resolve-coordinator.yml
+
 - name: Home Assistant | Assert the native guest contract
   when: app_config.hosting.method == 'native'
   ansible.builtin.assert:

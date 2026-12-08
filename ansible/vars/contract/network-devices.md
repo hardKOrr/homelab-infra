@@ -6,7 +6,7 @@ Each entry describes one switch, access point or coordinator that the
 
 | Key | Required? | Default / notes |
 |---|---|---|
-| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch) or `omada` (TP-Link Omada switch) |
+| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch), `omada` (TP-Link Omada switch) or `slzb` (SMLIGHT Zigbee and Thread coordinator) |
 | `network_devices.<name>.address` | required | the device's IPv4 management address; the runner reaches it here |
 | `network_devices.<name>.managed` | optional, default `false` | only `true` lets the job read or change the device. Anything else leaves it untouched and withdraws the runner's firewall access to it |
 | `network_devices.<name>.ssh_port` | optional, default `22` | the port the runner logs in on; the managed firewall rule opens only this port to `address` |
@@ -60,3 +60,19 @@ owns. The standalone sections, all optional (a section left out is never read or
 
 VLANs a port or `management` uses are created when missing; other VLANs are never removed.
 The [role README](../../roles/network-omada/README.md) has the check, the guard and the save.
+
+## `kind: slzb`
+
+An SMLIGHT SLZB-MR3U Zigbee and Thread coordinator, driven over its HTTP API (`address`, and
+`http_port`, default `80`). It has no SSH login and no rollback: the optional web login is
+`username` and `password` in the Vaultwarden item. Its port and VLAN are the switch entry's.
+
+| Key | Required? | Matching |
+|---|---|---|
+| `network` | required | a `networks:` key (not `default`). The entry's `address` must lie in its cidr, the coordinator must report that address, and its ethernet addressing must be DHCP (the reservation is the DHCP server's); a difference is refused, never changed |
+| `firmware` | optional | the pinned SLZB-OS version, such as `v3.4.7`. Default: the stable release in the role's defaults. A different installed version is replaced with the pin |
+| `zigbee_mode` | optional, default `coordinator` | radio 0 (EFR32MG24): `coordinator` or `router` |
+| `thread` | optional, default `false` | `true` runs the on-device OpenThread Border Router on radio 1 (CC2674P10). `false` leaves that radio as it is |
+| `serial_port`, `otbr_port` | optional, `6638` and `8080` | the ports Home Assistant is pointed at ([Home Assistant role](../../roles/home-assistant/README.md)) |
+
+The [role README](../../roles/network-slzb/README.md) has the check and the apply order.
