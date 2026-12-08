@@ -1,1 +1,2 @@
-gate/proofs/network-prepare/test-network-prepare.py
+gate/proofs/vault-seed-import/test-import-seed-secrets.py
+gate/proofs/vault-seed-import/test-bootstrap-vault-seed.py

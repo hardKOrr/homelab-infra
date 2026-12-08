@@ -254,8 +254,9 @@ def test_script_rules():
              and not re.search(r'\b(die|info|warn)\b', line)]
     check("the seed file's content is never read into the script or printed", not risky,
           "\n".join(risky))
-    check("root cleanup after cutover includes seed.json",
-          '"$LAB_SEED_JSON" "$LAB_SSH_KEY"; do' in text)
+    # Since #1118, Import Seed Secrets imports a seed.json left in Vault mode instead.
+    check("root cleanup after cutover leaves seed.json to Import Seed Secrets",
+          '"$LAB_ETC/secrets.d/dns.env" "$LAB_SSH_KEY"; do' in text)
 
 
 def main():

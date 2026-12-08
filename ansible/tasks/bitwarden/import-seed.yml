@@ -1,5 +1,6 @@
 ---
-# Import the operator's pre-generated seed secrets into Vaultwarden during Cutover.
+# Import the operator's pre-generated seed secrets into Vaultwarden, during Cutover or,
+# on a lab already in Vault mode, through Import Seed Secrets.
 #
 # rundeck/bootstrap-rundeck.sh installs <config dir>/seed/secrets.json on the runner as
 # secrets.d/seed.json. Its shape is the runtime vault contract (scripts/vault-runtime.py),
@@ -24,6 +25,8 @@
 #
 # Inputs:
 #   seed_import_file      default /etc/homelab-infra/secrets.d/seed.json
+#   seed_import_job       the job a conflict message says to run again; default
+#                         Vaultwarden Cutover (Import Seed Secrets passes its own name)
 #   homelabinfra_config   and the config location, loaded by load-user-vars.yml
 
 - name: Seed import | Name the seed fields that are not secret
@@ -196,7 +199,8 @@
         msg: >-
           Vaultwarden already holds a different value than {{ _seed_stat.stat.path }} for:
           {{ _seed_conflicts | join('; ') }}. Nothing from the seed was written. Remove the
-          entry from the seed, or correct the stored item, then run Vaultwarden Cutover again.
+          entry from the seed, or correct the stored item, then run
+          {{ seed_import_job | default('Vaultwarden Cutover') }} again.
       when: _seed_conflicts | length > 0
 
     - name: Seed import | Write and read back each seed item
