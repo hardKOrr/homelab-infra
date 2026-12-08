@@ -94,8 +94,11 @@
 | `stacks.<name>.shared` | optional, default `false` | `true` means this stack host deliberately serves EVERY estate. See *Stack identity and estate isolation* below |
 
 `playbooks/maintenance/reconcile-firewall-base.yml` is the only operation that reconciles
-`firewall.base`. With the flag absent or false it is inert; ordinary app Deploy and Remove
-continue to manage only their `homelab-infra: <instance>` rules. When enabled, declared
+`firewall.base`. With the flag absent or false it reconciles no rule; ordinary app Deploy and Remove
+continue to manage only their `homelab-infra: <instance>` rules. Where `firewall.router` is declared it also
+reads the router's interface addresses with the `firewall-admin` key and fails, after the
+rules, naming each served network with no interface at its `gateway`; it changes no
+interface. When enabled, declared
 aliases are named `hli_<name>` and owned rules are described `homelab-infra: base <name>`.
 The runner must retain access to the firewall management API under the declared policy;
 when a private-deny rule covers its VLAN, include a narrow runner-to-firewall API pass

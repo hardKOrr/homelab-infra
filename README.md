@@ -137,6 +137,10 @@ workstation checkout whose `config/` links to the config directory:
 3. [`playbooks/network/devices.yml`](ansible/playbooks/network/devices.yml) with
    `bring_up=true` applies the switches; its header gives the command. It records their
    host keys in `seed/network-devices/known_hosts`.
+4. `HOMELABINFRA_VAULT_FILE=config/seed/secrets.json ansible-playbook
+   playbooks/network/router-config.yml` renders the router's `config.xml` from
+   `firewall.router` into `seed/router/conf/config.xml`; the
+   [OPNsense role README](ansible/roles/opnsense/README.md) gives the install-time import.
 
 The bootstrap script then adds those host keys to the runner's and stops on one that
 differs, and Cutover imports the logins, so the runner manages the same switches with the

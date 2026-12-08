@@ -1,8 +1,38 @@
 # OPNsense appliance
 
-[`opnsense.yml`](../../playbooks/apps/opnsense.yml) imports a checksum-pinned amd64 nano
-image. The instance declares its VMID, separate WAN/LAN bridges and bootstrap LAN address
-in [`opnsense.example.yml`](../../../config.example/apps/opnsense.example.yml).
+The role renders two things from one template, `templates/config.xml.j2`: the lab's router
+and the OPNsense VM app.
+
+## The lab's router
+
+The lab has one router, a physical OPNsense described by `firewall.router` in
+`config/infrastructure.yml`. On the workstation,
+[`router-config.yml`](../../playbooks/network/router-config.yml) renders its configuration
+through `tasks/router-config.yml` into `config/seed/router/conf/config.xml` (mode 0600). The
+file holds the router's API accounts and password hashes, so keep it off shared storage
+and delete the copy on the disk after the install:
+
+1. Format a USB disk with one FAT32 partition, on an MBR or GPT partition table.
+2. Create a `conf` directory on it and copy `config/seed/router/conf/config.xml` into it,
+   so the disk holds `/conf/config.xml`.
+3. Boot the router from the OPNsense 26.7 installer image with the disk attached. Log in
+   as `installer` (password `opnsense`) and choose **Import Config**, then select
+   the USB disk. The importer mounts its first partition and restores `/conf/config.xml`.
+4. Continue the install. The router boots with its WAN on `firewall.router.wan.interface`
+   by DHCP, each served network on `firewall.router.lan.interface` or a VLAN device over
+   it, Kea DHCPv4 serving each `dhcp.range`, Unbound as DNS, and the root password and
+   `firewall-admin`, `firewall` and `dns` API keys from the seed file.
+
+Reconcile Firewall Base Rules reports any served network the router lacks an interface
+for. Deploy OPNsense refuses `firewall.router.instance`.
+
+## The VM app
+
+[`opnsense.yml`](../../playbooks/apps/opnsense.yml) deploys an internal network behind
+the lab's router: its WAN takes DHCP from a lab network and its LAN is a bridge of its own.
+It imports a checksum-pinned amd64 nano image. The instance declares its VMID, separate
+WAN/LAN bridges and bootstrap LAN address in
+[`opnsense.example.yml`](../../../config.example/apps/opnsense.example.yml).
 The runner must reach that LAN address. The role never adopts the estate's external
 firewall, and an occupied VMID must match the instance name and both ownership tags.
 Existing disks and wiring are preserved; configuration drift fails before starting.
