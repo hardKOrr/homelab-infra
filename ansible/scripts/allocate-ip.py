@@ -14,6 +14,8 @@ Request keys:
     in_use      addresses already held, from the Proxmox inventory
     reserved    spans never allocated: an address, "a-b", or a CIDR
     gateway     optional — always reserved, whether or not it is listed
+    dhcp_range  optional — the network's own dhcp.range ("a-b"), which the router
+                hands out; never allocated, and a pin inside it is refused by name
     offset      pool-less fallback: skip this many addresses from the network address
     max_hosts   pool-less fallback: stop after this many addresses
 
@@ -80,6 +82,11 @@ def decide(request):
     reserved.append((network.broadcast_address, network.broadcast_address))
     if request.get("gateway"):
         reserved.append(parse_span(request["gateway"], "gateway"))
+    dhcp_span = (
+        parse_span(request["dhcp_range"], "dhcp range") if request.get("dhcp_range") else None
+    )
+    if dhcp_span:
+        reserved.append(dhcp_span)
 
     pool = request.get("pool") or None
     pool_name = (pool or {}).get("name")
@@ -120,6 +127,11 @@ def decide(request):
             raise AllocationError(
                 f"pinned address {address} is already held by a guest in the "
                 f"Proxmox inventory"
+            )
+        if dhcp_span and within(address, [dhcp_span]):
+            raise AllocationError(
+                f"pinned address {address} falls in the network's DHCP range "
+                f"{request['dhcp_range']}"
             )
         if within(address, reserved):
             raise AllocationError(f"pinned address {address} falls in a reserved span")

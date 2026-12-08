@@ -25,6 +25,8 @@
 #   homelabinfra_config.networks.<name>.{gateway,dns_servers,bridge,vlan,
 #     searchdomain,ip_offset,max_hosts,pools,reserved,default_pool}
 #                                              — optional; merged over networks.default
+#   homelabinfra_config.networks.<name>.dhcp.range — optional, the network's OWN entry only;
+#                                              never allocated
 #   groups['proxmox_clients'] hostvars          — existing IPs excluded from allocation
 #
 # Mutates (combine recursive):
@@ -71,10 +73,14 @@
   run_once: true
 
 # A named band INHERITS from `default`, which is what lets `shared` and an estate carry one
-# ip_offset each while the subnet, gateway, bridge and VLAN are declared once.
+# ip_offset each while the subnet, gateway, bridge and VLAN are declared once. `dhcp` is the
+# one key never inherited: a DHCP range belongs to the network whose entry declares it.
 - name: Build effective network config
   ansible.builtin.set_fact:
-    network_config: "{{ homelabinfra_config.networks.default | default({}) | combine(homelabinfra_config.networks[_network_selected], recursive=True) }}"
+    network_config: >-
+      {{ homelabinfra_config.networks.default | default({})
+         | dict2items | rejectattr('key', 'equalto', 'dhcp') | items2dict
+         | combine(homelabinfra_config.networks[_network_selected], recursive=True) }}
   run_once: true
 
 # Asserted on the MERGED config, and after the merge, deliberately. Demanding `cidr` on the
@@ -175,6 +181,7 @@
           {{ {
                'cidr': network_config.cidr,
                'gateway': network_config.gateway | default(''),
+               'dhcp_range': (network_config.dhcp | default({}, true)).range | default(''),
                'in_use': proxmox_client_ips | default([]),
                'reserved': network_config.reserved | default([]),
                'offset': network_config.ip_offset | default(1),
