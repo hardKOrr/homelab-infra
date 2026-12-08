@@ -13,6 +13,8 @@
 #   load_config_fact: output fact, defaults to app_config.
 #   load_config_map: accumulate configs by instance or app instead of setting
 #     individual facts.
+#   load_config_exists_map: optional fact name; accumulates {instance: whether its
+#     instance file exists} across calls.
 #   load_config_defaults_dir, load_config_config_dir: optional controller path overrides.
 #
 # Also returns _app_defaults, _instance_config and _load_config_instance_exists
@@ -54,3 +56,11 @@
                     _load_config_result.config}) }}
   when: load_config_map is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Record whether the instance file exists in the caller's map
+  ansible.builtin.set_fact:
+    "{{ load_config_exists_map }}": >-
+      {{ lookup('ansible.builtin.vars', load_config_exists_map, default={})
+         | combine({(load_config_instance | default(instance | default(''))):
+                    _load_config_result.instance_exists}) }}
+  when: load_config_exists_map is defined

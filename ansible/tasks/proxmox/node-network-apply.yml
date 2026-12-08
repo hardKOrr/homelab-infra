@@ -1,0 +1,119 @@
+---
+# Part of reconcile-node-network.yml: apply one node (_nn_node). Re-reads the node so the
+# plan is current, then, only when it has changes: saves /etc/network/interfaces, arms
+# homelab-infra-net-rollback.timer to restore that copy and run `ifreload -a` after
+# rollback_seconds, runs the plan's pvesh commands (the last one reloads the network) and
+# hands over to node-network-verify.yml, which cancels the timer. A failure after arming
+# leaves the timer armed, so the node returns to its saved configuration on its own.
+
+- name: Node networking | Start the node from a fresh read
+  ansible.builtin.set_fact:
+    _nn_baseline: null
+    _nn_verifying: false
+    _nn_armed: false
+
+- name: Node networking | Re-read the node before changing it
+  ansible.builtin.include_tasks: node-network-read.yml
+
+- name: Node networking | Refuse the node if anything changed since the plan
+  ansible.builtin.assert:
+    that: _nn_plan.refusals | length == 0
+    fail_msg: "{{ ([_nn_node ~ ' refused; it was not changed:'] + _nn_plan.refusals) | join('\n') }}"
+    quiet: true
+
+# The block's condition is re-evaluated by every task in it, and the verification read
+# replaces _nn_plan with a plan that has no changes, so it must not read _nn_plan.
+- name: Node networking | Decide whether this node has changes to apply
+  ansible.builtin.set_fact:
+    _nn_has_changes: "{{ _nn_plan.changed | bool }}"
+
+- name: Node networking | Report a node that already matches
+  ansible.builtin.debug:
+    msg: "{{ _nn_node }} matches its entry; nothing was changed."
+  when: not (_nn_plan.changed | bool)
+
+- name: Node networking | Change the node under the rollback timer
+  when: _nn_has_changes | bool
+  block:
+    - name: Node networking | Keep the node's network list for the drift check
+      ansible.builtin.set_fact:
+        _nn_baseline: "{{ _nn_interfaces }}"
+
+    - name: Node networking | Create the directory for the saved configuration
+      ansible.builtin.file:
+        path: /var/lib/homelab-infra/node-network
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      delegate_to: "{{ _nn_node }}"
+
+    - name: Node networking | Save the node's interfaces file
+      ansible.builtin.copy:
+        src: /etc/network/interfaces
+        dest: /var/lib/homelab-infra/node-network/interfaces.saved
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      delegate_to: "{{ _nn_node }}"
+
+    # A transient unit that failed earlier keeps its name until reset.
+    - name: Node networking | Clear a finished rollback unit
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - reset-failed
+          - homelab-infra-net-rollback.timer
+          - homelab-infra-net-rollback.service
+      delegate_to: "{{ _nn_node }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Node networking | Arm the rollback timer before any change
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit=homelab-infra-net-rollback
+          - --description=homelab-infra node networking rollback
+          - "--on-active={{ _nn_rollback_seconds }}s"
+          - --timer-property=AccuracySec=1s
+          - /bin/sh
+          - -c
+          - >-
+            cp /var/lib/homelab-infra/node-network/interfaces.saved /etc/network/interfaces
+            && rm -f /etc/network/interfaces.new && ifreload -a
+      delegate_to: "{{ _nn_node }}"
+      changed_when: true
+
+    - name: Node networking | Record that the timer is armed
+      ansible.builtin.set_fact:
+        _nn_armed: true
+
+    - name: Node networking | Report the changes being applied
+      ansible.builtin.debug:
+        msg: "{{ _nn_plan.differences }}"
+
+    - name: Node networking | Apply the declared bridges and reload the network
+      ansible.builtin.command:
+        argv: "{{ _nn_command }}"
+      loop: "{{ _nn_plan.commands }}"
+      loop_control:
+        loop_var: _nn_command
+        label: "{{ _nn_command[:4] | join(' ') }}"
+      delegate_to: "{{ _nn_node }}"
+      changed_when: true
+
+    - name: Node networking | Verify the node and cancel the rollback
+      ansible.builtin.include_tasks: node-network-verify.yml
+
+  rescue:
+    - name: Node networking | Report the failed node
+      ansible.builtin.fail:
+        msg: >-
+          Node networking failed on {{ _nn_node }}: {{ ansible_failed_result.msg
+          | default('see the failed task above') }}.
+          {{ ('homelab-infra-net-rollback.timer stays armed: within ' ~ _nn_rollback_seconds
+              ~ ' seconds of arming it restores the saved /etc/network/interfaces and runs'
+              ~ ' ifreload -a. No later node was changed.')
+             if _nn_armed | bool else 'The node was not changed.' }}

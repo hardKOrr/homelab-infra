@@ -14,6 +14,31 @@ Provisioning plays run on `localhost` and use Proxmox API modules. A task that r
 Proxmox node. Do not target all `proxmox_nodes` and use `run_once` to choose a node; facts
 set by that pattern belong to the selected inventory host rather than to `localhost`.
 
+## Node networking
+
+`playbooks/network/node-network.yml` runs `reconcile-node-network.yml` while
+`proxmox.node_network.enabled` is true (keys in `vars/contract/proxmox.md`). It reads
+every selected node with `pvesh get /nodes/<node>/network` and plans each one with
+`scripts/proxmox-node-network-plan.py` before changing any (`node-network-read.yml`). The
+plan creates or updates only the bridges a node's entry lists, through the Proxmox network
+API, so the rest of `/etc/network/interfaces` is left to Proxmox's own writer. It refuses,
+naming each case, when an entry lists its own VLANs, a port is missing, carries an address
+or belongs to another bridge or bond, the bridge carrying the node's management address
+(or the parent bridge of the VLAN interface carrying it, such as `vmbr0` for `vmbr0.10`)
+would change ports or drop that VLAN, `interfaces.new` holds pending changes, or
+`homelab-infra-net-rollback.timer` is still armed. The management bridge's VLAN-aware
+setting, VLAN list and MTU change like any other.
+
+Apply takes one node at a time (`node-network-apply.yml`, then `node-network-verify.yml`).
+It copies `/etc/network/interfaces` to
+`/var/lib/homelab-infra/node-network/interfaces.saved`, arms
+`homelab-infra-net-rollback.timer` to restore that copy and run `ifreload -a` after
+`rollback_seconds`, then applies and reloads. The timer is stopped only once the node
+reads back exactly as planned with no other interface changed, answers SSH and the API on
+its address, and the cluster is quorate; the next node starts after that. A failed check
+leaves the timer armed. `withhold_confirmation` (one node only) skips the stop, for a
+rollback drill.
+
 ## Datacenter and host firewall baseline
 
 `playbooks/maintenance/reconcile-proxmox-host-firewall.yml` manages the opt-in baseline

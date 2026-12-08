@@ -56,7 +56,12 @@ The script builds:
 - A Debian 13 Rundeck LXC with the pinned Ansible toolchain, checkout, project, and jobs.
 - A scoped Proxmox API user/token, guest SSH identity, encrypted Key Storage, and config.
 - Caddy and HTTPS Vaultwarden in temporary Seed mode, then the enrolled Vault platform.
-- Ntfy, Authentik, Uptime Kuma, Prometheus + Grafana, and PBS through **Bootstrap Platform**.
+- Through **Bootstrap Platform**, after Vaultwarden: Proxmox node networking, network
+  devices (apply, every managed device), the Proxmox host firewall and the OPNsense base
+  rules, in that order, each only when its config enables it and reported as skipped
+  otherwise; then Ntfy, Authentik, Uptime Kuma, Prometheus + Grafana, and PBS. Each
+  baseline is also its own job under **Manage / Network**. A failed network device stops
+  the run before Ntfy.
 
 Re-running converges without rotating credentials or overwriting saved answers. If the
 Vaultwarden name does not yet resolve to Caddy, create the record and rerun. The script
@@ -92,6 +97,33 @@ To run `lab-run` without Rundeck, run **Setup / Credentials / Vaultwarden Login 
 with an Ansible Vault password you keep. It stores the automation login in
 `config/vaultwarden.yml`, encrypted with that password; see
 [Running directly](ansible/README.md#running-directly).
+
+### From a config directory
+
+To rebuild from a prepared config instead of prompts, copy a directory holding
+`proxmox.yml`, `infrastructure.yml` and optionally `apps/*.yml` to the node and name it:
+
+```sh
+LAB_CONFIG_DIR=/root/lab-config bash /root/bootstrap-rundeck.sh
+```
+
+Every value the directory sets is kept. The script adds only what it leaves out and the
+node can discover or the script generates (node list, API user and token id, the
+platform SSH key, the runner's `apps/rundeck.yml`), and asks only for what is still
+missing. The runner's address comes from `apps/rundeck.yml` when it is there. A missing
+`proxmox.yml` or `infrastructure.yml` stops the script before the runner is built, and
+Config Doctor's findings stop it before Caddy. A runner that already has its config
+keeps it; `FORCE_CONFIG=1` replaces those two files and each supplied app file, and keeps
+every other file in `config/apps/`.
+
+`seed/secrets.json` in the directory, mode `0600`, carries pre-generated secrets in the
+runtime vault's shape: `network-devices.<name>`, `firewall-admin`, `firewall`, `dns` and
+`apps.<instance>.admin_password`. The script refuses a seed others can read, never prints
+it and never copies it into `config/`; it installs it on the runner for **Vaultwarden
+Cutover**, which writes each entry to its `homelab-infra/...` item, stops instead of
+overwriting a different stored value, reports entries config does not use yet, and
+deletes the runner's copy once every item reads back. A runner already in Vault mode
+refuses a seed file.
 
 ## Deploying an app
 

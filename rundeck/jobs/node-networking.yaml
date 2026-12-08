@@ -1,0 +1,61 @@
+# Node Networking — check or apply each Proxmox node's declared bridges from
+# proxmox.node_network in config/proxmox.yml. Rendered and imported by
+# rundeck/render-job.py; use Reimport Jobs rather than a raw import.
+#
+# `mode` defaults to `check`, which changes no node: applying must be somebody's choice.
+# Bootstrap Platform runs the same playbook in apply mode for every node. The rollback
+# timer and the management-bridge guard are in ansible/tasks/proxmox/README.md.
+
+- id: 459c6b50-29e7-55e7-ab38-0739fd0e1c48
+  uuid: 459c6b50-29e7-55e7-ab38-0739fd0e1c48
+  name: Node Networking
+  group: Manage/Network/Proxmox
+  description: |-
+    Check or apply one Proxmox node's bridges, or every node's, from
+    `proxmox.node_network` in config/proxmox.yml.
+
+    **check** (default) lists every difference between each node's declared bridges
+    (ports, VLAN-aware setting, VLAN list, MTU) and the node, and changes nothing.
+    **apply** changes one node at a time: it saves the node's network configuration, arms
+    a rollback timer, applies, and cancels the timer only after SSH, the Proxmox API and
+    cluster quorum answer. Without that, the node restores its saved configuration on its
+    own. Bridges, bonds and interfaces a node's entry does not declare are never changed.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  options:
+  - name: node
+    description: The node's name under `proxmox.node_network.nodes`, or `all`.
+    required: true
+    value: all
+  - name: mode
+    description: '**`check` (safe):** report differences only. **`apply`:** change each
+      selected node to match its entry.'
+    required: true
+    value: check
+    values: ['check', 'apply']
+    enforced: true
+  - name: withhold_confirmation
+    description: Rollback drill only, on one node. `true` applies and leaves the rollback
+      timer armed, so the node restores its saved network configuration.
+    required: true
+    value: 'false'
+    values: ['false', 'true']
+    enforced: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/network/node-network.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          : "${RD_OPTION_NODE:?node is required}"
+          : "${RD_OPTION_MODE:?mode is required}"
+
+          exec lab-run playbooks/network/node-network.yml \
+            --option node "$RD_OPTION_NODE" \
+            --option mode "$RD_OPTION_MODE" \
+            --option withhold_confirmation "${RD_OPTION_WITHHOLD_CONFIRMATION:-false}"

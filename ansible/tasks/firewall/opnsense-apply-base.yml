@@ -17,12 +17,12 @@
   block:
     - name: Firewall base | Add missing aliases
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/alias/addItem"
+        url: "{{ _fw_base_api }}/api/firewall/alias/addItem"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: "{{ {'alias': item} }}"
         status_code: 200
@@ -37,12 +37,12 @@
 
     - name: Firewall base | Update drifted aliases
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/alias/setItem/{{ item.uuid }}"
+        url: "{{ _fw_base_api }}/api/firewall/alias/setItem/{{ item.uuid }}"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: "{{ {'alias': item.payload} }}"
         status_code: 200
@@ -58,6 +58,9 @@
     - name: Firewall base | Reconcile owned filter rules
       ansible.builtin.include_tasks: opnsense-reconcile.yml
       vars:
+        fw_base: "{{ _fw_base_api }}"
+        fw_validate: "{{ _fw_base_tls }}"
+        fw_owner_prefix: "{{ _fw_base_prefix }}"
         fw_model: filter
         fw_desc_field: description
         fw_desired: "{{ _fw_base_filter_desired }}"
@@ -66,12 +69,12 @@
 
     - name: Firewall base | Delete replaced Green lab rules
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/delRule/{{ item.uuid }}"
+        url: "{{ _fw_base_api }}/api/firewall/filter/delRule/{{ item.uuid }}"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -86,12 +89,12 @@
 
     - name: Firewall base | Reload changed aliases
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/alias/reconfigure"
+        url: "{{ _fw_base_api }}/api/firewall/alias/reconfigure"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -105,12 +108,12 @@
 
     - name: Firewall base | Apply the OPNsense ruleset
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/apply"
+        url: "{{ _fw_base_api }}/api/firewall/filter/apply"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -121,12 +124,12 @@
 
     - name: Firewall base | Verify the management API answers after apply
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/searchRule"
+        url: "{{ _fw_base_api }}/api/firewall/filter/searchRule"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {current: 1, rowCount: 1, searchPhrase: "homelab-infra: base"}
         timeout: "{{ fw_base_api_timeout | default(30) | int }}"
@@ -150,6 +153,9 @@
     - name: Firewall base | Verify owned filter rules read back as rendered
       ansible.builtin.include_tasks: opnsense-reconcile.yml
       vars:
+        fw_base: "{{ _fw_base_api }}"
+        fw_validate: "{{ _fw_base_tls }}"
+        fw_owner_prefix: "{{ _fw_base_prefix }}"
         fw_model: filter
         fw_desc_field: description
         fw_desired: "{{ _fw_base_filter_desired }}"
@@ -164,12 +170,12 @@
 
     - name: Firewall base | Read back legacy rules after cleanup
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/searchRule"
+        url: "{{ _fw_base_api }}/api/firewall/filter/searchRule"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {current: 1, rowCount: 1000, searchPhrase: "Green lab: "}
         status_code: [200, 401, 403]
@@ -207,12 +213,12 @@
   rescue:
     - name: Firewall base | Check whether the management API still answers
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/searchRule"
+        url: "{{ _fw_base_api }}/api/firewall/filter/searchRule"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body:
           current: 1
@@ -240,12 +246,12 @@
     - name: Firewall base | Revert the pre-write config backup
       ansible.builtin.uri:
         url: >-
-          {{ fw_base }}/api/core/backup/revertBackup/{{ _fw_base_apply_backup_id }}
+          {{ _fw_base_api }}/api/core/backup/revertBackup/{{ _fw_base_apply_backup_id }}
         method: POST
         url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
         url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -268,12 +274,12 @@
 
     - name: Firewall base | Reload aliases from the restored backup
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/alias/reconfigure"
+        url: "{{ _fw_base_api }}/api/firewall/alias/reconfigure"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -285,12 +291,12 @@
 
     - name: Firewall base | Apply the restored OPNsense configuration
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/apply"
+        url: "{{ _fw_base_api }}/api/firewall/filter/apply"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {}
         status_code: 200
@@ -315,12 +321,12 @@
 
     - name: Firewall base | Verify the management API after restoring the backup
       ansible.builtin.uri:
-        url: "{{ fw_base }}/api/firewall/filter/searchRule"
+        url: "{{ _fw_base_api }}/api/firewall/filter/searchRule"
         method: POST
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
-        validate_certs: "{{ fw_validate | bool }}"
+        validate_certs: "{{ _fw_base_tls | bool }}"
         body_format: json
         body: {current: 1, rowCount: 1, searchPhrase: "homelab-infra: base"}
         timeout: "{{ fw_base_api_timeout | default(30) | int }}"

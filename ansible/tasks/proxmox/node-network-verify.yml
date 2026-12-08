@@ -1,0 +1,135 @@
+---
+# Part of reconcile-node-network.yml: after node-network-apply.yml changed one node
+# (_nn_node), confirm the node carries exactly the plan and nothing else changed, that it
+# still answers over SSH and the Proxmox API, and that the cluster is quorate; only then
+# cancel the rollback timer. Any failed check leaves the timer armed. With _nn_withhold
+# the timer is left armed after the checks, for a rollback drill.
+
+- name: Node networking | Wait for the network reload to finish
+  ansible.builtin.stat:
+    path: /etc/network/interfaces.new
+    get_checksum: false
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_reloaded
+  until: not _nn_reloaded.stat.exists
+  retries: 12
+  delay: 5
+
+- name: Node networking | Mark the read as verification
+  ansible.builtin.set_fact:
+    _nn_verifying: true
+
+- name: Node networking | Read the node back
+  ansible.builtin.include_tasks: node-network-read.yml
+
+- name: Node networking | Require the node to match its entry and nothing else to change
+  ansible.builtin.assert:
+    that:
+      - not (_nn_plan.changed | bool)
+      - _nn_plan.differences | length == 0
+      - _nn_plan.refusals | length == 0
+      - _nn_plan.drift | length == 0
+    fail_msg: >-
+      {{ _nn_node }} does not read back as planned:
+      {{ (_nn_plan.differences + _nn_plan.refusals + _nn_plan.drift) | join('; ') }}.
+    quiet: true
+
+- name: Node networking | Wait for SSH on the node's address
+  ansible.builtin.wait_for:
+    host: "{{ _nn_addresses[_nn_node] }}"
+    port: 22
+    timeout: 60
+
+- name: Node networking | Verify SSH access to the node
+  ansible.builtin.ping:
+  delegate_to: "{{ _nn_node }}"
+
+# An unauthenticated request is enough: 401 proves the API answers on the node's address,
+# and this check then needs no token (the playbook also runs without a vault).
+- name: Node networking | Verify the Proxmox API answers on the node's address
+  ansible.builtin.uri:
+    url: >-
+      https://{{ ('[' ~ _nn_addresses[_nn_node] ~ ']') if ':' in (_nn_addresses[_nn_node] | string)
+                  else _nn_addresses[_nn_node] }}:{{ homelabinfra_config.proxmox.api_port | default(8006) }}/api2/json/version
+    method: GET
+    validate_certs: "{{ homelabinfra_config.proxmox.validate_certs | default(false) | bool }}"
+    status_code: [200, 401]
+    return_content: false
+  register: _nn_api
+  until: _nn_api.status in [200, 401]
+  retries: 6
+  delay: 5
+
+- name: Node networking | Read cluster status on the node
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - /cluster/status
+      - --output-format
+      - json
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_cluster
+  changed_when: false
+
+# A node outside a cluster has no `cluster` entry and nothing to lose quorum with.
+- name: Node networking | Require a quorate cluster
+  ansible.builtin.assert:
+    that: >-
+      _nn_cluster_entry | length == 0
+      or (_nn_cluster_entry | first).quorate | default(0) | int == 1
+    fail_msg: The cluster does not report quorum after the change on {{ _nn_node }}.
+  vars:
+    _nn_cluster_entry: >-
+      {{ _nn_cluster.stdout | from_json | selectattr('type', 'defined')
+         | selectattr('type', 'equalto', 'cluster') | list }}
+
+- name: Node networking | Check that the rollback timer is still armed
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - --quiet
+      - homelab-infra-net-rollback.timer
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_timer_before_cancel
+  changed_when: false
+  failed_when: false
+
+- name: Node networking | Require the timer not to have fired
+  ansible.builtin.assert:
+    that: _nn_timer_before_cancel.rc == 0
+    fail_msg: >-
+      homelab-infra-net-rollback.timer is no longer armed on {{ _nn_node }}: the checks took
+      longer than rollback_seconds, so the node restored its saved configuration.
+
+- name: Node networking | Leave the rollback timer armed for the drill
+  ansible.builtin.debug:
+    msg: >-
+      withhold_confirmation is true: {{ _nn_node }} keeps homelab-infra-net-rollback.timer
+      armed and restores its saved configuration within {{ _nn_rollback_seconds }} seconds
+      of arming it.
+  when: _nn_withhold | bool
+
+- name: Node networking | Cancel the rollback timer
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - stop
+      - homelab-infra-net-rollback.timer
+  delegate_to: "{{ _nn_node }}"
+  changed_when: true
+  when: not (_nn_withhold | bool)
+
+- name: Node networking | Confirm the rollback timer is cancelled
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - --quiet
+      - homelab-infra-net-rollback.timer
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_timer_after_cancel
+  changed_when: false
+  failed_when: _nn_timer_after_cancel.rc == 0
+  when: not (_nn_withhold | bool)

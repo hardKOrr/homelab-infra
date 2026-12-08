@@ -1,0 +1,114 @@
+---
+# Check or apply proxmox.node_network on the selected Proxmox nodes. Every selected node is
+# read and planned (scripts/proxmox-node-network-plan.py) before any node changes, and any
+# refusal stops the run there. Apply then takes one node at a time through
+# node-network-apply.yml: save /etc/network/interfaces, arm the rollback timer,
+# apply, verify reach and quorum, cancel the timer, and only then start the next node.
+# Behavior is described in README.md (Node networking).
+#
+# Inputs:
+#   node_network_node      `all` or one key of proxmox.node_network.nodes
+#   node_network_mode      `check` (report only) or `apply`
+#   node_network_withhold  true leaves the rollback timer armed (a drill; one node only)
+
+- name: Node networking | Resolve the selection
+  ansible.builtin.set_fact:
+    _nn_config: "{{ homelabinfra_config.proxmox.node_network | default({}, true) }}"
+    _nn_mode: "{{ node_network_mode | default('check', true) | string }}"
+    _nn_selected: "{{ node_network_node | default('all', true) | string }}"
+    _nn_withhold: "{{ node_network_withhold | default(false) | bool }}"
+    _nn_plans: {}
+
+- name: Node networking | Assert the mode and the node
+  ansible.builtin.assert:
+    that:
+      - _nn_config is mapping
+      - (_nn_config.nodes | default({}, true)) is mapping
+      - _nn_mode in ['check', 'apply']
+      - _nn_selected == 'all' or _nn_selected in (_nn_config.nodes | default({}, true))
+    fail_msg: >-
+      mode must be check or apply, and node must be `all` or one of the nodes under
+      proxmox.node_network.nodes:
+      {{ ((_nn_config.nodes | default({}, true)).keys() | list | join(', '))
+         if (_nn_config.nodes | default({}, true)) is mapping else 'none' }}.
+      No node was read or changed.
+
+- name: Node networking | Assert a rollback drill names one node
+  ansible.builtin.assert:
+    that: not (_nn_withhold | bool) or _nn_selected != 'all'
+    fail_msg: >-
+      withhold_confirmation leaves a node's rollback timer armed, so the next node could
+      never start; name one node for a rollback drill. No node was read or changed.
+
+- name: Node networking | Assert the rollback time
+  ansible.builtin.assert:
+    that:
+      - (_nn_config.rollback_seconds | default(300) | string) is match('^[0-9]+$')
+      - _nn_config.rollback_seconds | default(300) | int >= 60
+    fail_msg: >-
+      proxmox.node_network.rollback_seconds must be a whole number of seconds, at least 60.
+      No node was read or changed.
+
+- name: Node networking | Resolve the nodes and their addresses
+  ansible.builtin.set_fact:
+    _nn_rollback_seconds: "{{ _nn_config.rollback_seconds | default(300) | int }}"
+    _nn_nodes: >-
+      {{ ((_nn_config.nodes | default({}, true)).keys() | list)
+         if _nn_selected == 'all' else [_nn_selected] }}
+    # The same addresses register-nodes.yml gives the delegation targets.
+    _nn_addresses: >-
+      {{ ({homelabinfra_config.proxmox.node: homelabinfra_config.proxmox.api_host}
+          if (homelabinfra_config.proxmox.node | default('', true))
+             and (homelabinfra_config.proxmox.api_host | default('', true))
+          else {})
+         | combine(homelabinfra_config.proxmox.nodes | default({}, true)) }}
+
+- name: Node networking | Assert every selected node has an address
+  ansible.builtin.assert:
+    that: _nn_nodes | reject('in', _nn_addresses.keys() | list) | list | length == 0
+    fail_msg: >-
+      These nodes have no address under proxmox.nodes:
+      {{ _nn_nodes | reject('in', _nn_addresses.keys() | list) | join(', ') }}.
+      No node was read or changed.
+
+- name: Node networking | Register the nodes for delegation
+  ansible.builtin.include_tasks: register-nodes.yml
+
+- name: Node networking | Read and plan each selected node before changing any
+  ansible.builtin.include_tasks: node-network-read.yml
+  loop: "{{ _nn_nodes }}"
+  loop_control:
+    loop_var: _nn_node
+    label: "{{ _nn_node }}"
+
+- name: Node networking | Report each node's differences
+  ansible.builtin.debug:
+    msg: >-
+      {{ [_nn_report.key ~ ': matches its entry']
+         if _nn_report.value.differences | length == 0
+         else _nn_report.value.differences }}
+  loop: "{{ _nn_plans | dict2items }}"
+  loop_control:
+    loop_var: _nn_report
+    label: "{{ _nn_report.key }}"
+
+- name: Node networking | Refuse before changing any node
+  ansible.builtin.assert:
+    that: _nn_refusals | length == 0
+    fail_msg: "{{ (['Refused; no node was changed:'] + _nn_refusals) | join('\n') }}"
+    quiet: true
+  vars:
+    _nn_refusals: "{{ _nn_plans.values() | map(attribute='refusals') | flatten }}"
+
+- name: Node networking | Report that check mode changed nothing
+  ansible.builtin.debug:
+    msg: check mode read {{ _nn_nodes | join(', ') }} and changed nothing.
+  when: _nn_mode == 'check'
+
+- name: Node networking | Apply one node at a time
+  ansible.builtin.include_tasks: node-network-apply.yml
+  loop: "{{ _nn_nodes }}"
+  loop_control:
+    loop_var: _nn_node
+    label: "{{ _nn_node }}"
+  when: _nn_mode == 'apply'

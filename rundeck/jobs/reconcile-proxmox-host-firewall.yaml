@@ -1,0 +1,33 @@
+# Reconcile Proxmox Host Firewall — apply the datacenter and node firewall baseline from
+# proxmox.firewall in config/proxmox.yml. Rendered and imported by rundeck/render-job.py;
+# use Reimport Jobs rather than a raw import.
+#
+# Bootstrap Platform runs the same playbook; this job reruns it on its own afterwards.
+# The baseline arms a rollback on each node before changing it (see
+# ansible/tasks/proxmox/reconcile-host-firewall-baseline.yml).
+
+- id: 7d779845-099d-572a-b108-6b7e5bb65969
+  uuid: 7d779845-099d-572a-b108-6b7e5bb65969
+  name: Reconcile Proxmox Host Firewall
+  group: Manage/Network/Firewall
+  description: |-
+    Make the Proxmox datacenter and node firewall match `proxmox.firewall` in
+    config/proxmox.yml.
+
+    Changes nothing while `proxmox.firewall.enabled` is not `true`. Each node arms a
+    rollback before it is changed and keeps the change only after the runner reaches it
+    again.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/maintenance/reconcile-proxmox-host-firewall.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          exec lab-run playbooks/maintenance/reconcile-proxmox-host-firewall.yml

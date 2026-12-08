@@ -12,6 +12,7 @@
 #   LAB_DOMAIN=lab.example.com VAULTWARDEN_OWNER_EMAIL=owner@example.com \
 #     CLOUDFLARE_API_TOKEN=... NONINTERACTIVE=1 ./bootstrap-rundeck.sh
 #   DEPLOY_VAULTWARDEN=0 ./bootstrap-rundeck.sh  # runner-only recovery
+#   LAB_CONFIG_DIR=/root/lab-config ./bootstrap-rundeck.sh  # build from a prepared config/
 #   Optional outbound mail: LAB_MAIL_PROVIDER=none (default) or smtp.
 #   smtp inputs: LAB_MAIL_HOST, LAB_MAIL_PORT=587, LAB_MAIL_ENCRYPTION=starttls,
 #   LAB_MAIL_FROM_ADDRESS, LAB_MAIL_FROM_NAME=Homelab, LAB_MAIL_USERNAME (From default).
@@ -27,8 +28,9 @@
 #   2. ENROLLMENT/CUTOVER — Vaultwarden Enrollment registers the owner and automation
 #      accounts with generated master passwords and stages the automation API key;
 #      Vaultwarden Cutover imports and verifies every seed secret, those passwords included.
-#   3. BOOTSTRAP PLATFORM — reconciles Caddy/Vaultwarden, then builds Ntfy, Authentik,
-#      Uptime Kuma, Prometheus + Grafana and PBS.
+#   3. BOOTSTRAP PLATFORM — reconciles Caddy/Vaultwarden, runs each baseline the config
+#      turns on (node networking, network devices, host firewall, OPNsense base rules),
+#      then builds Ntfy, Authentik, Uptime Kuma, Prometheus + Grafana and PBS.
 #
 # Layers 2 and 3 are ordinary Rundeck jobs. This script runs them through the Rundeck API
 # once Vaultwarden answers at its HTTPS name; otherwise run them from the UI, in order.
@@ -45,7 +47,8 @@
 #     captured in-process and written to Key Storage, never to a config file
 #   - A dedicated ed25519 keypair the platform connects to its guests with
 #   - config/proxmox.yml, config/infrastructure.yml and config/apps/rundeck.yml, authored
-#     from what this node can discover plus a handful of prompts
+#     from what this node can discover plus a handful of prompts — or, with LAB_CONFIG_DIR,
+#     copied from the operator's prepared config directory (see "Config directory" below)
 #   - The Rundeck project, every job in rundeck/jobs/, and staged Key Storage
 #
 # Idempotent throughout: re-running converges an existing container, never rotates a
@@ -86,13 +89,14 @@ CT_GW="${CT_GW:-}"
 # no management-only resolver from the PVE host. CT_DNS overrides LAB_NET_DNS;
 # otherwise use the runner gateway, which hosts DNS in the default setup.
 CT_DNS="${CT_DNS:-}"
-CT_BRIDGE="${CT_BRIDGE:-vmbr0}"
+# Defaulted (vmbr0) in Preflight, after LAB_CONFIG_DIR's apps/rundeck.yml may supply it.
+CT_BRIDGE="${CT_BRIDGE:-}"
 # VLAN tag for the runner's own interface, and the tag written into the authored
 # `networks.default`. 0 means untagged, which is every flat lab. A segmented lab puts the
 # runner on the SHARED network — the one that reaches every estate — because the runner is
 # lab-scoped: it drives Caddy, the vault, PBS and both estates' apps. See the network block
 # this script authors for how the shared and per-estate networks are declared.
-CT_VLAN="${CT_VLAN:-0}"
+CT_VLAN="${CT_VLAN:-}"
 # Sizing defaults apply only to creation. Existing guests are discovered below;
 # an override on a rerun must match reality (bootstrap never resizes the runner).
 CT_CORES="${CT_CORES:-}"
@@ -199,6 +203,15 @@ RD_HOST=""
 RD_URL=""
 RD_PROJECT="${RD_PROJECT:-homelab-infra}"
 RD_API="${RD_API:-58}"
+
+# A prepared config directory on THIS node: proxmox.yml, infrastructure.yml, optional
+# apps/*.yml, and optional seed/secrets.json (mode 0600) of pre-generated secrets. Empty
+# means the config is authored from prompts, as before. See "Config directory" below.
+LAB_CONFIG_DIR="${LAB_CONFIG_DIR:-}"
+LAB_CONFIG_DIR="${LAB_CONFIG_DIR%/}"
+SEED_FILE="${LAB_CONFIG_DIR:+$LAB_CONFIG_DIR/seed/secrets.json}"
+# The runner's copy, imported into Vaultwarden and deleted by Vaultwarden Cutover.
+LAB_SEED_JSON="$LAB_ETC/secrets.d/seed.json"
 
 # Set NONINTERACTIVE=1 to take every default and fail rather than prompt for anything
 # that has none. This is the scripted path; the interactive path stays humane.
@@ -471,12 +484,138 @@ stage_mail_credential() {
   info "staged private mail credential (0600 rundeck:rundeck)"
 }
 
+# ── Config directory ───────────────────────────────────────────────────────────
+# LAB_CONFIG_DIR names the operator's prepared config/ on this node. A value it sets is
+# kept; the bootstrap adds only what it leaves out and this node can discover or generate
+# (rundeck/config-intake.py), and asks only for what remains. Its seed/secrets.json is
+# installed on the runner for Vaultwarden Cutover and never copied into config/ or printed.
+
+# config_dir_preflight — refuse an incomplete directory or an exposed seed before the
+# runner exists. Unset LAB_CONFIG_DIR is the prompt path and passes.
+config_dir_preflight() {
+  [ -n "$LAB_CONFIG_DIR" ] || return 0
+  [ -d "$LAB_CONFIG_DIR" ] || die "LAB_CONFIG_DIR=$LAB_CONFIG_DIR is not a directory"
+  local file missing=()
+  for file in proxmox.yml infrastructure.yml; do
+    [ -f "$LAB_CONFIG_DIR/$file" ] || missing+=("$LAB_CONFIG_DIR/$file")
+  done
+  [ "${#missing[@]}" -eq 0 ] \
+    || die "the config directory is missing ${missing[*]}; nothing has been created"
+  if [ -e "$SEED_FILE" ]; then
+    [ -f "$SEED_FILE" ] || die "$SEED_FILE is not a regular file; nothing has been created"
+    local mode
+    mode="$(stat -L -c '%a' "$SEED_FILE")"
+    [ $(( 8#$mode & 8#077 )) -eq 0 ] \
+      || die "$SEED_FILE is open to users other than its owner (mode $mode); run chmod 600 on it. Nothing has been created"
+  fi
+  info "config directory $LAB_CONFIG_DIR: proxmox.yml, infrastructure.yml$([ -e "$SEED_FILE" ] && printf ', seed/secrets.json')"
+}
+
+# config_dir_runner_defaults — the runner's own address and placement from the supplied
+# apps/rundeck.yml, for each CT_* the environment leaves unset, so its prompt is skipped.
+# Reading YAML here needs python3 with PyYAML on the node; without it the prompts stay.
+config_dir_runner_defaults() {
+  [ -n "$LAB_CONFIG_DIR" ] && [ -f "$LAB_CONFIG_DIR/apps/rundeck.yml" ] || return 0
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+    warn "this node has no python3 PyYAML to read $LAB_CONFIG_DIR/apps/rundeck.yml; the runner's address is asked instead"
+    return 0
+  fi
+  local key value
+  while IFS='=' read -r key value; do
+    [ -n "$value" ] && [ -z "${!key:-}" ] || continue
+    printf -v "$key" '%s' "$value"
+    info "$key = $value (from apps/rundeck.yml)"
+  done < <(python3 - "$LAB_CONFIG_DIR/apps/rundeck.yml" <<'PY'
+import sys, yaml
+data = yaml.safe_load(open(sys.argv[1])) or {}
+guest = data.get("proxmox") if isinstance(data, dict) else None
+guest = guest if isinstance(guest, dict) else {}
+for key, var in (("hostname", "CT_HOSTNAME"), ("ip", "CT_IP"), ("gateway", "CT_GW"),
+                 ("storage", "CT_STORAGE"), ("bridge", "CT_BRIDGE"), ("vlan", "CT_VLAN")):
+    value = guest.get(key)
+    if value is not None and "\n" not in str(value):
+        print(f"{var}={value}")
+PY
+)
+}
+
+# pve_node_pairs — "<node> <address>" for every cluster member.
+pve_node_pairs() {
+  pvesh get /cluster/status --output-format json 2>/dev/null \
+    | tr '{' '\n' \
+    | sed -n 's/.*"ip":"\([^"]*\)".*"name":"\([^"]*\)".*/\2 \1/p'
+}
+
+# seed_has <key> — whether the seed file carries a non-empty <key> entry. The file goes
+# through stdin to the runner's python; only the exit status comes back.
+seed_has() {
+  [ -n "$SEED_FILE" ] && [ -f "$SEED_FILE" ] || return 1
+  in_ct "$VENV_DIR/bin/python3" -c 'import json, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(data, dict) and data.get(sys.argv[1]) else 1)' "$1" < "$SEED_FILE"
+}
+
+# intake_config_dir — copy LAB_CONFIG_DIR into the runner's config/ through
+# rundeck/config-intake.py, asking only for the keys it leaves out that nothing discovers.
+intake_config_dir() {
+  local stage=/root/.homelab-config-intake file node addr args=() line
+  in_ct rm -rf "$stage"
+  in_ct install -d -m 0700 "$stage" "$stage/apps"
+  push_file "$LAB_CONFIG_DIR/proxmox.yml" "$stage/proxmox.yml" 0600
+  push_file "$LAB_CONFIG_DIR/infrastructure.yml" "$stage/infrastructure.yml" 0600
+  for file in "$LAB_CONFIG_DIR"/apps/*.yml; do
+    [ -f "$file" ] && push_file "$file" "$stage/apps/${file##*/}" 0600
+  done
+  intake() { in_ct "$VENV_DIR/bin/python3" "$REPO_DIR/rundeck/config-intake.py" "$@"; }
+
+  if [ -z "$(intake get "$stage/infrastructure.yml" domain)" ]; then
+    ask LAB_DOMAIN "Lab domain (apps are published as <app>.<domain>)" ""
+    args+=(--set "infrastructure.yml:domain=$LAB_DOMAIN")
+  fi
+  if [ -z "$(intake get "$stage/infrastructure.yml" vaultwarden.owner_email)" ]; then
+    ask VAULTWARDEN_OWNER_EMAIL "First Vaultwarden owner email" ""
+    args+=(--set "infrastructure.yml:vaultwarden.owner_email=$VAULTWARDEN_OWNER_EMAIL")
+  fi
+
+  LAB_SSH_PUBKEY="$(in_ct cat "${LAB_SSH_KEY}.pub" 2>/dev/null || true)"
+  [ -n "$LAB_SSH_PUBKEY" ] || die "the platform SSH key was not generated at ${LAB_SSH_KEY}.pub"
+  args+=(--set "proxmox.yml:proxmox.api_host=$PVE_API_HOST"
+         --set "proxmox.yml:proxmox.node=$PVE_NODE"
+         --set "proxmox.yml:proxmox.api_user=$PVE_USER"
+         --set "proxmox.yml:proxmox.api_token_id=$PVE_TOKEN_NAME"
+         --set "proxmox.yml:proxmox.storage=$CT_STORAGE"
+         --set "proxmox.yml:proxmox.lxc.ostemplate=${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE}"
+         --set "proxmox.yml:ansible.ssh_public_key=$LAB_SSH_PUBKEY")
+  local nodes=0 report
+  while read -r node addr; do
+    [ -n "$node" ] || continue
+    args+=(--set "proxmox.yml:proxmox.nodes.$node=$addr")
+    nodes=$((nodes + 1))
+  done < <(pve_node_pairs)
+  [ "$nodes" -gt 0 ] || args+=(--set "proxmox.yml:proxmox.nodes.$PVE_NODE=$PVE_API_HOST")
+  [ "${FORCE_CONFIG:-0}" != "1" ] || args+=(--force)
+
+  report="$(intake apply --source "$stage" --dest "$REPO_DIR/config" "${args[@]}")" \
+    || die "the config directory could not be taken into config/ (the reason is above)"
+  while IFS= read -r line; do info "$line"; done <<<"$report"
+  in_ct sh -c 'cd "$1" && chown rundeck:rundeck proxmox.yml infrastructure.yml && for f in "$2"/apps/*.yml; do [ -f "$f" ] && chown rundeck:rundeck "apps/${f##*/}"; done; true' \
+    _ "$REPO_DIR/config" "$stage"
+  in_ct rm -rf "$stage"
+}
+
 # ── Preflight ──────────────────────────────────────────────────────────────────
 log "Preflight"
 [ "$(id -u)" -eq 0 ] || die "must run as root on a Proxmox node"
 command -v pct >/dev/null    || die "pct not found — run this on a Proxmox node, not inside a container"
 command -v pveam >/dev/null  || die "pveam not found"
 command -v pveum >/dev/null  || die "pveum not found"
+config_dir_preflight
+config_dir_runner_defaults
+CT_BRIDGE="${CT_BRIDGE:-vmbr0}"
+CT_VLAN="${CT_VLAN:-0}"
 
 # ── Node package repositories ──────────────────────────────────────────────────
 # Before anything else, so a fresh node can update at all. Idempotent: every change is
@@ -1458,9 +1597,18 @@ log "Author config/"
 CONFIG_PROXMOX="$REPO_DIR/config/proxmox.yml"
 CONFIG_INFRA="$REPO_DIR/config/infrastructure.yml"
 
+# An existing runner config wins over LAB_CONFIG_DIR unless FORCE_CONFIG=1, so a rerun
+# never silently replaces what the lab is running on.
 if ct_file_exists "$CONFIG_PROXMOX" && ct_file_exists "$CONFIG_INFRA" && [ "${FORCE_CONFIG:-0}" != "1" ]; then
   info "config/proxmox.yml and config/infrastructure.yml already exist — leaving them alone"
-  info "re-author them with FORCE_CONFIG=1"
+  if [ -n "$LAB_CONFIG_DIR" ]; then
+    info "nothing was copied from $LAB_CONFIG_DIR; FORCE_CONFIG=1 replaces them from it"
+  else
+    info "re-author them with FORCE_CONFIG=1"
+  fi
+elif [ -n "$LAB_CONFIG_DIR" ]; then
+  info "taking config/ from $LAB_CONFIG_DIR; supplied values are kept"
+  intake_config_dir
 else
   # Default the lab's guest network to the container's own network. In the overwhelmingly
   # common single-subnet homelab that is simply correct, and where it is not, the prompt
@@ -1571,9 +1719,7 @@ else
   # Every cluster node's address, as YAML lines ready to nest under `nodes:`. A single-node
   # install still reports itself here, so there is no special case. If the query fails,
   # fall back to this node alone — register-nodes.yml also falls back to api_host.
-  PVE_NODE_MAP="$(pvesh get /cluster/status --output-format json 2>/dev/null \
-    | tr '{' '\n' \
-    | sed -n 's/.*"ip":"\([^"]*\)".*"name":"\([^"]*\)".*/    \2: "\1"/p')"
+  PVE_NODE_MAP="$(pve_node_pairs | sed -n 's/^\([^ ]*\) \(.*\)$/    \1: "\2"/p')"
   if [ -z "$PVE_NODE_MAP" ]; then
     PVE_NODE_MAP="    ${PVE_NODE}: \"${PVE_API_HOST}\""
     warn "could not read /cluster/status — recording only this node in proxmox.nodes"
@@ -1793,6 +1939,17 @@ EOF
   info "wrote config/proxmox.yml and config/infrastructure.yml"
 fi
 
+# Every guest is created with config's ansible.ssh_public_key and lab-run connects with
+# $LAB_SSH_KEY, so the two must be one identity before anything is deployed. A supplied
+# config keeps its key; a different runner key means the retained private key was not
+# given to this rebuild.
+LAB_SSH_PUBKEY="$(in_ct cat "${LAB_SSH_KEY}.pub" 2>/dev/null || true)"
+[ -n "$LAB_SSH_PUBKEY" ] || die "the platform SSH key was not generated at ${LAB_SSH_KEY}.pub"
+if ! in_ct "$VENV_DIR/bin/python3" "$REPO_DIR/rundeck/config-intake.py" same-key \
+     "$CONFIG_PROXMOX" "$LAB_SSH_PUBKEY"; then
+  die "config/proxmox.yml's ansible.ssh_public_key is not the runner's platform key (${LAB_SSH_KEY}.pub), so guests would refuse the runner. Nothing has been deployed and the configured key was kept. The runner keeps the key it already holds, so either destroy runner container $VMID and re-run with PLATFORM_SSH_KEY_FILE=<the retained private key for that public key>, which a new runner adopts, or remove ansible.ssh_public_key${LAB_CONFIG_DIR:+ from $LAB_CONFIG_DIR/proxmox.yml} and re-run with FORCE_CONFIG=1 to use the new key."
+fi
+
 # Resolve the enrollment metadata on both fresh and converged runs. These values are
 # identifiers, not credentials. The master passwords are generated later, in the Seed
 # phase, and recorded in $CRED_FILE; see "Vaultwarden master passwords" below.
@@ -1831,11 +1988,16 @@ fi
 # The same for the DNS record-wiring credential: the authored provider choice survives a
 # rerun, the Seed file may not, and the FIRST app deploy asserts the credential.
 LAB_DNS="${LAB_DNS:-$(in_ct "$VENV_DIR/bin/python3" -c 'import sys,yaml; print(((yaml.safe_load(open(sys.argv[1])) or {}).get("dns") or {}).get("provider", "none"))' "$CONFIG_INFRA")}"
+# A seed file carrying `dns` supplies it instead: lab-run reads seed.json in Seed mode.
 if [ "$LAB_DNS" != "none" ] \
    && ! ct_file_exists "$LAB_ETC/state/vault-mode" \
    && ! ct_file_exists "$LAB_DNS_ENV" \
    && [ -z "${LAB_DNS_API_KEY:-}" ]; then
-  ask_dns_credential
+  if seed_has dns; then
+    info "the DNS provider credential comes from $SEED_FILE"
+  else
+    ask_dns_credential
+  fi
 fi
 
 # ── Describe the runner as an instance ─────────────────────────────────────────
@@ -2383,6 +2545,18 @@ fi
 
 stage_mail_credential
 
+# The operator's seed of pre-generated secrets. Vaultwarden Cutover imports it and deletes
+# it; Cutover never runs again on a lab in Vault mode, so a seed offered to one is refused
+# rather than left on disk unimported. Only paths are printed, never its content.
+if [ -n "$SEED_FILE" ] && [ -f "$SEED_FILE" ]; then
+  if ct_file_exists "$LAB_ETC/state/cutover-complete"; then
+    die "$SEED_FILE was given, but this runner is already in Vault mode and Vaultwarden Cutover does not run again. Move the file out of the config directory and re-run; nothing was installed."
+  fi
+  push_file "$SEED_FILE" "$LAB_SEED_JSON" 0600
+  in_ct chown rundeck:rundeck "$LAB_SEED_JSON"
+  info "installed $SEED_FILE as $LAB_SEED_JSON (0600 rundeck:rundeck) for Vaultwarden Cutover"
+fi
+
 # ── Record the runner in the service registry ──────────────────────────────────
 # So playbooks and Lab Status can name the host they are running on.
 log "Register the runner"
@@ -2448,15 +2622,19 @@ to mint a token the runner can use."
 
   [ "$LAB_REVERSE_PROXY" = "caddy" ] || die "first-owner enrollment requires Caddy HTTPS; infrastructure.reverse_proxy.provider is '$LAB_REVERSE_PROXY'"
 
+
   # Carry the secret on stdin, then expose it only in the child process environment.
   # pct/sudo command arguments and the Ansible extra-vars list remain non-secret.
+  # LAB_DOCTOR=1: lab-run validates the assembled config/ with Config Doctor before
+  # Ansible starts, prints every finding by file and key path, and stops there, so an
+  # incomplete config directory fails before any guest is built.
   printf '%s\n' "${CLOUDFLARE_API_TOKEN:-}" | in_ct sudo -u rundeck env \
     HOME=/var/lib/rundeck LAB_SEED_MODE=1 LAB_DOCTOR=1 \
     ANSIBLE_PRIVATE_KEY_FILE="$LAB_SSH_KEY" bash -c '
       IFS= read -r CLOUDFLARE_API_TOKEN
       export CLOUDFLARE_API_TOKEN
       exec /usr/local/bin/lab-run playbooks/apps/caddy.yml -e instance=caddy
-    '
+    ' || die "Caddy was not deployed. When Config Doctor's findings are printed above, fix them${LAB_CONFIG_DIR:+ in $LAB_CONFIG_DIR and re-run with FORCE_CONFIG=1}; otherwise the deploy's own error is above."
 
   # The address every lab hostname has to resolve to. Read back from the registry key
   # the deploy just wrote, so the guidance below names a real IP rather than a shape.
@@ -2568,7 +2746,7 @@ if [ "$DEPLOY_VAULTWARDEN" = "1" ] && ct_file_exists "$LAB_ETC/state/vault-mode"
   # both cleanup lists, so their completion marker did not prove that file was gone.
   for f in "$LAB_ETC/secrets.d/proxmox.env" "$LAB_ETC/secrets.env" \
            "$LAB_ETC/secrets.d/vaultwarden.env" "$LAB_ETC/secrets.d/vaultwarden-accounts.json" \
-           "$LAB_ETC/secrets.d/dns.env" "$LAB_SSH_KEY"; do
+           "$LAB_ETC/secrets.d/dns.env" "$LAB_SEED_JSON" "$LAB_SSH_KEY"; do
     if ct_file_exists "$f"; then
       in_ct rm -f "$f"
       info "removed leftover seed file $f"
