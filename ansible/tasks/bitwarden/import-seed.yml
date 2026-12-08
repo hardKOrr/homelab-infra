@@ -1,0 +1,257 @@
+---
+# Import the operator's pre-generated seed secrets into Vaultwarden during Cutover.
+#
+# rundeck/bootstrap-rundeck.sh installs <config dir>/seed/secrets.json on the runner as
+# secrets.d/seed.json. Its shape is the runtime vault contract (scripts/vault-runtime.py),
+# keyed by the same service names, so each entry lands in the item that contract reads:
+#
+#   network-devices.<name>   homelab-infra/network-devices/<name>
+#                            username, ssh_private_key, ssh_public_key, backup_password
+#   firewall-admin           homelab-infra/firewall-admin   api_key, api_secret
+#   firewall                 homelab-infra/firewall         api_key, api_secret
+#   dns                      homelab-infra/dns              api_key, api_secret
+#   apps.<instance>          homelab-infra/apps/<instance>  admin_password
+#
+# Every rule for the seed lives here:
+#   - an unknown key or field, or an empty value, stops the import before any write;
+#   - a field an existing item already holds with a different value stops the import
+#     before any write and names the item and field (a matching value is left alone);
+#   - fields the seed does not name are kept on an existing item (vault_item_merge);
+#   - an entry config does not use yet is still imported and reported as unused;
+#   - once every item has passed upsert-item.yml's exact readback, the seed is deleted.
+# No task prints a value: the file is read under no_log and every value is registered
+# for masking before anything else touches it.
+#
+# Inputs:
+#   seed_import_file      default /etc/homelab-infra/secrets.d/seed.json
+#   seed_import_apps_dir  the config/apps/ directory (required)
+#   homelabinfra_config   loaded by load-user-vars.yml
+
+- name: Seed import | Name the seed fields that are not secret
+  ansible.builtin.set_fact:
+    _seed_public_fields: [username, ssh_public_key]
+
+- name: Seed import | Look for the seed file
+  ansible.builtin.stat:
+    path: "{{ seed_import_file | default('/etc/homelab-infra/secrets.d/seed.json') }}"
+  register: _seed_stat
+
+- name: Seed import | Import the seed file
+  when: _seed_stat.stat.exists
+  block:
+    - name: Seed import | Read the seed file
+      ansible.builtin.slurp:
+        src: "{{ _seed_stat.stat.path }}"
+      register: _seed_raw
+      no_log: true  # unmaskable: a whole-file slurp; its base64 encodes every seed secret
+
+    # A JSON error would quote the document, so the parse result is checked below instead.
+    - name: Seed import | Parse the seed file
+      ansible.builtin.set_fact:
+        _seed: "{{ _seed_raw.content | b64decode | from_json }}"
+      ignore_errors: true
+      register: _seed_parse
+      no_log: true  # registered after: the first plain read of the seed values; the next task registers them
+
+    - name: Seed import | Stop on a seed file that is not JSON
+      ansible.builtin.fail:
+        msg: "{{ _seed_stat.stat.path }} is not valid JSON; nothing was imported."
+      when: _seed_parse.failed | default(false) or _seed is not defined
+
+    # username and ssh_public_key are identifiers, not secrets: masking a device's login
+    # name would hide it, and every item name it appears in, from all later output.
+    - name: Seed import | Register the seed values for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {%- set out = [] -%}
+          {%- for value in (_seed.values() if _seed is mapping else []) if value is mapping -%}
+          {%- for name, entry in value.items() -%}
+          {%- if entry is mapping -%}
+          {%- for field, secret in entry.items() if field not in _seed_public_fields -%}
+          {%- set _ = out.append(secret) -%}
+          {%- endfor -%}
+          {%- elif name not in _seed_public_fields -%}
+          {%- set _ = out.append(entry) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    # Names only: the problems list holds key paths, never a value.
+    - name: Seed import | Check the seed's shape
+      ansible.builtin.set_fact:
+        _seed_problems: >-
+          {%- set out = [] -%}
+          {%- set groups = {'network-devices': ['username', 'ssh_private_key', 'ssh_public_key', 'backup_password'],
+                            'apps': ['admin_password']} -%}
+          {%- set singles = {'firewall-admin': ['api_key', 'api_secret'],
+                             'firewall': ['api_key', 'api_secret'],
+                             'dns': ['api_key', 'api_secret']} -%}
+          {%- if _seed is not mapping -%}
+          {%- set _ = out.append('the top level is not a mapping') -%}
+          {%- else -%}
+          {%- for key, value in _seed.items() -%}
+          {%- if key in groups -%}
+          {%- if value is not mapping -%}
+          {%- set _ = out.append(key ~ ' is not a mapping') -%}
+          {%- else -%}
+          {%- for name, fields in value.items() -%}
+          {%- if name is not match('^[A-Za-z0-9_.-]+$') -%}
+          {%- set _ = out.append(key ~ '.' ~ name ~ ' is not a valid name') -%}
+          {%- elif fields is not mapping or fields | length == 0 -%}
+          {%- set _ = out.append(key ~ '.' ~ name ~ ' is not a non-empty mapping') -%}
+          {%- else -%}
+          {%- for field, secret in fields.items() -%}
+          {%- if field not in groups[key] -%}
+          {%- set _ = out.append(key ~ '.' ~ name ~ '.' ~ field ~ ' is not a field of ' ~ key ~ ' (' ~ groups[key] | join(', ') ~ ')') -%}
+          {%- elif secret is not string or secret | length == 0 -%}
+          {%- set _ = out.append(key ~ '.' ~ name ~ '.' ~ field ~ ' is not a non-empty string') -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {%- elif key in singles -%}
+          {%- if value is not mapping or value | length == 0 -%}
+          {%- set _ = out.append(key ~ ' is not a non-empty mapping') -%}
+          {%- else -%}
+          {%- for field, secret in value.items() -%}
+          {%- if field not in singles[key] -%}
+          {%- set _ = out.append(key ~ '.' ~ field ~ ' is not a field of ' ~ key ~ ' (' ~ singles[key] | join(', ') ~ ')') -%}
+          {%- elif secret is not string or secret | length == 0 -%}
+          {%- set _ = out.append(key ~ '.' ~ field ~ ' is not a non-empty string') -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {%- else -%}
+          {%- set _ = out.append(key ~ ' is not a seed key (' ~ (groups.keys() | list + singles.keys() | list) | join(', ') ~ ')') -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {{ out }}
+
+    - name: Seed import | Stop on a malformed seed
+      ansible.builtin.fail:
+        msg: >-
+          {{ _seed_stat.stat.path }} cannot be imported, so nothing was written:
+          {{ _seed_problems | join('; ') }}.
+      when: _seed_problems | length > 0
+
+    - name: Seed import | Plan the Vaultwarden items
+      ansible.builtin.set_fact:
+        _seed_items: >-
+          {%- set out = [] -%}
+          {%- for group in ['network-devices', 'apps'] -%}
+          {%- for name, fields in (_seed[group] | default({})).items() -%}
+          {%- set _ = out.append({'name': 'homelab-infra/' ~ group ~ '/' ~ name, 'fields': fields}) -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {%- for service in ['firewall-admin', 'firewall', 'dns'] if service in _seed -%}
+          {%- set _ = out.append({'name': 'homelab-infra/' ~ service, 'fields': _seed[service]}) -%}
+          {%- endfor -%}
+          {{ out }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Seed import | Verify the execution session
+      ansible.builtin.include_tasks: authenticate.yml
+
+    - name: Seed import | Read the items the seed would write
+      ansible.builtin.command:
+        argv: [bw, list, items, --search, homelab-infra/]
+      register: _seed_existing_raw
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true  # registered after: the first read of the stored items; the next task registers their hidden values
+
+    - name: Seed import | Register the stored items' hidden values for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _seed_existing_raw.stdout | from_json | map(attribute='fields', default=[])
+             | flatten(levels=1) | selectattr('type', 'equalto', 1)
+             | map(attribute='value') | list }}
+
+    # Names only. A matching value is not a conflict, so a rerun after a partial cutover
+    # converges; a different one is never overwritten from the seed.
+    - name: Seed import | Find fields an existing item holds with a different value
+      ansible.builtin.set_fact:
+        _seed_conflicts: >-
+          {%- set out = [] -%}
+          {%- set stored = _seed_existing_raw.stdout | from_json -%}
+          {%- for planned in _seed_items -%}
+          {%- for existing in stored | selectattr('name', 'equalto', planned.name) -%}
+          {%- for field in existing.fields | default([], true) -%}
+          {%- if field.name in planned.fields
+                 and (field.value | default('', true) | string) != (planned.fields[field.name] | string) -%}
+          {%- set _ = out.append(planned.name ~ ' field ' ~ field.name) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out | unique | list }}
+
+    - name: Seed import | Stop before overwriting a stored value
+      ansible.builtin.fail:
+        msg: >-
+          Vaultwarden already holds a different value than {{ _seed_stat.stat.path }} for:
+          {{ _seed_conflicts | join('; ') }}. Nothing from the seed was written. Remove the
+          entry from the seed, or correct the stored item, then run Vaultwarden Cutover again.
+      when: _seed_conflicts | length > 0
+
+    - name: Seed import | Write and read back each seed item
+      ansible.builtin.include_tasks: upsert-item.yml
+      vars:
+        vault_item_name: "{{ _seed_item.name }}"
+        vault_item_fields: "{{ _seed_item.fields }}"
+        vault_item_secret_fields: >-
+          {{ _seed_item.fields.keys() | reject('in', _seed_public_fields) | list }}
+        vault_item_merge: true
+      loop: "{{ _seed_items }}"
+      loop_control:
+        loop_var: _seed_item
+        label: "{{ _seed_item.name }}"
+
+    - name: Seed import | Find seed entries config does not use yet
+      ansible.builtin.set_fact:
+        _seed_unused: >-
+          {%- set infra = homelabinfra_config.infrastructure | default({}) -%}
+          {%- set opnsense = (infra.firewall | default({}, true)).provider | default('none') == 'opnsense' -%}
+          {%- set dns_provider = (infra.dns | default({}, true)).provider | default('none', true) -%}
+          {%- set devices = infra.network_devices | default({}, true) -%}
+          {%- set app_files = query('ansible.builtin.fileglob', seed_import_apps_dir ~ '/*.yml')
+                              | map('basename') | map('regex_replace', '\.yml$', '') | list -%}
+          {%- set out = [] -%}
+          {%- for name in (_seed['network-devices'] | default({})).keys() if name not in devices -%}
+          {%- set _ = out.append('network-devices.' ~ name ~ ' (no network_devices.' ~ name ~ ')') -%}
+          {%- endfor -%}
+          {%- for service in ['firewall-admin', 'firewall'] if service in _seed and not opnsense -%}
+          {%- set _ = out.append(service ~ ' (firewall.provider is not opnsense)') -%}
+          {%- endfor -%}
+          {%- if 'dns' in _seed and not opnsense and dns_provider == 'none' -%}
+          {%- set _ = out.append('dns (firewall.provider is not opnsense and dns.provider is none)') -%}
+          {%- endif -%}
+          {%- for name in (_seed['apps'] | default({})).keys() if name not in app_files -%}
+          {%- set _ = out.append('apps.' ~ name ~ ' (no config/apps/' ~ name ~ '.yml)') -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Seed import | Report seed entries imported but not used by config
+      ansible.builtin.debug:
+        msg: >-
+          Imported, but unused by the current config:
+          {{ _seed_unused | join('; ') if _seed_unused else 'none' }}.
+
+    # Every item above passed exact readback, so the vault holds each seed value.
+    - name: Seed import | Delete the seed file
+      ansible.builtin.file:
+        path: "{{ _seed_stat.stat.path }}"
+        state: absent
+
+    - name: Seed import | Report the import
+      ansible.builtin.debug:
+        msg: >-
+          Imported {{ _seed_items | length }} seed item(s) into Vaultwarden
+          ({{ _seed_items | map(attribute='name') | join(', ') }}) and deleted
+          {{ _seed_stat.stat.path }}.

@@ -247,6 +247,15 @@
       loop_control:
         label: "{{ item.item | basename }}"
 
+    # After every other import, so a seed value that differs from one the steps above
+    # just stored stops the cutover instead of overwriting it. Deletes seed.json itself
+    # once each of its items has read back.
+    - name: Import and verify the operator's seed secrets
+      ansible.builtin.include_tasks: ../../tasks/bitwarden/import-seed.yml
+      vars:
+        seed_import_file: /etc/homelab-infra/secrets.d/seed.json
+        seed_import_apps_dir: "{{ playbook_dir }}/../../../config/apps"
+
     - name: Remove superseded Proxmox and SSH Key Storage copies
       ansible.builtin.uri:
         url: >-
@@ -327,6 +336,7 @@
         - /etc/homelab-infra/secrets.d/vaultwarden.env
         - /etc/homelab-infra/secrets.d/vaultwarden-accounts.json
         - /etc/homelab-infra/secrets.d/dns.env
+        - /etc/homelab-infra/secrets.d/seed.json
         - "{{ _cutover_ssh_file }}"
       register: _cutover_seed_removal
       failed_when: false
