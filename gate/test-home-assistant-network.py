@@ -146,6 +146,7 @@ class FakeHA:
         self.users, self.entries, self.log, self.flows = users, [], [], {}
         self.pending = True
         self.options_for = None
+        self.ws_mode = "ok"
         ha = self
 
         class H(BaseHTTPRequestHandler):
@@ -170,6 +171,8 @@ class FakeHA:
                 return json.loads(data.decode())
 
             def websocket(self):
+                if ha.ws_mode == "drop_handshake":
+                    return
                 accept = base64.b64encode(hashlib.sha1((self.headers["Sec-WebSocket-Key"] +
                                           "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
                 self.send_response(101)
@@ -177,6 +180,14 @@ class FakeHA:
                 self.send_header("Connection", "Upgrade")
                 self.send_header("Sec-WebSocket-Accept", accept.decode())
                 self.end_headers()
+                if ha.ws_mode == "drop_frame":
+                    self.wfile.write(bytes([0x81, 40]) + b"{\"type\"")  # a frame cut short
+                    self.wfile.flush()
+                    return
+                if ha.ws_mode == "close_frame":
+                    self.wfile.write(bytes([0x88, 0]))
+                    self.wfile.flush()
+                    return
                 self.frame({"type": "auth_required"})
                 auth = self.read_frame()
                 self.frame({"type": "auth_ok" if auth.get("access_token") == "tok" else "auth_invalid"})
@@ -309,6 +320,14 @@ repaired = setup(ha)
 check(repaired.get("entries") == {"zha": "loaded", "otbr": "loaded"}
       and ha.options_for == "zha1" and "zha restored from its stored backup" in repaired["notes"],
       f"a ZHA entry in setup_error is repaired through its options flow: {repaired}")
+for mode in ("drop_handshake", "drop_frame", "close_frame"):
+    ha.ws_mode = mode
+    try:
+        gone = setup(ha)
+    except subprocess.TimeoutExpired:
+        gone = {"error": "hung"}
+    check("closed the websocket" in gone.get("error", "") or "refused" in gone.get("error", "") or "ConnectionError" in gone.get("error", ""),
+          f"a websocket that {mode} is reported, not waited on: {gone}")
 ha.stop()
 only = FakeHA(users=True)
 res = setup(only, thread=False)

@@ -92,15 +92,23 @@ def ws_commands(base, token, commands):
     sock.sendall(("GET /api/websocket HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
                   "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n"
                   % (host, base64.b64encode(os.urandom(16)).decode())).encode())
+    def read(size):
+        data = sock.recv(size)
+        if not data:  # the peer closed: recv would return at once, forever
+            raise ConnectionError("Home Assistant closed the websocket connection")
+        return data
+
     buffer = b""
     while b"\r\n\r\n" not in buffer:
-        buffer += sock.recv(4096)
-    buffer = buffer.split(b"\r\n\r\n", 1)[1]
+        buffer += read(4096)
+    head, buffer = buffer.split(b"\r\n\r\n", 1)
+    if b" 101 " not in head.split(b"\r\n", 1)[0]:
+        raise ConnectionError("Home Assistant refused the websocket upgrade")
 
     def take(count):
         nonlocal buffer
         while len(buffer) < count:
-            buffer += sock.recv(65536)
+            buffer += read(65536)
         data, buffer = buffer[:count], buffer[count:]
         return data
 
@@ -112,6 +120,8 @@ def ws_commands(base, token, commands):
             size = struct.unpack(">H", take(2))[0] if size == 126 else (
                 struct.unpack(">Q", take(8))[0] if size == 127 else size)
             data = take(size)
+            if head[0] & 0x0F == 8:
+                raise ConnectionError("Home Assistant closed the websocket session")
             if head[0] & 0x0F in (1, 0):
                 text += data
                 if head[0] & 0x80:
