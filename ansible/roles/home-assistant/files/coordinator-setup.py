@@ -66,6 +66,16 @@ def sign_in(base, req):
     return token_from_code(base, step["result"])
 
 
+def pick(field, value):
+    """A select field takes one of its options; ZHA's radio types are long labels that start
+    with the short name, so a short name picks the option it begins."""
+    options = [o[0] if isinstance(o, (list, tuple)) else o for o in field.get("options") or []]
+    if not options or value in options:
+        return value
+    found = [o for o in options if str(o).lower().startswith(str(value).lower())]
+    return found[0] if found else value
+
+
 def answer(step, fields, notes):
     """The body for one flow step, or exit when the flow asks something unknown."""
     if step["type"] == "menu":
@@ -82,7 +92,7 @@ def answer(step, fields, notes):
             if field.get("required"):
                 sys.exit("flow step %s asks for %s" % (step.get("step_id"), name))
             continue
-        body[name] = fields[name]
+        body[name] = pick(field, fields[name])
     notes.append("step %s: %s" % (step.get("step_id"), sorted(body)))
     return body
 

@@ -202,8 +202,14 @@ class FakeHA:
         if n == 0:
             return form("choose_serial_port", ["path"])
         if n == 1:
-            return form("manual_pick_radio_type", ["radio_type"])
+            step = form("manual_pick_radio_type", ["radio_type"])
+            step["data_schema"][0]["options"] = [["EZSP = Silicon Labs EmberZNet"] * 2,
+                                                 ["ZNP = Texas Instruments Z-Stack"] * 2]
+            return step
         if n == 2:
+            if not body["radio_type"].startswith("EZSP = "):
+                return {"type": "form", "flow_id": handler, "step_id": "manual_pick_radio_type",
+                        "errors": {"radio_type": "value must be one of the options"}}
             return form("manual_port_config", ["path", "baudrate", "flow_control"])
         if n == 3:
             self.port = body["path"]
