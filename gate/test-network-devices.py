@@ -103,7 +103,8 @@ class Lab:
     def run(self, mode, device=None, *extra):
         payload = {"name": "access-1", "device": device or DEVICE, "networks": NETWORKS}
         env = {**os.environ, "FAKE_ROUTEROS_STATE": str(self.state_file),
-               "ROUTEROS_SSH_KEY": SECRET_KEY, "ROUTEROS_BACKUP_PASSWORD": BACKUP_PASSWORD}
+               "ROUTEROS_SSH_KEY": SECRET_KEY.replace("\n", "\r\n"),  # as Vaultwarden returns it
+                "ROUTEROS_BACKUP_PASSWORD": BACKUP_PASSWORD}
         proc = subprocess.run(
             [sys.executable, str(ENGINE), mode, "--state-dir", str(self.state_dir),
              "--runner-address", "203.0.113.10", "--ssh", str(FAKE), *extra],

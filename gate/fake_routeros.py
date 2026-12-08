@@ -69,6 +69,11 @@ def main():
         return 0
     options = dict(argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "-o")
     command = argv[-1]
+    if "-i" in argv:  # like OpenSSH: a key file with CR or no final newline does not load
+        material = open(argv[argv.index("-i") + 1], newline="").read()
+        if "\r" in material or not material.endswith("\n"):
+            print(f'Load key "{argv[argv.index("-i") + 1]}": error in libcrypto', file=sys.stderr)
+            return 255
     state["connections"] = state.get("connections", 0) + 1
     if state.get("cut_after_change") and state.get("changed"):
         save(state_file, state)

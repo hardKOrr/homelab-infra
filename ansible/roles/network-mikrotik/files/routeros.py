@@ -257,7 +257,8 @@ def run_device(opts, result: dict) -> dict:
     pinned = device.get("ssh_host_key")
     with tempfile.TemporaryDirectory(prefix="hli-routeros-") as tmp:
         key_file = os.path.join(tmp, "id")
-        private_write(key_file, key if key.endswith("\n") else key + "\n")
+        # Vaultwarden hands hidden fields back with CRLF line endings; OpenSSH rejects them.
+        private_write(key_file, key.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n")
         alias = f"hli-{opts.name}"
         if pinned:
             known = os.path.join(tmp, "known_hosts")
