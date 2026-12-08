@@ -26,6 +26,7 @@ ZHA_FIELDS = {"path": "Enter Manually", "radio_type": "ezsp", "baudrate": 115200
               "flow_control": "none"}
 MAX_STEPS = 12
 LOAD_SECONDS = 180
+FLOW_SECONDS = 300
 
 
 def call(url, body=None, auth=None, form=False):
@@ -100,15 +101,19 @@ def answer(step, fields, notes):
 def run_flow(base, auth, handler, fields, notes):
     step = call(base + "/api/config/config_entries/flow",
                 {"handler": handler, "show_advanced_options": True}, auth)
+    deadline = time.monotonic() + FLOW_SECONDS
     for _ in range(MAX_STEPS):
+        while step["type"] == "progress" and time.monotonic() < deadline:
+            time.sleep(3)  # e.g. ZHA forming a new network
+            step = call(base + "/api/config/config_entries/flow/" + step["flow_id"], auth=auth)
         if step["type"] in ("create_entry", "abort"):
             return step
         step = call(base + "/api/config/config_entries/flow/" + step["flow_id"],
                     answer(step, fields, notes), auth)
         if step.get("errors"):
             sys.exit("%s flow step %s: %s" % (handler, step.get("step_id"), step["errors"]))
-    sys.exit("%s flow did not finish in %d steps (at %s; answered %s)"
-             % (handler, MAX_STEPS, step.get("step_id"), notes))
+    sys.exit("%s flow did not finish in %d steps (at %s %s; answered %s)"
+             % (handler, MAX_STEPS, step.get("type"), step.get("step_id"), notes))
 
 
 def main():
