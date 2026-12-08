@@ -189,6 +189,17 @@ firewall:
   # wan_interface: wan
   # sequence: 1000             # after your own lower-numbered app rules
   # validate_certs: false
+  # The lab's one router, a physical OPNsense (needs provider: opnsense). On the
+  # workstation, playbooks/network/router-config.yml renders its config.xml from these
+  # keys and networks: in proxmox.yml; ansible/roles/opnsense/README.md has the install
+  # steps. Each listed network is assigned to the interface `interfaces` gives its cidr.
+  # router:
+  #   instance: opnsense       # config/apps/<instance>.yml and its Vaultwarden item
+  #   networks: [default, management]   # at most one with vlan 0 or absent
+  #   wan:
+  #     interface: igb0        # takes its address by DHCP
+  #   lan:
+  #     interface: igb1        # parent of every served network and its VLAN devices
   base:
     enabled: false
     aliases:                    # keys become OPNsense aliases named hli_<key>

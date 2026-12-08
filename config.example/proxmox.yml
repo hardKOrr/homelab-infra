@@ -203,11 +203,18 @@ networks:
     bridge: "vmbr0"
     vlan: 0             # 0 = no VLAN tag
 
-    # Spans this platform must never hand out: your NAS, switches, printers, the
-    # DHCP range your router serves, anything Proxmox does not know about. Each
-    # entry is an address, an "a-b" range, or a CIDR.
+    # Spans this platform must never hand out: your NAS, switches, printers, a
+    # DHCP range firewall.router does not serve, anything Proxmox does not know about.
+    # Each entry is an address, an "a-b" range, or a CIDR.
     reserved:
-      - "192.168.1.200-192.168.1.254"   # the router's DHCP range
+      - "192.168.1.200-192.168.1.254"   # a DHCP range served by another device
+
+    # The range firewall.router (infrastructure.yml) hands out by DHCP on this
+    # network, when its router.networks lists it. Declared on each network's own
+    # entry and never inherited from default; never allocated to a guest, and it
+    # must miss the gateway, reserved spans, pools and every guest's address.
+    # dhcp:
+    #   range: "192.168.1.150-192.168.1.199"
 
     # ── Pools: address by function ────────────────────────────────────────────
     # Optional. Without pools, allocation walks the whole subnet from ip_offset —

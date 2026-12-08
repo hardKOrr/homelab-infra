@@ -30,7 +30,8 @@
 | `networks.<name>.dns_servers` | required | per named subnet, after inheritance |
 | `networks.<name>.bridge` | required | per named subnet, after inheritance |
 | `networks.<name>.vlan` | optional | Proxmox VLAN tag; `0` or absent means untagged. One network per VLAN — the tag, subnet and gateway travel together, so an app changes VLAN by changing its `proxmox.network` name |
-| `networks.<name>.reserved` | optional | list of spans never allocated: an address, `"a-b"`, or a CIDR. Independent of Proxmox — this is how a NAS, a switch or a router's DHCP range stays unallocatable |
+| `networks.<name>.reserved` | optional | list of spans never allocated: an address, `"a-b"`, or a CIDR. Independent of Proxmox — this is how a NAS, a switch or a DHCP server other than `firewall.router` stays unallocatable |
+| `networks.<name>.dhcp.range` | optional | `"a-b"`, the addresses `firewall.router` hands out by DHCP on this network; never inherited from `networks.default`. It lies inside `cidr`, clear of the gateway, `reserved` spans, `pools` and every guest address in `.generated/facts.yml`, the network is listed in `firewall.router.networks`, and allocation never hands out an address inside it |
 | `networks.<name>.pools` | optional | `{<pool>: {range: "a-b"}}` or `{<pool>: {cidr: "..."}}`; each pool must sit inside `cidr`. A guest allocated into a pool never lands outside it, and an exhausted pool fails the run rather than spilling into the wider subnet |
 | `networks.<name>.default_pool` | optional | pool used by a guest that names none and inherits none |
 | `networks.<name>.ip_offset` | optional | fallback walk only (no pool applies). An index into the host range, not a last octet: at a /20, `10` is `x.0.10` and the range runs to `x.15.254` |
@@ -78,8 +79,10 @@ would override this resolution in every lab at once.
 
 The estate boundary is a network boundary because one network is one VLAN: the tag, the
 subnet and the gateway travel together. What this platform does NOT do is create that VLAN,
-its bridge, its routes, or the rules that let `shared` reach each estate. Those are
-the operator's, exactly like the gateway and the DHCP range. The one exception is node
+its bridge, its routes, or the rules that let `shared` reach each estate. Where
+`firewall.router.networks` (`infrastructure.yml`) lists a network, `firewall.router` serves
+its `gateway` and `dhcp.range`, from the `config.xml` `playbooks/network/router-config.yml`
+renders; otherwise both are the operator's. The other exception is node
 networking: while `proxmox.node_network.enabled` is `true`, it sets each declared bridge's
 ports, VLAN-aware setting, VLAN list and MTU on the Proxmox nodes, and the VLAN list follows
 the networks declared here. An application's own
