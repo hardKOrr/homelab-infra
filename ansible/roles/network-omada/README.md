@@ -29,18 +29,15 @@ differs, the job fails and the startup configuration stays as it was. **A power 
 restores the last saved configuration**, so an unconfirmed change is undone by power cycling
 the switch. `withhold_confirmation=true` stops after the change, for that drill.
 
-## Not yet confirmed on the switch
+## Confirmed on the switch
 
-The CLI manual and firmware 1.0.16 notes settle `interface range`,
-`switchport general allowed vlan`, `switchport pvid` and `power inline supply`. These are
-from the manual only, and the lab run confirms or replaces them:
-
-- `no switchport general allowed vlan <id>` to remove a VLAN (the form `... <id> remove` is
-  rejected), and that the running configuration then shows the port without VLAN 1.
-- The running-configuration layout read here: `hostname "<name>"`,
-  `system-time ntp <UTC±HH:MM> <server> [<server>] <hours>`, `interface vlan <id>` with
-  `ip address <a> <m>`, `ip route 0.0.0.0 0.0.0.0 <gateway>`,
-  `interface <type> 1/0/N`, and VLAN 1 untagged as an implicit default.
-- `interface <type> 1/0/N` for a single port, `vlan <id>`, `copy running-config
-  startup-config` and `show startup-config`, `terminal length 0`, and that `ssh` needs
-  `ssh-rsa` and `diffie-hellman-group14-sha1` enabled (as set in `files/omada.py`).
+Run against the lab's SG2210XMP-M2 (firmware 1.0.16): `interface <type> 1/0/N` for one port,
+`switchport general allowed vlan <id> tagged|untagged`, `switchport pvid`, `power inline
+supply`, `no switchport general allowed vlan <id>` (the running configuration then shows the
+port without VLAN 1), `copy running-config startup-config`, `show startup-config` and
+`terminal length 0`. The legacy `ssh-rsa` and group14 options in `files/omada.py` are
+needed. The CLI ends a command on a carriage return only. The running configuration reads
+`hostname "<name>"`, `system-time ntp <UTC±HH:MM> <server> <server> <hours>` (more servers
+may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
+`ip route 0.0.0.0 0.0.0.0 <gateway>`. Their set forms were checked with the CLI's `?`
+help, not run, because they move the management path.
