@@ -1,3 +1,4 @@
 gate/proofs/bootstrap-config-dir/test-bootstrap-config-intake.py
 gate/proofs/bootstrap-config-dir/test-bootstrap-platform.py
 gate/proofs/bootstrap-config-dir/test-seed-import.py
+gate/proofs/bootstrap-config-dir/test-node-network.py
