@@ -159,6 +159,12 @@ if [ ! -f "$LAB_VAULT_MARKER" ] && [ "${LAB_SEED_MODE:-0}" = "1" ]; then
   for _secret_file in "$LAB_SECRETS_DIR"/*.env; do
     _lab_load_secrets "$_secret_file"
   done
+  # The operator's pre-generated seed (bootstrap-rundeck.sh, LAB_CONFIG_DIR) has the vault
+  # contract's shape, so a Seed-mode run reads it as its vault and the callback masks it.
+  # A Vault-preflight run (Cutover) replaces this with the real contract below.
+  if [ -r "$LAB_SECRETS_DIR/seed.json" ]; then
+    export HOMELABINFRA_VAULT_FILE="$LAB_SECRETS_DIR/seed.json"
+  fi
 fi
 
 # Key-Storage-backed secure options arrive as environment variables in Rundeck
