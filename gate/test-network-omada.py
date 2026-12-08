@@ -178,6 +178,9 @@ lab = Lab()
 code, result = lab.run("apply", None, "--withhold-confirmation")
 check(code == 0 and result["status"] == "confirmation withheld", f"withheld: {result}")
 check(lab.state().get("saved", 0) == 0, "a withheld confirmation saved the configuration")
+code, result = lab.run("apply", None, "--withhold-confirmation")
+check(code == 0 and result["status"] == "confirmation withheld"
+      and lab.state().get("saved", 0) == 0, f"second withheld apply saved: {code} {result}")
 code, result = lab.run("plan")
 check(result["changes"] == ["startup configuration: unsaved changes"],
       f"plan after a withheld apply: {result}")

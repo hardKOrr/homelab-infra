@@ -271,7 +271,10 @@ def run_device(opts, result: dict) -> dict:
                               f"{opts.host}: " + "; ".join(result["refused"]))
             if opts.mode != "apply":
                 return result
-            if unsaved:
+            if unsaved and opts.withhold_confirmation:
+                result["status"] = "confirmation withheld"
+                result["notes"].append("the startup configuration was left unsaved")
+            elif unsaved:
                 session.close()
                 finish(open_session, want, opts, result)
             else:
