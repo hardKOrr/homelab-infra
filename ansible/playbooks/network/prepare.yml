@@ -5,7 +5,7 @@
 #
 # Usage (from ansible/, with config/ linked to the private config directory, and
 # HOMELABINFRA_VAULT_FILE unset or naming an existing file):
-#   ansible-playbook playbooks/network/prepare.yml
+#   ansible-playbook -i localhost, -c local playbooks/network/prepare.yml
 #
 # Writes each missing value to config/seed/secrets.json (mode 0600, in a 0700 directory) and
 # keeps every value already there, so a second run changes nothing:

@@ -21,7 +21,7 @@
 #
 # Bring-up from the workstation (from ansible/, after prepare.yml and bootstrap-device.yml):
 #   HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" ansible-playbook \
-#     playbooks/network/devices.yml -e bring_up=true -e device=all -e mode=apply
+#     -i localhost, -c local playbooks/network/devices.yml -e bring_up=true -e device=all -e mode=apply
 #
 # A device whose entry does not set `managed: true` is reported and left alone. Per-kind
 # behavior comes only from roles/network-<kind>/tasks/access.yml and reconcile.yml, so a new

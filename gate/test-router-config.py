@@ -193,7 +193,7 @@ def router_render():
           f"router-config.yml's header gives no workstation command: {command!r}")
     env = {k: v for k, v in os.environ.items() if k not in ("HOMELABINFRA_VAULT_FILE", "PWD")}
     env["PATH"] = str(Path(ANSIBLE).parent) + os.pathsep + env.get("PATH", "")
-    proc = subprocess.run(["bash", "-c", command + " -i localhost, -c local"], cwd=root / "ansible",
+    proc = subprocess.run(["bash", "-c", command], cwd=root / "ansible",
                           capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL,
                           timeout=600)
     code, output = proc.returncode, proc.stdout + proc.stderr

@@ -6,7 +6,7 @@
 #
 # Usage (from ansible/, with config/ linked to the private config directory):
 #   HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" \
-#     ansible-playbook playbooks/network/router-config.yml
+#     ansible-playbook -i localhost, -c local playbooks/network/router-config.yml
 #
 # Reads firewall.router and firewall.interfaces (config/infrastructure.yml), networks:
 # (config/proxmox.yml) and config/apps/<firewall.router.instance>.yml when present.

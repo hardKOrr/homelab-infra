@@ -3,7 +3,7 @@
 # device from a machine that reaches the device with an admin login of its own.
 #
 # Usage (from ansible/):
-#   ansible-playbook playbooks/network/bootstrap-device.yml -e device=<name> -e kind=mikrotik \
+#   ansible-playbook -i localhost, -c local playbooks/network/bootstrap-device.yml -e device=<name> -e kind=mikrotik \
 #     -e bootstrap_host=<address> [-e bootstrap_port=22] [-e bootstrap_user=admin] \
 #     [-e bootstrap_identity=~/.ssh/<key>] [-e public_key='ssh-rsa AAAA... homelab-infra@<name>']
 #

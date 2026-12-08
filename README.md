@@ -130,7 +130,7 @@ refuses a seed file.
 On a rebuild from bare hardware the switches come up before Proxmox and the runner, from a
 workstation checkout whose `config/` links to the config directory:
 
-1. `ansible-playbook playbooks/network/prepare.yml` (from `ansible/`) writes each missing
+1. `ansible-playbook -i localhost, -c local playbooks/network/prepare.yml` (from `ansible/`) writes each missing
    switch login and the router's API accounts and root password to `seed/secrets.json`,
    keeping every value already there and printing none.
 2. `playbooks/network/bootstrap-device.yml` installs each switch's seed public key.
@@ -138,7 +138,7 @@ workstation checkout whose `config/` links to the config directory:
    `bring_up=true` applies the switches; its header gives the command. It records their
    host keys in `seed/network-devices/known_hosts`.
 4. `HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" ansible-playbook
-   playbooks/network/router-config.yml` (from `ansible/`) renders the router's `config.xml` from
+   -i localhost, -c local playbooks/network/router-config.yml` (from `ansible/`) renders the router's `config.xml` from
    `firewall.router` into `seed/router/conf/config.xml`; the
    [OPNsense role README](ansible/roles/opnsense/README.md) gives the install-time import.
 
