@@ -2,6 +2,8 @@
 # The runner's own login to one network device, kept in the Vaultwarden item
 # homelab-infra/network-devices/<name>. Called by device.yml.
 #
+# A stored `username` is kept (an Omada switch keeps the login it already has).
+#
 # Input: network_device_name. Output: network_device_login with username, ssh_private_key,
 # ssh_public_key and backup_password (the password the device's rollback backups use).
 #
@@ -42,7 +44,7 @@
 - name: Network login | Choose the login and backup password
   ansible.builtin.set_fact:
     network_device_login:
-      username: homelab-infra
+      username: "{{ _netdev_stored.username | default('homelab-infra', true) }}"
       ssh_private_key: >-
         {{ _netdev_stored.ssh_private_key
            if _netdev_stored.ssh_private_key | default('') | length > 0

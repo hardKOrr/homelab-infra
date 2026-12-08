@@ -325,6 +325,12 @@ for name, entry in example["network_devices"].items():
     check(entry.get("managed") is False, f"example {name} is managed")
     check(ipaddress.ip_address(entry["address"]) in ipaddress.ip_network("192.0.2.0/24"),
           f"example {name} does not use a documentation address")
+    if entry.get("kind") == "omada":
+        sys.path.insert(0, str(ROOT / "ansible/roles/network-omada/files"))
+        import omada_model  # noqa: E402
+        want = omada_model.compile_desired(entry, networks)
+        check(want["management"] and want["ports"], f"example {name} compiled to {want}")
+        continue
     sections = routeros_model.compile_sections(entry, networks)
     check({s["name"] for s in sections} >= {"identity", "ports", "vlans", "management_routes"},
           f"example {name} compiled to {[s['name'] for s in sections]}")
