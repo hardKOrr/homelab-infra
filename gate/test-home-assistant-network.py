@@ -145,6 +145,7 @@ class FakeHA:
     def __init__(self, users=False):
         self.users, self.entries, self.log, self.flows = users, [], [], {}
         self.pending = True
+        self.options_for = None
         ha = self
 
         class H(BaseHTTPRequestHandler):
@@ -218,6 +219,18 @@ class FakeHA:
                                      else {"type": "form", "errors": {"base": "invalid_auth"}})
                 if self.headers.get("Authorization") != "Bearer tok":
                     return self.send({}, 401)
+                if self.path.startswith("/api/config/config_entries/options/flow"):
+                    if self.path.endswith("/flow"):
+                        ha.options_for = json.loads(raw)["handler"]
+                        return self.send({"type": "menu", "flow_id": "opt",
+                                          "step_id": "prompt_migrate_or_reconfigure",
+                                          "menu_options": ["intent_reconfigure", "intent_migrate"]})
+                    if json.loads(raw).get("next_step_id") != "intent_reconfigure":
+                        return self.send({"type": "abort", "reason": "wrong menu answer"})
+                    for e in ha.entries:
+                        if e.get("entry_id") == ha.options_for:
+                            e["state"] = "loaded"
+                    return self.send({"type": "create_entry"})
                 if self.path == "/api/config/config_entries/flow":
                     handler = json.loads(raw)["handler"]
                     ha.flows[handler] = 0
@@ -255,7 +268,7 @@ class FakeHA:
             self.port = body["path"]
             return {"type": "menu", "flow_id": handler, "step_id": "choose_formation_strategy",
                     "menu_options": ["form_new_network", "reuse_settings"]}
-        self.entries.append({"domain": "zha", "state": "loaded", "path": self.port})
+        self.entries.append({"domain": "zha", "state": "loaded", "path": self.port, "entry_id": "zha1"})
         return {"type": "create_entry"}
 
     def stop(self):
@@ -289,6 +302,11 @@ check(second.get("entries") == {"zha": "loaded", "otbr": "loaded"} and not secon
 check(not [l for l in ha.log if "flow" in l and "login" not in l], f"second run flowed {ha.log}")
 wrong = setup(ha, password="wrong-password")
 check("refused the login" in wrong.get("error", ""), f"wrong login: {wrong}")
+ha.entries[0 if ha.entries[0]["domain"] == "zha" else 1]["state"] = "setup_error"
+repaired = setup(ha)
+check(repaired.get("entries") == {"zha": "loaded", "otbr": "loaded"}
+      and ha.options_for == "zha1" and "zha restored from its stored backup" in repaired["notes"],
+      f"a ZHA entry in setup_error is repaired through its options flow: {repaired}")
 ha.stop()
 only = FakeHA(users=True)
 res = setup(only, thread=False)

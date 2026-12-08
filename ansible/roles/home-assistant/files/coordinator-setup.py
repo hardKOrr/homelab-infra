@@ -24,11 +24,14 @@ import urllib.parse
 import urllib.request
 
 BASE = "http://127.0.0.1:8123"
-MENU_PREFERENCE = ["form_new_network", "form_initial_network", "reuse_settings"]
+# A ZHA entry whose stored network no longer matches the radio (a restore brought back an older
+# zigbee.db) is repaired through its options flow, which writes the stored backup to the radio.
+MENU_PREFERENCE = ["intent_reconfigure", "setup_strategy_advanced", "choose_automatic_backup",
+                   "form_new_network", "form_initial_network", "reuse_settings"]
 # Values for the ZHA flow's form fields, by field name.
 ZHA_FIELDS = {"path": "Enter Manually", "radio_type": "ezsp", "baudrate": 115200,
               "flow_control": "none"}
-MAX_STEPS = 12
+MAX_STEPS = 24
 LOAD_SECONDS = 180
 FLOW_SECONDS = 300
 
@@ -166,18 +169,17 @@ def answer(step, fields, notes):
     return body
 
 
-def run_flow(base, auth, handler, fields, notes):
-    step = call(base + "/api/config/config_entries/flow",
-                {"handler": handler, "show_advanced_options": True}, auth)
+def run_flow(base, auth, handler, fields, notes, options=False):
+    root = base + "/api/config/config_entries/" + ("options/flow" if options else "flow")
+    step = call(root, {"handler": handler, "show_advanced_options": True}, auth)
     deadline = time.monotonic() + FLOW_SECONDS
     for _ in range(MAX_STEPS):
         while step["type"] == "progress" and time.monotonic() < deadline:
             time.sleep(3)  # e.g. ZHA forming a new network
-            step = call(base + "/api/config/config_entries/flow/" + step["flow_id"], auth=auth)
+            step = call(root + "/" + step["flow_id"], auth=auth)
         if step["type"] in ("create_entry", "abort"):
             return step
-        step = call(base + "/api/config/config_entries/flow/" + step["flow_id"],
-                    answer(step, fields, notes), auth)
+        step = call(root + "/" + step["flow_id"], answer(step, fields, notes), auth)
         if step.get("errors"):
             sys.exit("%s flow step %s: %s" % (handler, step.get("step_id"), step["errors"]))
     sys.exit("%s flow did not finish in %d steps (at %s %s; answered %s)"
@@ -213,10 +215,16 @@ def main():
     if req.get("otbr_url"):
         wanted["otbr"] = ("otbr", {"url": req["otbr_url"]})
     for domain, fields in wanted.values():
-        if not any(e["domain"] == domain for e in entries()):
+        have = [e for e in entries() if e["domain"] == domain]
+        if have and domain == "zha" and have[0]["state"] == "setup_error":
+            out["notes"].append("zha restored from its stored backup")
+            done = run_flow(base, token, have[0]["entry_id"], fields, out["notes"], options=True)
+        elif not have:
             done = run_flow(base, token, domain, fields, out["notes"])
-            if done["type"] != "create_entry":
-                sys.exit("%s flow ended with %s: %s" % (domain, done["type"], done.get("reason")))
+        else:
+            continue
+        if done["type"] != "create_entry":
+            sys.exit("%s flow ended with %s: %s" % (domain, done["type"], done.get("reason")))
     deadline = time.monotonic() + LOAD_SECONDS
     while True:
         found = {e["domain"]: e["state"] for e in entries()}
