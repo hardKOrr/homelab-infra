@@ -504,3 +504,44 @@ vaultwarden:
 #     user: homelab-infra
 #     uid: 1313
 #     gid: 1313
+
+# ── Network devices (optional) ─────────────────────────────────────────────────
+# Switches the Network Devices job checks (the default) or applies. Keys:
+# ansible/vars/contract/network-devices.md. A device is left alone until its entry sets
+# managed: true. Every VLAN is named by its key under networks: in config/proxmox.yml;
+# the VLAN ID comes from there, never from this file. The runner's login is generated
+# into Vaultwarden homelab-infra/network-devices/<name> on the first run; install its
+# public key once with ansible/playbooks/network/bootstrap-device.yml.
+#
+# network_devices:
+#   core-switch:
+#     kind: mikrotik                # RouterOS 7 switch: roles/network-mikrotik/
+#     address: "192.0.2.2"          # management address, inside the management network
+#     managed: false                # true lets the job read and change it
+#     # ssh_host_key: "ssh-ed25519 AAAA..."   # optional pin; else recorded on first contact
+#     rollback_seconds: 300         # the switch reloads its pre-change backup after this
+#     identity: core-switch
+#     clock: {time-zone-name: "America/Chicago"}
+#     ntp_client: {enabled: true, servers: ["192.0.2.1"]}
+#     services:
+#       telnet: {disabled: true}
+#       ftp: {disabled: true}
+#       ssh: {disabled: false}
+#     bridges:
+#       bridge: {vlan-filtering: true}
+#     management:
+#       network: management         # networks: key; its VLAN, prefix and gateway
+#       interface: vlan99-mgmt
+#     ports:
+#       sfp-sfpplus1: {}            # uplink to the firewall: tagged only
+#       sfp-sfpplus2: {pvid: personal, frame-types: admit-only-untagged-and-priority-tagged}
+#     vlans:
+#       management: {tagged: [bridge, sfp-sfpplus1]}
+#       personal: {tagged: [sfp-sfpplus1], untagged: [sfp-sfpplus2]}
+#     ethernet:
+#       sfp-sfpplus1: {l2mtu: 9092}
+#     menus:                        # any other menu, e.g. CRS3xx switch QoS
+#       "/interface ethernet switch qos profile":
+#         key: name
+#         items:
+#           - {name: storage, traffic-class: 5}

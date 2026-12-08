@@ -1,0 +1,59 @@
+# Network Devices — check or apply the switches described under network_devices: in
+# config/infrastructure.yml. Rendered and imported by rundeck/render-job.py; use Reimport
+# Jobs rather than a raw import.
+#
+# `mode` defaults to `check`, which changes no device: applying must be somebody's choice.
+# The behavior, the management-path guard and the switch's own rollback are in
+# ansible/roles/network-mikrotik/README.md.
+
+- id: c0cdc311-9f1d-5bb4-aebb-07dc0d8418c3
+  uuid: c0cdc311-9f1d-5bb4-aebb-07dc0d8418c3
+  name: Network Devices
+  group: Manage/Network/Devices
+  description: |-
+    Check or apply one network device, or all of them, from `network_devices:` in
+    config/infrastructure.yml.
+
+    **check** (default) lists every difference between each managed device and its config
+    and changes nothing. **apply** makes each managed device match; a device arms its own
+    rollback first and reloads its prior configuration if the runner cannot log in again
+    afterwards. A device without `managed: true` is never read or changed.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  options:
+  - name: device
+    description: The device's name under `network_devices:`, or `all`.
+    required: true
+    value: all
+  - name: mode
+    description: '**`check` (safe):** report differences only. **`apply`:** change each
+      managed device to match its config.'
+    required: true
+    value: check
+    values: ['check', 'apply']
+    enforced: true
+  - name: withhold_confirmation
+    description: Rollback drill only. `true` applies and then withholds the runner's
+      confirmation, so the device reloads its prior configuration and reboots.
+    required: true
+    value: 'false'
+    values: ['false', 'true']
+    enforced: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/network/devices.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          : "${RD_OPTION_DEVICE:?device is required}"
+          : "${RD_OPTION_MODE:?mode is required}"
+
+          exec lab-run playbooks/network/devices.yml \
+            --option device "$RD_OPTION_DEVICE" \
+            --option mode "$RD_OPTION_MODE" \
+            --option withhold_confirmation "${RD_OPTION_WITHHOLD_CONFIRMATION:-false}"

@@ -10,8 +10,10 @@ never depends on Rundeck.
 - This repository, its commits and its PRs are public. Write lab addresses, domains, node
   names and VMIDs only as the placeholders in `docs/lab-placeholders.md`. With the
   operator, use the real values.
-- homelab-infra changes only resources it owns: Proxmox guests tagged `_+lab` and the
-  files, records and accounts its playbooks create. Never modify an untagged guest.
+- homelab-infra changes only resources it owns: Proxmox guests tagged `_+lab`, the
+  files, records and accounts its playbooks create, and the configuration of each network
+  device whose `network_devices` entry sets `managed: true`. Never modify an untagged guest
+  or an unmanaged device.
 - Update `homelabinfra_config`, `homelabinfra_instance` and `homelabinfra_infra` only with
   `combine(recursive=True)`. Never replace one of them with a partial mapping.
 - Reusable behavior lives in roles and task files. Playbooks only orchestrate.

@@ -16,6 +16,7 @@ jobs:
   guest-maintenance.yaml: Manage/Lab/Maintenance
   lab-descent.yaml: Manage/Lab/Maintenance
   lab-status.yaml: Manage/Lab/Health
+  network-devices.yaml: Manage/Network/Devices
   reclaim-volume.yaml: Manage/Storage/Volumes
   reimport-jobs.yaml: Setup/Automation
   repair-orphan-stack-tag.yaml: Manage/Lab/Maintenance

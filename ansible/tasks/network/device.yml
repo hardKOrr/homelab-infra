@@ -1,0 +1,89 @@
+---
+# Check or apply one network device. Called by playbooks/network/devices.yml.
+#
+# Inputs: network_device_name, network_device (its entry), network_device_mode (check |
+# apply), network_device_runner (the runner's IPv4 address), network_device_withhold.
+#
+# An entry without `managed: true` changes nothing on the device; the runner's firewall
+# access to it is withdrawn. A managed device gets, in order: the runner's firewall access
+# to its management address on its kind's port (roles/network-<kind>/tasks/access.yml), its
+# login (device-login.yml), and its kind's check or apply (reconcile.yml). A failure is
+# recorded in _netdev_failures and the next device runs.
+
+- name: Network device | {{ network_device_name }}
+  vars:
+    _netdev_managed: "{{ network_device.managed | default(false) is sameas true }}"
+    _netdev_role: "network-{{ network_device.kind | default('') }}"
+    _netdev_firewall: "{{ (homelabinfra_infra | default({})).firewall | default({}) }}"
+    _netdev_firewall_provider: "{{ _netdev_firewall.provider | default('none') }}"
+  block:
+    - name: Network device | Leave an unmanaged device alone
+      ansible.builtin.debug:
+        msg: "{{ network_device_name }} is not managed (managed: true is not set); nothing on it was read or changed."
+      when: not _netdev_managed
+
+    - name: Network device | Withdraw the runner's access to an unmanaged device
+      ansible.builtin.include_tasks: "../unwiring/firewall-{{ _netdev_firewall_provider }}.yml"
+      vars:
+        wiring_app_name: "network-device-{{ network_device_name }}"
+      when:
+        - not _netdev_managed
+        - _netdev_firewall_provider != 'none'
+
+    - name: Network device | Assert the entry
+      ansible.builtin.assert:
+        that:
+          - network_device is mapping
+          - network_device.kind | default('') is match('^[a-z][a-z0-9-]*$')
+          - (playbook_dir ~ '/../../roles/' ~ _netdev_role ~ '/tasks/reconcile.yml') is file
+          - network_device.address | default('') | ansible.utils.ipv4
+          - network_device_runner | length > 0
+        fail_msg: >-
+          network_devices.{{ network_device_name }} needs a kind with a role
+          (roles/network-<kind>/) and an IPv4 address, and the runner needs an IPv4 address.
+      when: _netdev_managed
+
+    - name: Network device | Resolve the kind's port
+      ansible.builtin.include_role:
+        name: "{{ _netdev_role }}"
+        tasks_from: access
+      when: _netdev_managed
+
+    - name: Network device | Let the runner reach the management address
+      ansible.builtin.include_tasks: ../firewall/open-app-access.yml
+      vars:
+        wiring_app_name: "network-device-{{ network_device_name }}"
+        wiring_upstream_host: "{{ network_device_runner }}"
+        firewall_sends_mail: false
+        app_config: {}
+        wiring_firewall:
+          egress:
+            - name: management
+              protocol: "{{ network_device_access.protocol }}"
+              port: "{{ network_device_access.port | string }}"
+              destination: "{{ network_device.address }}"
+              sequence_before_base: true
+      when:
+        - _netdev_managed
+        - _netdev_firewall_provider != 'none'
+
+    - name: Network device | Resolve the runner's login
+      ansible.builtin.include_tasks: device-login.yml
+      when: _netdev_managed
+
+    - name: Network device | Check or apply through the kind's role
+      ansible.builtin.include_role:
+        name: "{{ _netdev_role }}"
+        tasks_from: reconcile
+      vars:
+        network_device_state_dir: >-
+          {{ lookup('ansible.builtin.env', 'LAB_STATE_DIR')
+             | default('/etc/homelab-infra/state', true) }}/network-devices
+      when: _netdev_managed
+
+  rescue:
+    - name: Network device | Record the failure
+      ansible.builtin.set_fact:
+        _netdev_failures: >-
+          {{ _netdev_failures + [network_device_name ~ ': '
+             ~ (ansible_failed_result.msg | default('failed', true))] }}

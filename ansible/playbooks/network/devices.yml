@@ -1,0 +1,73 @@
+---
+# Check or apply the lab's network devices, described under `network_devices:` in
+# config/infrastructure.yml (contract: vars/contract/network-devices.md).
+#
+# Usage: lab-run playbooks/network/devices.yml --option device <name|all> --option mode <check|apply>
+#
+# Inputs:
+#   device                 one entry under network_devices, or `all` (default)
+#   mode                   `check` (default) reports each difference and changes no device;
+#                          `apply` makes each managed device match its entry
+#   withhold_confirmation  `true` only for a rollback drill: apply, then leave the device's
+#                          own rollback armed so it returns to its prior configuration
+#
+# A device whose entry does not set `managed: true` is reported and left alone. Per-kind
+# behavior comes only from roles/network-<kind>/tasks/access.yml and reconcile.yml, so a new
+# kind adds a role and no edit here. Each device runs on its own: one that fails is reported
+# at the end and does not stop the others.
+
+- name: Network devices | Check or apply
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  pre_tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+  tasks:
+    - name: Network devices | Resolve the selection
+      ansible.builtin.set_fact:
+        _netdev_entries: "{{ homelabinfra_config.infrastructure.network_devices | default({}, true) }}"
+        _netdev_mode: "{{ mode | default('check', true) | string }}"
+        _netdev_selected: "{{ device | default('all', true) | string }}"
+        _netdev_failures: []
+
+    - name: Network devices | Assert the selection and mode
+      ansible.builtin.assert:
+        that:
+          - _netdev_entries is mapping
+          - _netdev_mode in ['check', 'apply']
+          - _netdev_selected == 'all' or _netdev_selected in _netdev_entries
+        fail_msg: >-
+          mode must be check or apply, and device must be `all` or one of:
+          {{ (_netdev_entries.keys() | list | join(', ')) if _netdev_entries is mapping
+             else 'network_devices is not a mapping' }}.
+
+    - name: Network devices | Read the runner's own address
+      ansible.builtin.setup:
+        gather_subset: [network]
+      when: _netdev_entries | length > 0
+
+    - name: Network devices | Check or apply each device
+      ansible.builtin.include_tasks: ../../tasks/network/device.yml
+      vars:
+        network_device_name: "{{ _netdev_item.key }}"
+        network_device: "{{ _netdev_item.value | default({}, true) }}"
+        network_device_mode: "{{ _netdev_mode }}"
+        network_device_runner: "{{ ansible_default_ipv4.address | default('') }}"
+        network_device_withhold: "{{ withhold_confirmation | default(false) | bool }}"
+      loop: >-
+        {{ _netdev_entries | dict2items
+           | selectattr('key', 'in', (_netdev_entries.keys() | list)
+                                     if _netdev_selected == 'all' else [_netdev_selected])
+           | list }}
+      loop_control:
+        loop_var: _netdev_item
+        label: "{{ _netdev_item.key }}"
+
+    - name: Network devices | Report devices that failed
+      ansible.builtin.assert:
+        that: _netdev_failures | length == 0
+        fail_msg: "{{ _netdev_failures | join('\n') }}"
+        success_msg: "{{ _netdev_mode }} finished for {{ _netdev_selected }}"

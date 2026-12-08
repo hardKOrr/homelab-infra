@@ -38,7 +38,7 @@ def build_contract(items: list[dict]) -> tuple[dict, set[str]]:
         found.add(name)
         suffix = name[len(PREFIX) :]
         fields = item_fields(item)
-        if suffix.startswith("media/") or suffix.startswith("apps/"):
+        if suffix.startswith(("media/", "apps/", "network-devices/")):
             group, instance = suffix.split("/", 1)
             if not instance or "/" in instance:
                 raise ValueError(f"invalid application item name {name!r}")

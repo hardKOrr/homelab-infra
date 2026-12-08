@@ -264,6 +264,15 @@ networks:
   #   vlan: 30
   #   ip_offset: 10
 
+  # The switches' management network, named by `network_devices` entries in
+  # infrastructure.yml. Reserve the switch addresses so no guest is allocated one.
+  # management:
+  #   cidr: "192.0.2.0/24"
+  #   gateway: "192.0.2.1"
+  #   dns_servers: ["192.0.2.1"]
+  #   vlan: 99
+  #   reserved: ["192.0.2.2-192.0.2.9"]
+
 ansible:
   ssh_user: root
   ssh_public_key: ""    # paste your public key here — deployed to all created guests

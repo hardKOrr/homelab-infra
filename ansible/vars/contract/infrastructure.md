@@ -85,6 +85,7 @@
 | `stacks.<name>.pool` | optional | pool the stack host allocates from. A stack whose name matches a pool name inherits it without this key; a pool named here must exist on the network |
 | `stacks.<name>.ip_address` | optional | pins the stack host to an exact address, honoured or refused with the conflict named |
 | `stacks.<name>.boot_order` | optional | the stack host's Proxmox startup tier. A property of the stack, like its sizing — an app cannot set it, or the tier would depend on deploy order |
+| `network_devices.<name>` | optional | a switch or other network device; keys in [network devices](network-devices.md) |
 | `stacks.<name>.shared` | optional, default `false` | `true` means this stack host deliberately serves EVERY estate. See *Stack identity and estate isolation* below |
 
 `playbooks/maintenance/reconcile-firewall-base.yml` is the only operation that reconciles

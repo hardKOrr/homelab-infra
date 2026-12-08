@@ -43,8 +43,9 @@ FIELDS = (("bw_clientid", "BW_CLIENTID"),
           ("bw_clientsecret", "BW_CLIENTSECRET"),
           ("bw_password", "BW_PASSWORD"))
 EDGE_FIELD = "edge_vault"
-# Contract groups holding per-application credentials; the edge copy leaves them out.
-APP_GROUPS = ("apps", "media")
+# Contract groups holding per-application and per-device credentials; the edge copy
+# leaves them out.
+APP_GROUPS = ("apps", "media", "network-devices")
 BACKUPS_KEPT = 20
 HEADER = """\
 # Vaultwarden automation login for direct lab-run.sh operation. Written by the

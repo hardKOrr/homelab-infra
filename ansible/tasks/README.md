@@ -22,7 +22,7 @@ role must use for each common operation.
 | `kuma/` | Uptime Kuma socket.io session and calls |
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
-| `network/` | Address allocation and network resolution |
+| `network/` | Address allocation and network resolution; one network device's run (`device.yml`) and its runner login (`device-login.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |
