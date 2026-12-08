@@ -37,7 +37,6 @@
   vars:
     register_secret_values:
       - "{{ _netdev_keygen.stdout.split('--- public ---')[0] | trim }}"
-      - "{{ (_netdev_keygen.stdout.split('--- public ---')[0] | trim) ~ '\n' }}"
   when: _netdev_keygen is changed
 
 - name: Network login | Choose the login and backup password
@@ -47,7 +46,7 @@
       ssh_private_key: >-
         {{ _netdev_stored.ssh_private_key
            if _netdev_stored.ssh_private_key | default('') | length > 0
-           else (_netdev_keygen.stdout.split('--- public ---')[0] | trim) ~ '\n' }}
+           else _netdev_keygen.stdout.split('--- public ---')[0] | trim }}
       ssh_public_key: >-
         {{ _netdev_stored.ssh_public_key | default('', true)
            if _netdev_stored.ssh_private_key | default('') | length > 0
