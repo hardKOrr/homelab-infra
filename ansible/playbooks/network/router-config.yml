@@ -5,7 +5,7 @@
 # playbooks/network/prepare.yml writes.
 #
 # Usage (from ansible/, with config/ linked to the private config directory):
-#   HOMELABINFRA_VAULT_FILE=config/seed/secrets.json \
+#   HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" \
 #     ansible-playbook playbooks/network/router-config.yml
 #
 # Reads firewall.router and firewall.interfaces (config/infrastructure.yml), networks:

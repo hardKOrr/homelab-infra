@@ -7,8 +7,9 @@ router branch; a Config Doctor that accepts a router or dhcp.range the router ca
 and Deploy OPNsense taking over the lab's router instance.
 
 Checks:
-  - playbooks/network/router-config.yml, run from a scratch checkout with no runner and no
-    Vaultwarden, writes config/seed/router/conf/config.xml mode 0600 with an untagged
+  - playbooks/network/router-config.yml, run by its header's documented command from a
+    scratch checkout's ansible/ with no runner and no Vaultwarden, writes
+    config/seed/router/conf/config.xml mode 0600 with an untagged
     network, two tagged ones, DHCP on two and none on the third, the WAN by DHCP, Unbound,
     the three API accounts and the root password from the seed file, and prints no secret;
     without seed logins it stops and names prepare.yml.
@@ -179,7 +180,23 @@ def router_render():
     check(code != 0 and "playbooks/network/prepare.yml" in output,
           "router-config without seed logins did not stop naming prepare.yml:\n" + output[-2000:])
 
-    code, output = run(seed)
+    # The header's documented workstation command, run as written from ansible/, so a seed
+    # path that only resolves from another directory fails here.
+    header = (ROOT / "ansible/playbooks/network/router-config.yml").read_text().split("# Usage", 1)[1]
+    usage = []
+    for line in header.splitlines()[1:]:
+        if not line.startswith("#   "):
+            break
+        usage.append(line[4:].rstrip().rstrip("\\").strip())
+    command = " ".join(usage)
+    check("HOMELABINFRA_VAULT_FILE=" in command and "router-config.yml" in command,
+          f"router-config.yml's header gives no workstation command: {command!r}")
+    env = {k: v for k, v in os.environ.items() if k not in ("HOMELABINFRA_VAULT_FILE", "PWD")}
+    env["PATH"] = str(Path(ANSIBLE).parent) + os.pathsep + env.get("PATH", "")
+    proc = subprocess.run(["bash", "-c", command + " -i localhost, -c local"], cwd=root / "ansible",
+                          capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL,
+                          timeout=600)
+    code, output = proc.returncode, proc.stdout + proc.stderr
     check(code == 0, "router-config failed:\n" + output[-3000:])
     rendered = config / "seed/router/conf/config.xml"
     if not rendered.is_file():
