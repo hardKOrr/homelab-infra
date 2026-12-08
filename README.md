@@ -122,8 +122,15 @@ runtime vault's shape: `network-devices.<name>`, `firewall-admin`, `firewall`, `
 it and never copies it into `config/`; it installs it on the runner for **Vaultwarden
 Cutover**, which writes each entry to its `homelab-infra/...` item, stops instead of
 overwriting a different stored value, reports entries config does not use yet, and
-deletes the runner's copy once every item reads back. A runner already in Vault mode
-refuses a seed file.
+deletes the runner's copy once every item reads back.
+
+A lab already in Vault mode takes a seed file the same way: re-run the script with the
+config directory holding it. The script installs the file as
+`/etc/homelab-infra/secrets.d/seed.json` and runs **Setup / Credentials / Import Seed
+Secrets** before Bootstrap Platform; that job imports it with Cutover's rules and names
+itself as the job to rerun after a conflict. Without a rebuild, place the file on the
+runner as `/etc/homelab-infra/secrets.d/seed.json`, mode `0600`, owned by `rundeck`, and
+run Import Seed Secrets. With no seed file it reports nothing to import.
 
 ### The network first
 

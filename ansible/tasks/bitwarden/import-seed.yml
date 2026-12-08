@@ -1,5 +1,6 @@
 ---
-# Import the operator's pre-generated seed secrets into Vaultwarden during Cutover.
+# Import the operator's pre-generated seed secrets into Vaultwarden, during Cutover or,
+# on a lab already in Vault mode, through Import Seed Secrets.
 #
 # rundeck/bootstrap-rundeck.sh installs <config dir>/seed/secrets.json on the runner as
 # secrets.d/seed.json. Its shape is the runtime vault contract (scripts/vault-runtime.py),
@@ -24,6 +25,8 @@
 #
 # Inputs:
 #   seed_import_file      default /etc/homelab-infra/secrets.d/seed.json
+#   seed_import_job       the job a conflict message says to run again; default
+#                         Vaultwarden Cutover (Import Seed Secrets passes its own name)
 #   homelabinfra_config   and the config location, loaded by load-user-vars.yml
 
 - name: Seed import | Name the seed fields that are not secret
@@ -196,8 +199,37 @@
         msg: >-
           Vaultwarden already holds a different value than {{ _seed_stat.stat.path }} for:
           {{ _seed_conflicts | join('; ') }}. Nothing from the seed was written. Remove the
-          entry from the seed, or correct the stored item, then run Vaultwarden Cutover again.
+          entry from the seed, or correct the stored item, then run
+          {{ seed_import_job | default('Vaultwarden Cutover') }} again.
       when: _seed_conflicts | length > 0
+
+    # An item whose every seed field is already stored with the same value is not written
+    # again; the upsert skips it, and this report says so.
+    - name: Seed import | Find items the vault already holds with the seed's values
+      ansible.builtin.set_fact:
+        _seed_matching: >-
+          {%- set out = [] -%}
+          {%- set stored = _seed_existing_raw.stdout | from_json -%}
+          {%- for planned in _seed_items -%}
+          {%- set held = {} -%}
+          {%- for existing in stored | selectattr('name', 'equalto', planned.name) -%}
+          {%- for field in existing.fields | default([], true) -%}
+          {%- set _ = held.update({field.name: field.value | default('', true) | string}) -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {%- set differs = [] -%}
+          {%- for key, value in planned.fields.items() if held.get(key) != (value | string) -%}
+          {%- set _ = differs.append(key) -%}
+          {%- endfor -%}
+          {%- if held and not differs -%}{%- set _ = out.append(planned.name) -%}{%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Seed import | Report items that already match
+      ansible.builtin.debug:
+        msg: >-
+          Already matching Vaultwarden, nothing written: {{ _seed_matching | join(', ') }}.
+      when: _seed_matching | length > 0
 
     - name: Seed import | Write and read back each seed item
       ansible.builtin.include_tasks: upsert-item.yml

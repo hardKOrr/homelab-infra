@@ -210,7 +210,8 @@ RD_API="${RD_API:-58}"
 LAB_CONFIG_DIR="${LAB_CONFIG_DIR:-}"
 LAB_CONFIG_DIR="${LAB_CONFIG_DIR%/}"
 SEED_FILE="${LAB_CONFIG_DIR:+$LAB_CONFIG_DIR/seed/secrets.json}"
-# The runner's copy, imported into Vaultwarden and deleted by Vaultwarden Cutover.
+# The runner's copy, imported into Vaultwarden and deleted by Vaultwarden Cutover, or on a
+# lab already in Vault mode by Import Seed Secrets.
 LAB_SEED_JSON="$LAB_ETC/secrets.d/seed.json"
 
 # Set NONINTERACTIVE=1 to take every default and fail rather than prompt for anything
@@ -2545,17 +2546,19 @@ fi
 
 stage_mail_credential
 
-# The operator's seed of pre-generated secrets. Vaultwarden Cutover imports it and deletes
-# it; Cutover never runs again on a lab in Vault mode, so a seed offered to one is refused
-# rather than left on disk unimported. Only paths are printed, never its content.
-if [ -n "$SEED_FILE" ] && [ -f "$SEED_FILE" ]; then
-  if ct_file_exists "$LAB_ETC/state/cutover-complete"; then
-    die "$SEED_FILE was given, but this runner is already in Vault mode and Vaultwarden Cutover does not run again. Move the file out of the config directory and re-run; nothing was installed."
-  fi
+# install_seed_file — install the operator's seed of pre-generated secrets on the runner.
+# Vaultwarden Cutover imports it and deletes it; on a lab already in Vault mode, Cutover
+# never runs again and Import Seed Secrets does the same, run below before Bootstrap
+# Platform. Only paths are printed, never its content.
+install_seed_file() {
+  [ -n "$SEED_FILE" ] && [ -f "$SEED_FILE" ] || return 0
+  local importer="Vaultwarden Cutover"
+  ct_file_exists "$LAB_ETC/state/vault-mode" && importer="Import Seed Secrets"
   push_file "$SEED_FILE" "$LAB_SEED_JSON" 0600
   in_ct chown rundeck:rundeck "$LAB_SEED_JSON"
-  info "installed $SEED_FILE as $LAB_SEED_JSON (0600 rundeck:rundeck) for Vaultwarden Cutover"
-fi
+  info "installed $SEED_FILE as $LAB_SEED_JSON (0600 rundeck:rundeck) for $importer"
+}
+install_seed_file
 
 # The network device host keys a workstation bring-up recorded (playbooks/network/devices.yml
 # with bring_up), so the runner trusts the same switches it found there. The runner's own
@@ -2759,12 +2762,13 @@ if [ "$DEPLOY_VAULTWARDEN" = "1" ] && ct_file_exists "$LAB_ETC/state/vault-mode"
   # copies are redundant by then. If cutover's cleanup failed after writing it, Seed mode
   # is closed and cutover cannot run again — finish the removal here, as root, which can
   # unlink what the job user could not. The list mirrors "Remove temporary seed files" in
-  # vaultwarden-cutover.yml.
+  # vaultwarden-cutover.yml, less seed.json: Import Seed Secrets below imports that one and
+  # deletes it after read-back.
   # Scan even when cutover-complete exists: older versions omitted the DNS seed from
   # both cleanup lists, so their completion marker did not prove that file was gone.
   for f in "$LAB_ETC/secrets.d/proxmox.env" "$LAB_ETC/secrets.env" \
            "$LAB_ETC/secrets.d/vaultwarden.env" "$LAB_ETC/secrets.d/vaultwarden-accounts.json" \
-           "$LAB_ETC/secrets.d/dns.env" "$LAB_SEED_JSON" "$LAB_SSH_KEY"; do
+           "$LAB_ETC/secrets.d/dns.env" "$LAB_SSH_KEY"; do
     if ct_file_exists "$f"; then
       in_ct rm -f "$f"
       info "removed leftover seed file $f"
@@ -2778,6 +2782,14 @@ if [ "$DEPLOY_VAULTWARDEN" = "1" ] && ct_file_exists "$LAB_ETC/state/vault-mode"
   # The automation master password lives on in Key Storage and the vault; the root copy
   # existed only to re-seed enrollment, which can never run again.
   in_ct sh -c "sed -i '/^VAULTWARDEN_AUTOMATION_PASSWORD=/d' $CRED_FILE 2>/dev/null || true"
+  # A seed file on the runner, installed above from the config directory or placed there
+  # earlier, is imported before Bootstrap Platform so the baselines see its logins.
+  if ct_file_exists "$LAB_SEED_JSON"; then
+    [ -n "$RD_TOKEN" ] \
+      || die "$LAB_SEED_JSON is on the runner, but there is no Rundeck API token to run Import Seed Secrets. Re-run this script once a token exists; the file was left in place and Bootstrap Platform did not run."
+    rd_run_job "Import Seed Secrets" d32cdbdf-d5a7-5464-934e-88e1da74d873 \
+      || die "Import Seed Secrets failed; the job log is above and in Rundeck at $RD_URL. Fix it and re-run this script, or run Setup > Credentials > Import Seed Secrets. Bootstrap Platform did not run."
+  fi
   if [ -n "$RD_TOKEN" ]; then
     rd_run_job "Bootstrap Platform" f4ff3c34-28da-5509-92fa-6e5c60c70f3d \
       || die "Bootstrap Platform failed; the job log is above and in Rundeck at $RD_URL. Fix it and re-run this script."

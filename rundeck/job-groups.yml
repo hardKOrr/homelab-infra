@@ -14,6 +14,7 @@ jobs:
   config-doctor.yaml: Manage/Configuration/Validation
   get-config.yaml: Manage/Configuration/Files
   guest-maintenance.yaml: Manage/Lab/Maintenance
+  import-seed-secrets.yaml: Setup/Credentials
   lab-descent.yaml: Manage/Lab/Maintenance
   lab-status.yaml: Manage/Lab/Health
   network-devices.yaml: Manage/Network/Devices
