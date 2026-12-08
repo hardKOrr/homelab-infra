@@ -119,7 +119,7 @@ class Session:
     def read(self, paths: list[str]) -> dict:
         commands = []
         for i, path in enumerate(paths):
-            verb = "get" if path in SINGLETONS else "print as-value"
+            verb = "get" if path in SINGLETONS else "print detail as-value"  # plain print omits e.g. bridge vlan tagged/untagged
             commands += [f':put "HLI-READ {i}"', f":put [:serialize to=json [{path} {verb}]]"]
         out = self.run(commands)
         found, current = {}, None
@@ -136,11 +136,17 @@ class Session:
         for i, path in enumerate(paths):
             body = "".join(found.get(i, [])) or ("{}" if path in SINGLETONS else "[]")
             try:
-                tables[path] = json.loads(body)
+                tables[path] = json.loads(body, parse_float=_number)
             except json.JSONDecodeError:
                 raise DeviceError(f"{self.host}: {path} did not read as JSON: "
                                   f"{self.scrub(body)[:300]}") from None
         return tables
+
+
+def _number(text: str):
+    """RouterOS serializes integers as 10.000000; keep whole numbers whole."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
 
 
 def command_for(change: dict) -> str:

@@ -11,7 +11,7 @@ named by FAKE_ROUTEROS_STATE:
   cut_after_change  when true, every connection after a configuration change times out
 
 It understands the statements routeros.py writes: `:put "x"`, `:put [:serialize to=json
-[<menu> print as-value|get]]`, `/export show-sensitive`, `<menu> add|set|remove`, and
+[<menu> print detail as-value|get]]`, `/export show-sensitive`, `<menu> add|set|remove`, and
 `/system backup save`. Anything else fails the way RouterOS reports a bad command.
 """
 
@@ -122,9 +122,11 @@ def run(state, statement, out):
     tables = state["tables"]
     if statement.startswith(":put "):
         rest = statement[5:]
-        read = re.match(r"\[:serialize to=json \[(/.+?) (print as-value|get)\]\]$", rest)
+        read = re.match(r"\[:serialize to=json \[(/.+?) (print detail as-value|get)\]\]$", rest)
         if read:
-            out.append(json.dumps(tables.get(read.group(1), {} if read.group(2) == "get" else [])))
+            text = json.dumps(tables.get(read.group(1), {} if read.group(2) == "get" else []))
+            # RouterOS writes integers in a list as 10.000000
+            out.append(re.sub(r'("vlan-ids": \[)(\d+)(\])', r"\1\2.000000\3", text))
         else:
             out.append(unquote(rest))
         return True
