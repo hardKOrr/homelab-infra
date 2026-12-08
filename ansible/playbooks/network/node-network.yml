@@ -4,14 +4,20 @@
 #
 # Usage: lab-run playbooks/network/node-network.yml --option node <name|all> --option mode <check|apply>
 #
+# Without a runner or Vaultwarden, from a checkout whose config/ holds proxmox.yml, on a
+# machine with root SSH to every node (an unparsed inventory leaves the implicit localhost):
+#   cd ansible && ANSIBLE_PRIVATE_KEY_FILE=<root key> ansible-playbook \
+#     playbooks/network/node-network.yml -e node=all -e mode=check
+#
 # Inputs:
-#   node                   one Proxmox node, or `all` (default)
+#   node                   one node under proxmox.node_network.nodes, or `all` (default)
 #   mode                   `check` (default) reports differences; `apply` changes nodes
-#   withhold_confirmation  `true` only for a rollback drill
+#   withhold_confirmation  `true` only for a rollback drill on one node: apply, then leave
+#                          the rollback timer armed so the node restores its saved config
 #
 # An absent or false proxmox.node_network.enabled makes this playbook change nothing.
-# Bootstrap Platform imports it only while that flag is true. Reconciling an enabled
-# node_network is not built yet, so an enabled run stops before reading any node.
+# Bootstrap Platform imports it only while that flag is true. The behavior is in
+# tasks/proxmox/README.md (Node networking).
 
 - name: Node networking | Check or apply
   hosts: localhost
@@ -28,9 +34,10 @@
         msg: proxmox.node_network.enabled is not true; no node was read or changed.
       when: not (homelabinfra_config.proxmox.node_network.enabled | default(false) | bool)
 
-    - name: Node networking | Stop before reading a node
-      ansible.builtin.fail:
-        msg: >-
-          proxmox.node_network.enabled is true, but this checkout cannot reconcile node
-          networking yet. No node was read or changed; set it to false to continue.
+    - name: Node networking | Check or apply the declared bridges
+      ansible.builtin.include_tasks: ../../tasks/proxmox/reconcile-node-network.yml
+      vars:
+        node_network_node: "{{ node | default('all', true) }}"
+        node_network_mode: "{{ mode | default('check', true) }}"
+        node_network_withhold: "{{ withhold_confirmation | default(false) | bool }}"
       when: homelabinfra_config.proxmox.node_network.enabled | default(false) | bool

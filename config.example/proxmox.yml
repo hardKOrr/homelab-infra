@@ -123,6 +123,26 @@ proxmox:
     # Use /32 or /128 entries for exact legacy host-rule takeover.
     storage_clients: []
 
+  # Proxmox node networking is opt-in too. With enabled unset or false, no node's network
+  # is read or changed. When true, the Node Networking job and Bootstrap Platform make each
+  # bridge listed under a node match it: ports, vlan_aware and mtu (default 1500). A
+  # VLAN-aware bridge's VLAN list is never written here: it is the vlan of every network
+  # below whose bridge is that bridge. Bridges, bonds and interfaces not listed are left
+  # alone, and the bridge carrying the node's own address keeps its ports. Each change is
+  # applied under a timer that restores the node's saved /etc/network/interfaces after
+  # rollback_seconds (at least 60) unless the run confirms SSH, the API and quorum.
+  node_network:
+    enabled: false
+    # rollback_seconds: 300
+    nodes: {}
+    # nodes:
+    #   <pve-node-1>:
+    #     bridges:
+    #       vmbr0:
+    #         ports: [eno1]
+    #         vlan_aware: true
+    #         mtu: 1500
+
   # Verify the Proxmox API's TLS certificate. Defaults to false, because a stock Proxmox
   # node serves a self-signed certificate and every guest-creating task would otherwise
   # fail with CERTIFICATE_VERIFY_FAILED. The dynamic inventory makes the same assumption
@@ -166,8 +186,9 @@ proxmox:
 # the gateway travel together, so `which network` and `which VLAN` are one question — but
 # the VLAN itself, its bridge, its routes, and the rules that let `shared` reach each
 # estate are yours, exactly like the gateway and your router's DHCP range. Declare here
-# only what already exists on the wire. Per-app internet access and port forwards are
-# opened by Deploy through infrastructure.yml `firewall:`.
+# only what already exists on the wire; proxmox.node_network above can manage the nodes'
+# bridges and their VLAN lists once you turn it on. Per-app internet access and port
+# forwards are opened by Deploy through infrastructure.yml `firewall:`.
 #
 # Addressing is static. Every guest this platform creates is given an address it
 # chose, so it can wire, route and monitor that guest afterwards. DHCP happens only

@@ -1,0 +1,61 @@
+---
+# Part of reconcile-node-network.yml: read one node (_nn_node) and plan it. Sets
+# _nn_interfaces (the node's network list) and _nn_plan, and records the plan in _nn_plans.
+# During verification (_nn_verifying) the run's own armed timer is not a refusal, and
+# _nn_baseline makes the plan report drift since the change.
+
+- name: Node networking | Read the node's network configuration
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ _nn_node }}/network"
+      - --output-format
+      - json
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_read
+  changed_when: false
+
+- name: Node networking | Look for pending network changes
+  ansible.builtin.stat:
+    path: /etc/network/interfaces.new
+    get_checksum: false
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_pending
+
+- name: Node networking | Look for an armed rollback timer
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - --quiet
+      - homelab-infra-net-rollback.timer
+  delegate_to: "{{ _nn_node }}"
+  register: _nn_timer
+  changed_when: false
+  failed_when: false
+
+- name: Node networking | Plan the node's declared bridges
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ (_luv_vars_file | dirname | dirname) ~ '/scripts/proxmox-node-network-plan.py' }}"
+    stdin: >-
+      {{ {
+        'node': _nn_node,
+        'node_address': _nn_addresses[_nn_node] | string,
+        'entry': _nn_config.nodes[_nn_node] | default({}, true),
+        'networks': homelabinfra_config.networks | default({}, true),
+        'interfaces': _nn_read.stdout | from_json,
+        'pending_changes': _nn_pending.stat.exists,
+        'rollback_armed': _nn_timer.rc == 0 and not (_nn_verifying | default(false) | bool),
+        'baseline': _nn_baseline | default(none)
+      } | to_json }}
+  register: _nn_plan_command
+  changed_when: false
+
+- name: Node networking | Save the node's plan
+  ansible.builtin.set_fact:
+    _nn_interfaces: "{{ _nn_read.stdout | from_json }}"
+    _nn_plan: "{{ _nn_plan_command.stdout | from_json }}"
+    _nn_plans: "{{ _nn_plans | combine({_nn_node: _nn_plan_command.stdout | from_json}) }}"

@@ -14,6 +14,12 @@
 | `proxmox.firewall.enabled` | optional, default `false` | `true` opts the maintenance playbook `playbooks/maintenance/reconcile-proxmox-host-firewall.yml` into the datacenter and host baseline. Unset/false does not change datacenter options or host rules beyond existing per-app rules. |
 | `proxmox.firewall.management_sources` | required when enabled | CIDRs allowed to reach SSH TCP 22 and the Proxmox API TCP 8006 on each node. |
 | `proxmox.firewall.storage_clients` | optional | CIDRs allowed to reach NFS TCP 111 and 2049 on `proxmox.storage_nodes`; when empty, the baseline adds no NFS rules and does not require compute-node NFS mounts during post-change verification. Use `/32` or `/128` entries for legacy host-firewall peer rules to be identified by their exact source hosts. |
+| `proxmox.node_network.enabled` | optional, default `false` | `true` lets `playbooks/network/node-network.yml` (job **Node Networking**, and Bootstrap Platform) check and apply each node's declared bridges. Unset/false reads and changes no node. |
+| `proxmox.node_network.rollback_seconds` | optional, default `300` | seconds, at least `60`, before a node that was changed and not confirmed restores its saved `/etc/network/interfaces` and runs `ifreload -a`. |
+| `proxmox.node_network.nodes.<node>.bridges.<bridge>` | optional | one managed bridge on that node; `<node>` needs an address in `proxmox.nodes` (or is `proxmox.node`). Bridges, bonds and interfaces not listed are never changed, and a listed bridge is never removed. |
+| `…bridges.<bridge>.ports` | required | list of member interfaces, `[]` for none. A port may not carry an address or belong to another bridge or bond, and the bridge carrying the node's management address keeps its ports. |
+| `…bridges.<bridge>.vlan_aware` | optional, default `false` | VLAN-aware setting. When `true`, the VLAN list is the `vlan` of every network under `networks:` whose `bridge` (after `networks.default` inheritance) is this bridge, `0`/absent excluded; an entry that lists VLANs itself is refused, and so is a VLAN-aware bridge that no network tags. |
+| `…bridges.<bridge>.mtu` | optional, default `1500` | bridge MTU, `1280`–`65520`. |
 | `proxmox.storage` | required *in practice* | default storage for cloud-init templates, database backend instances without classed placement and explicit non-classed paths; classed guests use `storage_ids` |
 | `proxmox.node_roles` | required for classed multi-node placement | `{storage: <node>, compute: [<node>, ...]}`. Classed database VMs pin to `storage`; unpinned floating VMs/LXCs choose the online compute node with the most available memory after storage and active-bridge checks. List order breaks ties; compute nodes exclude the storage node. Database LXCs follow the floating-LXC placement class unless their instance config pins a node |
 | `proxmox.storage_ids` | required for classed guests | `{database_vm, floating_vm, floating_lxc}` storage IDs. Database VMs default to `database_vm`, database LXCs to `floating_lxc`, and other classed VMs/LXCs use the IDs declared here |
@@ -73,7 +79,10 @@ would override this resolution in every lab at once.
 The estate boundary is a network boundary because one network is one VLAN: the tag, the
 subnet and the gateway travel together. What this platform does NOT do is create that VLAN,
 its bridge, its routes, or the rules that let `shared` reach each estate. Those are
-the operator's, exactly like the gateway and the DHCP range. An application's own
+the operator's, exactly like the gateway and the DHCP range. The one exception is node
+networking: while `proxmox.node_network.enabled` is `true`, it sets each declared bridge's
+ports, VLAN-aware setting, VLAN list and MTU on the Proxmox nodes, and the VLAN list follows
+the networks declared here. An application's own
 internet egress and port forwards are different: the app declares them under `firewall:`
 and Deploy opens them through `infrastructure.firewall`. Declare here only what already
 exists on the wire.
