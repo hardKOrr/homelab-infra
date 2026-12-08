@@ -545,3 +545,14 @@ vaultwarden:
 #         key: name
 #         items:
 #           - {name: storage, traffic-class: 5}
+#   poe-switch:
+#     kind: omada                   # TP-Link Omada switch: roles/network-omada/
+#     mode: standalone              # or controller: the controller owns it; nothing is changed
+#     address: "192.0.2.13"
+#     managed: false
+#     identity: poe-switch
+#     ntp_client: {timezone: "UTC-06:00", servers: ["192.0.2.1", "192.0.2.2"]}
+#     management: {network: management}
+#     ports:
+#       "ten-gigabitEthernet 1/0/9": {tagged: [management, personal], pvid: management}
+#       "two-gigabitEthernet 1/0/1": {untagged: [personal], pvid: personal, poe: true}

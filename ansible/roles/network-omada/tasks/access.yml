@@ -1,0 +1,8 @@
+---
+# Hook (tasks/network/device.yml): the port the runner reaches an Omada switch on.
+# Output: network_device_access {protocol, port}. The switch's CLI is driven over SSH.
+- name: Omada | The runner reaches the switch CLI over SSH
+  ansible.builtin.set_fact:
+    network_device_access:
+      protocol: TCP
+      port: "{{ network_device.ssh_port | default(22) | int }}"

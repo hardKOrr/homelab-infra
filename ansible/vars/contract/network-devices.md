@@ -6,13 +6,13 @@ Each entry describes one switch, access point or coordinator that the
 
 | Key | Required? | Default / notes |
 |---|---|---|
-| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch) |
+| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch) or `omada` (TP-Link Omada switch) |
 | `network_devices.<name>.address` | required | the device's IPv4 management address; the runner reaches it here |
 | `network_devices.<name>.managed` | optional, default `false` | only `true` lets the job read or change the device. Anything else leaves it untouched and withdraws the runner's firewall access to it |
 | `network_devices.<name>.ssh_port` | optional, default `22` | the port the runner logs in on; the managed firewall rule opens only this port to `address` |
 | `network_devices.<name>.ssh_host_key` | optional | `<type> <base64>` pin. Absent, the first contact records the key in `$LAB_STATE_DIR/network-devices/known_hosts`; a different key afterwards stops the run before it logs in |
-| `network_devices.<name>.rollback_seconds` | optional, default `300`, at least `60` | how long after a change the device waits before loading its pre-change backup by itself |
-| `network_devices.<name>.confirm_seconds` | optional, default half of `rollback_seconds` | how long the runner keeps trying to log in again after a change before it gives up and lets the rollback fire |
+| `network_devices.<name>.rollback_seconds` | optional, default `300`, at least `60` (`mikrotik` only) | how long after a change the device waits before loading its pre-change backup by itself |
+| `network_devices.<name>.confirm_seconds` | optional, default half of `rollback_seconds` (`omada`: `30`) | how long the runner keeps trying to log in again after a change before it gives up and lets the rollback fire |
 
 Every VLAN a device entry uses is a network key under `networks:` in `config/proxmox.yml`;
 the job takes the VLAN ID from that network's `vlan` (after `networks.default` inheritance)
@@ -44,3 +44,19 @@ check, the management-path guard and the rollback.
 
 The runner's login lives in the Vaultwarden item `homelab-infra/network-devices/<name>`
 ([secrets](secrets.md)).
+
+## `kind: omada`
+
+A TP-Link Omada switch, configured over its CLI. `mode` is `standalone` (default) or
+`controller`; `controller` changes nothing on the switch, for a switch an Omada controller
+owns. The standalone sections, all optional (a section left out is never read or changed):
+
+| Key | Matching |
+|---|---|
+| `identity` | the hostname |
+| `ntp_client` | `{timezone: "UTC-06:00", servers: [primary, backup], interval_hours: 11}` |
+| `management` | `{network}`: the entry's `address` on that network's VLAN, its prefix, and a default route to its gateway |
+| `ports` | `"<type> 1/0/N": {pvid: <network>, tagged: [...], untagged: [...], poe: true\|false}`, named as the switch does (`two-gigabitEthernet`, `ten-gigabitEthernet`). A port that lists `tagged` or `untagged` has exactly those VLANs, so leaving VLAN 1 out removes it; a property a port leaves out is kept; a port not listed is never touched |
+
+VLANs a port or `management` uses are created when missing; other VLANs are never removed.
+The [role README](../../roles/network-omada/README.md) has the check, the guard and the save.

@@ -1,0 +1,10 @@
+---
+# Hook (playbooks/network/bootstrap-device.yml): an Omada switch holds one SSH key file, so
+# the runner logs in with the key already on it and this kind installs nothing.
+- name: Omada bootstrap | Nothing to install
+  ansible.builtin.fail:
+    msg: >-
+      The Omada switch keeps a single SSH key, so network-omada installs no key of its own.
+      Put the private key already on the switch in the Vaultwarden item
+      homelab-infra/network-devices/{{ network_device_name }} (fields ssh_private_key,
+      ssh_public_key and username) instead.
