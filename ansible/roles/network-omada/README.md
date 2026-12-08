@@ -41,3 +41,28 @@ needed. The CLI ends a command on a carriage return only. The running configurat
 may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
 `ip route 0.0.0.0 0.0.0.0 <gateway>`. Their set forms were checked with the CLI's `?`
 help, not run, because they move the management path.
+
+## Access points (`type: ap`)
+
+A standalone EAP such as the EAP615-Wall. `tasks/reconcile.yml` routes by `type`: `switch`
+(default) to `reconcile-switch.yml`, `ap` to `reconcile-ap.yml`; any other value stops in
+`tasks/access.yml`. `tasks/login.yml` keeps the switch's shared SSH key login and gives an AP its
+`username` and `password` instead.
+
+**Interface.** The role drives the AP's standalone web interface (JSON POSTs: a login to `/`
+that returns a session token, then `/stok=<token>/ds`) and not its SSH CLI. The CLI is limited
+and has no per-SSID VLAN control, and the web interface is what the AP's own pages use.
+`access.yml` therefore opens only `http_port` (default 80). The request and field names in
+`files/omada_ap.py` follow that interface as community clients document it and are confirmed
+against the lab EAP's firmware in the lab proof set; nothing is vendored.
+
+**Check** logs in, reads the device name, bands, WPA3 support and SSIDs, and lists each
+difference (name, an SSID to add, change or remove, a passphrase that differs or is to be
+generated); it changes nothing. **Apply** removes, then adds and changes SSIDs, reads the AP
+back and fails if it still differs. Passphrases live in the Vaultwarden item (see
+[secrets](../../vars/contract/secrets.md)); a check generates none.
+
+**Guard.** The script has no request that sets the management VLAN or address, so a run
+cannot cut the runner off; an AP that reports a controller is refused unchanged (forget it
+there or reset it). `bootstrap.yml` for an AP sets a factory `admin` login to the seed
+file's and refuses any other login. The gate covers this against `gate/fake_omada_ap.py`.

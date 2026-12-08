@@ -369,7 +369,14 @@ for name, entry in example["network_devices"].items():
         continue
     if entry.get("kind") == "omada":
         sys.path.insert(0, str(ROOT / "ansible/roles/network-omada/files"))
+        import omada_ap_model  # noqa: E402
         import omada_model  # noqa: E402
+        if entry.get("type") == "ap":
+            want = omada_ap_model.compile_desired(
+                entry, {**networks, "guests": {"vlan": 50}},
+                {}, {"bands": ["2.4", "5"], "wpa3": True})
+            check(want["ssids"], f"example {name} compiled to {want}")
+            continue
         want = omada_model.compile_desired(entry, networks)
         check(want["management"] and want["ports"], f"example {name} compiled to {want}")
         continue

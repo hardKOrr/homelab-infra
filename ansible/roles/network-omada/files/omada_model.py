@@ -51,7 +51,7 @@ def network_vlan(networks: dict, name, where: str) -> int:
 
 def compile_desired(device: dict, networks: dict) -> dict:
     """The entry as {identity, ntp, management, ports}; absent sections stay None / {}."""
-    known = {"kind", "mode", "address", "managed", "ssh_port", "ssh_host_key",
+    known = {"kind", "type", "mode", "address", "managed", "ssh_port", "ssh_host_key",
              "confirm_seconds", "identity", "ntp_client", "management", "ports"}
     unknown = sorted(set(device) - known)
     if unknown:
