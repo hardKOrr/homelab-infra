@@ -11,6 +11,11 @@ Usage:
       Exit 0 when FILE's ansible.ssh_public_key is absent or is PUBKEY (type and key
       material; the comment is ignored), else name the mismatch and exit 1. Guests get
       the configured key while the runner connects with its own, so they must agree.
+  config-intake.py known-hosts SEED DEST
+      Add SEED's known_hosts entries (the network device host keys a workstation bring-up
+      recorded) to DEST, keeping DEST's own; DEST is written mode 0600. When a host in both
+      has different keys, name the device (the host alias without hli-), write nothing and
+      exit 1.
   config-intake.py apply --source DIR --dest DIR [--set FILE:KEY.PATH=VALUE ...]
                         [--defaults JSON] [--force]
       DIR holds proxmox.yml, infrastructure.yml and optionally apps/*.yml.
@@ -227,6 +232,44 @@ def same_key(path: Path, pubkey: str) -> bool:
     return not configured or configured.split()[:2] == pubkey.split()[:2]
 
 
+def host_keys(text: str) -> dict[str, set[tuple[str, str]]]:
+    """known_hosts lines by host: {host: {(type, key)}}. Comments and blanks are skipped."""
+    out: dict[str, set[tuple[str, str]]] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 3 or fields[0].startswith("#"):
+            continue
+        for host in fields[0].split(","):
+            out.setdefault(host, set()).add((fields[1], fields[2]))
+    return out
+
+
+def known_hosts(seed: Path, dest: Path) -> list[str]:
+    """Merge SEED into DEST; return the devices whose entries differ (nothing written then)."""
+    theirs = seed.read_text() if seed.is_file() else ""
+    ours = dest.read_text() if dest.is_file() else ""
+    have = host_keys(ours)
+    conflicts = sorted(host.removeprefix("hli-") for host, keys in host_keys(theirs).items()
+                       if host in have and have[host] != keys)
+    if conflicts:
+        return conflicts
+    lines = ours.splitlines()
+    for line in theirs.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and not fields[0].startswith("#") and line not in lines \
+                and not all(h in have for h in fields[0].split(",")):
+            lines.append(line)
+    text = "\n".join(lines) + "\n" if lines else ""
+    if text != ours or not dest.is_file():
+        tmp = dest.with_name(dest.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text)
+        os.replace(tmp, dest)
+    os.chmod(dest, 0o600)
+    return []
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -236,6 +279,9 @@ def main() -> int:
     k = sub.add_parser("same-key")
     k.add_argument("file", type=Path)
     k.add_argument("pubkey")
+    h = sub.add_parser("known-hosts")
+    h.add_argument("seed", type=Path)
+    h.add_argument("dest", type=Path)
     a = sub.add_parser("apply")
     a.add_argument("--source", type=Path, required=True)
     a.add_argument("--dest", type=Path, required=True)
@@ -252,6 +298,14 @@ def main() -> int:
         print(f"{args.file.name}: ansible.ssh_public_key is not the public half of the "
               "runner's platform key", file=sys.stderr)
         return 1
+    if args.command == "known-hosts":
+        conflicts = known_hosts(args.seed, args.dest)
+        if conflicts:
+            print(f"{args.seed} has a different host key than {args.dest} for: "
+                  f"{', '.join(conflicts)}; nothing was written", file=sys.stderr)
+            return 1
+        print(f"{args.dest}: holds every host key in {args.seed}")
+        return 0
     defaults = json.loads(args.defaults.read_text()) if args.defaults else {}
     for spec in args.set:
         parse_set(defaults, spec)

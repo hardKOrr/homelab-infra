@@ -43,7 +43,9 @@ scripts, files). The [role README](../../roles/network-mikrotik/README.md) descr
 check, the management-path guard and the rollback.
 
 The runner's login lives in the Vaultwarden item `homelab-infra/network-devices/<name>`
-([secrets](secrets.md)).
+([secrets](secrets.md)). Before a runner exists, `playbooks/network/prepare.yml` generates it
+into the config directory's `seed/secrets.json` under `network-devices.<name>`, which
+Cutover imports into that item.
 
 ## `kind: omada`
 

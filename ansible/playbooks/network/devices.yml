@@ -10,6 +10,18 @@
 #                          `apply` makes each managed device match its entry
 #   withhold_confirmation  `true` only for a rollback drill: apply, then leave the device's
 #                          own rollback armed so it returns to its prior configuration
+#   bring_up               `true` for a run from the operator's workstation before any runner
+#                          exists: each login comes from the file HOMELABINFRA_VAULT_FILE names
+#                          (the seed file prepare.yml wrote) and nothing is written to
+#                          Vaultwarden; the firewall access step is skipped; this machine's
+#                          address stands in for the runner's in the management-path guard;
+#                          host keys and pre-change exports go to config/seed/network-devices/,
+#                          the layout of $LAB_STATE_DIR/network-devices/ on the runner, which
+#                          rundeck/bootstrap-rundeck.sh takes the known_hosts from
+#
+# Bring-up from the workstation (from ansible/, after prepare.yml and bootstrap-device.yml):
+#   HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" ansible-playbook \
+#     playbooks/network/devices.yml -e bring_up=true -e device=all -e mode=apply
 #
 # A device whose entry does not set `managed: true` is reported and left alone. Per-kind
 # behavior comes only from roles/network-<kind>/tasks/access.yml and reconcile.yml, so a new
@@ -32,6 +44,7 @@
         _netdev_mode: "{{ mode | default('check', true) | string }}"
         _netdev_selected: "{{ device | default('all', true) | string }}"
         _netdev_failures: []
+        _netdev_bring_up: "{{ bring_up | default(false) | bool }}"
 
     - name: Network devices | Assert the selection and mode
       ansible.builtin.assert:
@@ -44,7 +57,8 @@
           {{ (_netdev_entries.keys() | list | join(', ')) if _netdev_entries is mapping
              else 'network_devices is not a mapping' }}.
 
-    - name: Network devices | Read the runner's own address
+    # The runner's address, or in a bring-up run the workstation's: the machine running this.
+    - name: Network devices | Read this machine's own address
       ansible.builtin.setup:
         gather_subset: [network]
       when: _netdev_entries | length > 0
@@ -57,6 +71,11 @@
         network_device_mode: "{{ _netdev_mode }}"
         network_device_runner: "{{ ansible_default_ipv4.address | default('') }}"
         network_device_withhold: "{{ withhold_confirmation | default(false) | bool }}"
+        network_device_bring_up: "{{ _netdev_bring_up }}"
+        network_device_state_dir: >-
+          {{ (_luv_config_dir ~ '/seed') if _netdev_bring_up
+             else (lookup('ansible.builtin.env', 'LAB_STATE_DIR')
+                   | default('/etc/homelab-infra/state', true)) }}/network-devices
       loop: >-
         {{ _netdev_entries | dict2items
            | selectattr('key', 'in', (_netdev_entries.keys() | list)

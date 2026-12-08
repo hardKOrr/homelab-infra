@@ -38,5 +38,6 @@ rollback drill.
 
 **Bootstrap** (`playbooks/network/bootstrap-device.yml`) logs in with the caller's admin
 key and adds user `homelab-infra` (group `full`, a random password nobody keeps) with the
-public key the job printed, named `homelab-infra@<name>`. It runs once per device;
-replacing the key means removing that key on the switch first.
+public key the job printed, or the seed file's when none is given, named
+`homelab-infra@<name>`. It runs once per device. A different key already named so stops it
+with nothing changed; replacing the key means removing that key on the switch first.

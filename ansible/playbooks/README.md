@@ -8,7 +8,7 @@ playbook's header comment lists its inputs; Rundeck options map to the same inpu
 | `apps/` | Deploy `<app>.yml` per catalog app, the shared Deploy those become shims of (`deploy.yml`, header lists its hooks and keys), plus Remove (`remove.yml`); [adding an app](apps/README.md) |
 | `maintenance/` | Day-2 operations: backup, restore, status, schedules, decommission ([README](maintenance/README.md)) |
 | `stacks/` | Cross-app stack operations: media stack wiring, container rollback, Plex troubleshooting |
-| `network/` | Check or apply each Proxmox node's bridges (`node-network.yml`), the switches in `network_devices:` (`devices.yml`), and install a device's runner login (`bootstrap-device.yml`); see the [MikroTik](../roles/network-mikrotik/README.md) [Omada](../roles/network-omada/README.md) and [SLZB coordinator](../roles/network-slzb/README.md) roles |
+| `network/` | Check or apply each Proxmox node's bridges (`node-network.yml`), the switches in `network_devices:` (`devices.yml`, also from a workstation with `bring_up`), generate the network's logins into the config directory's seed file (`prepare.yml`), and install a device's runner login (`bootstrap-device.yml`); see the [MikroTik](../roles/network-mikrotik/README.md) [Omada](../roles/network-omada/README.md) and [SLZB coordinator](../roles/network-slzb/README.md) roles |
 | `docker/` | Create a Docker stack host |
 | `proxmox/` | Create a standalone VM |
 
