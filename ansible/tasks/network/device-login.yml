@@ -32,6 +32,14 @@
   when: _netdev_stored.ssh_private_key | default('') | length == 0
   no_log: true  # registered after: ssh-keygen prints the new private key; the next task registers it
 
+- name: Network login | Register the new key for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _netdev_keygen.stdout.split('--- public ---')[0] | trim }}"
+      - "{{ (_netdev_keygen.stdout.split('--- public ---')[0] | trim) ~ '\n' }}"
+  when: _netdev_keygen is changed
+
 - name: Network login | Choose the login and backup password
   ansible.builtin.set_fact:
     network_device_login:
@@ -47,7 +55,7 @@
       backup_password: >-
         {{ _netdev_stored.backup_password | default('', true)
            or lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits') }}
-  no_log: true  # registered after: the login just generated or read; the next task registers it
+  no_log: true  # registered after: generates a missing backup password; the next task registers it
 
 - name: Network login | Register the login for masking
   ansible.builtin.include_tasks: ../register-secret.yml

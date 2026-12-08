@@ -327,6 +327,44 @@ for hook in ("access", "reconcile", "bootstrap"):
     check((ROOT / f"ansible/roles/network-mikrotik/tasks/{hook}.yml").is_file(),
           f"network-mikrotik has no {hook} hook")
 
+# The shared playbook, run as a job would: each device on its own, unmanaged ones skipped,
+# a failure collected while the rest continue, and no secret in the log.
+ANSIBLE = Path.home() / ".venvs/homelab-ansible/bin/ansible-playbook"
+lab = Lab()
+broken = copy.deepcopy(DEVICE)
+broken["ports"]["ether2"] = {"pvid": 20}
+play = yaml.safe_load((ROOT / "ansible/playbooks/network/devices.yml").read_text())
+play[0].pop("pre_tasks")
+login = {"username": "homelab-infra", "ssh_private_key": SECRET_KEY + "\n",
+         "ssh_public_key": "ssh-rsa AAAAfakepublic", "backup_password": BACKUP_PASSWORD}
+play[0]["vars"] = {
+    "homelabinfra_config": {"networks": NETWORKS, "infrastructure": {"network_devices": {
+        "broken-1": broken, "access-1": DEVICE,
+        "unmanaged-1": {"kind": "mikrotik", "address": "192.0.2.9"}}}},
+    "homelabinfra_infra": {"firewall": {"provider": "none"}},
+    "homelabinfra_vault": {"network-devices": {"access-1": login, "broken-1": login}},
+    "network_device_ssh": str(FAKE),
+}
+playbook = ROOT / f"ansible/playbooks/network/.gate-{os.getpid()}.yml"
+try:
+    playbook.write_text(yaml.safe_dump(play))
+    proc = subprocess.run(
+        [str(ANSIBLE), "-i", "localhost,", "-c", "local", str(playbook)],
+        capture_output=True, text=True, timeout=300,
+        env={**os.environ, "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg"),
+             "FAKE_ROUTEROS_STATE": str(lab.state_file), "LAB_STATE_DIR": str(lab.state_dir)})
+finally:
+    playbook.unlink(missing_ok=True)
+output = proc.stdout + proc.stderr
+check(proc.returncode != 0 and "broken-1:" in output and "VLAN IDs come from networks" in output,
+      f"playbook did not report the broken device:\n{output[-3000:]}")
+check("ports ether2: set pvid 1 -> 20" in output, f"playbook did not check access-1:\n{output[-3000:]}")
+check("unmanaged-1 is not managed" in output, "playbook did not report the unmanaged device")
+check("192.0.2.9" not in json.dumps(lab.state()["log"]), "the unmanaged device was contacted")
+check(not changes_in(lab.statements()), "check mode changed the switch through the playbook")
+for secret in (BACKUP_PASSWORD, "fake-private-key-material"):
+    check(secret not in output, "a login secret reached the playbook output")
+
 if failures:
     print("\n".join(f"FAIL: {f}" for f in failures))
     sys.exit(1)

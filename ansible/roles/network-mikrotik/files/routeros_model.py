@@ -66,7 +66,10 @@ def effective_networks(networks: dict) -> dict:
 
 
 def network_vlan(networks: dict, name, where: str) -> int:
-    if not isinstance(name, str) or name not in networks:
+    if not isinstance(name, str):
+        raise ConfigError(f"{where} is {name!r}; VLAN IDs come from networks: in "
+                          "config/proxmox.yml, so name the network by its key")
+    if name not in networks:
         raise ConfigError(f"{where} names network {name!r}, which networks: in "
                           "config/proxmox.yml does not declare")
     vlan = networks[name].get("vlan")
