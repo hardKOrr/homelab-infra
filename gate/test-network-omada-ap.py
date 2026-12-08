@@ -173,6 +173,25 @@ code, result = run("plan", state, device={**DEVICE, "tls_fingerprint": fake_omad
                    state_dir=tempfile.mkdtemp(prefix="hli-omada-ap-nopin-"))
 check(code == 0 and result["status"] == "differs", f"right tls_fingerprint: {code} {result}")
 
+# With no state directory and no tls_fingerprint (the default bootstrap call) the certificate met
+# first still holds for the rest of the run: a different one is rejected before any request.
+import omada_ap  # noqa: E402
+
+first, second = fake_omada_ap.Fake(ap_state()), fake_omada_ap.Fake(ap_state(), fresh_cert=True)
+client = omada_ap.Ap("127.0.0.1", first.start(), [], "hli-ap", "", "")
+second_port = second.start()
+try:
+    client.login(LOGIN["username"], LOGIN["password"])
+    client.port = second_port
+    try:
+        client.login(LOGIN["username"], LOGIN["password"])
+        check(False, "a changed certificate was accepted with no pin directory")
+    except PermissionError:
+        check(second.state["requests"] == [], f"a request reached the changed certificate: {second.state['requests']}")
+finally:
+    first.stop()
+    second.stop()
+
 # A missing passphrase is reported in check and refused in apply.
 state = ap_state()
 code, result = run("plan", state, passphrases={})

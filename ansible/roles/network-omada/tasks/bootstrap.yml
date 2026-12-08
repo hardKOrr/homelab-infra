@@ -24,7 +24,7 @@
 
 - name: Omada bootstrap | Set the access point's login
   ansible.builtin.command:
-    argv: [python3, "{{ role_path }}/files/omada_ap.py", bootstrap, --state-dir, "{{ network_device_bootstrap.state_dir | default('') }}"]
+    argv: [python3, "{{ role_path }}/files/omada_ap.py", bootstrap, --state-dir, "{{ network_device_bootstrap.state_dir | default('', true) }}"]
     stdin: >-
       {{ {'name': network_device_name,
           'device': {'address': network_device_bootstrap.host,

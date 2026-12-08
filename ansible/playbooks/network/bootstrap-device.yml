@@ -2,7 +2,7 @@
 # Install a network device's runner login: its public key, as user homelab-infra. Run once per
 # device from a machine that reaches the device with an admin login of its own. An Omada
 # access point (-e kind=omada -e type=ap) has no key: its admin login is set to the seed file's
-# username and password (bootstrap_port defaults to its HTTPS port 443, bootstrap_state_dir keeps its pinned certificate, bootstrap_user and
+# username and password (bootstrap_port defaults to its HTTPS port 443, bootstrap_state_dir keeps its pinned certificate (default config/seed/network-devices), bootstrap_user and
 # public_key do not apply), and an AP whose login is neither the factory default nor the seed's
 # is refused unchanged.
 #
@@ -121,6 +121,6 @@
           port: "{{ bootstrap_port | default(443 if type | default('switch') == 'ap' else 22) }}"
           user: "{{ bootstrap_user | default('admin') }}"
           identity: "{{ bootstrap_identity | default('') }}"
-          state_dir: "{{ bootstrap_state_dir | default('') }}"
+          state_dir: "{{ bootstrap_state_dir | default((playbook_dir ~ '/../../../config/seed/network-devices') | realpath, true) }}"
           public_key: "{{ public_key | default(_bd_seed_key | default(''), true) }}"
           login: "{{ _bd_ap_login | default({}) }}"

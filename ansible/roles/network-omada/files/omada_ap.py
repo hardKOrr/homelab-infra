@@ -68,6 +68,7 @@ class Ap:
         self.host, self.port, self.secrets, self.alias = host, port, secrets, alias
         self.pinned = pinned.lower().replace(":", "").replace("sha256", "").strip()
         self.state_dir = state_dir
+        self.seen = ""  # the certificate first met in this run, when nothing is pinned or recorded
         self.cookie = ""
         self.credentials: tuple = ()
         self.rows: dict = {}
@@ -83,12 +84,14 @@ class Ap:
                 alias, _, value = line.partition(" ")
                 if alias == self.alias:
                     known = value.strip()
+        known = known or self.seen
         if known and known != fp:
             conn.close()
             raise PermissionError(
                 f"{self.host}: its HTTPS certificate does not match the one pinned "
                 f"({'tls_fingerprint' if self.pinned else path}); nothing was sent. If the AP "
                 "was replaced or reset, remove that pin and run again")
+        self.seen = fp
         if not known and path:
             os.makedirs(self.state_dir, mode=0o700, exist_ok=True)
             with open(path, "a") as handle:

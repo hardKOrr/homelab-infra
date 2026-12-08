@@ -54,16 +54,23 @@ def row(name, vlan=0, hidden=False, security="wpa2-wpa3", psk="", key=1):
             "psk_key": psk, "psk_key_update": 0}
 
 
-def certificate():
+def certificate(fresh=False):
     """One self-signed certificate (key and cert files) for every fake in the process."""
+    if fresh:
+        return _make_cert()
     if not _CERT:
+        _CERT.extend(_make_cert())
+    return _CERT
+
+
+def _make_cert():
+    if True:
         tmp = tempfile.mkdtemp(prefix="fake-omada-cert-")
         key, cert = os.path.join(tmp, "key.pem"), os.path.join(tmp, "cert.pem")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
                         "-subj", "/CN=fake-eap", "-keyout", key, "-out", cert],
                        check=True, capture_output=True)
-        _CERT.extend([key, cert])
-    return _CERT
+        return [key, cert]
 
 
 def fingerprint():
@@ -72,7 +79,7 @@ def fingerprint():
 
 
 class Fake:
-    def __init__(self, state):
+    def __init__(self, state, fresh_cert=False):
         self.state = state
         for key, value in {"writes": [], "requests": [], "controller": "", "factory": False,
                            "mgmt": {"vlan": 10, "address": "192.0.2.50"}, "flaky": 0,
@@ -227,7 +234,8 @@ class Fake:
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate()[1], certificate()[0])
+        key, cert = certificate(fresh_cert)
+        context.load_cert_chain(cert, key)
         self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
 
     def start(self):
