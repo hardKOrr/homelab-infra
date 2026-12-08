@@ -137,6 +137,8 @@ def main():
     result, state, seed_path = run("matching", existing, seed(NEW))
     check("matching item: the job succeeds", result.returncode == 0, result)
     check("matching item: nothing is written", state["writes"] == [], result)
+    check("matching item: the job reports it as already matching",
+          f"Already matching Vaultwarden, nothing written: {ITEM}" in result.text, result)
     check("matching item: the seed file is deleted", not seed_path.exists(), result)
 
     result, state, seed_path = run("conflict", existing, seed(OTHER))
