@@ -63,6 +63,15 @@ home_assistant_defaults:
     # dedicated mapping and the path must match the coordinator's guest node.
     usb_mapping: ""
     usb_device_path: /dev/ttyUSB0
+    # The Zigbee coordinator is `usb` (the mapping above) or `network`: the SLZB coordinator
+    # that network_devices.<coordinator_device> describes, reached on its serial port by
+    # ZHA and, when that entry sets `thread: true`, on its border router by the OpenThread
+    # Border Router integration. A network coordinator attaches no USB device, so
+    # usb_mapping must stay empty. Thread also gives Home Assistant an interface on the
+    # coordinator's network at coordinator_interface_address (docker and native only).
+    coordinator: usb
+    coordinator_device: ""
+    coordinator_interface_address: ""
     # Integration credentials are a JSON object in the hidden Vaultwarden field
     # integration_credentials, not in config/apps/<instance>.yml.
 

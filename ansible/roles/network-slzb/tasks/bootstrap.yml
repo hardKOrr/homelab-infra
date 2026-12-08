@@ -1,0 +1,8 @@
+---
+# Hook (playbooks/network/bootstrap-device.yml): a coordinator has no SSH key to install.
+- name: SLZB bootstrap | Nothing to install
+  ansible.builtin.fail:
+    msg: >-
+      The coordinator is driven over its HTTP API, so network-slzb installs no key. If its
+      web interface asks for a login, put username and password in the Vaultwarden item
+      homelab-infra/network-devices/{{ network_device_name }}.

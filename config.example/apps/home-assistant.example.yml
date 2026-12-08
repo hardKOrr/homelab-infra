@@ -10,6 +10,12 @@ app:
   port: 8123
   usb_mapping: ""
   usb_device_path: /dev/ttyUSB0
+  # A network coordinator replaces the USB one: coordinator: network, an empty usb_mapping,
+  # and coordinator_device naming a network_devices entry of kind slzb. With thread: true on
+  # that entry, coordinator_interface_address is this guest's address on its network.
+  # coordinator: network
+  # coordinator_device: zigbee-coordinator
+  # coordinator_interface_address: 192.0.2.141
   # proxmox.ip_address may pin the VM address; otherwise the selected network allocates it.
 
 # Optional provisioning overrides; uncomment the top-level key to set any of these.

@@ -198,7 +198,7 @@ must select at most one guest. Cluster tags may select multiple owned guests.
 ## Device passthrough
 
 `attach-shared-device.yml` binds a host device node into one or more LXC guests; several
-guests may hold it at once. `attach-usb-passthrough-lxc.yml` resolves an operator-owned USB
+guests may hold it at once. `attach-guest-network.yml` adds a fixed-address second interface for Home Assistant's Thread link. `attach-usb-passthrough-lxc.yml` resolves an operator-owned USB
 resource mapping to the current `/dev/bus/usb` node and then uses the shared LXC seam with
 a conflict check. `attach-pci-passthrough.yml` and `attach-usb-passthrough.yml` assign a
 PCI resource mapping or USB resource mapping to exactly one VM guest, exclusively. All

@@ -1,0 +1,21 @@
+---
+# Hook (tasks/network/device.yml): the runner's login to a coordinator. SLZB-OS takes an
+# optional HTTP login, kept as username and password in the Vaultwarden item
+# homelab-infra/network-devices/<name> (the operator sets it on the device). Nothing is
+# generated: a coordinator without a login is reached without one.
+# Output: network_device_login with username and password (empty when none is stored).
+- name: SLZB login | Read the stored login
+  ansible.builtin.set_fact:
+    network_device_login:
+      username: >-
+        {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}).username | default('', true) }}
+      password: >-
+        {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}).password | default('', true) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: SLZB login | Register the password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ network_device_login.password }}"
+  when: network_device_login.password | length > 0

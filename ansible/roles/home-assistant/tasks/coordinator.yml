@@ -1,0 +1,85 @@
+---
+# After Home Assistant answers: with app.coordinator: network, create its ZHA integration on
+# the coordinator's network serial port and, with Thread, its OpenThread Border Router
+# integration on the coordinator's border router (files/coordinator-setup.py, through
+# Home Assistant's REST config flows, run in its own Python). Runs on every method; an
+# integration that exists is left alone, so a second run changes nothing.
+#
+# The flows need a login. A fresh instance gets the owner `homelab-infra` with a generated
+# password kept in the Vaultwarden item homelab-infra/apps/<instance>-integrations; an
+# instance with users signs in as that user, and the run fails when it cannot.
+# Inputs: the deploy's app_config; on Kubernetes also k8s_namespace and k8s_api_host.
+- name: Home Assistant | Read the coordinator login
+  ansible.builtin.set_fact:
+    _ha_login: "{{ (homelabinfra_vault.apps | default({})).get(instance ~ '-integrations', {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Home Assistant | Choose the coordinator login
+  ansible.builtin.set_fact:
+    _ha_login:
+      username: homelab-infra
+      password: >-
+        {{ _ha_login.password | default('', true)
+           or lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}
+  no_log: true  # registered after: the password may be generated here, so it is unknown to masking until the task after this one registers it
+
+- name: Home Assistant | Register the login for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _ha_login.password }}"
+
+# Stored before the owner is created, so a run that fails after it never loses the password.
+- name: Home Assistant | Store the coordinator login
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}-integrations"
+    vault_item_merge: true
+    vault_item_fields:
+      username: "{{ _ha_login.username }}"
+      password: "{{ _ha_login.password }}"
+    vault_item_secret_fields: [password]
+  when: (homelabinfra_vault.apps | default({})).get(instance ~ '-integrations', {}).password | default('') | length == 0
+
+- name: Home Assistant | Create the coordinator's integrations
+  ansible.builtin.command:
+    argv: >-
+      {{ (['docker', 'exec', '-i', instance ~ '-home-assistant', 'python3', '-c', _ha_setup_script]
+          if app_config.hosting.method == 'docker'
+          else [home_assistant_native_venv ~ '/bin/python', '-c', _ha_setup_script]
+          if app_config.hosting.method == 'native'
+          else ['k3s', 'kubectl', '--namespace', k8s_namespace, 'exec', '-i',
+                'deployment/' ~ instance, '--', 'python3', '-c', _ha_setup_script]) }}
+    stdin: >-
+      {{ {'username': _ha_login.username, 'password': _ha_login.password,
+          'zha_path': 'socket://' ~ app_config.app.coordinator_address ~ ':' ~ app_config.app.coordinator_serial_port,
+          'otbr_url': ('http://' ~ app_config.app.coordinator_address ~ ':' ~ app_config.app.coordinator_otbr_port
+                       if app_config.app.coordinator_thread | bool else '')} | to_json }}
+  vars:
+    _ha_setup_script: "{{ lookup('ansible.builtin.file', 'coordinator-setup.py') }}"
+  delegate_to: "{{ k8s_api_host if app_config.hosting.method == 'kubernetes' else inventory_hostname }}"
+  become: true
+  register: _ha_coordinator_run
+  changed_when: >-
+    _ha_coordinator_run.stdout_lines | default([]) | length > 0
+    and ((_ha_coordinator_run.stdout_lines | last | from_json).notes | default([]) | length > 0
+         or (_ha_coordinator_run.stdout_lines | last | from_json).onboarded_by_us | default(false))
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Home Assistant | Read the coordinator setup result
+  ansible.builtin.set_fact:
+    _ha_coordinator: "{{ (_ha_coordinator_run.stdout_lines | default(['{}']))[-1] | from_json }}"
+  when: _ha_coordinator_run.stdout_lines | default([]) | length > 0
+
+- name: Home Assistant | Require the integrations to be loaded
+  ansible.builtin.assert:
+    that:
+      - _ha_coordinator is defined
+      - _ha_coordinator.error is not defined
+      - _ha_coordinator.entries.values() | reject('equalto', 'loaded') | list | length == 0
+    fail_msg: >-
+      Home Assistant's coordinator integrations: {{ _ha_coordinator.error | default(
+      _ha_coordinator.entries | default('no answer from the setup client (exit '
+      ~ _ha_coordinator_run.rc | default('?') ~ ')')) }}
+  changed_when: false

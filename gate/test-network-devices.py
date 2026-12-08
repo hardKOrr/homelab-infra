@@ -325,6 +325,12 @@ for name, entry in example["network_devices"].items():
     check(entry.get("managed") is False, f"example {name} is managed")
     check(ipaddress.ip_address(entry["address"]) in ipaddress.ip_network("192.0.2.0/24"),
           f"example {name} does not use a documentation address")
+    if entry.get("kind") == "slzb":
+        sys.path.insert(0, str(ROOT / "ansible/roles/network-slzb/files"))
+        import slzb_model  # noqa: E402
+        want = slzb_model.compile_desired(entry, networks, "v3.4.7")
+        check(want["thread"] and want["network"] == "iot", f"example {name} compiled to {want}")
+        continue
     if entry.get("kind") == "omada":
         sys.path.insert(0, str(ROOT / "ansible/roles/network-omada/files"))
         import omada_model  # noqa: E402

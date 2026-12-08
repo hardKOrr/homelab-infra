@@ -1,0 +1,145 @@
+# Home Assistant coordinator setup, run by tasks/coordinator.yml inside Home Assistant's own
+# Python (standard library only): create the ZHA integration on the coordinator's network
+# serial port and, when asked, the OpenThread Border Router integration on the coordinator's
+# own border router, through the REST config flows. An integration that already exists is
+# left as it is.
+#
+# stdin: {"username", "password", "zha_path": "socket://host:6638" | "", "otbr_url": "" | "http://host:8080"}
+#        and, for the gate only, "base" and "poll_seconds".
+# stdout: one JSON line {"onboarded_by_us": bool, "entries": {"zha": state, "otbr": state},
+#         "notes": [...]}, or {"error": str}. It always exits 0, because the caller hides this
+#         command's result (stdin holds the password); no error text carries the password.
+#
+# A fresh instance (onboarding's user step not done) gets the owner `username` first, so the
+# flows have a login; an instance that has users signs in with it, and fails when it cannot.
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE = "http://127.0.0.1:8123"
+MENU_PREFERENCE = ["form_new_network", "form_initial_network", "reuse_settings"]
+# Values for the ZHA flow's form fields, by field name.
+ZHA_FIELDS = {"path": "Enter Manually", "radio_type": "ezsp", "baudrate": 115200,
+              "flow_control": "none"}
+MAX_STEPS = 12
+LOAD_SECONDS = 180
+
+
+def call(url, body=None, auth=None, form=False):
+    data = None
+    headers = {}
+    if body is not None:
+        data = urllib.parse.urlencode(body).encode() if form else json.dumps(body).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+    if auth:
+        headers["Authorization"] = "Bearer " + auth
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.loads(response.read().decode() or "null")
+
+
+def token_from_code(base, code):
+    return call(base + "/auth/token", {"grant_type": "authorization_code", "code": code,
+                                       "client_id": base + "/"}, form=True)["access_token"]
+
+
+def sign_in(base, req):
+    client = base + "/"
+    flow = call(base + "/auth/login_flow", {"client_id": client, "handler": ["homeassistant", None],
+                                            "redirect_uri": client})
+    try:
+        step = call(base + "/auth/login_flow/" + flow["flow_id"], {
+            "client_id": client, "username": req["username"], "password": req["password"]})
+    except urllib.error.HTTPError:
+        step = {}
+    if step.get("type") != "create_entry":
+        sys.exit("Home Assistant refused the login %s: store its password in the Vaultwarden "
+                 "item homelab-infra/apps/<instance>-integrations, or add the integrations "
+                 "by hand" % req["username"])
+    return token_from_code(base, step["result"])
+
+
+def answer(step, fields, notes):
+    """The body for one flow step, or exit when the flow asks something unknown."""
+    if step["type"] == "menu":
+        options = step.get("menu_options") or []
+        options = list(options.keys()) if isinstance(options, dict) else list(options)
+        for wanted in MENU_PREFERENCE:
+            if wanted in options:
+                return {"next_step_id": wanted}
+        sys.exit("flow step %s offers %s" % (step.get("step_id"), options))
+    body = {}
+    for field in step.get("data_schema") or []:
+        name = field["name"]
+        if name not in fields:
+            if field.get("required"):
+                sys.exit("flow step %s asks for %s" % (step.get("step_id"), name))
+            continue
+        body[name] = fields[name]
+    notes.append("step %s: %s" % (step.get("step_id"), sorted(body)))
+    return body
+
+
+def run_flow(base, auth, handler, fields, notes):
+    step = call(base + "/api/config/config_entries/flow",
+                {"handler": handler, "show_advanced_options": True}, auth)
+    for _ in range(MAX_STEPS):
+        if step["type"] in ("create_entry", "abort"):
+            return step
+        step = call(base + "/api/config/config_entries/flow/" + step["flow_id"],
+                    answer(step, fields, notes), auth)
+        if step.get("errors"):
+            sys.exit("%s flow step %s: %s" % (handler, step.get("step_id"), step["errors"]))
+    sys.exit("%s flow did not finish in %d steps" % (handler, MAX_STEPS))
+
+
+def main():
+    req = json.loads(sys.stdin.read())
+    base = req.get("base", BASE)
+    poll = req.get("poll_seconds", 3)
+    out = {"onboarded_by_us": False, "entries": {}, "notes": []}
+    try:
+        steps = call(base + "/api/onboarding") or []
+    except urllib.error.HTTPError:
+        steps = []
+    if all(s.get("done") for s in steps if s.get("step") == "user"):
+        token = sign_in(base, req)
+    else:
+        created = call(base + "/api/onboarding/users", {
+            "client_id": base + "/", "name": req["username"], "language": "en",
+            "username": req["username"], "password": req["password"]})
+        token = token_from_code(base, created["auth_code"])
+        out["onboarded_by_us"] = True
+
+    def entries():
+        return call(base + "/api/config/config_entries/entry", auth=token)
+
+    wanted = {}
+    if req.get("zha_path"):
+        wanted["zha"] = ("zha", dict(ZHA_FIELDS, path=req["zha_path"]))
+    if req.get("otbr_url"):
+        wanted["otbr"] = ("otbr", {"url": req["otbr_url"]})
+    for domain, fields in wanted.values():
+        if not any(e["domain"] == domain for e in entries()):
+            done = run_flow(base, token, domain, fields, out["notes"])
+            if done["type"] != "create_entry":
+                sys.exit("%s flow ended with %s: %s" % (domain, done["type"], done.get("reason")))
+    deadline = time.monotonic() + LOAD_SECONDS
+    while True:
+        found = {e["domain"]: e["state"] for e in entries()}
+        out["entries"] = {k: found.get(domain, "missing") for k, (domain, _) in wanted.items()}
+        if all(v == "loaded" for v in out["entries"].values()) or time.monotonic() > deadline:
+            break
+        time.sleep(poll)
+    print(json.dumps(out))
+
+
+try:
+    main()
+except SystemExit as stop:
+    print(json.dumps({"error": str(stop.code)}))
+except Exception as failure:  # reported, not raised: see the header
+    print(json.dumps({"error": "%s: %s" % (type(failure).__name__, failure)}))

@@ -1,0 +1,60 @@
+---
+# Deploy hook part (deploy-prepare.yml): decide where Home Assistant's Zigbee coordinator is.
+# `usb` (the default) changes nothing. `network` reads network_devices.<coordinator_device>
+# (kind slzb) and records, for the declared firewall egress and coordinator.yml:
+#   app.coordinator_address, app.coordinator_serial_port, app.coordinator_otbr_port,
+#   app.coordinator_thread
+# and appends the egress rules the repository's firewall step opens from Home Assistant's
+# guest to the coordinator: its serial port, and its border router's REST port with Thread.
+- name: Home Assistant | Assert the coordinator choice
+  ansible.builtin.assert:
+    that:
+      - app_config.app.coordinator | default('usb') in ['usb', 'network']
+    fail_msg: "app.coordinator must be usb or network."
+    quiet: true
+
+- name: Home Assistant | Resolve a network coordinator
+  when: app_config.app.coordinator | default('usb') == 'network'
+  vars:
+    _ha_coord: >-
+      {{ ((homelabinfra_config.infrastructure | default({})).network_devices | default({}))
+         .get(app_config.app.coordinator_device | default(''), {}) }}
+    _ha_thread: "{{ _ha_coord.thread | default(false) is sameas true }}"
+  block:
+    - name: Home Assistant | Assert the network coordinator contract
+      ansible.builtin.assert:
+        that:
+          - app_config.app.usb_mapping | default('', true) | length == 0
+          - _ha_coord.kind | default('') == 'slzb'
+          - _ha_coord.address | default('') | ansible.utils.ipv4
+          - not _ha_thread or app_config.hosting.method != 'kubernetes'
+          - >-
+            not _ha_thread
+            or (app_config.app.coordinator_interface_address | default('') | ansible.utils.ipv4)
+        fail_msg: >-
+          A network coordinator needs app.coordinator_device naming a network_devices entry of
+          kind slzb with an address, and no usb_mapping (it attaches no USB device). With
+          thread: true on that entry Home Assistant also needs
+          app.coordinator_interface_address, its address on the coordinator's network, and a
+          Docker or native guest: a pod has no interface on that network.
+        quiet: true
+
+    - name: Home Assistant | Record the coordinator and its firewall egress
+      ansible.builtin.set_fact:
+        app_config: >-
+          {{ app_config | combine({
+               'app': {
+                 'coordinator_address': _ha_coord.address,
+                 'coordinator_serial_port': _ha_coord.serial_port | default(6638) | int,
+                 'coordinator_otbr_port': _ha_coord.otbr_port | default(8080) | int,
+                 'coordinator_thread': _ha_thread},
+               'firewall': {'egress':
+                 ((app_config.firewall | default({})).egress | default([]))
+                 + [{'name': 'ha-zigbee-coordinator', 'protocol': 'TCP',
+                     'port': (_ha_coord.serial_port | default(6638) | string),
+                     'destination': _ha_coord.address, 'sequence_before_base': true}]
+                 + ([{'name': 'ha-thread-border-router', 'protocol': 'TCP',
+                      'port': (_ha_coord.otbr_port | default(8080) | string),
+                      'destination': _ha_coord.address, 'sequence_before_base': true}]
+                    if _ha_thread else [])}},
+             recursive=True) }}

@@ -15,3 +15,7 @@
 - name: Home Assistant | Export the application URL
   ansible.builtin.set_fact:
     home_assistant_url: "http://{{ ansible_host | default(ansible_default_ipv4.address) }}:{{ app_config.app.port }}"
+
+- name: Home Assistant | Set up the network coordinator's integrations
+  ansible.builtin.include_tasks: coordinator.yml
+  when: app_config.app.coordinator | default('usb') == 'network'

@@ -1,0 +1,109 @@
+---
+# Give a homelab-infra guest a second network interface (net1) on another networks: key, with
+# a fixed address and no gateway, so the guest has an interface on that network's link. Home
+# Assistant's Thread border router integration needs it: a border router advertises its Thread
+# routes on its own link only.
+#
+# Inputs:
+#   guest_network_guest    — the guest's Proxmox name; it must carry the _+lab tag
+#   guest_network_network  — the networks: key of the link to join
+#   guest_network_address  — the guest's IPv4 address on that network (inside its cidr)
+# Sets: guest_network_changed (true when net1 was added and the guest restarted).
+#
+# net1 is added only when the guest has none; a net1 on another bridge or VLAN fails the run
+# instead of being replaced. A VM's address goes through cloud-init (`ipconfig1`, applied at
+# the restart); a container's `pct set` carries it. Runs on localhost, node commands delegated.
+
+- name: Guest network | Resolve the link
+  ansible.builtin.set_fact:
+    _gn_net: "{{ (homelabinfra_config.networks.default | default({})) | combine(homelabinfra_config.networks[guest_network_network] | default({}), recursive=True) }}"
+
+- name: Guest network | Assert the input
+  ansible.builtin.assert:
+    that:
+      - guest_network_network in homelabinfra_config.networks
+      - _gn_net.bridge | default('') | length > 0
+      - _gn_net.cidr | default('') is match('^[0-9.]+/[0-9]+$')
+      - guest_network_address | ansible.utils.ipv4
+      - guest_network_address | ansible.utils.ipaddr(_gn_net.cidr) | string | length > 0
+    fail_msg: >-
+      {{ guest_network_guest }}'s second interface needs networks.{{ guest_network_network }}
+      with a bridge and an IPv4 cidr, and an address inside that cidr.
+
+- name: Guest network | Find the guest
+  ansible.builtin.command:
+    cmd: pvesh get /cluster/resources --type vm --output-format json
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  register: _gn_resources
+  changed_when: false
+
+- name: Guest network | Resolve its VMID, type and node
+  ansible.builtin.set_fact:
+    _gn_guest: >-
+      {{ (_gn_resources.stdout | from_json | selectattr('name', 'defined')
+          | selectattr('name', 'equalto', guest_network_guest) | list) | first | default({}) }}
+
+- name: Guest network | Assert the guest is owned and found
+  ansible.builtin.assert:
+    that:
+      - _gn_guest.vmid is defined
+      - "'_+lab' in (_gn_guest.tags | default('')).split(';')"
+    fail_msg: "{{ guest_network_guest }} is not a guest tagged _+lab; its network is not changed."
+
+- name: Guest network | Read its configuration
+  ansible.builtin.command:
+    cmd: "pvesh get /nodes/{{ _gn_guest.node }}/{{ _gn_guest.type }}/{{ _gn_guest.vmid }}/config --output-format json"
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  register: _gn_config
+  changed_when: false
+
+- name: Guest network | Compare net1 with the link
+  ansible.builtin.set_fact:
+    _gn_net1: "{{ (_gn_config.stdout | from_json).net1 | default('') }}"
+    _gn_want_net1: >-
+      {{ ('virtio' if _gn_guest.type == 'qemu' else 'name=eth1')
+         ~ ',bridge=' ~ _gn_net.bridge
+         ~ (',tag=' ~ _gn_net.vlan if _gn_net.vlan | default(0) | int > 0 else '')
+         ~ (',ip=' ~ guest_network_address ~ '/' ~ (_gn_net.cidr.split('/')[1]) if _gn_guest.type == 'lxc' else '') }}
+
+- name: Guest network | Refuse a net1 that is not this link
+  ansible.builtin.assert:
+    that:
+      - _gn_net1 | length == 0 or (_gn_net1 | regex_search('bridge=' ~ _gn_net.bridge ~ '(,|$)')) is not none
+      - >-
+        _gn_net1 | length == 0
+        or (_gn_net.vlan | default(0) | int == 0 and 'tag=' not in _gn_net1)
+        or (_gn_net.vlan | default(0) | int > 0
+            and (_gn_net1 | regex_search('tag=' ~ _gn_net.vlan ~ '(,|$)')) is not none)
+    fail_msg: >-
+      {{ guest_network_guest }} already has net1 ({{ _gn_net1 }}) on another link than
+      networks.{{ guest_network_network }}. Remove it by hand if it is not wanted.
+
+- name: Guest network | Add net1
+  ansible.builtin.command:
+    argv: >-
+      {{ (['qm', 'set', _gn_guest.vmid | string, '--net1', _gn_want_net1,
+           '--ipconfig1', 'ip=' ~ guest_network_address ~ '/' ~ _gn_net.cidr.split('/')[1]]
+          if _gn_guest.type == 'qemu'
+          else ['pct', 'set', _gn_guest.vmid | string, '--net1', _gn_want_net1]) }}
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  when: _gn_net1 | length == 0
+  register: _gn_set
+
+- name: Guest network | Apply it with a restart
+  ansible.builtin.command:
+    cmd: "{{ 'qm cloudinit update ' ~ _gn_guest.vmid ~ ' && qm reboot ' ~ _gn_guest.vmid if _gn_guest.type == 'qemu' else 'pct reboot ' ~ _gn_guest.vmid }}"
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  when: _gn_set is changed and _gn_guest.status | default('') == 'running'
+
+- name: Guest network | Wait for the guest to answer again
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[guest_network_guest].ansible_host | default(guest_network_guest) }}"
+    port: 22
+    delay: 10
+    timeout: 300
+  when: _gn_set is changed and _gn_guest.status | default('') == 'running'
+
+- name: Guest network | Report
+  ansible.builtin.set_fact:
+    guest_network_changed: "{{ _gn_set is changed }}"
