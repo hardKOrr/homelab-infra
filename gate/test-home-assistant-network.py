@@ -14,6 +14,8 @@ Guards against: a USB device attached to a network-coordinator instance, a firew
 wider than the coordinator's ports, and integrations created again on every deploy.
 """
 
+import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -142,6 +144,7 @@ class FakeHA:
 
     def __init__(self, users=False):
         self.users, self.entries, self.log, self.flows = users, [], [], {}
+        self.pending = True
         ha = self
 
         class H(BaseHTTPRequestHandler):
@@ -153,8 +156,45 @@ class FakeHA:
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
+            def frame(self, message):
+                data = json.dumps(message).encode()
+                self.wfile.write(bytes([0x81, len(data)]) + data)
+                self.wfile.flush()
+
+            def read_frame(self):
+                head = self.rfile.read(2)
+                size, mask = head[1] & 0x7F, None
+                mask = self.rfile.read(4)
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(size)))
+                return json.loads(data.decode())
+
+            def websocket(self):
+                accept = base64.b64encode(hashlib.sha1((self.headers["Sec-WebSocket-Key"] +
+                                          "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
+                self.send_response(101)
+                self.send_header("Upgrade", "websocket")
+                self.send_header("Connection", "Upgrade")
+                self.send_header("Sec-WebSocket-Accept", accept.decode())
+                self.end_headers()
+                self.frame({"type": "auth_required"})
+                auth = self.read_frame()
+                self.frame({"type": "auth_ok" if auth.get("access_token") == "tok" else "auth_invalid"})
+                while True:
+                    try:
+                        msg = self.read_frame()
+                    except (IndexError, ValueError):
+                        return
+                    result = {}
+                    if msg["type"] == "http/config":
+                        result = {"stable": {}, "pending": {} if ha.pending else None}
+                    if msg["type"] == "http/config/promote":
+                        ha.pending = False
+                    self.frame({"id": msg["id"], "type": "result", "success": True, "result": result})
+
             def do_GET(self):
                 ha.log.append("GET " + self.path)
+                if self.path == "/api/websocket":
+                    return self.websocket()
                 if self.path == "/api/onboarding":
                     return self.send([{"step": "user", "done": ha.users}])
                 if self.path == "/api/config/config_entries/entry":
@@ -236,6 +276,7 @@ def setup(ha, password=PASSWORD, thread=True):
 
 ha = FakeHA(users=False)
 first = setup(ha)
+check("http config promoted" in first["notes"] and not ha.pending, "a pending http config was promoted")
 check(first.get("entries") == {"zha": "loaded", "otbr": "loaded"} and first["onboarded_by_us"],
       f"fresh instance: {first}")
 check([e["path"] for e in ha.entries if e["domain"] == "zha"] == ["socket://192.0.2.140:6638"],

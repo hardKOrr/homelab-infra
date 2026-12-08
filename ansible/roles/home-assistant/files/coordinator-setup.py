@@ -15,6 +15,10 @@
 import json
 import sys
 import time
+import base64
+import os
+import socket
+import struct
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -77,6 +81,70 @@ def pick(field, value):
     return found[0] if found else value
 
 
+def ws_commands(base, token, commands):
+    """Send websocket commands as the signed-in user (stdlib only) and return their results."""
+    host, port = urllib.parse.urlsplit(base).netloc.partition(":")[::2]
+    sock = socket.create_connection((host, int(port or 80)), timeout=30)
+    sock.sendall(("GET /api/websocket HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
+                  "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                  % (host, base64.b64encode(os.urandom(16)).decode())).encode())
+    buffer = b""
+    while b"\r\n\r\n" not in buffer:
+        buffer += sock.recv(4096)
+    buffer = buffer.split(b"\r\n\r\n", 1)[1]
+
+    def take(count):
+        nonlocal buffer
+        while len(buffer) < count:
+            buffer += sock.recv(65536)
+        data, buffer = buffer[:count], buffer[count:]
+        return data
+
+    def receive():
+        text = b""
+        while True:
+            head = take(2)
+            size = head[1] & 0x7F
+            size = struct.unpack(">H", take(2))[0] if size == 126 else (
+                struct.unpack(">Q", take(8))[0] if size == 127 else size)
+            data = take(size)
+            if head[0] & 0x0F in (1, 0):
+                text += data
+                if head[0] & 0x80:
+                    return json.loads(text.decode())
+
+    def send(message):
+        data = json.dumps(message).encode()
+        mask = os.urandom(4)
+        size = len(data)
+        head = bytes([0x81]) + (bytes([0x80 | size]) if size < 126
+                                else bytes([0x80 | 126]) + struct.pack(">H", size))
+        sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    receive()  # auth_required
+    send({"type": "auth", "access_token": token})
+    if receive().get("type") != "auth_ok":
+        sys.exit("Home Assistant refused the websocket login")
+    results = []
+    for number, command in enumerate(commands, 1):
+        send(dict(command, id=number))
+        reply = receive()
+        while reply.get("id") != number:
+            reply = receive()
+        results.append(reply)
+    sock.close()
+    return results
+
+
+def promote_http_config(base, token, notes):
+    """Home Assistant keeps the YAML http block as a trial that reverts after five minutes
+    unless confirmed; confirm it, so the reverse proxies stay trusted."""
+    state = ws_commands(base, token, [{"type": "http/config"}])[0].get("result") or {}
+    if state.get("pending") is not None and not state["pending"].get("error"):
+        ws_commands(base, token, [{"type": "http/config/promote"}])
+        notes.append("http config promoted")
+
+
 def answer(step, fields, notes):
     """The body for one flow step, or exit when the flow asks something unknown."""
     if step["type"] == "menu":
@@ -133,6 +201,8 @@ def main():
             "username": req["username"], "password": req["password"]})
         token = token_from_code(base, created["auth_code"])
         out["onboarded_by_us"] = True
+
+    promote_http_config(base, token, out["notes"])
 
     def entries():
         return call(base + "/api/config/config_entries/entry", auth=token)
