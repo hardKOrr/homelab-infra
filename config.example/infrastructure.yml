@@ -559,7 +559,7 @@ vaultwarden:
 #   zigbee-coordinator:
 #     kind: slzb                    # SMLIGHT SLZB-MR3U: roles/network-slzb/
 #     address: "192.0.2.140"        # its DHCP reservation; the job never moves it
-#     managed: true
+#     managed: false
 #     network: iot                  # networks: key; the address must lie in its cidr
 #     # firmware: v3.4.7            # pinned SLZB-OS release; defaults to the role's stable pin
 #     # zigbee_mode: coordinator    # radio 0: coordinator (default) or router
