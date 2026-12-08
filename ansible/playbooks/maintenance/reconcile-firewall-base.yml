@@ -1,8 +1,11 @@
 ---
-# Reconcile the explicitly enabled lab-wide OPNsense base rules and aliases.
+# Reconcile the explicitly enabled lab-wide OPNsense base rules and aliases, and report
+# each network firewall.router serves that the router has no interface for at its gateway.
 #
 # Usage: lab-run playbooks/maintenance/reconcile-firewall-base.yml
-# The default absent/false firewall.base.enabled flag is a no-op.
+# The default absent/false firewall.base.enabled flag reconciles no rule. Where
+# firewall.router is declared, the interface report runs either way and changes no
+# interface; a missing interface fails the run after the rules are reconciled.
 
 - name: Firewall base | Reconcile OPNsense rules
   hosts: localhost
@@ -14,8 +17,19 @@
       ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
 
   tasks:
+    - name: Report router networks without an interface
+      ansible.builtin.include_tasks: ../../tasks/firewall/opnsense-router-interfaces.yml
+      when:
+        - homelabinfra_config.infrastructure.firewall.router | default(none) is mapping
+        - homelabinfra_config.infrastructure.firewall.provider | default('none') == 'opnsense'
+
     - name: Reconcile enabled base rules
       ansible.builtin.include_tasks: ../../tasks/firewall/opnsense-base.yml
       when: >-
         homelabinfra_config.infrastructure.firewall.base.enabled
         | default(false) | bool
+
+    - name: Fail on any router network without an interface
+      ansible.builtin.include_tasks: ../../tasks/assert-no-degradations.yml
+      vars:
+        degradation_scope: firewall.router

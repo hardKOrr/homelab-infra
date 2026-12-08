@@ -1,6 +1,9 @@
 ---
-# OPNsense appliance instance. Copy to config/apps/opnsense.yml before deploying.
-# This creates a NEW firewall VM; it never adopts infrastructure.dns.provider: opnsense.
+# OPNsense VM app instance: an internal network behind the lab's router. Its WAN takes
+# DHCP from a lab network and its LAN is a bridge of its own. Copy to
+# config/apps/<instance>.yml before deploying. This creates a NEW firewall VM; it never
+# adopts infrastructure.dns.provider: opnsense, and Deploy refuses the instance named by
+# firewall.router.instance, the lab's router (ansible/roles/opnsense/README.md).
 proxmox:
   vm:
     # Pick an unused Proxmox VMID. No guest agent means it cannot be derived from IP.

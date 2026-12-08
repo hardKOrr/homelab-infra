@@ -49,6 +49,13 @@ expect 10.20.0.40 \
   "{$net,\"offset\":10,\"reserved\":[\"10.20.0.10-10.20.0.39\"],\"in_use\":[]}"
 expect 10.20.0.16 "{$net,\"offset\":10,\"reserved\":[\"10.20.0.8/29\"],\"in_use\":[]}"
 
+# The network's DHCP range is the router's: the walk steps over it, and a pin inside it
+# is refused naming the range.
+dhcp='"dhcp_range":"10.20.0.10-10.20.0.19"'
+expect 10.20.0.20 "{$net,$dhcp,\"offset\":10,\"in_use\":[]}"
+refuse "DHCP range" "{$net,$dhcp,\"pin\":\"10.20.0.15\"}"
+refuse "not an address" "{$net,\"dhcp_range\":\"10.20.0.10-nowhere\"}"
+
 # A pool confines allocation to its own span, whatever the flat walk would have done.
 pool='"pool":{"name":"media","range":"10.20.2.0-10.20.2.63"}'
 expect 10.20.2.0 "{$net,$pool,\"offset\":10,\"in_use\":[\"10.20.0.10\"]}"

@@ -2,7 +2,9 @@
 # Check or apply one network device. Called by playbooks/network/devices.yml.
 #
 # Inputs: network_device_name, network_device (its entry), network_device_mode (check |
-# apply), network_device_runner (the runner's IPv4 address), network_device_withhold.
+# apply), network_device_runner (the runner's IPv4 address), network_device_withhold,
+# network_device_bring_up (a workstation run: no firewall access step, no Vaultwarden write)
+# and network_device_state_dir (host keys and exports).
 #
 # An entry without `managed: true` changes nothing on the device; the runner's firewall
 # access to it is withdrawn. A managed device gets, in order: the runner's firewall access
@@ -29,6 +31,7 @@
       when:
         - not _netdev_managed
         - _netdev_firewall_provider != 'none'
+        - not network_device_bring_up | default(false) | bool
 
     - name: Network device | Assert the entry
       ansible.builtin.assert:
@@ -66,6 +69,7 @@
       when:
         - _netdev_managed
         - _netdev_firewall_provider != 'none'
+        - not network_device_bring_up | default(false) | bool
 
     - name: Network device | Resolve the runner's login
       ansible.builtin.include_tasks: device-login.yml
@@ -85,10 +89,6 @@
       ansible.builtin.include_role:
         name: "{{ _netdev_role }}"
         tasks_from: reconcile
-      vars:
-        network_device_state_dir: >-
-          {{ lookup('ansible.builtin.env', 'LAB_STATE_DIR')
-             | default('/etc/homelab-infra/state', true) }}/network-devices
       when: _netdev_managed
 
   rescue:

@@ -47,6 +47,7 @@ PROBLEMS = []          # (severity, file, key path, message)
 sys.path.insert(0, os.path.join(REPO_ROOT, "ansible", "scripts"))
 
 from device_mode_validation import validate_device_modes
+from router_validation import validate_dhcp_ranges, validate_router
 
 
 def report(severity, where, key, message):
@@ -687,6 +688,21 @@ else:
     if not vaultwarden_token_sink_holds_a_token():
         need(infra, "infrastructure.yml", "vaultwarden.admin_token",
              env_var="VAULTWARDEN_ADMIN_TOKEN", severity="WARN")
+
+
+# ── The lab's router and each network's DHCP range ────────────────────────────
+# firewall.router (infrastructure.yml) serves the networks it lists; a network's own
+# dhcp.range must lie inside its cidr, clear of every address fixed another way.
+_router_networks = proxmox.get("networks") if isinstance(proxmox, dict) else None
+if not isinstance(_router_networks, dict):
+    _router_networks = {}
+_router_served = validate_router(
+    infra if isinstance(infra, dict) else {}, _router_networks,
+    lambda where, key, message: report("ERROR", where, key, message))
+_facts, _ = load(os.path.join(CONFIG_DIR, ".generated", "facts.yml"))
+validate_dhcp_ranges(
+    _router_networks, _router_served, _facts,
+    lambda where, key, message: report("ERROR", where, key, message))
 
 
 # ── config/apps/<instance>.yml ────────────────────────────────────────────────

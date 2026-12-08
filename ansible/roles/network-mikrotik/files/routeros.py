@@ -22,12 +22,18 @@ entry hli-rollback that loads that backup after rollback_seconds and removes its
 the change in one command line, confirm the runner can log in again within
 confirm_seconds, and only then remove the entry and the backup. Without that confirmation
 the entry stays and the switch reloads its prior configuration (and reboots) by itself.
+
+bootstrap adds user homelab-infra and imports the public key as homelab-infra@<name>. A key
+of that name already on the switch stops the run before anything changes unless its `key`
+material or SHA256 `fingerprint` shows it is the one given.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
+import hashlib
 import json
 import os
 import subprocess
@@ -300,6 +306,28 @@ def run_device(opts, result: dict) -> dict:
     return result
 
 
+def key_fingerprint(body: str) -> str:
+    """The OpenSSH SHA256 fingerprint of a public key's base64 body, without the prefix."""
+    try:
+        digest = hashlib.sha256(base64.b64decode(body)).digest()
+    except ValueError:
+        return ""
+    return base64.b64encode(digest).decode().rstrip("=")
+
+
+def same_key(stored: dict, body: str) -> bool | None:
+    """Whether a /user ssh-keys entry holds the given key: True or False from its key
+    material or SHA256 fingerprint, None when RouterOS shows neither. Type and bit length
+    are never identity: two different RSA 4096 keys share both."""
+    material = stored.get("key") or stored.get("public-key")
+    if material:
+        return body in str(material).split()
+    fingerprint = str(stored.get("fingerprint") or "").removeprefix("SHA256:").rstrip("=")
+    if fingerprint:
+        return fingerprint == key_fingerprint(body)
+    return None
+
+
 def bootstrap(opts) -> dict:
     with open(opts.public_key_file, encoding="utf-8") as handle:
         parts = handle.read().split()
@@ -311,6 +339,17 @@ def bootstrap(opts) -> dict:
                       pinned=False, secrets=[])
     tables = session.read(["/user", "/user ssh-keys"])
     result = {"device": opts.name, "changes": [], "status": "unchanged"}
+    named = [k for k in tables["/user ssh-keys"] if k.get("key-owner") == owner]
+    matches = [same_key(k, parts[1]) for k in named]
+    if False in matches:
+        raise Refused(f"{opts.name} already holds a key named {owner} that differs from the "
+                      "one given; nothing was changed. Remove that key on the device, or "
+                      "give the public key it already trusts")
+    if None in matches:
+        raise Refused(f"{opts.name} already holds a key named {owner}, and RouterOS shows "
+                      "neither its key nor its fingerprint, so it cannot be confirmed to be "
+                      "the one given; nothing was changed. Remove that key on the device "
+                      "and run again")
     user = next((u for u in tables["/user"] if u.get("name") == "homelab-infra"), None)
     if user is None:
         password = os.urandom(24).hex()  # never used: the account logs in with its key

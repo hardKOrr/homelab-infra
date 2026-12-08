@@ -1,0 +1,250 @@
+---
+# Generate the lab network's logins into the config directory's seed file, on the
+# operator's workstation, before any runner exists. Needs no runner, no Vaultwarden and no
+# network access.
+#
+# Usage (from ansible/, with config/ linked to the private config directory, and
+# HOMELABINFRA_VAULT_FILE unset or naming an existing file):
+#   ansible-playbook -i localhost, -c local playbooks/network/prepare.yml
+#
+# Writes each missing value to config/seed/secrets.json (mode 0600, in a 0700 directory) and
+# keeps every value already there, so a second run changes nothing:
+#   network-devices.<name>           username homelab-infra, an RSA 4096 key pair and a
+#                                    backup_password, for each device with `managed: true`
+#                                    whose kind uses the shared SSH login (a kind with its
+#                                    own roles/network-<kind>/tasks/login.yml gets none)
+#   firewall-admin, firewall, dns    api_key and api_secret, where firewall.router is declared
+#   apps.<firewall.router.instance>  admin_password (the router's root password)
+# The shape is the one Vaultwarden Cutover imports (tasks/bitwarden/import-seed.yml). The run
+# prints key names only, never a value. Next: install each switch's key with
+# bootstrap-device.yml, then apply the switches with devices.yml -e bring_up=true.
+
+- name: Network | Prepare the seed logins
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  pre_tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+  tasks:
+    - name: Prepare | Locate the seed file
+      ansible.builtin.set_fact:
+        _prep_seed_dir: "{{ _luv_config_dir }}/seed"
+        _prep_seed_file: "{{ _luv_config_dir }}/seed/secrets.json"
+        _prep_public_fields: [username, ssh_public_key]
+        _prep_router: "{{ (homelabinfra_config.infrastructure.firewall | default({}, true)).router | default({}, true) }}"
+        _prep_devices: >-
+          {%- set out = [] -%}
+          {%- for name, entry in (homelabinfra_config.infrastructure.network_devices | default({}, true)).items()
+                if entry is mapping and entry.managed | default(false) is sameas true
+                and entry.kind | default('') is match('^[a-z][a-z0-9-]*$')
+                and not ((playbook_dir ~ '/../../roles/network-' ~ entry.kind ~ '/tasks/login.yml') is file) -%}
+          {%- set _ = out.append(name) -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Prepare | Look for the seed file
+      ansible.builtin.stat:
+        path: "{{ _prep_seed_file }}"
+      register: _prep_stat
+
+    - name: Prepare | Read the seed file
+      ansible.builtin.slurp:
+        src: "{{ _prep_seed_file }}"
+      register: _prep_raw
+      when: _prep_stat.stat.exists
+      no_log: true  # unmaskable: a whole-file slurp; its base64 encodes every seed secret
+
+    # A JSON error would quote the document, so the parse result is checked below instead.
+    - name: Prepare | Parse the seed file
+      ansible.builtin.set_fact:
+        _prep_existing: "{{ (_prep_raw.content | b64decode | from_json) if _prep_stat.stat.exists else {} }}"
+      ignore_errors: true
+      register: _prep_parse
+      no_log: true  # registered after: the first plain read of the seed values; the next task registers them
+
+    - name: Prepare | Register the seed values for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {%- set out = [] -%}
+          {%- set doc = _prep_existing | default({}) -%}
+          {%- for value in (doc.values() if doc is mapping else []) if value is mapping -%}
+          {%- for name, entry in value.items() -%}
+          {%- if entry is mapping -%}
+          {%- for field, secret in entry.items() if field not in _prep_public_fields -%}
+          {%- set _ = out.append(secret) -%}
+          {%- endfor -%}
+          {%- elif name not in _prep_public_fields -%}
+          {%- set _ = out.append(entry) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Prepare | Stop on a seed file that is not a JSON object
+      ansible.builtin.fail:
+        msg: "{{ _prep_seed_file }} is not a JSON object; nothing was written."
+      when: _prep_parse.failed | default(false) or _prep_existing is not defined or _prep_existing is not mapping
+
+    - name: Prepare | Stop on a public key without its private key
+      ansible.builtin.fail:
+        msg: >-
+          network-devices.{{ item }} in {{ _prep_seed_file }} has ssh_public_key but no
+          ssh_private_key. Add the private key or remove the public key; nothing was written.
+      loop: "{{ _prep_devices }}"
+      when:
+        - (_prep_stored[item] | default({})).ssh_private_key | default('', true) | length == 0
+        - (_prep_stored[item] | default({})).ssh_public_key | default('', true) | length > 0
+      vars:
+        _prep_stored: "{{ _prep_existing.get('network-devices', {}) }}"
+
+    - name: Prepare | Generate each missing SSH key pair
+      ansible.builtin.shell: |
+        set -eu
+        dir="$(mktemp -d)"
+        trap 'rm -rf "$dir"' EXIT
+        ssh-keygen -q -t rsa -b 4096 -N '' -C "homelab-infra@{{ item }}" -f "$dir/id"
+        cat "$dir/id"
+        printf '%s\n' '--- public ---'
+        cat "$dir/id.pub"
+      args:
+        executable: /bin/bash
+      register: _prep_keygen
+      changed_when: true
+      loop: "{{ _prep_devices }}"
+      when: (_prep_existing.get('network-devices', {}).get(item, {})).ssh_private_key | default('', true) | length == 0
+      no_log: true  # registered after: ssh-keygen prints the new private key; the next task registers it
+
+    - name: Prepare | Register the new keys for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {{ _prep_keygen.results | default([]) | selectattr('stdout', 'defined')
+             | map(attribute='stdout') | map('split', '--- public ---') | map('first')
+             | map('trim') | list }}
+
+    - name: Prepare | Derive a missing public key from a stored private key
+      ansible.builtin.shell: |
+        set -eu
+        dir="$(mktemp -d)"
+        trap 'rm -rf "$dir"' EXIT
+        umask 077
+        printf '%s\n' "$PREP_KEY" | tr -d '\r' > "$dir/id"
+        ssh-keygen -y -f "$dir/id"
+      args:
+        executable: /bin/bash
+      environment:
+        PREP_KEY: "{{ _prep_existing['network-devices'][item].ssh_private_key | trim }}"
+      register: _prep_derived
+      changed_when: false
+      loop: "{{ _prep_devices }}"
+      when:
+        - (_prep_existing.get('network-devices', {}).get(item, {})).ssh_private_key | default('', true) | length > 0
+        - (_prep_existing.get('network-devices', {}).get(item, {})).ssh_public_key | default('', true) | length == 0
+
+    - name: Prepare | Choose each missing value
+      ansible.builtin.set_fact:
+        _prep_missing: >-
+          {%- set out = {} -%}
+          {%- set stored = _prep_existing.get('network-devices', {}) -%}
+          {%- set keys = {} -%}
+          {%- for r in _prep_keygen.results | default([]) if r.stdout is defined -%}
+          {%- set parts = r.stdout.split('--- public ---') -%}
+          {%- set _ = keys.update({r.item: {'ssh_private_key': parts[0] | trim,
+                                            'ssh_public_key': parts[1] | trim}}) -%}
+          {%- endfor -%}
+          {%- for r in _prep_derived.results | default([]) if r.stdout is defined -%}
+          {%- set _ = keys.update({r.item: {'ssh_public_key': (r.stdout | trim) ~ ' homelab-infra@' ~ r.item}}) -%}
+          {%- endfor -%}
+          {%- set devices = {} -%}
+          {%- for name in _prep_devices -%}
+          {%- set have = stored.get(name, {}) if stored.get(name) is mapping else {} -%}
+          {%- set entry = dict(keys.get(name, {})) -%}
+          {%- if have.username | default('', true) | length == 0 -%}
+          {%- set _ = entry.update({'username': 'homelab-infra'}) -%}
+          {%- endif -%}
+          {%- if have.backup_password | default('', true) | length == 0 -%}
+          {%- set _ = entry.update({'backup_password': lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits'])}) -%}
+          {%- endif -%}
+          {%- if entry -%}
+          {%- set _ = devices.update({name: entry}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- if devices -%}
+          {%- set _ = out.update({'network-devices': devices}) -%}
+          {%- endif -%}
+          {%- if _prep_router is mapping and _prep_router | length > 0 -%}
+          {%- for service in ['firewall-admin', 'firewall', 'dns'] -%}
+          {%- set have = _prep_existing.get(service) if _prep_existing.get(service) is mapping else {} -%}
+          {%- set entry = {} -%}
+          {%- for field in ['api_key', 'api_secret'] if have.get(field) | default('', true) | length == 0 -%}
+          {%- set _ = entry.update({field: lookup('ansible.builtin.password', '/dev/null', length=80, chars=['hexdigits'])}) -%}
+          {%- endfor -%}
+          {%- if entry -%}
+          {%- set _ = out.update({service: entry}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- set instance = _prep_router.instance | default('opnsense', true) -%}
+          {%- set apps = _prep_existing.get('apps') if _prep_existing.get('apps') is mapping else {} -%}
+          {%- if (apps.get(instance) if apps.get(instance) is mapping else {}).admin_password | default('', true) | length == 0 -%}
+          {%- set _ = out.update({'apps': {instance: {'admin_password': lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits'])}}}) -%}
+          {%- endif -%}
+          {%- endif -%}
+          {{ out }}
+      no_log: true  # registered after: generates the missing passwords and API keys; the next task registers them
+
+    - name: Prepare | Register the new values for masking
+      ansible.builtin.include_tasks: ../../tasks/register-secret.yml
+      vars:
+        register_secret_values: >-
+          {%- set out = [] -%}
+          {%- for value in _prep_missing.values() -%}
+          {%- for name, entry in value.items() -%}
+          {%- if entry is mapping -%}
+          {%- for field, secret in entry.items() if field not in _prep_public_fields -%}
+          {%- set _ = out.append(secret) -%}
+          {%- endfor -%}
+          {%- elif name not in _prep_public_fields -%}
+          {%- set _ = out.append(entry) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Prepare | Create the private seed directory
+      ansible.builtin.file:
+        path: "{{ _prep_seed_dir }}"
+        state: directory
+        mode: "0700"
+
+    # copy marks `content` no_log itself and diff is off, so no value reaches the output.
+    - name: Prepare | Write the seed file
+      ansible.builtin.copy:
+        content: "{{ _prep_existing | combine(_prep_missing, recursive=True) | to_nice_json(sort_keys=True) }}\n"
+        dest: "{{ _prep_seed_file }}"
+        mode: "0600"
+      diff: false
+
+    - name: Prepare | Report what was generated
+      ansible.builtin.debug:
+        msg: >-
+          {{ _prep_seed_file }}:
+          {{ ('generated ' ~ (_prep_names | join(', '))) if _prep_names else 'every login was already there; nothing generated' }}.
+      vars:
+        _prep_names: >-
+          {%- set out = [] -%}
+          {%- for service, value in _prep_missing.items() -%}
+          {%- for name, entry in value.items() -%}
+          {%- if entry is mapping -%}
+          {%- for field in entry -%}
+          {%- set _ = out.append(service ~ '.' ~ name ~ '.' ~ field) -%}
+          {%- endfor -%}
+          {%- else -%}
+          {%- set _ = out.append(service ~ '.' ~ name) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}

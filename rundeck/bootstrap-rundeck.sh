@@ -2557,6 +2557,24 @@ if [ -n "$SEED_FILE" ] && [ -f "$SEED_FILE" ]; then
   info "installed $SEED_FILE as $LAB_SEED_JSON (0600 rundeck:rundeck) for Vaultwarden Cutover"
 fi
 
+# The network device host keys a workstation bring-up recorded (playbooks/network/devices.yml
+# with bring_up), so the runner trusts the same switches it found there. The runner's own
+# entries are kept; a device whose key differs stops the bootstrap with nothing changed.
+SEED_KNOWN_HOSTS="${LAB_CONFIG_DIR:+$LAB_CONFIG_DIR/seed/network-devices/known_hosts}"
+if [ -n "$SEED_KNOWN_HOSTS" ] && [ -f "$SEED_KNOWN_HOSTS" ]; then
+  RUNNER_KNOWN_HOSTS="$LAB_ETC/state/network-devices/known_hosts"
+  push_file "$SEED_KNOWN_HOSTS" /tmp/homelab-seed-known-hosts 0600
+  in_ct chown rundeck:rundeck /tmp/homelab-seed-known-hosts
+  in_ct install -d -o rundeck -g rundeck -m 0700 "$LAB_ETC/state/network-devices"
+  if ! in_ct runuser -u rundeck -- "$VENV_DIR/bin/python3" "$REPO_DIR/rundeck/config-intake.py" \
+       known-hosts /tmp/homelab-seed-known-hosts "$RUNNER_KNOWN_HOSTS"; then
+    in_ct rm -f /tmp/homelab-seed-known-hosts
+    die "$SEED_KNOWN_HOSTS has a different host key than the runner's $RUNNER_KNOWN_HOSTS for the device named above. Check which key that device really has, remove the wrong entry, and re-run; nothing was changed."
+  fi
+  in_ct rm -f /tmp/homelab-seed-known-hosts
+  info "installed the host keys in $SEED_KNOWN_HOSTS into $RUNNER_KNOWN_HOSTS"
+fi
+
 # ── Record the runner in the service registry ──────────────────────────────────
 # So playbooks and Lab Status can name the host they are running on.
 log "Register the runner"

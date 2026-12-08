@@ -76,7 +76,7 @@ def render_example():
         assert credentials[service]['api_secret'] not in xml
     for task in load('ansible/roles/opnsense/tasks/validate.yml'):
         for expression in task['ansible.builtin.assert']['that']:
-            assert template('{{ ' + expression + ' }}', variables) is True, expression
+            assert template('{{ ' + expression + ' }}', {**variables, **task.get('vars', {})}) is True, expression
     broken = template('{{ config | combine({"proxmox": {"installer": {"lan_bridge": config.proxmox.installer.wan_bridge}}}, recursive=True) }}', {'config': config})
     assert template('{{ app_config.proxmox.installer.wan_bridge != app_config.proxmox.installer.lan_bridge }}',
                     {'app_config': broken}) is False

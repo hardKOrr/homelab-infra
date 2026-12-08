@@ -19,3 +19,20 @@
     fail_msg: >-
       Configure proxmox.vm.vmid, distinct installer.wan_bridge/lan_bridge and
       bootstrap.lan_address; keep the image and editor HTTPS downloads checksum-pinned.
+
+# The VM app is an internal network behind the lab's router, never the router itself:
+# that one is rendered by playbooks/network/router-config.yml and imported at install.
+- name: OPNsense | Refuse the lab's router instance
+  ansible.builtin.assert:
+    that:
+      - instance != _opn_router_instance
+    fail_msg: >-
+      {{ instance }} is firewall.router.instance in config/infrastructure.yml, the lab's
+      physical router. Deploy OPNsense creates VM apps only; render the router's
+      config.xml with playbooks/network/router-config.yml instead, or deploy this VM
+      under another instance name.
+  vars:
+    _opn_router: "{{ ((homelabinfra_config | default({}, true)).infrastructure | default({}, true)).firewall | default({}, true) }}"
+    _opn_router_instance: >-
+      {{ (_opn_router.router | default({}, true)).instance | default('opnsense', true)
+         if _opn_router.router | default(none) is not none else '' }}

@@ -11,12 +11,25 @@
 # a stored one is kept, so a run never replaces a login the device already trusts. A newly
 # generated key is not on the device yet: the run prints its public key (not a secret) and
 # stops this device until playbooks/network/bootstrap-device.yml installs it.
+#
+# In a bring-up run (network_device_bring_up) nothing is generated or stored: the login comes
+# only from the file HOMELABINFRA_VAULT_FILE names, and a device without one stops.
 
 - name: Network login | Read the stored login
   ansible.builtin.set_fact:
     _netdev_stored: >-
       {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}) }}
   no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Network login | Stop a bring-up run without a seed login
+  ansible.builtin.fail:
+    msg: >-
+      {{ lookup('ansible.builtin.env', 'HOMELABINFRA_VAULT_FILE') | default('the vault file', true) }}
+      has no login for {{ network_device_name }}; run playbooks/network/prepare.yml first.
+  when:
+    - network_device_bring_up | default(false) | bool
+    - _netdev_stored.ssh_private_key | default('') | length == 0
+      or _netdev_stored.backup_password | default('') | length == 0
 
 - name: Network login | Generate a key on the runner
   ansible.builtin.shell: |
@@ -73,10 +86,11 @@
     vault_item_merge: true
     vault_item_fields: "{{ network_device_login }}"
     vault_item_secret_fields: [ssh_private_key, backup_password]
-  when: >-
-    _netdev_stored.ssh_private_key | default('') | length == 0
-    or _netdev_stored.backup_password | default('') | length == 0
-    or _netdev_stored.ssh_public_key | default('') | length == 0
+  when:
+    - not network_device_bring_up | default(false) | bool
+    - _netdev_stored.ssh_private_key | default('') | length == 0
+      or _netdev_stored.backup_password | default('') | length == 0
+      or _netdev_stored.ssh_public_key | default('') | length == 0
 
 - name: Network login | Stop until the new key is on the device
   ansible.builtin.fail:

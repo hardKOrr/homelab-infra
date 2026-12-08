@@ -16,13 +16,13 @@ role must use for each common operation.
 | `database/` | Database backends, per-app provisioning, dump, restore, drop and the drill canary (`database/scripts/`) |
 | `drill/` | Recovery drill canary helpers: a command in the app's runtime, the app's URL from the runner, a marker file inside a pod, the Authentik drill owner a browser canary signs in as |
 | `decommission/` | Whole-lab decommission phases |
-| `firewall/` | OPNsense base rules, per-app access and the k3s node alias |
+| `firewall/` | OPNsense base rules, the router's missing-interface report, per-app access and the k3s node alias |
 | `hosting/` | Hosting-method validation against an app's declared support |
 | `kubernetes/` | Cluster workloads and recovery Jobs ([README](kubernetes/README.md)) |
 | `kuma/` | Uptime Kuma socket.io session and calls |
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
-| `network/` | Address allocation and network resolution; one network device's run (`device.yml`) and its runner login (`device-login.yml`) |
+| `network/` | Address allocation and network resolution; one network device's run (`device.yml`) and its runner login (`device-login.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |

@@ -1,0 +1,50 @@
+---
+# Render the lab's router config.xml from config, on the operator's workstation, for the
+# OPNsense installer's configuration import. Needs no runner, no Vaultwarden and no network
+# access: the router's root password and API pairs come from the seed file that
+# playbooks/network/prepare.yml writes.
+#
+# Usage (from ansible/, with config/ linked to the private config directory):
+#   HOMELABINFRA_VAULT_FILE="$PWD/../config/seed/secrets.json" \
+#     ansible-playbook -i localhost, -c local playbooks/network/router-config.yml
+#
+# Reads firewall.router and firewall.interfaces (config/infrastructure.yml), networks:
+# (config/proxmox.yml) and config/apps/<firewall.router.instance>.yml when present.
+# Writes config/seed/router/conf/config.xml, mode 0600. It holds password hashes and API
+# keys, so it is never printed; copy it to removable media as
+# ansible/roles/opnsense/README.md describes. Each run hashes the secrets with fresh salts,
+# so the file changes while every credential in it stays the same.
+
+- name: Network | Render the lab's router configuration
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  pre_tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+  tasks:
+    - name: Router config | Name the router instance
+      ansible.builtin.set_fact:
+        instance: >-
+          {{ ((homelabinfra_config.infrastructure.firewall | default({}, true)).router
+              | default({}, true)).instance | default('opnsense', true) }}
+
+    - name: Router config | Require a safe instance name
+      ansible.builtin.assert:
+        that: instance is valid_instance_name
+        fail_msg: "firewall.router.instance must be an instance name such as opnsense."
+
+    - name: Router config | Load the router's app config without Vaultwarden
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: opnsense
+        load_config_vault_methods: []
+
+    - name: Router config | Render config.xml
+      ansible.builtin.include_role:
+        name: opnsense
+        tasks_from: router-config.yml
+      vars:
+        router_config_dest: "{{ _luv_config_dir }}/seed/router/conf/config.xml"

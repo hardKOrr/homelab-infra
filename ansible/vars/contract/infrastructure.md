@@ -31,6 +31,11 @@
 | `firewall.base.enabled` | optional, default `false` | `true` lets `playbooks/maintenance/reconcile-firewall-base.yml` manage the lab-wide OPNsense rules; absent/false makes the playbook a no-op and app Deploy does not reconcile base rules |
 | `firewall.base.aliases` | optional | map of alias name to a non-empty list of IPv4/IPv6 addresses or CIDRs; each becomes an OPNsense alias named `hli_<name>` |
 | `firewall.base.rules[]` | optional | list of `{name, interface, source, destination, protocol, ports, action}`; source/destination are alias names or `any`; protocols are `TCP`, `UDP`, `TCP/UDP`, `ICMP` or `any`; IPv6-only ICMP aliases render as `IPv6-ICMP`, while one ICMP rule must not mix IPv4 and IPv6 aliases; `ports` is a list of destination ports/ranges, or `[]` for any; optional `sequence` sets OPNsense priority (default `500`) |
+| `firewall.router` | optional | the lab's one router, a physical OPNsense; needs `firewall.provider: opnsense`. `playbooks/network/router-config.yml` renders its `config.xml` from these keys and `networks:` in `proxmox.yml` |
+| `firewall.router.instance` | optional, default `opnsense` | the router's `config/apps/<instance>.yml`, Vaultwarden item `homelab-infra/apps/<instance>` and hostname. Deploy OPNsense refuses this instance |
+| `firewall.router.networks` | required with `firewall.router` | list of network names under `networks:` the router serves. Each is assigned to the interface `firewall.interfaces` gives its `cidr`, at the network's `gateway`: untagged on the LAN parent when its `vlan` is `0` or absent (at most one), a VLAN device on it otherwise. Kea DHCPv4 serves each one's own `dhcp.range` |
+| `firewall.router.wan.interface` | required with `firewall.router` | the router's WAN NIC (e.g. `igb0`); the WAN takes its address by DHCP |
+| `firewall.router.lan.interface` | required with `firewall.router` | the router's LAN parent NIC (e.g. `igb1`) carrying every served network |
 | `mail.provider` | optional, default `none` | `smtp \| none` — absent means disabled, exactly like an explicit `none`, so an existing checkout with no `mail:` block keeps passing `config-doctor.sh` unchanged |
 | `mail.host` | required unless provider `none` | SMTP relay hostname; never in Proxmox inventory |
 | `mail.port` | required unless provider `none` | typically `587` (STARTTLS) or `465` (implicit TLS) |
@@ -89,8 +94,11 @@
 | `stacks.<name>.shared` | optional, default `false` | `true` means this stack host deliberately serves EVERY estate. See *Stack identity and estate isolation* below |
 
 `playbooks/maintenance/reconcile-firewall-base.yml` is the only operation that reconciles
-`firewall.base`. With the flag absent or false it is inert; ordinary app Deploy and Remove
-continue to manage only their `homelab-infra: <instance>` rules. When enabled, declared
+`firewall.base`. With the flag absent or false it reconciles no rule; ordinary app Deploy and Remove
+continue to manage only their `homelab-infra: <instance>` rules. Where `firewall.router` is declared it also
+reads the router's interface addresses with the `firewall-admin` key and fails, after the
+rules, naming each served network with no interface at its `gateway`; it changes no
+interface. When enabled, declared
 aliases are named `hli_<name>` and owned rules are described `homelab-infra: base <name>`.
 The runner must retain access to the firewall management API under the declared policy;
 when a private-deny rule covers its VLAN, include a narrow runner-to-firewall API pass
