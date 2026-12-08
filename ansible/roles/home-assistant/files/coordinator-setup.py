@@ -107,7 +107,8 @@ def run_flow(base, auth, handler, fields, notes):
                     answer(step, fields, notes), auth)
         if step.get("errors"):
             sys.exit("%s flow step %s: %s" % (handler, step.get("step_id"), step["errors"]))
-    sys.exit("%s flow did not finish in %d steps" % (handler, MAX_STEPS))
+    sys.exit("%s flow did not finish in %d steps (at %s; answered %s)"
+             % (handler, MAX_STEPS, step.get("step_id"), notes))
 
 
 def main():
