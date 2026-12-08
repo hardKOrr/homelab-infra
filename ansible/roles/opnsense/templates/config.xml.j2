@@ -6,7 +6,11 @@
     <domain>{{ app_config.bootstrap.domain | e }}</domain>
     <timezone>Etc/UTC</timezone>
     <optimization>normal</optimization>
+{% if opnsense_router is defined %}
+    <webgui><protocol>https</protocol></webgui>
+{% else %}
     <webgui><protocol>https</protocol><interfaces>lan</interfaces></webgui>
+{% endif %}
     <group>
       <name>admins</name><description>System Administrators</description>
       <scope>system</scope><gid>1999</gid><member>0</member><priv>page-all</priv>
@@ -35,6 +39,31 @@
     <nextuid>2003</nextuid><nextgid>2000</nextgid>
     <disableconsolemenu/>
   </system>
+{% if opnsense_router is defined %}
+  <interfaces>
+    <wan>
+      <enable>1</enable><if>{{ opnsense_router.wan_interface | e }}</if><ipaddr>dhcp</ipaddr>
+      <blockpriv>1</blockpriv><blockbogons>1</blockbogons>
+    </wan>
+{% for network in opnsense_router.networks %}
+    <{{ network.interface }}>
+      <enable>1</enable><descr>{{ network.name | e }}</descr>
+      <if>{{ (opnsense_router.lan_interface if network.vlan == 0 else 'vlan0.' ~ network.vlan) | e }}</if>
+      <ipaddr>{{ network.address | e }}</ipaddr>
+      <subnet>{{ network.prefix | int }}</subnet>
+    </{{ network.interface }}>
+{% endfor %}
+  </interfaces>
+  <vlans version="1.0.0">
+{% for network in opnsense_router.networks if network.vlan != 0 %}
+    <vlan uuid="{{ ('homelab-infra/' ~ instance ~ '/vlan/' ~ network.vlan) | to_uuid }}">
+      <if>{{ opnsense_router.lan_interface | e }}</if><tag>{{ network.vlan | int }}</tag>
+      <pcp>0</pcp><proto/><descr>{{ network.name | e }}</descr>
+      <vlanif>vlan0.{{ network.vlan | int }}</vlanif>
+    </vlan>
+{% endfor %}
+  </vlans>
+{% else %}
   <interfaces>
     <wan><enable>1</enable><if>vtnet0</if><ipaddr>dhcp</ipaddr></wan>
     <lan>
@@ -43,6 +72,7 @@
       <subnet>{{ app_config.bootstrap.lan_prefix | int }}</subnet>
     </lan>
   </interfaces>
+{% endif %}
   <sysctl version="1.0.2">
     <item uuid="{{ ('homelab-infra/' ~ instance ~ '/disable-ktls') | to_uuid }}">
       <tunable>kern.ipc.tls.enable</tunable><value>0</value>
@@ -52,4 +82,33 @@
   <unbound><enable>1</enable></unbound>
   <nat><outbound><mode>automatic</mode></outbound></nat>
   <filter/>
+{% if opnsense_router is defined %}
+{% set served = opnsense_router.networks | selectattr('dhcp_range') | list %}
+  <OPNsense>
+    <Kea>
+      <dhcp4 version="1.0.5">
+        <general>
+          <enabled>{{ 1 if served else 0 }}</enabled>
+          <interfaces>{{ served | map(attribute='interface') | join(',') }}</interfaces>
+          <valid_lifetime>4000</valid_lifetime><fwrules>1</fwrules>
+          <dhcp_socket_type>raw</dhcp_socket_type>
+        </general>
+        <subnets>
+{% for network in served %}
+          <subnet4 uuid="{{ ('homelab-infra/' ~ instance ~ '/kea/' ~ network.name) | to_uuid }}">
+            <subnet>{{ network.cidr | e }}</subnet>
+            <option_data_autocollect>0</option_data_autocollect>
+            <option_data>
+              <domain_name_servers>{{ network.dns_servers | join(',') | e }}</domain_name_servers>
+              <routers>{{ network.address | e }}</routers>
+            </option_data>
+            <pools>{{ network.dhcp_range | e }}</pools>
+            <description>{{ network.name | e }}</description>
+          </subnet4>
+{% endfor %}
+        </subnets>
+      </dhcp4>
+    </Kea>
+  </OPNsense>
+{% endif %}
 </opnsense>

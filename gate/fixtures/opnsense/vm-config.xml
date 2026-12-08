@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<opnsense>
+  <theme>opnsense</theme>
+  <system>
+    <hostname>opnsense-drill</hostname>
+    <domain>internal</domain>
+    <timezone>Etc/UTC</timezone>
+    <optimization>normal</optimization>
+    <webgui><protocol>https</protocol><interfaces>lan</interfaces></webgui>
+    <group>
+      <name>admins</name><description>System Administrators</description>
+      <scope>system</scope><gid>1999</gid><member>0</member><priv>page-all</priv>
+    </group>
+    <user>
+      <name>root</name><descr>System Administrator</descr><scope>system</scope>
+      <groupname>admins</groupname><uid>0</uid>
+      <password>$6$fixed$hash-root</password>
+    </user>
+    <user>
+      <name>homelab-infra-admin</name><descr>Owned by homelab-infra</descr>
+      <scope>user</scope><uid>2000</uid><password>*</password>
+      <priv>page-all</priv>
+      <apikeys><item>
+        <key>key-firewall-admin</key>
+        <secret>$6$fixed$hash-firewall-admin</secret>
+      </item></apikeys>
+    </user>
+    <user>
+      <name>homelab-infra-firewall</name><descr>Owned by homelab-infra</descr>
+      <scope>user</scope><uid>2001</uid><password>*</password>
+      <priv>page-filter-api</priv>
+      <priv>page-firewall-nat-portforward-edit</priv>
+      <priv>page-firewall-aliases</priv>
+      <priv>page-firewall-alias-edit</priv>
+      <apikeys><item>
+        <key>key-firewall</key>
+        <secret>$6$fixed$hash-firewall</secret>
+      </item></apikeys>
+    </user>
+    <user>
+      <name>homelab-infra-dns</name><descr>Owned by homelab-infra</descr>
+      <scope>user</scope><uid>2002</uid><password>*</password>
+      <priv>page-services-unbound</priv>
+      <apikeys><item>
+        <key>key-dns</key>
+        <secret>$6$fixed$hash-dns</secret>
+      </item></apikeys>
+    </user>
+    <nextuid>2003</nextuid><nextgid>2000</nextgid>
+    <disableconsolemenu/>
+  </system>
+  <interfaces>
+    <wan><enable>1</enable><if>vtnet0</if><ipaddr>dhcp</ipaddr></wan>
+    <lan>
+      <enable>1</enable><if>vtnet1</if>
+      <ipaddr>192.0.2.1</ipaddr>
+      <subnet>24</subnet>
+    </lan>
+  </interfaces>
+  <sysctl version="1.0.2">
+    <item uuid="cc4b29a0-aba4-5e28-8347-4697d889b07a">
+      <tunable>kern.ipc.tls.enable</tunable><value>0</value>
+      <descr>Prevent OPNsense 26.7 large TLS response corruption (core#10556)</descr>
+    </item>
+  </sysctl>
+  <unbound><enable>1</enable></unbound>
+  <nat><outbound><mode>automatic</mode></outbound></nat>
+  <filter/>
+</opnsense>

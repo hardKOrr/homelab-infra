@@ -1,0 +1,133 @@
+---
+# Render the lab's router (firewall.router) config.xml for the OPNsense installer's
+# configuration import. playbooks/network/router-config.yml calls this on the operator's
+# workstation: it reads secrets only from homelabinfra_vault (the HOMELABINFRA_VAULT_FILE
+# seed file) and contacts nothing.
+#
+# Inputs:
+#   instance                 firewall.router.instance (hostname, apps.<instance> secret)
+#   app_config               the opnsense defaults under config/apps/<instance>.yml
+#   router_config_dest       where to write config.xml (mode 0600, directories 0700)
+#   homelabinfra_config      networks: and infrastructure.firewall.{router,interfaces}
+#   homelabinfra_vault       firewall-admin, firewall, dns API pairs; apps.<instance>.admin_password
+#
+# Each served network is assigned to the interface firewall.interfaces gives its cidr, at
+# its gateway: untagged on the LAN parent when its vlan is 0 or absent, otherwise on the
+# VLAN device vlan0.<tag> over the LAN parent. A network's own dhcp.range (never inherited
+# from networks.default) is served by Kea DHCPv4 with the gateway and dns_servers as options.
+
+- name: Router | Load the firewall privilege contract
+  ansible.builtin.include_vars: "{{ role_path }}/../../vars/opnsense-firewall-account.yml"
+
+- name: Router | Resolve the served networks
+  ansible.builtin.set_fact:
+    _router: "{{ _router_raw if _router_raw is mapping else {} }}"
+    _router_networks: "{{ _router_networks_json | from_json }}"
+  vars:
+    _firewall: "{{ homelabinfra_config.infrastructure.firewall | default({}, true) }}"
+    _router_raw: "{{ _firewall.router | default({}, true) }}"
+    _router_networks_json: >-
+      {%- set nets = homelabinfra_config.networks | default({}, true) -%}
+      {%- set base = nets.default | default({}, true) | dict2items
+            | rejectattr('key', 'equalto', 'dhcp') | items2dict -%}
+      {%- set out = [] -%}
+      {%- for name in (_router_raw.networks | default([], true) if _router_raw is mapping else []) -%}
+      {%-   set own = nets[name] | default({}, true) -%}
+      {%-   set net = base | combine(own, recursive=True) -%}
+      {%-   set cidr = (net.cidr | default('') | string | ansible.utils.ipaddr('net')) or '' -%}
+      {%-   set matches = [] -%}
+      {%-   for entry in _firewall.interfaces | default([], true) -%}
+      {%-     if entry is mapping and cidr
+               and (entry.cidr | default('') | string | ansible.utils.ipaddr('net')) == cidr -%}
+      {%-       set _ = matches.append(entry.interface | default('') | string) -%}
+      {%-     endif -%}
+      {%-   endfor -%}
+      {%-   set _ = out.append({
+              'name': name, 'declared': name in nets, 'cidr': cidr,
+              'prefix': (cidr | ansible.utils.ipaddr('prefix')) if cidr else 0,
+              'address': net.gateway | default('') | string,
+              'interface': matches | first | default(''),
+              'vlan': net.vlan | default(0, true) | int,
+              'dns_servers': net.dns_servers | default([], true),
+              'dhcp_range': ((own.dhcp | default({}, true)).range | default('', true)) | string}) -%}
+      {%- endfor -%}
+      {{ out | to_json }}
+
+- name: Router | Require a renderable router
+  ansible.builtin.assert:
+    that: _router_problems | length == 0
+    fail_msg: >-
+      config/ cannot render the router's config.xml: {{ _router_problems | join('; ') }}.
+      Run the Config Doctor (ansible/scripts/config-doctor.sh) for every finding.
+    quiet: true
+  vars:
+    _untagged: "{{ _router_networks | selectattr('vlan', 'equalto', 0) | map(attribute='name') | list }}"
+    _names: "{{ _router_networks | map(attribute='interface') | list }}"
+    _router_problems: >-
+      {%- set p = [] -%}
+      {%- if not _router -%}{%- set _ = p.append('infrastructure.yml declares no firewall.router') -%}{%- endif -%}
+      {%- for side in ['wan', 'lan'] -%}
+      {%-   if not ((_router[side] | default({}, true)).interface | default('') | string) is match('^[A-Za-z0-9_.]+$') -%}
+      {%-     set _ = p.append('firewall.router.' ~ side ~ '.interface must name the router NIC') -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- if _router and not _router_networks -%}{%- set _ = p.append('firewall.router.networks lists no network') -%}{%- endif -%}
+      {%- for n in _router_networks -%}
+      {%-   if not n.declared -%}{%- set _ = p.append('network ' ~ n.name ~ ' is not declared under networks:') -%}
+      {%-   elif not n.cidr -%}{%- set _ = p.append('network ' ~ n.name ~ ' has no subnet cidr') -%}
+      {%-   elif not (n.address | ansible.utils.ipaddr(n.cidr)) -%}{%- set _ = p.append('network ' ~ n.name ~ ' gateway is not inside ' ~ n.cidr) -%}
+      {%-   elif not n.interface -%}{%- set _ = p.append('network ' ~ n.name ~ ' has no firewall.interfaces entry for ' ~ n.cidr) -%}
+      {%-   elif not n.interface is match('^(lan|opt[0-9]+)$') -%}{%- set _ = p.append('network ' ~ n.name ~ ' interface ' ~ n.interface ~ ' is not lan or optN') -%}
+      {%-   elif _names | select('equalto', n.interface) | list | length > 1 -%}{%- set _ = p.append('interface ' ~ n.interface ~ ' is given to more than one network') -%}
+      {%-   elif n.vlan < 0 or n.vlan > 4094 -%}{%- set _ = p.append('network ' ~ n.name ~ ' vlan must be 0-4094') -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- if _untagged | length > 1 -%}{%- set _ = p.append('networks ' ~ (_untagged | join(', ')) ~ ' are all untagged') -%}{%- endif -%}
+      {%- if (_router_networks | rejectattr('vlan', 'equalto', 0) | map(attribute='vlan') | list | unique | length)
+             != (_router_networks | rejectattr('vlan', 'equalto', 0) | list | length) -%}
+      {%-   set _ = p.append('two served networks share a VLAN tag') -%}
+      {%- endif -%}
+      {{ p }}
+
+- name: Router | Require the router's logins in the seed file
+  ansible.builtin.assert:
+    that:
+      - (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password | default('') | length > 0
+      - _router_services | reject('in', homelabinfra_vault | default({})) | list | length == 0
+      - _router_services | map('extract', homelabinfra_vault | default({})) | selectattr('api_key', 'defined')
+        | selectattr('api_secret', 'defined') | list | length == _router_services | length
+    fail_msg: >-
+      The vault file HOMELABINFRA_VAULT_FILE names holds no root password
+      (apps.{{ instance }}.admin_password) or API pair (firewall-admin, firewall, dns) for
+      the router. Run playbooks/network/prepare.yml first and point HOMELABINFRA_VAULT_FILE
+      at config/seed/secrets.json.
+    quiet: true
+  vars:
+    _router_services: [firewall-admin, firewall, dns]
+
+- name: Router | Hash the root password and API secrets
+  ansible.builtin.include_tasks: hashes.yml
+
+- name: Router | Expose the served networks to the template
+  ansible.builtin.set_fact:
+    opnsense_router:
+      wan_interface: "{{ _router.wan.interface }}"
+      lan_interface: "{{ _router.lan.interface }}"
+      networks: "{{ _router_networks }}"
+
+- name: Router | Create the private output directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0700'
+  loop:
+    - "{{ router_config_dest | dirname | dirname | dirname }}"
+    - "{{ router_config_dest | dirname | dirname }}"
+    - "{{ router_config_dest | dirname }}"
+
+- name: Router | Render config.xml
+  ansible.builtin.template:
+    src: config.xml.j2
+    dest: "{{ router_config_dest }}"
+    mode: '0600'
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
