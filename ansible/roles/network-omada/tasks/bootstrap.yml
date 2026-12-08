@@ -1,7 +1,10 @@
 ---
-# Hook (playbooks/network/bootstrap-device.yml): an Omada switch holds one SSH key file, so
-# the runner logs in with the key already on it and this kind installs nothing.
-- name: Omada bootstrap | Nothing to install
+# Hook (playbooks/network/bootstrap-device.yml). A switch holds one SSH key file, so the
+# runner logs in with the key already on it and nothing is installed. An access point
+# (-e type=ap) takes its login instead: bootstrap-device.yml passes the seed file's
+# username and password in network_device_bootstrap.login, and files/omada_ap.py bootstrap
+# sets the AP's admin login to it when the AP is at factory defaults or still has admin/admin.
+- name: Omada bootstrap | A switch installs nothing
   ansible.builtin.fail:
     msg: >-
       The Omada switch keeps a single SSH key, so network-omada installs no key of its own.
@@ -10,3 +13,32 @@
       ssh_public_key and username) instead. Before the runner exists, install the
       ssh_public_key that playbooks/network/prepare.yml wrote to config/seed/secrets.json on
       the switch from its own interface.
+  when: network_device_type | default('switch') != 'ap'
+
+- name: Omada bootstrap | Register the access point's new password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ network_device_bootstrap.login.password }}"
+  when: network_device_type | default('switch') == 'ap'
+
+- name: Omada bootstrap | Set the access point's login
+  ansible.builtin.command:
+    argv: [python3, "{{ role_path }}/files/omada_ap.py", bootstrap, --state-dir, "{{ network_device_bootstrap.state_dir | default('', true) }}"]
+    stdin: >-
+      {{ {'name': network_device_name,
+          'device': {'address': network_device_bootstrap.host,
+                     'https_port': network_device_bootstrap.port},
+          'login': network_device_bootstrap.login} | to_json }}
+  register: _omada_boot
+  changed_when: (_omada_boot.stdout | from_json).status | default('') == 'applied'
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: network_device_type | default('switch') == 'ap'
+
+- name: Omada bootstrap | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ (_omada_boot.stdout | from_json).error | default('omada_ap.py exited ' ~ _omada_boot.rc) }}"
+  when:
+    - network_device_type | default('switch') == 'ap'
+    - _omada_boot.rc != 0

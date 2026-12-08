@@ -85,7 +85,7 @@
       ansible.builtin.set_fact:
         _seed_problems: >-
           {%- set out = [] -%}
-          {%- set groups = {'network-devices': ['username', 'ssh_private_key', 'ssh_public_key', 'backup_password'],
+          {%- set groups = {'network-devices': ['username', 'password', 'ssh_private_key', 'ssh_public_key', 'backup_password'],
                             'apps': ['admin_password']} -%}
           {%- set singles = {'firewall-admin': ['api_key', 'api_secret'],
                              'firewall': ['api_key', 'api_secret'],

@@ -12,7 +12,10 @@
 #   network-devices.<name>           username homelab-infra, an RSA 4096 key pair and a
 #                                    backup_password, for each device with `managed: true`
 #                                    whose kind uses the shared SSH login (a kind with its
-#                                    own roles/network-<kind>/tasks/login.yml gets none)
+#                                    own roles/network-<kind>/tasks/login.yml gets none,
+#                                    except an Omada switch)
+#   network-devices.<name>           for an Omada access point (type: ap): username
+#                                    homelab-infra and a generated password
 #   firewall-admin, firewall, dns    api_key and api_secret, where firewall.router is declared
 #   apps.<firewall.router.instance>  admin_password (the router's root password)
 # The shape is the one Vaultwarden Cutover imports (tasks/bitwarden/import-seed.yml). The run
@@ -40,7 +43,17 @@
           {%- for name, entry in (homelabinfra_config.infrastructure.network_devices | default({}, true)).items()
                 if entry is mapping and entry.managed | default(false) is sameas true
                 and entry.kind | default('') is match('^[a-z][a-z0-9-]*$')
-                and not ((playbook_dir ~ '/../../roles/network-' ~ entry.kind ~ '/tasks/login.yml') is file) -%}
+                and (not ((playbook_dir ~ '/../../roles/network-' ~ entry.kind ~ '/tasks/login.yml') is file)
+                     or (entry.kind == 'omada' and entry.type | default('switch', true) == 'switch')) -%}
+          {%- set _ = out.append(name) -%}
+          {%- endfor -%}
+          {{ out }}
+        # An Omada access point logs in to its web interface with a username and password.
+        _prep_aps: >-
+          {%- set out = [] -%}
+          {%- for name, entry in (homelabinfra_config.infrastructure.network_devices | default({}, true)).items()
+                if entry is mapping and entry.managed | default(false) is sameas true
+                and entry.kind | default('') == 'omada' and entry.type | default('switch', true) == 'ap' -%}
           {%- set _ = out.append(name) -%}
           {%- endfor -%}
           {{ out }}
@@ -160,13 +173,16 @@
           {%- set _ = keys.update({r.item: {'ssh_public_key': (r.stdout | trim) ~ ' homelab-infra@' ~ r.item}}) -%}
           {%- endfor -%}
           {%- set devices = {} -%}
-          {%- for name in _prep_devices -%}
+          {%- for name in _prep_devices + _prep_aps -%}
           {%- set have = stored.get(name, {}) if stored.get(name) is mapping else {} -%}
           {%- set entry = dict(keys.get(name, {})) -%}
           {%- if have.username | default('', true) | length == 0 -%}
           {%- set _ = entry.update({'username': 'homelab-infra'}) -%}
           {%- endif -%}
-          {%- if have.backup_password | default('', true) | length == 0 -%}
+          {%- if name in _prep_aps and have.password | default('', true) | length == 0 -%}
+          {%- set _ = entry.update({'password': lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits'])}) -%}
+          {%- endif -%}
+          {%- if name not in _prep_aps and have.backup_password | default('', true) | length == 0 -%}
           {%- set _ = entry.update({'backup_password': lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits'])}) -%}
           {%- endif -%}
           {%- if entry -%}

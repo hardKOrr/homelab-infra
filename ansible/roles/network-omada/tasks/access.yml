@@ -1,8 +1,19 @@
 ---
-# Hook (tasks/network/device.yml): the port the runner reaches an Omada switch on.
-# Output: network_device_access {protocol, port}. The switch's CLI is driven over SSH.
-- name: Omada | The runner reaches the switch CLI over SSH
+# Hook (tasks/network/device.yml): the port the runner reaches an Omada device on.
+# Output: network_device_access {protocol, port}. A switch's CLI is driven over SSH; an
+# access point's standalone web interface over HTTPS on https_port (default 443).
+- name: Omada | Assert the device type
+  ansible.builtin.assert:
+    that: (network_device.type | default('switch', true)) in ['switch', 'ap']
+    fail_msg: >-
+      network_devices.{{ network_device_name }}.type is {{ network_device.type | default('') | string | to_json }};
+      the accepted values are switch (default) and ap.
+
+- name: Omada | The runner reaches the device
   ansible.builtin.set_fact:
     network_device_access:
       protocol: TCP
-      port: "{{ network_device.ssh_port | default(22) | int }}"
+      port: >-
+        {{ (network_device.https_port | default(443) | int)
+           if network_device.type | default('switch', true) == 'ap'
+           else (network_device.ssh_port | default(22) | int) }}
