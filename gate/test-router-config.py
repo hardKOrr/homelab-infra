@@ -16,7 +16,10 @@ Checks:
     router branch existed.
   - Each Config Doctor report for firewall.router and networks.<name>.dhcp.range.
   - Deploy OPNsense refuses firewall.router.instance in its first task.
+  - Reconcile Firewall Base Rules, against a fake router API, reports the served network
+    with no interface at its gateway, fails, and sends nothing but one GET.
 """
+import http.server
 import json
 import os
 import secrets
@@ -24,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -225,7 +229,66 @@ def router_render():
         check(verify_hash(vault[service]["api_secret"], user.findtext("apikeys/item/secret")),
               f"{name} secret hash does not match the seed")
         check(vault[service]["api_secret"] not in xml, f"{name} secret is in the XML in clear")
+    reconcile_reports_missing_interfaces(root, config, seed, run)
     tmp.cleanup()
+
+
+class FakeRouter(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.requests.append(("GET", self.path))
+        body = json.dumps({"rows": [{"identifier": name, "ipv4": [{"ipaddr": address}]}
+                                    for name, address in self.server.addresses],
+                           "total": len(self.server.addresses)}).encode()
+        self.send_response(200 if self.path == "/api/interfaces/overview/interfaces_info" else 404)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.server.requests.append(("POST", self.path))
+        self.send_response(500)
+        self.end_headers()
+
+    def log_message(self, *_args):
+        pass
+
+
+def reconcile_reports_missing_interfaces(root, config, seed, _run):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeRouter)
+    server.requests = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (root / "ansible/playbooks/maintenance").mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "ansible/playbooks/maintenance/reconcile-firewall-base.yml",
+                root / "ansible/playbooks/maintenance")
+    firewall = copy(FIREWALL)
+    firewall["host"] = f"http://127.0.0.1:{server.server_port}"
+    (config / "infrastructure.yml").write_text(yaml.safe_dump({"firewall": firewall}))
+    try:
+        for addresses, missing in (
+                ([("lan", "198.51.100.1/24"), ("opt1", "192.0.2.1/24"), ("opt9", "203.0.113.1/25")],
+                 "iot"),
+                ([("lan", "198.51.100.1/24"), ("opt1", "192.0.2.1/24"), ("opt2", "203.0.113.1/24")],
+                 None)):
+            server.addresses, server.requests[:] = addresses, []
+            proc = subprocess.run([ANSIBLE, "-i", "localhost,", "-c", "local",
+                                   "playbooks/maintenance/reconcile-firewall-base.yml"],
+                                  cwd=root / "ansible", capture_output=True, text=True,
+                                  env={**os.environ, "HOMELABINFRA_VAULT_FILE": str(seed)},
+                                  stdin=subprocess.DEVNULL, timeout=600)
+            output = proc.stdout + proc.stderr
+            check(server.requests == [("GET", "/api/interfaces/overview/interfaces_info")],
+                  f"reconcile sent {server.requests}, not one interface read")
+            if missing:
+                check(proc.returncode != 0 and f"firewall.router network {missing}" in output
+                      and "No interface was changed" in output
+                      and "firewall.router network management" not in output
+                      and "firewall.router network default" not in output,
+                      f"reconcile did not report only network {missing}:\n" + output[-3000:])
+            else:
+                check(proc.returncode == 0, "reconcile failed with every interface present:\n"
+                      + output[-3000:])
+    finally:
+        server.shutdown()
 
 
 def vm_render_unchanged():
@@ -295,4 +358,4 @@ if __name__ == "__main__":
     if failures:
         print("\n".join("FAIL: " + f for f in failures))
         sys.exit(1)
-    print("router config: render, VM render, doctor reports and Deploy refusal passed")
+    print("router config: render, VM render, doctor reports, Deploy refusal and interface report passed")

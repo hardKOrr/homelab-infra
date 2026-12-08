@@ -1,0 +1,66 @@
+---
+# Report each network in firewall.router.networks that the lab's router has no interface
+# for at the network's gateway. Read-only: one GET of the Interfaces Overview, and no
+# interface is created or changed; the router's interfaces come from the config.xml that
+# playbooks/network/router-config.yml renders for its install.
+#
+# Inputs: homelabinfra_config (networks, infrastructure.firewall.router/interfaces),
+#   homelabinfra_infra.firewall.{host,validate_certs} (the router's API), and the
+#   homelab-infra/firewall-admin API pair, whose page-all privilege covers
+#   "Status: Interfaces" (the firewall account's privilege contract does not).
+# Records one degradation per missing network through tasks/report-degradation.yml;
+# the caller asserts them at the end of its play.
+
+- name: Router interfaces | Resolve the served networks
+  ansible.builtin.import_tasks: ../network/router-networks.yml
+
+- name: Router interfaces | Require the firewall-admin API credential
+  ansible.builtin.include_tasks: ../bitwarden/required-item.yml
+  vars:
+    vault_required_item: homelab-infra/firewall-admin
+    vault_required_fields: [api_key, api_secret]
+
+- name: Router interfaces | Read the router's interface addresses
+  ansible.builtin.uri:
+    url: >-
+      {{ (homelabinfra_infra.firewall.host if homelabinfra_infra.firewall.host is search('^https?://')
+          else 'https://' ~ homelabinfra_infra.firewall.host) }}/api/interfaces/overview/interfaces_info
+    method: GET
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    status_code: 200
+  register: _router_if_info
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Router interfaces | Find the served networks the router has no interface for
+  ansible.builtin.set_fact:
+    _router_if_missing: >-
+      {%- set present = [] -%}
+      {%- for row in _router_if_info.json.rows | default([], true) -%}
+      {%-   for entry in row.ipv4 | default([], true) -%}
+      {%-     set _ = present.append(entry.ipaddr | default('') | string) -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for n in _router_networks if (n.address ~ '/' ~ n.prefix) not in present -%}
+      {%-   set _ = out.append(n) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Router interfaces | Report each missing network
+  ansible.builtin.include_tasks: ../report-degradation.yml
+  loop: "{{ _router_if_missing }}"
+  loop_control:
+    loop_var: _router_if_network
+    label: "{{ _router_if_network.name }}"
+  vars:
+    degradation_component: "firewall.router network {{ _router_if_network.name }}"
+    degradation_reason: >-
+      The router has no interface at {{ _router_if_network.address }}/{{ _router_if_network.prefix }}
+      ({{ _router_if_network.interface | default('no firewall.interfaces entry', true) }}{{
+      ', VLAN ' ~ _router_if_network.vlan if _router_if_network.vlan else ', untagged' }}).
+      No interface was changed. Add it on the router, or render config.xml with
+      playbooks/network/router-config.yml and compare.

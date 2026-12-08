@@ -1,0 +1,48 @@
+---
+# Resolve the networks the lab's router (firewall.router) serves, for the router's
+# config.xml render (roles/opnsense/tasks/router-config.yml) and Reconcile Firewall Base
+# Rules' interface check. Reads config only; contacts nothing.
+#
+# Inputs: homelabinfra_config.networks and homelabinfra_config.infrastructure.firewall.
+# Sets:
+#   _router            firewall.router, or {} when it is absent or not a mapping
+#   _router_networks   one entry per name in firewall.router.networks, in order:
+#     name, declared (whether networks: has it), cidr (normalised, '' when invalid),
+#     prefix, address (the gateway), interface (firewall.interfaces' name for the cidr,
+#     '' when none), vlan (0 when untagged), dns_servers, and dhcp_range (from the
+#     network's own entry, never inherited from networks.default; '' when none).
+# Other keys are inherited from networks.default, as tasks/network/generate-ip.yml does.
+
+- name: Router networks | Resolve the served networks
+  ansible.builtin.set_fact:
+    _router: "{{ _router_raw if _router_raw is mapping else {} }}"
+    _router_networks: "{{ _router_networks_json | from_json }}"
+  vars:
+    _firewall: "{{ (homelabinfra_config.infrastructure | default({}, true)).firewall | default({}, true) }}"
+    _router_raw: "{{ _firewall.router | default({}, true) }}"
+    _router_networks_json: >-
+      {%- set nets = homelabinfra_config.networks | default({}, true) -%}
+      {%- set base = nets.default | default({}, true) | dict2items
+            | rejectattr('key', 'equalto', 'dhcp') | items2dict -%}
+      {%- set out = [] -%}
+      {%- for name in (_router_raw.networks | default([], true) if _router_raw is mapping else []) -%}
+      {%-   set own = nets[name] | default({}, true) -%}
+      {%-   set net = base | combine(own, recursive=True) -%}
+      {%-   set cidr = (net.cidr | default('') | string | ansible.utils.ipaddr('net')) or '' -%}
+      {%-   set matches = [] -%}
+      {%-   for entry in _firewall.interfaces | default([], true) -%}
+      {%-     if entry is mapping and cidr
+               and (entry.cidr | default('') | string | ansible.utils.ipaddr('net')) == cidr -%}
+      {%-       set _ = matches.append(entry.interface | default('') | string) -%}
+      {%-     endif -%}
+      {%-   endfor -%}
+      {%-   set _ = out.append({
+              'name': name, 'declared': name in nets, 'cidr': cidr,
+              'prefix': (cidr | ansible.utils.ipaddr('prefix')) if cidr else 0,
+              'address': net.gateway | default('') | string,
+              'interface': matches | first | default(''),
+              'vlan': net.vlan | default(0, true) | int,
+              'dns_servers': net.dns_servers | default([], true),
+              'dhcp_range': ((own.dhcp | default({}, true)).range | default('', true)) | string}) -%}
+      {%- endfor -%}
+      {{ out | to_json }}

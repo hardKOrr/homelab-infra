@@ -20,38 +20,7 @@
   ansible.builtin.include_vars: "{{ role_path }}/../../vars/opnsense-firewall-account.yml"
 
 - name: Router | Resolve the served networks
-  ansible.builtin.set_fact:
-    _router: "{{ _router_raw if _router_raw is mapping else {} }}"
-    _router_networks: "{{ _router_networks_json | from_json }}"
-  vars:
-    _firewall: "{{ homelabinfra_config.infrastructure.firewall | default({}, true) }}"
-    _router_raw: "{{ _firewall.router | default({}, true) }}"
-    _router_networks_json: >-
-      {%- set nets = homelabinfra_config.networks | default({}, true) -%}
-      {%- set base = nets.default | default({}, true) | dict2items
-            | rejectattr('key', 'equalto', 'dhcp') | items2dict -%}
-      {%- set out = [] -%}
-      {%- for name in (_router_raw.networks | default([], true) if _router_raw is mapping else []) -%}
-      {%-   set own = nets[name] | default({}, true) -%}
-      {%-   set net = base | combine(own, recursive=True) -%}
-      {%-   set cidr = (net.cidr | default('') | string | ansible.utils.ipaddr('net')) or '' -%}
-      {%-   set matches = [] -%}
-      {%-   for entry in _firewall.interfaces | default([], true) -%}
-      {%-     if entry is mapping and cidr
-               and (entry.cidr | default('') | string | ansible.utils.ipaddr('net')) == cidr -%}
-      {%-       set _ = matches.append(entry.interface | default('') | string) -%}
-      {%-     endif -%}
-      {%-   endfor -%}
-      {%-   set _ = out.append({
-              'name': name, 'declared': name in nets, 'cidr': cidr,
-              'prefix': (cidr | ansible.utils.ipaddr('prefix')) if cidr else 0,
-              'address': net.gateway | default('') | string,
-              'interface': matches | first | default(''),
-              'vlan': net.vlan | default(0, true) | int,
-              'dns_servers': net.dns_servers | default([], true),
-              'dhcp_range': ((own.dhcp | default({}, true)).range | default('', true)) | string}) -%}
-      {%- endfor -%}
-      {{ out | to_json }}
+  ansible.builtin.import_tasks: ../../../tasks/network/router-networks.yml
 
 - name: Router | Require a renderable router
   ansible.builtin.assert:
