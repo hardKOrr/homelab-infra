@@ -24,7 +24,8 @@ plan creates or updates only the bridges a node's entry lists, through the Proxm
 API, so the rest of `/etc/network/interfaces` is left to Proxmox's own writer. It refuses,
 naming each case, when an entry lists its own VLANs, a port is missing, carries an address
 or belongs to another bridge or bond, the bridge carrying the node's management address
-would change ports, `interfaces.new` holds pending changes, or
+(or the parent bridge of the VLAN interface carrying it, such as `vmbr0` for `vmbr0.10`)
+would change ports or drop that VLAN, `interfaces.new` holds pending changes, or
 `homelab-infra-net-rollback.timer` is still armed. The management bridge's VLAN-aware
 setting, VLAN list and MTU change like any other.
 

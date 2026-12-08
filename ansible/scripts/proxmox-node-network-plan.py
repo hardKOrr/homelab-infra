@@ -13,7 +13,9 @@ The payload is a JSON object:
   rollback_armed   true when homelab-infra-net-rollback.timer is active on the node
   baseline         optional: `interfaces` as read before an apply, to report drift
 
-It prints {node, changed, differences, refusals, commands, management_iface, drift}.
+It prints {node, changed, differences, refusals, commands, management_iface,
+management_path, drift}. management_path is the interface carrying the node's address and
+each VLAN parent beneath it (vmbr0.10, then vmbr0); every guard protects all of them.
 `commands` are the pvesh argv lists that make the node match, ending with the network
 reload; they only ever create or update a declared bridge's ports, VLAN-aware setting,
 VLAN list and MTU, so no bridge is removed and no address or gateway is written. `drift`
@@ -142,6 +144,40 @@ def _addresses(iface):
             except ValueError:
                 pass
     return found
+
+
+def _vlan_parent(name, iface):
+    """A VLAN interface's parent and VLAN ID (`vlan-raw-device`/`vlan-id`, else `<parent>.<id>`)."""
+    parent, vid = iface.get("vlan-raw-device"), iface.get("vlan-id")
+    if "." in name:
+        base, _, suffix = name.rpartition(".")
+        parent = parent or base
+        vid = vid if vid not in (None, "") else (suffix if suffix.isdigit() else None)
+    if iface.get("type") != "vlan" and "." not in name:
+        return None, None
+    try:
+        return parent or None, int(vid) if vid not in (None, "") else None
+    except (TypeError, ValueError):
+        return parent or None, None
+
+
+def management_path(live, iface_name):
+    """The interfaces the management address depends on, from the one carrying it down
+    through each VLAN parent, as {name: VLAN ID its child needs on it, or None}, and the
+    name of a link that cannot be resolved (or None)."""
+    path, name, needs = {}, iface_name, None
+    while name is not None and name not in path:
+        iface = live.get(name)
+        if iface is None:
+            return path, name
+        path[name] = needs
+        parent, vid = _vlan_parent(name, iface)
+        if parent is None and (iface.get("type") == "vlan" or "." in name):
+            return path, name
+        if parent is not None and vid is None:
+            return path, name
+        name, needs = parent, vid
+    return path, None
 
 
 def _desired(node, bridge, spec, networks, refusals):
@@ -304,6 +340,16 @@ def plan(payload):
             f"{node}: no interface carries the management address from proxmox.nodes, so "
             f"the management bridge cannot be protected"
         )
+        managed_path = {}
+    else:
+        # A management address on a VLAN interface (vmbr0.10) depends on its parent too.
+        managed_path, unresolved = management_path(live, management_iface)
+        if unresolved is not None:
+            refusals.append(
+                f"{node}: the management address on {management_iface} depends on "
+                f"{unresolved}, whose parent interface or VLAN cannot be resolved; refusing "
+                f"to change the node"
+            )
 
     desired = {}
     for bridge, spec in bridges.items():
@@ -350,26 +396,36 @@ def plan(payload):
             if iface.get("type") in ("bridge", "OVSBridge"):
                 refusals.append(f"{label}: port {port} is a bridge")
                 blocked = True
-            if port == management_iface or _addresses(iface):
+            if port in managed_path or _addresses(iface):
                 refusals.append(
-                    f"{label}: port {port} carries an address"
-                    + (" (the node's management address)" if port == management_iface else "")
+                    f"{label}: port {port} "
+                    + ("carries the node's management address" if port in managed_path
+                       else "carries an address")
                 )
                 blocked = True
             others = [o for o in owners.get(port, []) if o != bridge]
             if others:
                 what = ", ".join(
-                    f"{o} (the management bridge)" if o == management_iface else o
+                    f"{o} (the management bridge)" if o in managed_path else o
                     for o in others
                 )
                 refusals.append(f"{label}: port {port} is also a member of {what}")
                 blocked = True
-        if current is not None and bridge == management_iface:
+        if current is not None and bridge in managed_path:
+            carries = ("carries the node's management address" if bridge == management_iface
+                       else f"carries the node's management address through {management_iface}")
             if set(_ports(current.get("bridge_ports"))) != set(want["ports"]):
                 refusals.append(
-                    f"{label} carries the node's management address; changing its ports "
+                    f"{label} {carries}; changing its ports "
                     f"({' '.join(_ports(current.get('bridge_ports'))) or 'none'} -> "
                     f"{' '.join(want['ports']) or 'none'}) is refused"
+                )
+                blocked = True
+            needed = managed_path[bridge]
+            if needed and want["vlan_aware"] and needed not in want["vids"]:
+                refusals.append(
+                    f"{label} {carries}; its VLAN list would drop management VLAN {needed} "
+                    f"(no network under networks: carries it on {bridge})"
                 )
                 blocked = True
         if blocked:
@@ -402,6 +458,7 @@ def plan(payload):
         "refusals": refusals,
         "commands": commands if not refusals else [],
         "management_iface": management_iface,
+        "management_path": list(managed_path),
         "drift": [],
     }
     if payload.get("baseline") is not None:

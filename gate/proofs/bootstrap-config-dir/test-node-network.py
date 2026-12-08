@@ -5,7 +5,8 @@ Checks: each VLAN-aware bridge's VLAN list comes from networks: (after networks.
 inheritance); the plan creates or updates only declared bridges with the pvesh commands it
 reports; every refusal (own VLAN list, management bridge ports, shared or addressed ports,
 armed timer, pending changes) stops the plan with no commands; a rerun on the applied data
-plans nothing; drift outside the four managed settings is reported; and the playbook
+plans nothing; a management address on a VLAN interface protects its parent bridge;
+drift outside the four managed settings is reported; and the playbook
 changes nothing while disabled and refuses bad inputs before reading a node.
 
 Guards against: a node networking run that touches an undeclared interface, moves the
@@ -205,6 +206,62 @@ def test_refusals():
             entry=entry_with("vmbr1", ports=["eno2"], mtu=100))
 
 
+def vlan_management(recorded=RECORDED):
+    """The recorded node with its management address on vmbr0.10 instead of vmbr0."""
+    data = copy.deepcopy(recorded)
+    vmbr0 = {i["iface"]: i for i in data}["vmbr0"]
+    for key in ("address", "netmask", "cidr", "gateway"):
+        vmbr0.pop(key)
+    vmbr0["method"] = "manual"
+    data.append({"iface": "vmbr0.10", "type": "vlan", "method": "static",
+                 "families": ["inet"], "address": "192.0.2.11", "netmask": "24",
+                 "cidr": "192.0.2.11/24", "gateway": "192.0.2.1", "autostart": 1,
+                 "active": 1, "priority": 9})
+    return data
+
+
+def test_vlan_management():
+    tagged = {**NETWORKS, "mgmt": {"cidr": "192.0.2.0/24", "bridge": "vmbr0", "vlan": 10}}
+    vlan_data = vlan_management()
+    for label, ports in (("empty", []), ("replace", ["eno2"])):
+        refused(f"a change that would {label} the ports of the parent of a management VLAN",
+                "node-a/vmbr0 carries the node's management address through vmbr0.10; "
+                "changing its ports",
+                interfaces=vlan_data, networks=tagged,
+                entry={"bridges": {"vmbr0": {"ports": ports, "vlan_aware": True}}})
+    refused("a port taken from the parent of a management VLAN",
+            "port eno1 is also a member of vmbr0 (the management bridge)",
+            interfaces=vlan_data,
+            entry={"bridges": {"vmbr1": {"ports": ["eno1"], "vlan_aware": False}}})
+    refused("a VLAN list that drops the management VLAN from its parent bridge",
+            "its VLAN list would drop management VLAN 10",
+            interfaces=vlan_data,
+            entry={"bridges": {"vmbr0": {"ports": ["eno1"], "vlan_aware": True}}})
+    plan = run_plan(interfaces=vlan_data, networks=tagged,
+                    entry={"bridges": {"vmbr0": {"ports": ["eno1"], "vlan_aware": True}}})
+    check("a management VLAN protects its parent bridge too",
+          plan.get("management_path") == ["vmbr0.10", "vmbr0"], plan)
+    check("the parent bridge's VLAN list may still change when it keeps the management VLAN",
+          plan.get("refusals") == [] and plan.get("commands", [None])[0] == [
+              "pvesh", "set", "/nodes/node-a/network/vmbr0", "--type", "bridge",
+              "--bridge_vids", "10 20 40"], plan)
+
+    on_port = copy.deepcopy(RECORDED)
+    on_port = [i for i in on_port if i["iface"] != "vmbr0"] + [
+        {"iface": "eno1.10", "type": "vlan", "method": "static", "families": ["inet"],
+         "address": "192.0.2.11", "cidr": "192.0.2.11/24", "autostart": 1, "active": 1}]
+    refused("a port whose VLAN carries the management address",
+            "port eno1 carries the node's management address",
+            interfaces=on_port,
+            entry={"bridges": {"vmbr1": {"ports": ["eno1"], "vlan_aware": False}}})
+    unresolved = [i for i in vlan_management() if i["iface"] != "vmbr0.10"] + [
+        {"iface": "vlan10", "type": "vlan", "method": "static", "families": ["inet"],
+         "address": "192.0.2.11", "cidr": "192.0.2.11/24", "autostart": 1, "active": 1}]
+    refused("a management VLAN whose parent cannot be resolved",
+            "depends on vlan10, whose parent interface or VLAN cannot be resolved",
+            interfaces=unresolved)
+
+
 def run_playbook(config, **options):
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Path(tmp) / "vars.json"
@@ -254,6 +311,7 @@ def main():
     test_vlan_list()
     test_plan()
     test_refusals()
+    test_vlan_management()
     test_playbook()
     if failures:
         print(f"node network test: {len(failures)} failure(s)")
