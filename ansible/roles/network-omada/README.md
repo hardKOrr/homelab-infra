@@ -78,4 +78,6 @@ mode, so `security: wpa3` is refused; `wpa2-wpa3` is its WPA2/WPA3 personal mode
 cannot cut the runner off; an AP that reports a controller is refused unchanged (forget it
 there or reset it). `bootstrap.yml` for an AP sets the `admin`/`admin` login to the seed
 file's (through `data/forceChpwd.json` on a factory unit, through the account page otherwise;
-the AP refuses the password `admin`) and refuses any other login. The gate covers this against `gate/fake_omada_ap.py`.
+the AP refuses the password `admin`) and refuses any other login. It also switches on the AP's
+Layer 3 accessibility (`webserver` page, default off): until then the AP answers only its own
+subnet and the runner, on another VLAN, times out. Run it from a machine on the AP's subnet. The gate covers this against `gate/fake_omada_ap.py`.

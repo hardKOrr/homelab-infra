@@ -236,15 +236,19 @@ def boot(state):
 
 state = {"login": {"username": "admin", "password": "admin"}, "factory": True}
 code, result = boot(state)
-check(code == 0 and result["status"] == "applied" and state["writes"] == ["write forceChpwd"]
-      and not state["factory"], f"bootstrap factory: {code} {result} {state['writes']}")
+check(code == 0 and result["status"] == "applied" and state["writes"] == ["write forceChpwd", "write webserver"]
+      and not state["factory"] and state["l3"], f"bootstrap factory: {code} {result} {state['writes']}")
 state = {"login": {"username": "admin", "password": "admin"}}
 code, result = boot(state)
-check(code == 0 and result["status"] == "applied" and state["writes"] == ["write userAccount"]
-      and state["login"]["username"] == LOGIN["username"], f"bootstrap account: {code} {result}")
+check(code == 0 and result["status"] == "applied" and state["writes"] == ["write userAccount", "write webserver"]
+      and state["login"]["username"] == LOGIN["username"] and state["l3"], f"bootstrap account: {code} {result}")
 state["writes"].clear()
 code, result = boot(state)
 check(code == 0 and result["status"] == "matches" and not state["writes"], f"bootstrap again: {result}")
+state["l3"] = False
+code, result = boot(state)
+check(code == 0 and result["status"] == "applied" and state["writes"] == ["write webserver"] and state["l3"],
+      f"bootstrap switches Layer 3 access on for a unit that already has the login: {code} {result}")
 state = {"login": {"username": "admin", "password": "someone-elses"}}
 code, result = boot(state)
 check(code == 3 and state["login"]["password"] == "someone-elses" and not state["writes"],
@@ -341,7 +345,7 @@ check(code == 0 and state["login"]["username"] == login["username"]
       and state["login"]["md5"] == fake_omada_ap.md5(login["password"]) and login["password"] not in output,
       f"AP bootstrap: {code}\n{output[-1500:]}")
 code, output = play("bootstrap-device.yml", *args)
-check(code == 0 and len(state["writes"]) == 1, f"AP bootstrap rerun: {code} {state['writes']}")
+check(code == 0 and state["writes"] == ["write userAccount", "write webserver"], f"AP bootstrap rerun: {code} {state['writes']}")
 state["login"] = {"username": "admin", "password": "someone-elses"}
 state["writes"].clear()
 code, output = play("bootstrap-device.yml", *args)

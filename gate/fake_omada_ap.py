@@ -9,7 +9,7 @@ data/<page>.json?operation=read, and wireless.basic and wireless.ssids drop the 
 without radioID; a wireless.basic write changes the radio only under its form name
 `wireless-bset-status` (`status` is accepted and ignored); an SSID insert or update without every
 field of the AP's editor form drops the connection; the account page changes a configured unit's
-login, forceChpwd a factory unit's; controllerSetting exists only on a controller-managed AP.
+login, forceChpwd a factory unit's; controllerSetting exists only on a controller-managed AP; webserver holds Layer 3 accessibility (`l3`).
 
 The state is a dict: login {"username", "password"}, device_name, factory, controller (a non-empty
 string when a controller manages the AP), bands, wpa3, flaky, mgmt {"vlan", "address"}, radios
@@ -78,7 +78,7 @@ class Fake:
                            "mgmt": {"vlan": 10, "address": "192.0.2.50"}, "flaky": 0,
                            "bands": ["2.4", "5"], "wpa3": True, "device_name": "EAP615-Wall-FF",
                            "radios": {"0": "off", "1": "off"}, "rows": {"0": [], "1": []},
-                           "session": "", "login_error": 0, "tries": 30, "left": 0}.items():
+                           "session": "", "l3": False, "login_error": 0, "tries": 30, "left": 0}.items():
             state.setdefault(key, value)
         fake = self
 
@@ -134,6 +134,11 @@ class Fake:
                     if not st["controller"]:
                         return self.send(b"<html>404</html>", 404)
                     return self.send({**ok, "data": {"cloudEnable": 1, "cloudStatus": 1}})
+                if page == "webserver":
+                    return self.send({"success": True, "errCode": 0, "data": {
+                        "secureConnEnable": True, "secureServerPort": 443, "serverPort": 80,
+                        "sessionTimeout": 15, "l3AccessEnable": st["l3"], "unsafeTlsEn": False,
+                        "olderKitsEn": False, "httpConnEnable": False}})
                 if page == "lan":
                     return self.send({**ok, "data": {"connType": "static", "gateWay": "192.0.2.1"}})
                 if page == "userAccount":
@@ -176,6 +181,9 @@ class Fake:
                     return self.send(b"")
                 if page == "wireless.ssids":
                     return self.ssids(form)
+                if page == "webserver":
+                    st["l3"] = form.get("l3AccessEnable") == "true"
+                    return self.send({"success": True, "errCode": 0, "data": {"relogin": False}})
                 if page == "userAccount" and not st["factory"]:
                     if (form.get("curUserName") != st["login"]["username"]
                             or form.get("curPassword") != password_hash(st["login"])

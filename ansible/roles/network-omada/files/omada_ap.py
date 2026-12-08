@@ -22,8 +22,10 @@ is read with operation=read and written with form POSTs keyed by the page form's
 names (a radio reads `status` but is written `wireless-bset-status`; a write under the wrong
 name succeeds and changes nothing), so every write is checked by reading it back. Each radio
 (radioID 0 is 2.4 GHz, 1 is 5 GHz) has its own SSID list and on/off state. SSH stays off. The
-only pages written are wireless.basic, wireless.ssids, userAccount and forceChpwd: the
-management VLAN and address (the `lan` page) are in no request this script builds.
+only pages written are wireless.basic, wireless.ssids, userAccount, forceChpwd and, in
+bootstrap, webserver (to switch on Layer 3 accessibility, without which the AP answers only its own
+subnet and the runner cannot reach it): the management VLAN and address (the `lan` page) are in
+no request this script builds.
 """
 
 from __future__ import annotations
@@ -327,10 +329,13 @@ def bootstrap(ap: Ap, login: dict, result: dict) -> None:
         raise PermissionError("the AP does not accept the password 'admin'")
     try:
         ap.login(login["username"], login["password"])
-        result["notes"].append("the AP already has the seed login")
-        return
+        seeded = True
     except DeviceError:
-        pass
+        seeded = False
+    if seeded:
+        result["notes"].append("the AP already has the seed login")
+        ensure_l3_access(ap, result)
+        return
     try:
         ap.login(FACTORY_LOGIN["username"], FACTORY_LOGIN["password"])
     except DeviceError:
@@ -354,6 +359,30 @@ def bootstrap(ap: Ap, login: dict, result: dict) -> None:
             if time.monotonic() > deadline:
                 raise DeviceError("the AP did not take the new login")
             time.sleep(PAUSE)
+    ensure_l3_access(ap, result)
+    result["status"] = "applied"
+
+
+def ensure_l3_access(ap: Ap, result: dict) -> None:
+    """Switch on the AP's Layer 3 accessibility (default off): the AP then serves requests from
+    other subnets, which is how the runner reaches it. Its other web server settings are
+    written back as read."""
+    data = ap.read("webserver").get("data") or {}
+    if data.get("l3AccessEnable"):
+        return
+    flag = lambda key: "true" if data.get(key) else "false"  # noqa: E731
+    ap.write("webserver", {"secureConnEnable": flag("secureConnEnable"), "l3AccessEnable": "true",
+                           "unsafeTlsEn": flag("unsafeTlsEn"), "olderKitsEn": flag("olderKitsEn"),
+                           "httpConnEnable": flag("httpConnEnable"),
+                           "secureServerPort": str(data.get("secureServerPort", 443)),
+                           "serverPort": str(data.get("serverPort", 80)),
+                           "sessionTimeout": str(data.get("sessionTimeout", 15))})
+    deadline = time.monotonic() + SETTLE
+    while not (ap.read("webserver").get("data") or {}).get("l3AccessEnable"):
+        if time.monotonic() > deadline:
+            raise DeviceError("the AP did not switch on Layer 3 accessibility")
+        time.sleep(PAUSE)
+    result["notes"].append("Layer 3 accessibility switched on")
     result["status"] = "applied"
 
 
