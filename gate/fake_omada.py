@@ -119,7 +119,7 @@ def main():
             ch = os.read(0, 1)
             if not ch:
                 return None
-            if ch == b"\n":
+            if ch in (b"\n", b"\r"):  # the real switch ends a command on CR
                 return data.decode()
             data += ch
 

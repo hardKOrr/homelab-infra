@@ -114,7 +114,7 @@ class Session:
                           f"{self.scrub(self.buffer.strip())[-300:]}")
 
     def send(self, command: str, check=True) -> str:
-        self.proc.stdin.write(command.encode() + b"\n")
+        self.proc.stdin.write(command.encode() + b"\r")  # the switch runs a command on CR only
         self.proc.stdin.flush()
         text = self.wait(120 if command.startswith("copy ") else None)
         lines = text.split("\n")
