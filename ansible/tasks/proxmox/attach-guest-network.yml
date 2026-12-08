@@ -12,7 +12,8 @@
 #
 # net1 is added only when the guest has none; a net1 on another bridge or VLAN fails the run
 # instead of being replaced. A VM's address goes through cloud-init (`ipconfig1`, applied at
-# the restart); a container's `pct set` carries it. Runs on localhost, node commands delegated.
+# the restart); a container's `pct set` carries it. Runs on localhost; the lookup goes to the
+# configured node and every command on the guest to the node that holds it now.
 
 - name: Guest network | Resolve the link
   ansible.builtin.set_fact:
@@ -25,7 +26,7 @@
       - _gn_net.bridge | default('') | length > 0
       - _gn_net.cidr | default('') is match('^[0-9.]+/[0-9]+$')
       - guest_network_address | ansible.utils.ipv4
-      - guest_network_address | ansible.utils.ipaddr(_gn_net.cidr) | string | length > 0
+      - (guest_network_address | ansible.utils.ipaddr(_gn_net.cidr)) == guest_network_address
     fail_msg: >-
       {{ guest_network_guest }}'s second interface needs networks.{{ guest_network_network }}
       with a bridge and an IPv4 cidr, and an address inside that cidr.
@@ -53,7 +54,7 @@
 - name: Guest network | Read its configuration
   ansible.builtin.command:
     cmd: "pvesh get /nodes/{{ _gn_guest.node }}/{{ _gn_guest.type }}/{{ _gn_guest.vmid }}/config --output-format json"
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  delegate_to: "{{ _gn_guest.node }}"
   register: _gn_config
   changed_when: false
 
@@ -86,7 +87,7 @@
            '--ipconfig1', 'ip=' ~ guest_network_address ~ '/' ~ _gn_net.cidr.split('/')[1]]
           if _gn_guest.type == 'qemu'
           else ['pct', 'set', _gn_guest.vmid | string, '--net1', _gn_want_net1]) }}
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  delegate_to: "{{ _gn_guest.node }}"
   when: _gn_net1 | length == 0
   register: _gn_set
 
@@ -95,7 +96,7 @@
 - name: Guest network | Read the guest's pending changes
   ansible.builtin.command:
     cmd: "pvesh get /nodes/{{ _gn_guest.node }}/{{ _gn_guest.type }}/{{ _gn_guest.vmid }}/pending --output-format json"
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  delegate_to: "{{ _gn_guest.node }}"
   register: _gn_pending
   changed_when: false
 
@@ -109,13 +110,13 @@
 - name: Guest network | Regenerate the cloud-init drive
   ansible.builtin.command:
     cmd: "qm cloudinit update {{ _gn_guest.vmid }}"
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  delegate_to: "{{ _gn_guest.node }}"
   when: _gn_restart | bool and _gn_guest.type == 'qemu'
 
 - name: Guest network | Restart the guest
   ansible.builtin.command:
     cmd: "{{ 'qm' if _gn_guest.type == 'qemu' else 'pct' }} reboot {{ _gn_guest.vmid }}"
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  delegate_to: "{{ _gn_guest.node }}"
   when: _gn_restart | bool
 
 - name: Guest network | Wait for the guest to answer again

@@ -104,6 +104,39 @@ compose = (ROLE / "templates/docker-compose.yml.j2").read_text()
 check("usb_mapping" in compose and "app.coordinator" not in compose, "compose binds the coordinator")
 
 
+# The second-interface seam: the address must lie in the link's cidr (refused before any
+# guest is touched), and every command on the guest runs on the node that holds it.
+import re  # noqa: E402
+
+seam = ROOT / "ansible/tasks/proxmox/attach-guest-network.yml"
+tasks = yaml.safe_load(seam.read_text())
+after = tasks[[t["name"] for t in tasks].index("Guest network | Read its configuration"):]
+for t in after:
+    if "delegate_to" in t:
+        check(t["delegate_to"] == "{{ _gn_guest.node }}", f"{t['name']} runs on {t['delegate_to']}")
+check(sum("delegate_to" in t for t in after) >= 5, "guest commands are not delegated to its node")
+for address, ok in (("192.0.2.140", True), ("198.51.100.9", False)):
+    play = [{"hosts": "localhost", "gather_facts": False, "connection": "local", "vars": {
+        "homelabinfra_config": {"proxmox": {"node": "node-a"}, "networks": {
+            "default": {"bridge": "vmbr0"}, "iot": {"cidr": "192.0.2.128/25", "vlan": 70}}},
+        "guest_network_guest": "g", "guest_network_network": "iot", "guest_network_address": address},
+        "tasks": [{"ansible.builtin.include_tasks": str(seam)}]}]
+    playbook = ROOT / f"ansible/playbooks/.gate-ha-seam-{os.getpid()}.yml"
+    try:
+        playbook.write_text(yaml.safe_dump(play))
+        proc = subprocess.run([str(ANSIBLE), "-i", "localhost,", "-c", "local", str(playbook)],
+                              capture_output=True, text=True, timeout=300,
+                              env={**os.environ, "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg")})
+    finally:
+        playbook.unlink(missing_ok=True)
+    out = proc.stdout + proc.stderr
+    if ok:
+        check("needs networks.iot" not in out, "an address in the cidr was refused")
+    else:
+        check("needs networks.iot" in out and "Find the guest" not in out,
+              f"an out-of-subnet address got past the assertion:\n{out[-600:]}")
+
+
 class FakeHA:
     """Onboarding, auth and the ZHA and OTBR config flows, in memory."""
 
