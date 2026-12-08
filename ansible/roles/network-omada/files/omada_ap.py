@@ -66,9 +66,12 @@ class Ap:
     def ds(self, body: dict) -> dict:
         return self._post(f"/stok={self.token}/ds", body)
 
-    def read(self) -> tuple[dict, dict]:
+    def read(self, with_ssids: bool = True) -> tuple[dict, dict]:
+        """The device info and state; SSIDs are read only when the entry manages them."""
         info = self.ds({"method": "get", "device_info": {"name": "info"}})["device_info"]["info"]
-        ssids = self.ds({"method": "get", "wlan": {"table": "ssid"}}).get("wlan", {}).get("ssid", {})
+        ssids = {}
+        if with_ssids:
+            ssids = self.ds({"method": "get", "wlan": {"table": "ssid"}}).get("wlan", {}).get("ssid", {})
         state = {"identity": info.get("device_name", ""),
                  "ssids": {n: {"vlan": int(s["vlan"]), "hidden": bool(s["hidden"]),
                                "bands": list(s["bands"]), "security": s["security"],
@@ -101,7 +104,8 @@ def run(opts, result: dict) -> None:
         result["notes"].append("mode controller: the AP was neither read nor changed")
         return
     ap.login(os.environ.get("OMADA_USER", ""), os.environ.get("OMADA_PASSWORD", ""))
-    info, state = ap.read()
+    managed = device.get("ssids") is not None
+    info, state = ap.read(managed)
     if info.get("controller"):
         raise PermissionError("a controller manages this AP: forget it on that controller or "
                               "reset it to factory defaults, then run this again")
@@ -121,7 +125,7 @@ def run(opts, result: dict) -> None:
                               "it before applying")
     for change in sorted(changes, key=lambda c: c["op"] != "remove"):  # free names first
         ap.write(change)
-    _, after = ap.read()
+    _, after = ap.read(managed)
     left = model.diff(want, after)
     if left:
         raise DeviceError("still differs after apply: " + "; ".join(c["describe"] for c in left))

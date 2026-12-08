@@ -52,6 +52,7 @@ class Fake:
                         return self.reply({"error_code": 0, "device_info": {"info": {
                             "device_name": st["device_name"], "bands": st["bands"],
                             "wpa3": st["wpa3"], "controller": st["controller"]}}})
+                    st.setdefault("wlan_reads", []).append(1)
                     return self.reply({"error_code": 0, "wlan": {"ssid": {
                         n: dict(s) for n, s in st["ssids"].items()}}})
                 section = [k for k in body if k != "method"][0]

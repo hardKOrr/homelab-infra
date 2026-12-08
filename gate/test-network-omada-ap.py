@@ -115,6 +115,7 @@ state = ap_state(ssids={"Keep": {"vlan": 5, "hidden": False, "bands": ["5"], "se
 code, result = run("apply", state, device=bare)
 check(code == 0 and set(state["ssids"]) == {"Keep"} and not any("wlan" in w for w in state["writes"]),
       f"no ssids key: {code} {result} {state}")
+check(not state.get("wlan_reads"), "an entry without ssids read the AP's SSIDs")
 
 # A missing passphrase is reported in check and refused in apply.
 state = ap_state()
