@@ -1,7 +1,7 @@
 ---
 # Hook (tasks/network/device.yml): the port the runner reaches an Omada device on.
 # Output: network_device_access {protocol, port}. A switch's CLI is driven over SSH; an
-# access point's standalone web interface over HTTP on http_port (default 80).
+# access point's standalone web interface over HTTPS on https_port (default 443).
 - name: Omada | Assert the device type
   ansible.builtin.assert:
     that: (network_device.type | default('switch', true)) in ['switch', 'ap']
@@ -14,6 +14,6 @@
     network_device_access:
       protocol: TCP
       port: >-
-        {{ (network_device.http_port | default(80) | int)
+        {{ (network_device.https_port | default(443) | int)
            if network_device.type | default('switch', true) == 'ap'
            else (network_device.ssh_port | default(22) | int) }}

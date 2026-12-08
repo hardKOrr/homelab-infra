@@ -49,20 +49,33 @@ A standalone EAP such as the EAP615-Wall. `tasks/reconcile.yml` routes by `type`
 `tasks/access.yml`. `tasks/login.yml` keeps the switch's shared SSH key login and gives an AP its
 `username` and `password` instead.
 
-**Interface.** The role drives the AP's standalone web interface (JSON POSTs: a login to `/`
-that returns a session token, then `/stok=<token>/ds`) and not its SSH CLI. The CLI is limited
-and has no per-SSID VLAN control, and the web interface is what the AP's own pages use.
-`access.yml` therefore opens only `http_port` (default 80). The request and field names in
-`files/omada_ap.py` follow that interface as community clients document it and are confirmed
-against the lab EAP's firmware in the lab proof set; nothing is vendored.
+**Interface.** The role drives the AP's standalone web interface over HTTPS (`https_port`,
+default 443; port 80 only redirects) and not its SSH CLI, which stays off. It is the interface
+the AP's own pages use, confirmed on an EAP615-Wall (firmware 1.5.4): a form POST to `/` logs
+in (the password is the upper-case hex MD5) and sets a JSESSIONID cookie, every later request
+needs a `Referer`, reads are `data/<page>.json?operation=read` and writes are form POSTs keyed
+by the page form's own field names, which can differ from the read keys (a radio reads `status`
+but is written `wireless-bset-status`; a write under the wrong name succeeds and changes
+nothing), so each write is read back. Each radio (`radioID` 0 is 2.4 GHz, 1 is 5 GHz) has its
+own SSID list; an SSID on two bands is one entry on each, and its VLAN is the entry's `vlanid`.
+After a write the AP answers with a `timeout` envelope or drops the connection for a while, so
+the client waits and asks again, and never repeats a write it cannot see the result of.
+`access.yml` therefore opens only `https_port`. The AP's self-signed certificate is pinned: by
+the entry's `tls_fingerprint` (SHA-256), else recorded on first contact in
+`$LAB_STATE_DIR/network-devices/omada-ap-tls`, and a different certificate stops the run before
+anything is sent. Its web interface cannot rename it, so `identity` that differs is listed by
+check and refused by apply.
 
-**Check** logs in, reads the device name, bands, WPA3 support and SSIDs, and lists each
-difference (name, an SSID to add, change or remove, a passphrase that differs or is to be
-generated); it changes nothing. **Apply** removes, then adds and changes SSIDs, reads the AP
-back and fails if it still differs. Passphrases live in the Vaultwarden item (see
+**Check** logs in, reads the device name, bands, WPA3 support, radios and SSIDs, and lists each
+difference (name, a radio to switch, an SSID to add, change or remove, a passphrase that differs
+or is to be generated); it changes nothing. **Apply** removes, then adds and changes SSIDs, then
+switches each radio an SSID's bands use on and every other radio off (an entry without `ssids`
+leaves radios alone), reads the AP back and fails if it still differs. The AP has no WPA3-only
+mode, so `security: wpa3` is refused; `wpa2-wpa3` is its WPA2/WPA3 personal mode. Passphrases live in the Vaultwarden item (see
 [secrets](../../vars/contract/secrets.md)); a check generates none.
 
 **Guard.** The script has no request that sets the management VLAN or address, so a run
 cannot cut the runner off; an AP that reports a controller is refused unchanged (forget it
-there or reset it). `bootstrap.yml` for an AP sets a factory `admin` login to the seed
-file's and refuses any other login. The gate covers this against `gate/fake_omada_ap.py`.
+there or reset it). `bootstrap.yml` for an AP sets the `admin`/`admin` login to the seed
+file's (through `data/forceChpwd.json` on a factory unit, through the account page otherwise;
+the AP refuses the password `admin`) and refuses any other login. The gate covers this against `gate/fake_omada_ap.py`.

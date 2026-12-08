@@ -3,7 +3,7 @@
 # runner logs in with the key already on it and nothing is installed. An access point
 # (-e type=ap) takes its login instead: bootstrap-device.yml passes the seed file's
 # username and password in network_device_bootstrap.login, and files/omada_ap.py bootstrap
-# sets the AP's admin login to it when the AP is at factory defaults.
+# sets the AP's admin login to it when the AP is at factory defaults or still has admin/admin.
 - name: Omada bootstrap | A switch installs nothing
   ansible.builtin.fail:
     msg: >-
@@ -24,10 +24,11 @@
 
 - name: Omada bootstrap | Set the access point's login
   ansible.builtin.command:
-    argv: [python3, "{{ role_path }}/files/omada_ap.py", bootstrap]
+    argv: [python3, "{{ role_path }}/files/omada_ap.py", bootstrap, --state-dir, "{{ network_device_bootstrap.state_dir | default('') }}"]
     stdin: >-
-      {{ {'device': {'address': network_device_bootstrap.host,
-                     'http_port': network_device_bootstrap.port},
+      {{ {'name': network_device_name,
+          'device': {'address': network_device_bootstrap.host,
+                     'https_port': network_device_bootstrap.port},
           'login': network_device_bootstrap.login} | to_json }}
   register: _omada_boot
   changed_when: (_omada_boot.stdout | from_json).status | default('') == 'applied'
