@@ -2,8 +2,8 @@
 
 The `omada` kind of [`network_devices`](../../vars/contract/network-devices.md), for a
 switch such as the SG2210XMP-M2 that runs standalone. The shared
-[network device job](../../playbooks/network/devices.yml) calls the hooks here:
-`tasks/access.yml` (SSH on `ssh_port`), `tasks/reconcile.yml` (check or apply) and
+[network device job](../../playbooks/network/devices.yml) reaches this kind through
+`tasks/access.yml` (the SSH port), `tasks/reconcile.yml` (check or apply) and
 `tasks/bootstrap.yml` (installs nothing). `files/omada.py` drives the switch's CLI and
 `files/omada_model.py` turns the entry into commands, differences and the guard below.
 
