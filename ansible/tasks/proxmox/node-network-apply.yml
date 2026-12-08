@@ -21,13 +21,19 @@
     fail_msg: "{{ ([_nn_node ~ ' refused; it was not changed:'] + _nn_plan.refusals) | join('\n') }}"
     quiet: true
 
+# The block's condition is re-evaluated by every task in it, and the verification read
+# replaces _nn_plan with a plan that has no changes, so it must not read _nn_plan.
+- name: Node networking | Decide whether this node has changes to apply
+  ansible.builtin.set_fact:
+    _nn_has_changes: "{{ _nn_plan.changed | bool }}"
+
 - name: Node networking | Report a node that already matches
   ansible.builtin.debug:
     msg: "{{ _nn_node }} matches its entry; nothing was changed."
   when: not (_nn_plan.changed | bool)
 
 - name: Node networking | Change the node under the rollback timer
-  when: _nn_plan.changed | bool
+  when: _nn_has_changes | bool
   block:
     - name: Node networking | Keep the node's network list for the drift check
       ansible.builtin.set_fact:

@@ -303,6 +303,18 @@ def test_playbook():
               text[-2000:])
 
 
+def test_apply_block_condition():
+    # Every task in a block re-evaluates the block's `when`, and the verification read
+    # replaces _nn_plan; a block condition on _nn_plan skipped the verify and cancel tasks.
+    import yaml
+    tasks = yaml.safe_load((ROOT / "ansible/tasks/proxmox/node-network-apply.yml").read_text())
+    blocks = [t for t in tasks if "block" in t]
+    check("the apply block exists", len(blocks) == 1)
+    condition = str(blocks[0].get("when", "")) if blocks else ""
+    check("the apply block's condition does not read _nn_plan, which verification replaces",
+          condition != "" and "_nn_plan" not in condition, condition)
+
+
 def main():
     for tool in (PYTHON, ANSIBLE):
         if not tool.exists():
@@ -313,6 +325,7 @@ def main():
     test_refusals()
     test_vlan_management()
     test_playbook()
+    test_apply_block_condition()
     if failures:
         print(f"node network test: {len(failures)} failure(s)")
         return 1
