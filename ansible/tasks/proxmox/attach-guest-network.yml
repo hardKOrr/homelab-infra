@@ -8,7 +8,7 @@
 #   guest_network_guest    — the guest's Proxmox name; it must carry the _+lab tag
 #   guest_network_network  — the networks: key of the link to join
 #   guest_network_address  — the guest's IPv4 address on that network (inside its cidr)
-# Sets: guest_network_changed (true when net1 was added and the guest restarted).
+# Sets: guest_network_changed (true when the guest was restarted to apply net1, including one an earlier failed run owed).
 #
 # net1 is added only when the guest has none; a net1 on another bridge or VLAN fails the run
 # instead of being replaced. A VM's address goes through cloud-init (`ipconfig1`, applied at
@@ -90,11 +90,33 @@
   when: _gn_net1 | length == 0
   register: _gn_set
 
-- name: Guest network | Apply it with a restart
+# A restart is owed when net1 was just added, or when an earlier run added it and failed
+# before the restart (the guest still lists pending changes), so a retry completes it.
+- name: Guest network | Read the guest's pending changes
   ansible.builtin.command:
-    cmd: "{{ 'qm cloudinit update ' ~ _gn_guest.vmid ~ ' && qm reboot ' ~ _gn_guest.vmid if _gn_guest.type == 'qemu' else 'pct reboot ' ~ _gn_guest.vmid }}"
+    cmd: "pvesh get /nodes/{{ _gn_guest.node }}/{{ _gn_guest.type }}/{{ _gn_guest.vmid }}/pending --output-format json"
   delegate_to: "{{ homelabinfra_config.proxmox.node }}"
-  when: _gn_set is changed and _gn_guest.status | default('') == 'running'
+  register: _gn_pending
+  changed_when: false
+
+- name: Guest network | Decide on the restart
+  ansible.builtin.set_fact:
+    _gn_restart: >-
+      {{ (_gn_set is changed
+          or (_gn_pending.stdout | from_json | selectattr('pending', 'defined') | list | length > 0))
+         and _gn_guest.status | default('') == 'running' }}
+
+- name: Guest network | Regenerate the cloud-init drive
+  ansible.builtin.command:
+    cmd: "qm cloudinit update {{ _gn_guest.vmid }}"
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  when: _gn_restart | bool and _gn_guest.type == 'qemu'
+
+- name: Guest network | Restart the guest
+  ansible.builtin.command:
+    cmd: "{{ 'qm' if _gn_guest.type == 'qemu' else 'pct' }} reboot {{ _gn_guest.vmid }}"
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  when: _gn_restart | bool
 
 - name: Guest network | Wait for the guest to answer again
   ansible.builtin.wait_for:
@@ -102,8 +124,8 @@
     port: 22
     delay: 10
     timeout: 300
-  when: _gn_set is changed and _gn_guest.status | default('') == 'running'
+  when: _gn_restart | bool
 
 - name: Guest network | Report
   ansible.builtin.set_fact:
-    guest_network_changed: "{{ _gn_set is changed }}"
+    guest_network_changed: "{{ _gn_restart | bool }}"
