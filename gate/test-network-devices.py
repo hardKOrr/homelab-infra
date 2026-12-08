@@ -8,7 +8,8 @@ password-protected backup, adds the rollback scheduler entry before the first ch
 removes it only after a fresh login confirms reach; a lost reach leaves the entry in place;
 a withheld confirmation leaves it too; a second apply reports no change; a changed host key
 stops the run; no secret reaches the output; the bootstrap play's engine installs the
-runner key once; the shared playbook names no device kind.
+runner key once, and refuses unchanged a stored key of that name it cannot prove is the given
+one (metadata only, or a different fingerprint); the shared playbook names no device kind.
 
 Guards against: a switch change that cuts the runner off, or one with no rollback armed.
 """
@@ -304,6 +305,41 @@ keys = lab.state()["tables"]["/user ssh-keys"]
 check(len(keys) == 1 and keys[0]["key-owner"] == "homelab-infra@access-1",
       f"bootstrap keys: {keys}")
 check([u["group"] for u in lab.state()["tables"]["/user"]] == ["full"], "bootstrap user")
+
+# A stored key of that name is the given one only by key material or fingerprint: a
+# metadata-only entry (same type and size, as two unrelated RSA 4096 keys have) is refused,
+# like a differing fingerprint, before anything changes; a matching fingerprint is kept.
+sys.path.insert(0, str(ENGINE.parent))
+import routeros as engine  # noqa: E402
+
+keys_tmp = tempfile.TemporaryDirectory(prefix="hli-net-keys-")
+keydir = Path(keys_tmp.name)
+subprocess.run(["ssh-keygen", "-q", "-t", "rsa", "-b", "4096", "-N", "", "-C", "x",
+                "-f", str(keydir / "seed")], check=True)
+seed_body = (keydir / "seed.pub").read_text().split()[1]
+stored_user = {".id": "*U1", "name": "homelab-infra", "group": "full", "disabled": False}
+for label, extra, accepted in (
+        ("metadata only", {"key-type": "rsa", "bits": "4096"}, False),
+        ("other fingerprint", {"fingerprint": "SHA256:" + "A" * 43}, False),
+        ("same fingerprint", {"fingerprint": "SHA256:" + engine.key_fingerprint(seed_body)}, True)):
+    tables = copy.deepcopy(TABLES)
+    tables["/user"] = [dict(stored_user, group="read")]
+    tables["/user ssh-keys"] = [{".id": "*K1", "user": "homelab-infra",
+                                 "key-owner": "homelab-infra@access-1", **extra}]
+    lab = Lab(tables)
+    proc = subprocess.run([*argv[:argv.index("--public-key-file") + 1], str(keydir / "seed.pub"),
+                           "--ssh", str(FAKE), "--scp", str(FAKE)],
+                          capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "FAKE_ROUTEROS_STATE": str(lab.state_file)})
+    result = json.loads(proc.stdout)
+    changed = changes_in(lab.statements())
+    if accepted:
+        check(proc.returncode == 0 and lab.state()["tables"]["/user ssh-keys"] == tables["/user ssh-keys"],
+              f"bootstrap over {label}: {result}")
+    else:
+        check(proc.returncode == 3 and "access-1 already holds a key named" in result.get("error", "")
+              and not changed and lab.state()["tables"] == tables,
+              f"bootstrap over {label} was not refused unchanged: {result} {changed}")
 
 # The documented example compiles, defaults to unmanaged and uses documentation addresses.
 sys.path.insert(0, str(ENGINE.parent))
