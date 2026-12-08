@@ -3,7 +3,9 @@
 # RouterOS switch as user homelab-infra (group full), with the caller's own login.
 #
 # Inputs: network_device_name, network_device_bootstrap {host, port, user, identity,
-# public_key}. Adds nothing when the user and a key named homelab-infra@<name> exist.
+# public_key}, optional network_device_ssh (the ssh and scp client; the gate passes a fake
+# switch). Adds nothing when the user and this key named homelab-infra@<name> exist; a
+# different key of that name stops the run unchanged.
 
 - name: MikroTik bootstrap | Write the public key for upload
   ansible.builtin.tempfile:
@@ -27,16 +29,23 @@
               '--port', network_device_bootstrap.port | default(22) | string,
               '--user', network_device_bootstrap.user | default('admin'),
               '--name', network_device_name,
-              '--public-key-file', _mikrotik_pub.path]
+              '--public-key-file', _mikrotik_pub.path,
+              '--ssh', network_device_ssh | default('ssh'),
+              '--scp', network_device_ssh | default('scp')]
              + (['--identity', network_device_bootstrap.identity | expanduser]
                 if network_device_bootstrap.identity | default('') | length > 0 else []) }}
       register: _mikrotik_bootstrap
       changed_when: (_mikrotik_bootstrap.stdout | from_json).status | default('') == 'changed'
-      failed_when: _mikrotik_bootstrap.rc != 0
+      failed_when: false
 
     - name: MikroTik bootstrap | Report
       ansible.builtin.debug:
         msg: "{{ _mikrotik_bootstrap.stdout | from_json }}"
+
+    - name: MikroTik bootstrap | Stop on a refusal or failure
+      ansible.builtin.fail:
+        msg: "{{ (_mikrotik_bootstrap.stdout | from_json).error | default('routeros.py exited ' ~ _mikrotik_bootstrap.rc) }}"
+      when: _mikrotik_bootstrap.rc != 0
   always:
     - name: MikroTik bootstrap | Remove the upload copy
       ansible.builtin.file:

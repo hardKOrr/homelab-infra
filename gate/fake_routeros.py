@@ -167,7 +167,8 @@ def run(state, statement, out):
         args = {k: unquote(v) for k, v in ARG.findall(rest)}
         key = state.get("uploads", [""])[-1].split()
         tables.setdefault("/user ssh-keys", []).append(
-            {".id": "*K1", "user": args["user"], "key-owner": key[-1] if key else ""})
+            {".id": "*K1", "user": args["user"], "key-owner": key[-1] if key else "",
+             "key-type": key[0][4:] if key else "", "key": key[1] if len(key) > 1 else ""})
     return True
 
 

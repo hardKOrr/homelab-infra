@@ -22,11 +22,16 @@ entry hli-rollback that loads that backup after rollback_seconds and removes its
 the change in one command line, confirm the runner can log in again within
 confirm_seconds, and only then remove the entry and the backup. Without that confirmation
 the entry stays and the switch reloads its prior configuration (and reboots) by itself.
+
+bootstrap adds user homelab-infra and imports the public key as homelab-infra@<name>. A key
+of that name already on the switch that differs from the one given (its `key` material where
+RouterOS shows it, else its key-type and bits) stops the run before anything changes.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -300,6 +305,34 @@ def run_device(opts, result: dict) -> dict:
     return result
 
 
+def key_bits(key_type: str, body: str) -> int | None:
+    """The bit length of an ssh-rsa public key's modulus, else None."""
+    if key_type != "ssh-rsa":
+        return None
+    try:
+        blob, fields = base64.b64decode(body), []
+        while blob and len(fields) < 3:
+            size = int.from_bytes(blob[:4], "big")
+            fields.append(blob[4:4 + size])
+            blob = blob[4 + size:]
+        return int.from_bytes(fields[2], "big").bit_length()
+    except (ValueError, IndexError):
+        return None
+
+
+def same_key(stored: dict, key_type: str, body: str) -> bool:
+    """Whether a /user ssh-keys entry holds the given key, as far as RouterOS shows it."""
+    material = stored.get("key") or stored.get("public-key")
+    if material:
+        words = str(material).split()
+        return body in words or (len(words) == 1 and words[0] == body)
+    stored_type = str(stored.get("key-type") or "").lower()
+    if stored_type and stored_type not in key_type.lower():
+        return False
+    bits = key_bits(key_type, body)
+    return not (stored.get("bits") and bits and int(stored["bits"]) != bits)
+
+
 def bootstrap(opts) -> dict:
     with open(opts.public_key_file, encoding="utf-8") as handle:
         parts = handle.read().split()
@@ -311,6 +344,11 @@ def bootstrap(opts) -> dict:
                       pinned=False, secrets=[])
     tables = session.read(["/user", "/user ssh-keys"])
     result = {"device": opts.name, "changes": [], "status": "unchanged"}
+    named = [k for k in tables["/user ssh-keys"] if k.get("key-owner") == owner]
+    if any(not same_key(k, parts[0], parts[1]) for k in named):
+        raise Refused(f"{opts.name} already holds a key named {owner} that differs from the "
+                      "one given; nothing was changed. Remove that key on the device, or "
+                      "give the public key it already trusts")
     user = next((u for u in tables["/user"] if u.get("name") == "homelab-infra"), None)
     if user is None:
         password = os.urandom(24).hex()  # never used: the account logs in with its key

@@ -7,4 +7,6 @@
       The Omada switch keeps a single SSH key, so network-omada installs no key of its own.
       Put the private key already on the switch in the Vaultwarden item
       homelab-infra/network-devices/{{ network_device_name }} (fields ssh_private_key,
-      ssh_public_key and username) instead.
+      ssh_public_key and username) instead. Before the runner exists, install the
+      ssh_public_key that playbooks/network/prepare.yml wrote to config/seed/secrets.json on
+      the switch from its own interface.

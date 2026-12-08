@@ -1,15 +1,18 @@
 ---
-# Install a network device's runner login: the public key the network device job printed
-# when it generated the login, as user homelab-infra. Run once per device from a machine
-# that reaches the device with an admin login of its own; it reads no config/ and no vault.
+# Install a network device's runner login: its public key, as user homelab-infra. Run once per
+# device from a machine that reaches the device with an admin login of its own.
 #
 # Usage (from ansible/):
 #   ansible-playbook playbooks/network/bootstrap-device.yml -e device=<name> -e kind=mikrotik \
 #     -e bootstrap_host=<address> [-e bootstrap_port=22] [-e bootstrap_user=admin] \
-#     [-e bootstrap_identity=~/.ssh/<key>] -e public_key='ssh-rsa AAAA... homelab-infra@<name>'
+#     [-e bootstrap_identity=~/.ssh/<key>] [-e public_key='ssh-rsa AAAA... homelab-infra@<name>']
 #
-# The caller's login and connection are used as given; the device's host key is checked
-# against the caller's own known_hosts. Per-kind behavior is roles/network-<kind>/tasks/bootstrap.yml.
+# Without public_key it installs network-devices.<device>.ssh_public_key from
+# config/seed/secrets.json (written by playbooks/network/prepare.yml) and stops when the seed
+# has none; it reads nothing else from config/ and no vault. A device that already holds a
+# different key named homelab-infra@<device> is refused unchanged. The caller's login and
+# connection are used as given; the device's host key is checked against the caller's own
+# known_hosts. Per-kind behavior is roles/network-<kind>/tasks/bootstrap.yml.
 
 - name: Network device | Install the runner's login
   hosts: localhost
@@ -24,10 +27,48 @@
           - kind | default('') is match('^[a-z][a-z0-9-]*$')
           - (playbook_dir ~ '/../../roles/network-' ~ kind ~ '/tasks/bootstrap.yml') is file
           - bootstrap_host | default('') | length > 0
-          - public_key | default('') is match('^(ssh-|ecdsa-)\S+ \S+')
         fail_msg: >-
-          Give device, kind (a role roles/network-<kind>/ with a bootstrap hook),
-          bootstrap_host and public_key (the OpenSSH public key the network device job printed).
+          Give device, kind (a role roles/network-<kind>/ with a bootstrap hook) and
+          bootstrap_host.
+
+    - name: Network device bootstrap | Read the public key from the seed file
+      when: public_key | default('') | length == 0
+      vars:
+        _bd_seed_file: "{{ (playbook_dir ~ '/../../../config/seed/secrets.json') | realpath }}"
+      block:
+        - name: Network device bootstrap | Look for the seed file
+          ansible.builtin.stat:
+            path: "{{ _bd_seed_file }}"
+          register: _bd_seed_stat
+
+        - name: Network device bootstrap | Read the seed file
+          ansible.builtin.slurp:
+            src: "{{ _bd_seed_file }}"
+          register: _bd_seed_raw
+          when: _bd_seed_stat.stat.exists
+          no_log: true  # unmaskable: a whole-file slurp; its base64 encodes every seed secret
+
+        - name: Network device bootstrap | Take the device's public key
+          ansible.builtin.set_fact:
+            _bd_seed_key: >-
+              {{ (_bd_seed_doc.get('network-devices', {}) if _bd_seed_doc is mapping else {})
+                 .get(device, {}).ssh_public_key | default('', true) }}
+          vars:
+            _bd_seed_doc: "{{ (_bd_seed_raw.content | b64decode | from_json) if _bd_seed_stat.stat.exists else {} }}"
+          no_log: true  # unmaskable: a parse error would quote the whole seed file; the result is checked below
+
+        - name: Network device bootstrap | Stop without a seed login
+          ansible.builtin.fail:
+            msg: >-
+              {{ _bd_seed_file }} has no login for {{ device }}. Run
+              playbooks/network/prepare.yml first, or give public_key.
+          when: _bd_seed_key | default('') | length == 0
+
+    - name: Network device bootstrap | Assert the public key
+      ansible.builtin.assert:
+        that:
+          - (public_key | default(_bd_seed_key | default(''), true)) is match('^(ssh-|ecdsa-)\S+ \S+')
+        fail_msg: "The public key for {{ device }} is not an OpenSSH public key."
 
     - name: Network device bootstrap | Install through the kind's role
       ansible.builtin.include_role:
@@ -40,4 +81,4 @@
           port: "{{ bootstrap_port | default(22) }}"
           user: "{{ bootstrap_user | default('admin') }}"
           identity: "{{ bootstrap_identity | default('') }}"
-          public_key: "{{ public_key }}"
+          public_key: "{{ public_key | default(_bd_seed_key | default(''), true) }}"
