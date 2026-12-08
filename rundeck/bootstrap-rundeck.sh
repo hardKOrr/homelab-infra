@@ -28,8 +28,9 @@
 #   2. ENROLLMENT/CUTOVER — Vaultwarden Enrollment registers the owner and automation
 #      accounts with generated master passwords and stages the automation API key;
 #      Vaultwarden Cutover imports and verifies every seed secret, those passwords included.
-#   3. BOOTSTRAP PLATFORM — reconciles Caddy/Vaultwarden, then builds Ntfy, Authentik,
-#      Uptime Kuma, Prometheus + Grafana and PBS.
+#   3. BOOTSTRAP PLATFORM — reconciles Caddy/Vaultwarden, runs each baseline the config
+#      turns on (node networking, network devices, host firewall, OPNsense base rules),
+#      then builds Ntfy, Authentik, Uptime Kuma, Prometheus + Grafana and PBS.
 #
 # Layers 2 and 3 are ordinary Rundeck jobs. This script runs them through the Rundeck API
 # once Vaultwarden answers at its HTTPS name; otherwise run them from the UI, in order.

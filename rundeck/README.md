@@ -56,7 +56,9 @@ checkout.
 ## Bootstrap
 
 Use the [root README](../README.md#bootstrap) for bootstrap, enrollment, and cutover.
-For input defaults and overrides, see the header of `bootstrap-rundeck.sh`.
+For input defaults and overrides, see the header of `bootstrap-rundeck.sh`. With
+`LAB_CONFIG_DIR`, the script hands the directory to `config-intake.py` inside the runner,
+whose header gives its copy and fill rules.
 
 Run bootstrap only for a new runner, a change to bootstrap or the runner itself, or to
 point the runner at a branch. Run one attempt at a time: start it as one identifiable

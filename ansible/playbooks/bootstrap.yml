@@ -7,14 +7,22 @@
 #   - config/infrastructure.yml exists and is filled in (provider choices)
 #   - Proxmox API token is set (config/proxmox.yml or env PROXMOX_API_TOKEN)
 #
-# What this deploys (in order):
-#   1. Caddy         — HTTPS entry point required for safe Vaultwarden enrollment
-#   2. Vaultwarden   — mandatory runtime secret store
-#   3. Ntfy          — notification hub
-#   4. Authentik     — SSO (if infrastructure.sso.provider: authentik)
-#   5. Uptime Kuma   — uptime monitoring
-#   6. Grafana stack — Prometheus + Grafana
-#   7. PBS           — Proxmox Backup Server (VM)
+# Steps, in the order this playbook runs them (rundeck/jobs/bootstrap.yaml lists the same):
+#   1. Caddy — HTTPS entry point required for safe Vaultwarden enrollment
+#   2. Vaultwarden — mandatory runtime secret store
+#   3. Proxmox node networking — when proxmox.node_network.enabled
+#   4. Network devices — apply, every device with managed: true
+#   5. Proxmox host firewall — when proxmox.firewall.enabled
+#   6. OPNsense base rules — when firewall.base.enabled
+#   7. Ntfy — notification hub
+#   8. Authentik — SSO (if infrastructure.sso.provider: authentik)
+#   9. Uptime Kuma — uptime monitoring
+#   10. Prometheus + Grafana — metrics
+#   11. PBS — Proxmox Backup Server (VM)
+#
+# Steps 3-6 are the optional baselines: each runs only when its config turns it on and is
+# otherwise reported as skipped, and each is also its own job for later runs. A network
+# device that fails stops the run here, named, before Ntfy.
 #
 # The one-click runner bootstrap deploys Caddy and Vaultwarden in explicit Seed
 # mode, then pauses for the inherently human owner/automation-account ceremony and
@@ -150,7 +158,57 @@
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 
-# ── Step 3: Ntfy — notification hub ───────────────────────────────────────────
+# ── Steps 3-6: optional baselines ─────────────────────────────────────────────
+# Before Ntfy so every later guest lands on the network, switches and firewall rules the
+# config describes. Each condition is read once here, reported, and anchors the import's
+# `when` on localhost so it evaluates the same on every host the imported plays target.
+- name: Bootstrap | Decide which baselines run
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Resolve each baseline's switch
+      ansible.builtin.set_fact:
+        _bootstrap_baselines:
+          node_network: "{{ homelabinfra_config.proxmox.node_network.enabled | default(false) | bool }}"
+          network_devices: >-
+            {{ homelabinfra_config.infrastructure.network_devices | default({}, true)
+               | dict2items | map(attribute='value') | map('default', {}, true)
+               | selectattr('managed', 'defined') | selectattr('managed', 'equalto', true)
+               | list | length > 0 }}
+          host_firewall: "{{ homelabinfra_config.proxmox.firewall.enabled | default(false) | bool }}"
+          firewall_base: >-
+            {{ homelabinfra_config.infrastructure.firewall.base.enabled | default(false) | bool }}
+
+    - name: Report which baselines run and which are skipped
+      ansible.builtin.debug:
+        msg:
+          - "Proxmox node networking: {{ 'runs' if _bootstrap_baselines.node_network | bool else 'skipped (proxmox.node_network.enabled is not true)' }}"
+          - "Network devices: {{ 'runs (apply, all)' if _bootstrap_baselines.network_devices | bool else 'skipped (no network_devices entry sets managed: true)' }}"
+          - "Proxmox host firewall: {{ 'runs' if _bootstrap_baselines.host_firewall | bool else 'skipped (proxmox.firewall.enabled is not true)' }}"
+          - "OPNsense base rules: {{ 'runs' if _bootstrap_baselines.firewall_base | bool else 'skipped (firewall.base.enabled is not true)' }}"
+
+- import_playbook: network/node-network.yml
+  vars:
+    node: all
+    mode: apply
+  when: hostvars['localhost']._bootstrap_baselines.node_network | bool
+
+# devices.yml checks every device on its own and fails at the end naming each one that
+# failed, which ends this run before Ntfy.
+- import_playbook: network/devices.yml
+  vars:
+    device: all
+    mode: apply
+  when: hostvars['localhost']._bootstrap_baselines.network_devices | bool
+
+- import_playbook: maintenance/reconcile-proxmox-host-firewall.yml
+  when: hostvars['localhost']._bootstrap_baselines.host_firewall | bool
+
+- import_playbook: maintenance/reconcile-firewall-base.yml
+  when: hostvars['localhost']._bootstrap_baselines.firewall_base | bool
+
+
+# ── Step 7: Ntfy — notification hub ───────────────────────────────────────────
 # Records `notifications` itself (host, topic, and the publish credentials every
 # later notifier authenticates with — Ntfy ships closed by default).
 - import_playbook: apps/ntfy.yml
@@ -159,7 +217,7 @@
   when: hostvars['localhost'].homelabinfra_config.infrastructure.notifications.provider | default('none') == 'ntfy'
 
 
-# ── Step 3: Reverse proxy — Caddy or Nginx per infrastructure.yml ─────────────
+# ── Reverse proxy — Caddy or Nginx per infrastructure.yml ─────────────────────
 # Conditions anchor on localhost's merged config so they evaluate identically on
 # every host the imported plays target. Records `reverse_proxy` itself.
 #
@@ -172,7 +230,7 @@
 #   when: hostvars['localhost'].homelabinfra_config.infrastructure.reverse_proxy.provider | default('none') == 'nginx'
 
 
-# ── Step 4: Authentik — SSO (optional) ────────────────────────────────────────
+# ── Step 8: Authentik — SSO (optional) ────────────────────────────────────────
 # Records `sso` itself (API base URL and the bootstrap token the wiring tasks use).
 - import_playbook: apps/authentik.yml
   vars:
@@ -180,7 +238,7 @@
   when: hostvars['localhost'].homelabinfra_config.infrastructure.sso.provider | default('none') == 'authentik'
 
 
-# ── Step 5: Uptime Kuma — uptime monitoring ───────────────────────────────────
+# ── Step 9: Uptime Kuma — uptime monitoring ───────────────────────────────────
 # Records `monitoring` itself, so every app deployed after this point
 # auto-registers a monitor.
 - import_playbook: apps/uptime-kuma.yml
@@ -188,7 +246,7 @@
     instance: uptime-kuma
 
 
-# ── Step 6: Prometheus + Grafana — metrics ────────────────────────────────────
+# ── Step 10: Prometheus + Grafana — metrics ───────────────────────────────────
 # One app, not two (slice 405): Grafana's only datasource is Prometheus.
 # Deployed after the services above so its first scrape config already covers them.
 - import_playbook: apps/observability.yml
@@ -196,7 +254,7 @@
     instance: observability
 
 
-# ── Step 7: PBS — Proxmox Backup Server (VM) ──────────────────────────────────
+# ── Step 11: PBS — Proxmox Backup Server (VM) ─────────────────────────────────
 # Last on purpose: its backup job is built from the vmid list of every
 # `_+lab`-tagged guest that exists at configure time. The playbook calls
 # tasks/bootstrap/configure-pbs.yml and records `backups` itself.

@@ -18,6 +18,8 @@ jobs:
   lab-status.yaml: Manage/Lab/Health
   network-devices.yaml: Manage/Network/Devices
   reclaim-volume.yaml: Manage/Storage/Volumes
+  reconcile-firewall-base.yaml: Manage/Network/Firewall
+  reconcile-proxmox-host-firewall.yaml: Manage/Network/Firewall
   reimport-jobs.yaml: Setup/Automation
   repair-orphan-stack-tag.yaml: Manage/Lab/Maintenance
   restore-guest.yaml: Recover/Guests

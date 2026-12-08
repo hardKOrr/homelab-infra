@@ -1,0 +1,29 @@
+# Reconcile Firewall Base Rules — apply the lab-wide OPNsense aliases and rules from
+# firewall.base in config/infrastructure.yml. Rendered and imported by
+# rundeck/render-job.py; use Reimport Jobs rather than a raw import.
+#
+# Bootstrap Platform runs the same playbook; this job reruns it on its own afterwards.
+
+- id: 5ddc2a01-1635-54ea-a780-8de07046052d
+  uuid: 5ddc2a01-1635-54ea-a780-8de07046052d
+  name: Reconcile Firewall Base Rules
+  group: Manage/Network/Firewall
+  description: |-
+    Make the OPNsense aliases and base rules match `firewall.base` in
+    config/infrastructure.yml.
+
+    Changes nothing while `firewall.base.enabled` is not `true`.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/maintenance/reconcile-firewall-base.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          exec lab-run playbooks/maintenance/reconcile-firewall-base.yml

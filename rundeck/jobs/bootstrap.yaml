@@ -14,11 +14,21 @@
   description: |-
     Build the lab's baseline platform in dependency order.
 
-    1. Vaultwarden
-    2. Ntfy and the reverse proxy
-    3. Authentik and Uptime Kuma
-    4. Prometheus + Grafana
-    5. Proxmox Backup Server (PBS)
+    1. Caddy — HTTPS entry point required for safe Vaultwarden enrollment
+    2. Vaultwarden — mandatory runtime secret store
+    3. Proxmox node networking — when proxmox.node_network.enabled
+    4. Network devices — apply, every device with managed: true
+    5. Proxmox host firewall — when proxmox.firewall.enabled
+    6. OPNsense base rules — when firewall.base.enabled
+    7. Ntfy — notification hub
+    8. Authentik — SSO (if infrastructure.sso.provider: authentik)
+    9. Uptime Kuma — uptime monitoring
+    10. Prometheus + Grafana — metrics
+    11. PBS — Proxmox Backup Server (VM)
+
+    Steps 3-6 run only when config turns them on, and are reported as skipped otherwise;
+    each is also its own job. A network device that fails stops the run, named, before
+    Ntfy.
 
     Run this after **Vaultwarden Cutover**. After the first successful bootstrap, use each
     application's own Deploy and Maintenance jobs for day-2 work.
