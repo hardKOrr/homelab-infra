@@ -3,7 +3,7 @@
 The `slzb` kind of [`network_devices`](../../vars/contract/network-devices.md), for an
 SLZB-MR3U. The shared [network device job](../../playbooks/network/devices.yml) reaches it
 through `tasks/access.yml` (the HTTP port), `tasks/login.yml` (the optional web login),
-`tasks/reconcile.yml` (check or apply) and `tasks/bootstrap.yml` (installs nothing).
+`tasks/reconcile.yml` (the difference report and the changes) and `tasks/bootstrap.yml` (no key to install).
 `files/slzb.py` calls the coordinator's HTTP API and `files/slzb_model.py` holds the desired
 state and the difference.
 
