@@ -24,9 +24,13 @@ empty, so no USB device is attached. Deploy opens only the coordinator's serial 
 with Thread its border router port, from the guest to the coordinator through the firewall
 rules above, then, once Home Assistant answers, creates its ZHA integration on
 `socket://<address>:<serial_port>` through the REST config flows. An integration that already
-exists is left alone. The flows need a login: a fresh instance gets the owner `homelab-infra`
+exists is left alone, except a ZHA entry in `setup_error` (a restore brought back a network the
+radio no longer holds), which is repaired through its options flow so the radio takes the stored
+network back. The same run confirms the YAML `http` block Home Assistant stages as a trial that
+reverts after five minutes. The flows need a login: a fresh instance gets the owner `homelab-infra`
 (password in the Vaultwarden item `homelab-infra/apps/<instance>-integrations`); an instance
-with users must have that user, or Deploy fails.
+with users must have that user, or Deploy fails; the drill canary signs in as that owner.
+The coordinator's VLAN must reach the guest's Proxmox node (bridge VLAN list and switch trunk).
 
 When the entry sets `thread: true`, Deploy also adds the OpenThread Border Router integration
 on `http://<address>:<otbr_port>` and gives the guest a second interface (`net1`, no gateway)
