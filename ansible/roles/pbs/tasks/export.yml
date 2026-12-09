@@ -8,6 +8,7 @@
     pbs_token_id: "{{ _pbs_token_id }}"
     pbs_token_secret: "{{ _pbs_token_secret }}"
     pbs_token_rotated: "{{ not (_pbs_token_usable | bool) }}"
+    pbs_encryption_key: "{{ _pbs_encryption_key | default('') | string }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Report a rotated API token

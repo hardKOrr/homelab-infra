@@ -145,6 +145,7 @@
     k8s_secret_name: "{{ _kr.secret }}"
     k8s_secret_data: >-
       {{ {'pbs-password': k8s_pbs_password}
+         | combine({'pbs-encryption-key': k8s_pbs_encryption_key} if k8s_pbs_encryption_key | default('', true) | length > 0 else {})
          | combine((k8s_recovery.database | default({}, true)).secret_data | default({})) }}
 
 - name: k8s restore | Resolve the staging Job's identity

@@ -10,7 +10,9 @@
 #   pbs_client_changes   true when the request changes PBS or the host
 #   pbs_client_source    optional overrides of vars/pbs-client.yml; default the
 #                        application's `backup.client`
-#   k8s_pbs_*            from resolve-pbs-target.yml
+#   k8s_pbs_*            from resolve-pbs-target.yml. A `backup` request gets the encryption
+#                        key only while backups.encryption is on; every other request gets
+#                        the key when the lab has one, so older encrypted points restore
 #
 # Sets:
 #   pbs_client_output    the script's stdout
@@ -50,6 +52,7 @@
       - "{{ k8s_pbs_password }}"
       - "{{ k8s_pbs_fingerprint }}"
       - "{{ k8s_pbs_repository }}"
+      - "{{ k8s_pbs_encryption_key | default('', true) | string }}"
 
 - name: PBS client | Run the client script
   block:
@@ -75,6 +78,9 @@
         PBS_REPOSITORY: "{{ k8s_pbs_repository }}"
         PBS_FINGERPRINT: "{{ k8s_pbs_fingerprint }}"
         PBS_PASSWORD: "{{ k8s_pbs_password }}"
+        PBS_ENCRYPTION_KEY: >-
+          {{ ((k8s_pbs_backup_key | default('', true)) if 'backup' in pbs_client_args
+              else (k8s_pbs_encryption_key | default('', true))) | string }}
         PBS_CLIENT_RUNTIME: "{{ pbs_client_runtime }}"
         PBS_CLIENT_TMPFS_SIZE: "{{ _pbs_client_run.tmpfs_size }}"
         PBS_CLIENT_IMAGE: "{{ _pbs_client_run.image }}"

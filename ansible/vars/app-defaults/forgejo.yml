@@ -58,7 +58,6 @@ forgejo_defaults:
     timezone: "{{ homelabinfra_config.timezone | default('UTC') }}"
     timeout_seconds: 3600
     scratch_size: 2
-    encryption: none
   # Direct Git-over-SSH is separate from the HTTP route. Publish it to the WAN only
   # when an instance config explicitly enables this forward.
   # The direct Git SSH forward lands on a Docker or native guest; on Kubernetes it is the

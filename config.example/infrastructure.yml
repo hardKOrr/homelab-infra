@@ -419,6 +419,9 @@ backups:
   schedule: "daily"               # daily | weekly | custom cron
   prune_schedule: "03:00"         # PBS calendar event; default daily at 03:00
   gc_schedule: "04:00"            # PBS calendar event; default daily at 04:00
+  # Encrypt every backup written to PBS on the client with one key homelab-infra keeps in
+  # Vaultwarden. Default false. Keep a copy of the key outside the lab (pbs role README).
+  # encryption: true
   # Optional Restore Guest bandwidth cap in MiB/s; omit for no per-restore cap.
   # restore_bandwidth_mib_s: 64
   retention:

@@ -140,7 +140,7 @@ and read only by that provider's wiring tasks:
 | `metrics` | `prometheus_host` | prometheus_grafana | loopback URL on the stack host; Prometheus is deliberately not routable, so this is for humans and on-host debugging |
 | `metrics` | `admin_user`, `admin_password` | prometheus_grafana | Grafana's generated sign-in credentials |
 | `monitoring` | `admin_user`, `admin_password` | uptime_kuma | generated sign-in credentials, and the credential the WIRING authenticates with: Uptime Kuma has no REST monitor API in any version, so monitors are socket.io events and only an admin sign-in can emit them. An API key cannot. Without these two fields every app deploy skips monitor registration |
-| `backups` | `api_token_id`, `api_token_secret` | pbs | PBS API token the backup configuration authenticates with; PBS reveals a secret only at creation, so a lost secret forces token rotation |
+| `backups` | `api_token_id`, `api_token_secret`, `encryption_key` | pbs | PBS API token the backup configuration authenticates with; PBS reveals a secret only at creation, so a lost secret forces token rotation. `encryption_key` is the lab's PBS client key (`infrastructure.backups.encryption`), created once and never replaced |
 | `dns` | `api_secret` | opnsense | second half of the OPNsense API key/secret basic-auth pair |
 | `dns` | `api_key` | pihole | the Pi-hole app password, exchanged for a session SID (v6+ only) |
 | `dns` | `validate_certs` | opnsense, pihole | default `false` — lab DNS hosts serve self-signed certificates |

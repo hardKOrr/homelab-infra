@@ -193,23 +193,6 @@ mixpost_defaults:
     # failure rather than a node that quietly fills up.
     scratch_size: 8
 
-    # DECLARED, AND DELIBERATELY OFF.
-    #
-    # proxmox-backup-client can encrypt client-side with a key file, and the key is then
-    # the only thing that can read the backup. In this lab that trades one risk for a
-    # worse one: the datastore already sits on lab-controlled storage behind the lab's
-    # own network, while a lost key makes every snapshot unreadable forever, and the
-    # only safe home for that key is Vaultwarden — which would make reading a Mixpost
-    # backup depend on Vaultwarden being up first, in exactly the disaster where it
-    # might not be.
-    #
-    # `none` is therefore a decision, not an omission: the snapshots are protected by
-    # the datastore's own access control and by PBS's API token, not by a client key.
-    # A lab that wants client-side encryption needs a key-custody decision of its own
-    # first — where the key lives, who can read it, and how a restore gets it before
-    # anything else is running — which is a slice, not a flag.
-    encryption: none
-
     # HOW proxmox-backup-client GETS INTO A POD.
     #
     # There is no official Proxmox-published container image for the backup client, and

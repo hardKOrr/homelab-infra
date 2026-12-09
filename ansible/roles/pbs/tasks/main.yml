@@ -27,7 +27,7 @@
 #   homelabinfra_infra — infrastructure facts (may be absent pre-bootstrap)
 #
 # Exports (read by Play 3 to configure PBS and write the backups registry key):
-#   pbs_url, pbs_token_id, pbs_token_secret, pbs_token_rotated
+#   pbs_url, pbs_token_id, pbs_token_secret, pbs_token_rotated, pbs_encryption_key
 
 - name: Install PBS and its datastore disks
   ansible.builtin.import_tasks: main/install.yml
@@ -37,6 +37,9 @@
 
 - name: Resolve, store and prove the API token
   ansible.builtin.import_tasks: token.yml
+
+- name: Resolve the backup encryption key
+  ansible.builtin.import_tasks: encryption-key.yml
 
 - name: Register the retained datastore without initialising it
   ansible.builtin.include_tasks: register-reused-datastore.yml

@@ -1,0 +1,33 @@
+---
+# The Kubernetes part of refresh-pbs-client-settings.yml: each `<instance>-backup` Secret
+# of a backup CronJob gets the current API token and, with encryption on, the key (and
+# loses the key with it off). Kubernetes is reached through the cluster's own kubectl on the
+# first registered node, as refresh-k8s-pbs-fingerprint.yml does.
+#
+# Inputs: _pbs_refresh. Adds each namespace/secret it could not refresh to _pbs_refresh_missed.
+
+- name: PBS client settings | Resolve the Kubernetes cluster node
+  ansible.builtin.include_tasks: ../kubernetes/resolve-cluster.yml
+
+- name: PBS client settings | Find the backup CronJobs
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - get
+      - cronjobs
+      - --all-namespaces
+      - --selector=homelab-infra.io/pbs-fingerprint=managed
+      - -o
+      - 'jsonpath={range .items[*]}{.metadata.namespace} {.metadata.name}{"\n"}{end}'
+  delegate_to: "{{ k8s_api_host }}"
+  become: true
+  register: _pbs_refresh_cronjobs
+  changed_when: false
+
+- name: PBS client settings | Refresh each backup Secret
+  ansible.builtin.include_tasks: refresh-pbs-client-settings-k8s-secret.yml
+  loop: "{{ _pbs_refresh_cronjobs.stdout_lines | reject('equalto', '') | unique | list }}"
+  loop_control:
+    loop_var: pbs_refresh_cronjob
+    label: "{{ pbs_refresh_cronjob }}"

@@ -9,6 +9,8 @@ homelabinfra_defaults:
     # and collects unreferenced chunks after pruning. Operators can override any
     # retention key or either schedule in config/infrastructure.yml.
     backups:
+      # Client-side encryption of every PBS backup; see vars/contract/infrastructure.md.
+      encryption: false
       prune_schedule: "03:00"
       gc_schedule: "04:00"
       retention:

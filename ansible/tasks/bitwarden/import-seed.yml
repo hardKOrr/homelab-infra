@@ -11,6 +11,8 @@
 #   firewall-admin           homelab-infra/firewall-admin   api_key, api_secret
 #   firewall                 homelab-infra/firewall         api_key, api_secret
 #   dns                      homelab-infra/dns              api_key, api_secret
+#   backups                  homelab-infra/backups          encryption_key (the PBS client key file's
+#                                                           JSON; a recovery reads it from the seed)
 #   apps.<instance>          homelab-infra/apps/<instance>  admin_password
 #
 # Every rule for the seed lives here:
@@ -89,7 +91,8 @@
                             'apps': ['admin_password']} -%}
           {%- set singles = {'firewall-admin': ['api_key', 'api_secret'],
                              'firewall': ['api_key', 'api_secret'],
-                             'dns': ['api_key', 'api_secret']} -%}
+                             'dns': ['api_key', 'api_secret'],
+                             'backups': ['encryption_key']} -%}
           {%- if _seed is not mapping -%}
           {%- set _ = out.append('the top level is not a mapping') -%}
           {%- else -%}
@@ -149,7 +152,7 @@
           {%- set _ = out.append({'name': 'homelab-infra/' ~ group ~ '/' ~ name, 'fields': fields}) -%}
           {%- endfor -%}
           {%- endfor -%}
-          {%- for service in ['firewall-admin', 'firewall', 'dns'] if service in _seed -%}
+          {%- for service in ['firewall-admin', 'firewall', 'dns', 'backups'] if service in _seed -%}
           {%- set _ = out.append({'name': 'homelab-infra/' ~ service, 'fields': _seed[service]}) -%}
           {%- endfor -%}
           {{ out }}

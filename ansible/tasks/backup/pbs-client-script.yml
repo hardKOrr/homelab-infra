@@ -13,6 +13,11 @@
 #   pbs_client_source        optional overrides of vars/pbs-client.yml; default the
 #                            application's `backup.client`
 #   k8s_pbs_*                with present, from resolve-pbs-target.yml
+#   pbs_client_key_file      set with `pbs_client_config`; where the encryption key file
+#                            lives while backups.encryption is on (root-only, 0600)
+#
+# refresh-pbs-client-settings.yml rewrites the same file on every guest from
+# `homelab-infra/backups`, so this file and that one agree on the names written.
 #
 # Sets:
 #   pbs_client_script        the script's path on the current host
@@ -22,6 +27,7 @@
   ansible.builtin.set_fact:
     pbs_client_script: /usr/local/lib/homelab-infra/pbs-client.sh
     pbs_client_config: "/etc/homelab-infra/pbs-client/{{ instance }}.env"
+    pbs_client_key_file: "/etc/homelab-infra/pbs-client/{{ instance }}.key"
 
 - name: PBS client script | Create the script directory
   ansible.builtin.file:
@@ -69,6 +75,22 @@
         group: root
         mode: "0700"
 
+    - name: PBS client script | Write the root-only encryption key file
+      ansible.builtin.copy:
+        dest: "{{ pbs_client_key_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+        content: "{{ k8s_pbs_backup_key | string }}"
+      when: k8s_pbs_backup_key | default('', true) | length > 0
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: PBS client script | Remove a key file left by encryption that is now off
+      ansible.builtin.file:
+        path: "{{ pbs_client_key_file }}"
+        state: absent
+      when: k8s_pbs_backup_key | default('', true) | length == 0
+
     - name: PBS client script | Write the root-only settings
       ansible.builtin.copy:
         dest: "{{ pbs_client_config }}"
@@ -82,7 +104,11 @@
           {% endfor %}
       vars:
         _pbs_client_script_pin: "{{ _pbs_client_script_source.suites[_pbs_client_script_source.suite] }}"
-        _pbs_client_script_settings:
+        _pbs_client_script_settings: >-
+          {{ _pbs_client_script_base
+             | combine({'PBS_ENCRYPTION_KEY_FILE': pbs_client_key_file}
+                       if k8s_pbs_backup_key | default('', true) | length > 0 else {}) }}
+        _pbs_client_script_base:
           PBS_REPOSITORY: "{{ k8s_pbs_repository }}"
           PBS_FINGERPRINT: "{{ k8s_pbs_fingerprint }}"
           PBS_PASSWORD: "{{ k8s_pbs_password }}"
@@ -96,8 +122,9 @@
             {{ _pbs_client_script_source.component }}
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: PBS client script | Remove the instance's client settings
+- name: PBS client script | Remove the instance's client settings and key file
   ansible.builtin.file:
-    path: "{{ pbs_client_config }}"
+    path: "{{ item }}"
     state: absent
+  loop: ["{{ pbs_client_config }}", "{{ pbs_client_key_file }}"]
   when: pbs_client_config_state | default('') == 'absent'

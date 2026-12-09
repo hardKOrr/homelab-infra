@@ -292,6 +292,14 @@ spec:
                     > /etc/apt/sources.list.d/pbs-client.list
                   apt-get update -qq
                   apt-get install -y -qq --no-install-recommends proxmox-backup-client{% if stop %} python3{% endif %} >/dev/null
+                  # The lab's PBS client key, from the Secret, in the client's default key path, in the memory-backed cache volume: the
+                  # client then encrypts what it writes and decrypts what it reads.
+                  export XDG_CONFIG_HOME="${HOME}/.cache/config"
+                  if [ -n "${PBS_ENCRYPTION_KEY:-}" ]; then
+                    install -d -m 0700 "${XDG_CONFIG_HOME}/proxmox-backup"
+                    (umask 077 && printf '%s' "${PBS_ENCRYPTION_KEY}" > "${XDG_CONFIG_HOME}/proxmox-backup/encryption-key.json")
+                    unset PBS_ENCRYPTION_KEY
+                  fi
 
 {% if stop %}
 {% if not db %}
@@ -332,6 +340,9 @@ spec:
                 - name: PBS_PASSWORD
                   valueFrom:
                     secretKeyRef: { name: {{ _kr.secret }}, key: pbs-password }
+                - name: PBS_ENCRYPTION_KEY
+                  valueFrom:
+                    secretKeyRef: { name: {{ _kr.secret }}, key: pbs-encryption-key, optional: true }
                 - name: BACKUP_ID
                   value: "{{ _kr.backup_id }}"
                 - name: RETENTION_DAYS

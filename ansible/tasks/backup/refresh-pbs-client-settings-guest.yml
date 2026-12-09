@@ -1,0 +1,37 @@
+---
+# One guest of refresh-pbs-client-settings.yml. Input: pbs_refresh_guest (inventory name),
+# _pbs_refresh. A guest that does not answer or a file that cannot be rewritten is added to
+# _pbs_refresh_missed; the caller carries on.
+
+- name: PBS client settings | Find the settings files on {{ pbs_refresh_guest }}
+  ansible.builtin.find:
+    paths: "{{ pbs_refresh_settings_dir | default('/etc/homelab-infra/pbs-client') }}"
+    patterns: "*.env"
+    file_type: file
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+  register: _pbs_refresh_found
+  ignore_unreachable: true
+  failed_when: false
+  changed_when: false
+
+- name: PBS client settings | Note a guest that could not be reached
+  ansible.builtin.set_fact:
+    _pbs_refresh_missed: "{{ _pbs_refresh_missed + [pbs_refresh_guest] }}"
+  when: _pbs_refresh_found is unreachable or _pbs_refresh_found is failed
+
+- name: PBS client settings | Rewrite each settings file
+  block:
+    - name: PBS client settings | Rewrite {{ pbs_refresh_guest }}'s files
+      ansible.builtin.include_tasks: refresh-pbs-client-settings-file.yml
+      loop: "{{ _pbs_refresh_found.files | map(attribute='path') | list }}"
+      loop_control:
+        loop_var: pbs_refresh_file
+  rescue:
+    - name: PBS client settings | Note a guest whose files could not be rewritten
+      ansible.builtin.set_fact:
+        _pbs_refresh_missed: "{{ _pbs_refresh_missed + [pbs_refresh_guest] }}"
+  when:
+    - _pbs_refresh_found is not unreachable
+    - _pbs_refresh_found is not failed
+    - _pbs_refresh_found.files | default([]) | length > 0

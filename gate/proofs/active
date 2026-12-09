@@ -1,2 +1,1 @@
-gate/proofs/vault-seed-import/test-import-seed-secrets.py
-gate/proofs/vault-seed-import/test-bootstrap-vault-seed.py
+gate/proofs/pbs-encryption/test-pbs-encryption.py
