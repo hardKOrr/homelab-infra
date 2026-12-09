@@ -22,3 +22,6 @@ The `pbs-token-scopes/` proof checks the per-consumer PBS tokens: their ACLs, re
 
 The `guest-ownership/` proof exercises deploy VMID collisions and matching guest reuse
 through the shared creation guard.
+
+The `k8s-backup-restart/` proof exercises notification and exit status when the dump
+container cannot restart its quiesced Deployments.

@@ -63,7 +63,7 @@ app.kubernetes.io/component: restore
       echo "deb [signed-by=/etc/apt/keyrings/proxmox-release.gpg] ${PBS_APT_REPO}" \
         > /etc/apt/sources.list.d/pbs-client.list
       apt-get update -qq
-      apt-get install -y -qq --no-install-recommends proxmox-backup-client >/dev/null
+      apt-get install -y -qq --no-install-recommends "proxmox-backup-client={{ pbs_client_defaults.suites[_kr.client.suite | default(pbs_client_defaults.suite)].version }}" >/dev/null
       # The lab's PBS client key, from the Secret, in the client's default key path, in the memory-backed cache volume: the
       # client then encrypts what it writes and decrypts what it reads.
       export XDG_CONFIG_HOME="${HOME}/.cache/config"
@@ -101,7 +101,7 @@ app.kubernetes.io/component: restore
     - name: PBS_KEY_URL
       value: "{{ _kr.client.key_url }}"
     - name: PBS_APT_REPO
-      value: "{{ _kr.client.repository }} {{ _kr.client.suite }} {{ _kr.client.component }}"
+      value: "{{ _kr.client.repository }} {{ _kr.client.suite | default(pbs_client_defaults.suite) }} {{ _kr.client.component }}"
     - name: HOME
       value: /root
     - name: TMPDIR

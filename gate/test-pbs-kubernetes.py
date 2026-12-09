@@ -98,9 +98,10 @@ staging_render = next(task for task in yaml.safe_load(shared) if task["name"] ==
 assert staging_render["vars"] == {"k8s_restore_job": "{{ _kr_stage_identity }}"}
 restore_env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "ansible/templates/kubernetes"),
                                  undefined=jinja2.StrictUndefined, extensions=["jinja2.ext.do"])
+restore_env.globals.update(yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text()))
 restore_env.filters["bool"] = bool
 restore_env.filters["to_json"] = env.filters["to_json"]
-client = {"image": "img", "key_url": "u", "repository": "r", "suite": "s", "component": "c"}
+client = {"image": "img", "key_url": "u", "repository": "r", "suite": "bookworm", "component": "c"}
 base = {"target": "pbs", "timeout": 900, "secret": "pbs-restore", "backup_id": "pbs", "snapshot": "host/pbs/x",
         "scratch_gi": 2, "client": client, "database": {}, "stage_first": True,
         "before_replace": "echo preserve-current-identity",
