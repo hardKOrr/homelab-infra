@@ -110,7 +110,8 @@ def main():
                     "_servarr_restore_runtime": "docker",
                     "homelabinfra_infra": {"backups": {
                         "host": f"http://127.0.0.1:{server.server_port}",
-                        "datastore": "fixture", "api_token_id": "fixture", "api_token_secret": "fixture"}},
+                        "datastore": "fixture", "api_token_id": "fixture", "api_token_secret": "fixture",
+                        "fingerprint": "fixture"}},
                     "restore_overwrite": False, "restore_snapshot": f"host/{app}/fixture",
                     "recovery_app_config": config, "recovery_app": app,
                     "recovery_instance": app, "recovery_operation": "restore",
