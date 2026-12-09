@@ -140,14 +140,8 @@ class Pbs(BaseHTTPRequestHandler):
             (self.root / "pbs.json").write_text(json.dumps(state))
             return self.reply(200)
         if "/access/users/" in path and method == "DELETE":
-            if not admin:
-                return self.reply(403)
-            victim = path.split("/access/users/")[1].replace("/token/", "!")
-            if victim not in state["tokens"]:
-                return self.reply(404)
-            state["tokens"].pop(victim)
-            (self.root / "pbs.json").write_text(json.dumps(state))
-            return self.reply(200)
+            # PBS refuses a token deleting another token of its own user; only the CLI can.
+            return self.reply(403)
         return self.reply(404)
 
     def do_GET(self):
@@ -280,7 +274,7 @@ def check_migration_and_kept_grant(root, port):
              "pbs_admin_token_secret": fields["admin_token_secret"], "pbs_legacy_token_id": "root@pam!ansible",
              "pbs_pve_token_id": fields["pve_token_id"], "pbs_api_token_id": fields["api_token_id"],
              "pbs_owner_datastores": ["homelab"], "pbs_api_token_secret": fields["api_token_secret"],
-             "pbs_backup_fingerprint": "AA:BB"}
+             "pbs_backup_fingerprint": "AA:BB", "pbs_legacy_manager_argv": ["proxmox-backup-manager"]}
     tasks = ansible_tasks = root / "ansible/tasks"
 
     def migrate(refresh_missed):

@@ -5,7 +5,8 @@
 # missed, so this file never runs while an old copy is still in use, and the old Admin grant
 # stays. Nothing runs when the token is already gone.
 #
-# Inputs: pbs_api_host, pbs_admin_token_id, pbs_admin_token_secret, pbs_legacy_token_id.
+# Inputs: pbs_api_host, pbs_admin_token_id, pbs_admin_token_secret, pbs_legacy_token_id,
+# pbs_legacy_manager_argv and pbs_legacy_manager_host (roles/pbs/tasks/legacy-manager.yml).
 
 - name: PBS legacy token | List the ACL
   ansible.builtin.uri:
@@ -35,14 +36,20 @@
     label: "{{ item.path }} {{ item.roleid }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# PBS refuses this call over the API (403: a token cannot delete another token of its own
+# user), so the CLI does it.
+- name: PBS legacy token | List the tokens
+  delegate_to: "{{ pbs_legacy_manager_host | default(omit) }}"
+  become: "{{ true if pbs_legacy_manager_host is defined else omit }}"
+  ansible.builtin.command:
+    argv: "{{ pbs_legacy_manager_argv + ['user', 'list-tokens', pbs_legacy_token_id.split('!')[0], '--output-format', 'json'] }}"
+  register: _pbs_legacy_tokens
+  changed_when: false
+
 - name: PBS legacy token | Delete the token
-  ansible.builtin.uri:
-    url: "{{ pbs_api_host }}/api2/json/access/users/{{ pbs_legacy_token_id | replace('!', '/token/') }}"
-    method: DELETE
-    headers:
-      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
-    validate_certs: false
-    status_code: [200, 400, 404]
-  register: _pbs_legacy_delete
-  changed_when: _pbs_legacy_delete.status | default(0) == 200
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  delegate_to: "{{ pbs_legacy_manager_host | default(omit) }}"
+  become: "{{ true if pbs_legacy_manager_host is defined else omit }}"
+  ansible.builtin.command:
+    argv: "{{ pbs_legacy_manager_argv + ['user', 'delete-token', pbs_legacy_token_id.split('!')[0], pbs_legacy_token_id.split('!')[1]] }}"
+  when: pbs_legacy_token_id in (_pbs_legacy_tokens.stdout | from_json | map(attribute='tokenid') | list)
+  changed_when: true

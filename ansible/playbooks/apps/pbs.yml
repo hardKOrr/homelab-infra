@@ -794,6 +794,14 @@
     # Every stored copy now holds the client token, so the shared token's Admin grant goes.
     # The refresh above fails the play naming any guest or namespace it missed; then this
     # step never runs and the grant stays.
+    - name: PBS | Find where the PBS command line runs
+      ansible.builtin.include_role:
+        name: pbs
+        tasks_from: legacy-manager
+      vars:
+        pbs_hosting_method: "{{ _pbs_deploy_host.app_config.hosting.method | default('native') }}"
+      when: _pbs_legacy_retirable | bool
+
     - name: PBS | Retire the shared token
       ansible.builtin.include_tasks: ../../tasks/bootstrap/retire-legacy-pbs-token.yml
       vars:

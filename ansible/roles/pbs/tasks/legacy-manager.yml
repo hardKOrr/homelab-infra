@@ -1,0 +1,28 @@
+---
+# Where Play 3 runs proxmox-backup-manager, for the one call the API refuses: PBS answers 403
+# when a token deletes another token of the same user, so retire-legacy-pbs-token.yml removes
+# the shared token with the CLI, as token-one.yml does for the tokens it replaces.
+#
+# Input: pbs_hosting_method. Sets pbs_legacy_manager_argv and pbs_legacy_manager_host (the
+# guest, or on Kubernetes the cluster's API node, which execs into the pod).
+
+- name: PBS CLI | Resolve the namespace and the cluster node on Kubernetes
+  when: pbs_hosting_method == 'kubernetes'
+  block:
+    - name: PBS CLI | Resolve the cluster
+      ansible.builtin.include_tasks: ../../../tasks/kubernetes/resolve-cluster.yml
+
+    - name: PBS CLI | Derive the namespace
+      ansible.builtin.include_tasks: ../../../tasks/kubernetes/derive-namespace.yml
+      vars:
+        k8s_namespace_for: "{{ instance }}"
+
+- name: PBS CLI | Set the command and the host that runs it
+  ansible.builtin.set_fact:
+    pbs_legacy_manager_host: >-
+      {{ k8s_api_host if pbs_hosting_method == 'kubernetes' else groups['deploy_' ~ instance][0] }}
+    pbs_legacy_manager_argv: >-
+      {{ ['k3s', 'kubectl', '--namespace', k8s_namespace, 'exec', 'deployment/' ~ instance, '--',
+          'proxmox-backup-manager'] if pbs_hosting_method == 'kubernetes'
+         else ['docker', 'exec', instance, 'proxmox-backup-manager'] if pbs_hosting_method == 'docker'
+         else ['proxmox-backup-manager'] }}
