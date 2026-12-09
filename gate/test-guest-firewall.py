@@ -161,14 +161,14 @@ PLAY = """- hosts: localhost
 """
 
 
-def render(method="native", enabled="true", tags="[]", extra=0):
+def render(method="native", enabled="true", tags="[]", extra=0, seed="0"):
     ansible = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
     with tempfile.TemporaryDirectory(prefix="pbs-fw-render.") as tmp:
         out = Path(tmp) / "out.json"
         play = Path(tmp) / "play.yml"
         play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "extra": extra, "out": out,
                                 "path": ROOT / "ansible/roles/pbs/tasks/network-filter-rules.yml"})
-        env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"))
+        env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), PYTHONHASHSEED=seed)
         done = subprocess.run([ansible, "-i", "localhost,", "-c", "local", str(play)], capture_output=True, text=True, env=env,
                               cwd=tmp, check=False)
         assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-500:]
@@ -190,6 +190,8 @@ def test_rules():
     assert {(r["proto"], r.get("dport", "")) for r in accepts_before} == {
         ("tcp", "53"), ("udp", "53"), ("udp", "123"), ("icmp", "")}
     assert "100.64.0.0/10" in out[drops[0]]["dest"] and "169.254.0.0/16" in out[drops[0]]["dest"]
+    # The reconcile compares rules exactly, so the rendered order may not depend on hash order.
+    assert render(extra=40, seed="1") == render(extra=40, seed="2") == render(extra=40, seed="3")
     many = [r for r in render(extra=40)["rules"] if r["comment"].endswith("api")]
     assert len(many) == 3 and all(len(r["source"]) <= 512 for r in many), many
     assert len(set(",".join(r["source"] for r in many).split(","))) == 45
