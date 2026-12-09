@@ -19,6 +19,11 @@
 # filesystem, so moving aside is a rename. --mount: PATH cannot be renamed, so its entries
 # move into PATH/.restore-previous, and every step inside it runs as --owner, because a
 # root-squashed NFS export gives root no access there.
+# .restore-installed is a NUL-separated list of ./NAME entries, written as the owner
+# before copying restored data. Rollback deletes only those names, then unlinks the list
+# BEFORE moving any originals back. A missing list means no replacement remains to delete,
+# including after a partial aside or rollback. Both control names are reserved in a mount
+# and its restore source. Failed installs must roll back before another install.
 #
 # The archive's ownership is never used: install assigns the numeric owner to every file.
 set -euo pipefail
@@ -66,9 +71,9 @@ previous_exists() {
   if [ "$mount" = true ]; then as_owner test -e .restore-previous; else [ -e "$previous" ]; fi
 }
 
-# Every top-level entry of the mount except the rollback copy, NUL-separated.
+# Every top-level data entry of the mount, excluding control names, NUL-separated.
 mount_entries() {
-  as_owner find . -mindepth 1 -maxdepth 1 ! -name .restore-previous -print0
+  as_owner find . -mindepth 1 -maxdepth 1 ! -name .restore-previous ! -name .restore-installed -print0
 }
 
 case "$command" in
@@ -79,13 +84,14 @@ case "$command" in
         || { echo "$path is not a mount point; refusing to write its contents to the disk below" >&2; exit 1; }
       as_owner test -w . || { echo "$path is not writable by $owner" >&2; exit 1; }
     fi
-    if previous_exists; then
+    if previous_exists || { [ "$mount" = true ] && { as_owner test -e .restore-installed || as_owner test -L .restore-installed; }; }; then
       echo "An earlier restore left its rollback copy at $previous. Put it back or remove it before restoring again." >&2
       exit 1
     fi
     ;;
   aside)
     if [ "$mount" = true ]; then
+      as_owner test ! -e .restore-installed && as_owner test ! -L .restore-installed || usage "mount has an install marker"
       as_owner mkdir -m 0700 .restore-previous
       mount_entries | as_owner xargs -0 --no-run-if-empty mv -t .restore-previous --
     else
@@ -102,7 +108,15 @@ case "$command" in
       # The owner copies, so give the staged tree to the owner first. Copying "$source/."
       # also copies the staged directory's mode onto the mount, so without --mode the
       # mount gets its own mode back.
+      previous_exists || usage "install needs $path moved aside first"
+      [ -z "$(as_owner find . -mindepth 1 -maxdepth 1 ! -name .restore-previous ! -name .restore-installed -printf x -quit)" ] || usage "install needs all original entries moved aside"
+      for reserved in .restore-previous .restore-installed; do
+        [ ! -e "$source/$reserved" ] && [ ! -L "$source/$reserved" ] \
+          || usage "source contains reserved name $reserved"
+      done
+      as_owner test ! -e .restore-installed && as_owner test ! -L .restore-installed || usage "install already started; roll back first"
       chown -R --no-dereference "$owner" "$source"
+      as_owner bash -c 'set -e; find "$1" -mindepth 1 -maxdepth 1 -printf "./%f\0" > .restore-installed' -- "$source"
       [ -n "$mode" ] || mode=$(as_owner stat -c %a .)
       as_owner cp -a --no-preserve=ownership "$source/." .
       as_owner chmod "$mode" .
@@ -117,7 +131,10 @@ case "$command" in
   rollback)
     if [ "$mount" = true ]; then
       if ! previous_exists; then echo untouched; exit 0; fi
-      mount_entries | as_owner xargs -0 --no-run-if-empty rm -rf --
+      if as_owner test -e .restore-installed; then
+        as_owner cat .restore-installed | as_owner xargs -0 --no-run-if-empty rm -rf --
+        as_owner rm -- .restore-installed
+      fi
       as_owner find .restore-previous -mindepth 1 -maxdepth 1 -print0 \
         | as_owner xargs -0 --no-run-if-empty mv -t . --
       as_owner rmdir .restore-previous
@@ -130,7 +147,7 @@ case "$command" in
     ;;
   cleanup)
     if [ "$mount" = true ]; then
-      as_owner rm -rf -- .restore-previous
+      as_owner rm -rf -- .restore-previous .restore-installed
     else
       rm -rf -- "$previous"
     fi

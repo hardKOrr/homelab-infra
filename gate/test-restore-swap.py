@@ -210,7 +210,91 @@ def expect(result, ok, case):
         raise AssertionError(f"{case}: expected {'success' if ok else 'failure'}")
 
 
+
+def interrupted_mount_swaps():
+    """Issue #1149: retries preserve originals after partial aside and rollback moves."""
+    with tempfile.TemporaryDirectory(prefix="gate-mount-retry-") as tmp:
+        root = Path(tmp)
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "setpriv").write_text(
+            '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
+        (bin_dir / "mv").write_text(
+            '#!/usr/bin/env bash\n'
+            'if [ "${STOP_MOVE:-}" = 1 ]; then\n'
+            '  /bin/mv "$1" "$2" "$3" "$4"\n'
+            '  exit 75\n'
+            'fi\nexec /bin/mv "$@"\n')
+        for executable in bin_dir.iterdir():
+            executable.chmod(0o755)
+        env = os.environ | {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        script = repo / "ansible/tasks/recovery/scripts/restore-swap.sh"
+        live, source = root / "live", root / "source"
+        originals = {"same/file": "original directory", ".hidden": "hidden original",
+                     "space name": "original spaces", "line\nbreak": "original newline",
+                     "-option": "original dash"}
+        restored = {"same/file": "replacement", ".hidden": "replacement hidden",
+                    "new/file": "new data"}
+
+        def invoke(command, stopped=False):
+            return subprocess.run(
+                ["bash", str(script), command, str(live), "--mount",
+                 "--owner", f"{uid}:{gid}", "--source", str(source)],
+                env=env | {"STOP_MOVE": "1" if stopped else "0"},
+                capture_output=True, text=True)
+
+        for interrupted in ("aside", "rollback"):
+            write_tree(live, originals)
+            write_tree(source, restored)
+            expect(invoke("aside", interrupted == "aside"),
+                   interrupted != "aside", f"partial {interrupted}: aside")
+            if interrupted == "aside":
+                expect(invoke("install"), False, "install refuses incomplete aside")
+            if interrupted == "rollback":
+                expect(invoke("install"), True, "mount install")
+                expect(invoke("rollback", True), False, "interrupted rollback")
+            previous = live / ".restore-previous"
+            # The failing mv actually moved one original before returning an error.
+            remaining = 1 if interrupted == "aside" else len(originals) - 1
+            assert len(list(previous.iterdir())) == remaining
+            assert len([p for p in live.iterdir() if p.name != ".restore-previous"]) == len(originals) - remaining
+            expect(invoke("rollback"), True, f"retry after interrupted {interrupted}")
+            assert tree(live) == originals
+            assert not previous.exists() and not (live / ".restore-installed").exists()
+            before = tree(live)
+            untouched = invoke("rollback")
+            expect(untouched, True, "rollback without previous")
+            assert untouched.stdout.strip() == "untouched" and tree(live) == before
+
+        # Control names in a source or mount must never be treated as application data.
+        write_tree(live, originals)
+        write_tree(source, restored)
+        (live / ".restore-installed").symlink_to("missing-marker-target")
+        expect(invoke("aside"), False, "aside refuses reserved dangling link")
+        assert tree(live / "same") == {"file": "original directory"}
+        (live / ".restore-installed").unlink()
+        expect(invoke("aside"), True, "aside before reserved source")
+        for reserved in (".restore-previous", ".restore-installed"):
+            (source / reserved).write_text("reserved")
+            expect(invoke("install"), False, "install refuses reserved source")
+            (source / reserved).unlink()
+        expect(invoke("rollback"), True, "rollback refused source")
+        assert tree(live) == originals
+
+        # A partial copy is also covered by the manifest written before cp starts.
+        write_tree(live, originals)
+        expect(invoke("aside"), True, "aside before partial install")
+        (bin_dir / "cp").write_text(
+            '#!/usr/bin/env bash\nmkdir -p new; echo partial > new/file; exit 75\n')
+        (bin_dir / "cp").chmod(0o755)
+        expect(invoke("install"), False, "partial install")
+        expect(invoke("rollback"), True, "rollback partial install")
+        assert tree(live) == originals
+    print("mount rollback retries: partial aside, rollback and install preserve originals")
+
+
 def main():
+    interrupted_mount_swaps()
     with tempfile.TemporaryDirectory(prefix="gate-restore-swap-") as tmp:
         root = Path(tmp)
         build(root)
