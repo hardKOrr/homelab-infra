@@ -1412,7 +1412,9 @@ say "ansible venv at $VENV_DIR"
 # tasks/network/generate-ip.yml, which filters through ansible.utils.ipaddr — and that
 # filter is a thin wrapper over netaddr. Without it the very first provisioning task of the
 # very first app deploy fails with "Failed to import the required Python library (netaddr)".
-"$VENV_DIR/bin/pip" install -q "$ANSIBLE_CORE_SPEC" proxmoxer requests PyYAML netaddr
+# aioruckus drives a Ruckus Unleashed AP (roles/network-ruckus); its pin matches
+# gate/requirements-dev.txt.
+"$VENV_DIR/bin/pip" install -q "$ANSIBLE_CORE_SPEC" proxmoxer requests PyYAML netaddr aioruckus==0.49
 say "$("$VENV_DIR/bin/ansible" --version | head -1)"
 ANSIBLE_CORE_VERSION="$("$VENV_DIR/bin/python3" -c 'import ansible; print(ansible.__version__)')"
 cred_set ANSIBLE_CORE_VERSION "$ANSIBLE_CORE_VERSION"

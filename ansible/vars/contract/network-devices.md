@@ -6,7 +6,7 @@ Each entry describes one switch, access point or coordinator that the
 
 | Key | Required? | Default / notes |
 |---|---|---|
-| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch), `omada` (TP-Link Omada switch or access point) or `slzb` (SMLIGHT Zigbee and Thread coordinator) |
+| `network_devices.<name>.kind` | required | `mikrotik` (RouterOS 7 switch), `omada` (TP-Link Omada switch or access point), `ruckus` (Ruckus Unleashed access point) or `slzb` (SMLIGHT Zigbee and Thread coordinator) |
 | `network_devices.<name>.address` | required | the device's IPv4 management address; the runner reaches it here |
 | `network_devices.<name>.managed` | optional, default `false` | only `true` lets the job read or change the device. Anything else leaves it untouched and withdraws the runner's firewall access to it |
 | `network_devices.<name>.ssh_port` | optional, default `22` | the port the runner logs in on; the managed firewall rule opens only this port to `address` |
@@ -80,6 +80,24 @@ sets on a factory AP. The keys, all optional:
 
 The AP's management VLAN and address are never written. An AP a controller manages is
 refused; forget it there or reset it.
+
+## `kind: ruckus`
+
+A Ruckus access point running Unleashed as its own master (such as the R650), driven over its
+HTTPS web interface (`address`, and `https_port`, default `443`, the only port the runner's
+firewall rule opens; `tls_fingerprint`, the SHA-256 of its self-signed certificate, otherwise
+pinned on first contact). Its login is the AP's own Unleashed admin account, stored as
+`username` and `password` in the Vaultwarden item; `prepare.yml` generates none.
+
+| Key | Matching |
+|---|---|
+| `ssids` | `"<SSID name>": {network, hidden, security}`. `network` is a `networks:` key and the SSID's Access VLAN is that network's `vlan` (an SSID that writes a VLAN is refused); `hidden` defaults to `false`; `security` is `wpa2-wpa3` (default), `wpa2` or `wpa3`. The name is 1 to 32 bytes. Without `ssids` no WLAN is read or changed. Passphrases are as for `omada` access points |
+
+The job changes and removes only WLANs whose description carries `Owned by homelab-infra`, writes
+that description on each WLAN it adds, and refuses an entry that declares the name of a WLAN
+without it. An apply on Unleashed firmware the role does not list as tested is refused. The
+[role README](../../roles/network-ruckus/README.md) has the check, the saved WLAN list and the
+guard.
 
 ## `kind: slzb`
 

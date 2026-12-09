@@ -380,6 +380,13 @@ for name, entry in example["network_devices"].items():
         want = omada_model.compile_desired(entry, networks)
         check(want["management"] and want["ports"], f"example {name} compiled to {want}")
         continue
+    if entry.get("kind") == "ruckus":
+        sys.path.insert(0, str(ROOT / "ansible/roles/network-ruckus/files"))
+        import ruckus_model  # noqa: E402
+        want = ruckus_model.compile_desired(entry, {**networks, "guests": {"vlan": 50}}, {})
+        check(want and want["Home"]["vlan"] == 20 and want["Guests"]["encryption"] == "wpa2",
+              f"example {name} compiled to {want}")
+        continue
     sections = routeros_model.compile_sections(entry, networks)
     check({s["name"] for s in sections} >= {"identity", "ports", "vlans", "management_routes"},
           f"example {name} compiled to {[s['name'] for s in sections]}")

@@ -30,3 +30,6 @@ The `compose-backup/` proof checks that backup resumes only previously running C
 including upload failure and state-query failure.
 
 The `mount-rollback/` proof exercises interrupted mount moves and their retries.
+
+The `ruckus-unleashed/` proof applies a Ruckus Unleashed AP from a workstation (`bring_up`):
+a missing seeded passphrase stops it unchanged, a seeded one applies.

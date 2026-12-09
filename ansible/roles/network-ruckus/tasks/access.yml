@@ -1,0 +1,8 @@
+---
+# Hook (tasks/network/device.yml): the runner reaches an Unleashed AP's web interface over
+# HTTPS on https_port (default 443). Output: network_device_access {protocol, port}.
+- name: Ruckus | The runner reaches the AP
+  ansible.builtin.set_fact:
+    network_device_access:
+      protocol: TCP
+      port: "{{ network_device.https_port | default(443) | int }}"
