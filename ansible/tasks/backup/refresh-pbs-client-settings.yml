@@ -4,7 +4,8 @@
 # token and encryption setting without redeploying each app:
 #
 #   - each app guest's /etc/homelab-infra/pbs-client/<instance>.env (written by
-#     pbs-client-script.yml), and, with encryption on, the root-only key file beside it;
+#     pbs-client-script.yml), the root-only key file beside it while encryption is on, and the
+#     guest's installed pbs-client.sh;
 #   - each Kubernetes app's `<instance>-backup` Secret (written by kubernetes/
 #     recovery-backup.yml): pbs-password and pbs-encryption-key.
 #

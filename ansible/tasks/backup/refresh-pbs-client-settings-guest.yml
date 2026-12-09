@@ -22,6 +22,16 @@
 
 - name: PBS client settings | Rewrite each settings file
   block:
+    # The guest's installed script may predate encryption; it is the one the app's own
+    # backup job runs, so it is replaced too and no redeploy is needed.
+    - name: PBS client settings | Install the current client script on {{ pbs_refresh_guest }}
+      ansible.builtin.copy:
+        src: scripts/pbs-client.sh
+        dest: "{{ pbs_refresh_script | default('/usr/local/lib/homelab-infra/pbs-client.sh') }}"
+        mode: "0755"
+      delegate_to: "{{ pbs_refresh_guest }}"
+      become: true
+
     - name: PBS client settings | Rewrite {{ pbs_refresh_guest }}'s files
       ansible.builtin.include_tasks: refresh-pbs-client-settings-file.yml
       loop: "{{ _pbs_refresh_found.files | map(attribute='path') | list }}"

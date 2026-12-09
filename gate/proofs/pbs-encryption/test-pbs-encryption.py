@@ -413,6 +413,7 @@ def refresh_case(root, key, expect_ok=True):
         "vars": {
             "homelabinfra_no_log": True,
             "pbs_refresh_settings_dir": str(root / "guest-settings"),
+            "pbs_refresh_script": str(root / "installed-pbs-client.sh"),
             "pbs_api_host": "https://pbs.example.invalid:8007",
             "pbs_api_token_id": "root@pam!ansible",
             "pbs_api_token_secret": "new-token-secret",
@@ -437,6 +438,8 @@ def check_refresh():
         tasks_dir.mkdir(parents=True)
         for source in (repo / "ansible/tasks/backup").glob("refresh-pbs-client-settings*.yml"):
             shutil.copy(source, tasks_dir / source.name)
+        (tasks_dir / "scripts").mkdir()
+        shutil.copy(repo / "ansible/tasks/backup/scripts/pbs-client.sh", tasks_dir / "scripts/pbs-client.sh")
         (root / "ansible/tasks/kubernetes/resolve-cluster.yml").write_text(
             "---\n- ansible.builtin.set_fact:\n    k8s_api_host: localhost\n")
         write_exec(root / "bin/k3s", FAKE_K3S)
@@ -467,6 +470,7 @@ def check_refresh():
         key_file = settings_dir / "gate-app.key"
         assert key_file.read_text() == KEY and stat.S_IMODE(key_file.stat().st_mode) == 0o600
         assert KEY not in text, "the key lives only in its key file"
+        assert (root / "installed-pbs-client.sh").read_text() == (repo / "ansible/tasks/backup/scripts/pbs-client.sh").read_text(), "the guest's script is replaced"
         secrets = json.loads((root / "secrets.json").read_text())
         assert secrets["ns1/app-backup"]["pbs-password"] == b64("new-token-secret")
         assert secrets["ns1/app-backup"]["pbs-encryption-key"] == b64(KEY)

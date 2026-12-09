@@ -147,8 +147,9 @@ has no `encryption_key` field, stores it there, and never replaces it. Deploy PB
 [`refresh-pbs-client-settings.yml`](../../tasks/backup/refresh-pbs-client-settings.yml), which
 rewrites each guest's `/etc/homelab-infra/pbs-client/<instance>.env` (with a root-only
 `<instance>.key` beside it) and each Kubernetes `<instance>-backup` Secret, so turning
-encryption on needs no app redeploy. An app deployed before this feature needs one redeploy
-to get a client script that reads the key.
+encryption on needs no redeploy of a guest app (the refresh also installs the current client
+script). A Kubernetes app deployed before this feature needs one redeploy to get a backup
+CronJob that reads the key.
 
 Every restore reads the key from the same field and stops before changing anything when an
 encrypted snapshot is to be read and the key is missing. Snapshots written before encryption
