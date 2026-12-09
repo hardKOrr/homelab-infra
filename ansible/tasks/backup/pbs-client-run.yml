@@ -56,7 +56,7 @@
 
 - name: ZZDEBUG key lengths
   ansible.builtin.debug:
-    msg: "backup_key={{ k8s_pbs_backup_key | default('UNDEF') | string | length }} key={{ k8s_pbs_encryption_key | default('UNDEF') | string | length }} encrypt={{ k8s_pbs_encrypt | default('UNDEF') }} args_has_backup={{ 'backup' in pbs_client_args }}"
+    msg: "backup_key={{ k8s_pbs_backup_key | default('UNDEF') | string | length }} key={{ k8s_pbs_encryption_key | default('UNDEF') | string | length }} encrypt={{ k8s_pbs_encrypt | default('UNDEF') }} cfgkeys={{ homelabinfra_config | default({}) | list }} inst_enc={{ (homelabinfra_instance | default({})) | list }} args_has_backup={{ 'backup' in pbs_client_args }}"
 
 - name: PBS client | Run the client script
   block:
