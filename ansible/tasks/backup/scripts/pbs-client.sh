@@ -211,11 +211,12 @@ if [ "$PBS_CLIENT_RUNTIME" = native ]; then
     mount -o remount,bind,ro "${mount#*:}"
   done
 fi
-export HOME=/tmp/.pbs-client XDG_CACHE_HOME=/tmp/.pbs-client/cache XDG_RUNTIME_DIR=/tmp/.pbs-client/run
+export HOME=/tmp/.pbs-client XDG_CACHE_HOME=/tmp/.pbs-client/cache XDG_RUNTIME_DIR=/tmp/.pbs-client/run \
+  XDG_CONFIG_HOME=/tmp/.pbs-client/.config
 mkdir -p -m 0700 "$HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 if [ -n "${PBS_ENCRYPTION_KEY:-}" ]; then
-  mkdir -p -m 0700 "$HOME/.config/proxmox-backup"
-  (umask 077 && printf '%s' "$PBS_ENCRYPTION_KEY" > "$HOME/.config/proxmox-backup/encryption-key.json")
+  mkdir -p -m 0700 "$XDG_CONFIG_HOME/proxmox-backup"
+  (umask 077 && printf '%s' "$PBS_ENCRYPTION_KEY" > "$XDG_CONFIG_HOME/proxmox-backup/encryption-key.json")
   unset PBS_ENCRYPTION_KEY
 fi
 if [ "$PBS_CLIENT_RUNTIME" = docker ]; then
@@ -245,7 +246,7 @@ require_archives() {
   case "$(printf '%s' "$files" | tr -d ' \n')" in
     *'"crypt-mode":"encrypt"'*) point_encrypted=1 ;;
   esac
-  if [ "$point_encrypted" = 1 ] && [ ! -s "$HOME/.config/proxmox-backup/encryption-key.json" ]; then
+  if [ "$point_encrypted" = 1 ] && [ ! -s "$XDG_CONFIG_HOME/proxmox-backup/encryption-key.json" ]; then
     echo "recovery point $1 is encrypted and homelab-infra/backups has no encryption_key; nothing was changed" >&2
     return 6
   fi
