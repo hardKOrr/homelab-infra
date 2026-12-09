@@ -3,7 +3,8 @@
 # continue them. PBS lets only a group's owner (or an admin) write to it, so without this
 # the next scheduled PVE backup of a guest, or the next Backup App run of an app, would be
 # refused on the group the old token owns. Runs before configure-pbs.yml points PVE at its
-# own token. Nothing runs once no group is owned by the old token.
+# own token. A group already owned by the token that continues it (an old token named like
+# a new one) stays. Nothing runs once no group is owned by the old token.
 #
 # Inputs:
 #   pbs_api_host, pbs_admin_token_id, pbs_admin_token_secret   (the management token)
@@ -39,8 +40,10 @@
       {%- set out = [] -%}
       {%- for r in _pbs_owner_groups.results -%}
       {%- for g in r.json.data if g.owner | default('') == pbs_legacy_token_id -%}
-      {%- set _ = out.append({'store': r.item, 'type': g['backup-type'], 'id': g['backup-id'],
-                              'owner': pbs_api_token_id if g['backup-type'] == 'host' else pbs_pve_token_id}) -%}
+      {%- set target = pbs_api_token_id if g['backup-type'] == 'host' else pbs_pve_token_id -%}
+      {%- if target != pbs_legacy_token_id -%}
+      {%- set _ = out.append({'store': r.item, 'type': g['backup-type'], 'id': g['backup-id'], 'owner': target}) -%}
+      {%- endif -%}
       {%- endfor -%}
       {%- endfor -%}
       {{ out }}

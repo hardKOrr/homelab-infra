@@ -728,7 +728,8 @@
     wiring_access: "{{ _pbs_deploy_host.app_config.routing.access | default('internal') }}"
 
   tasks:
-    # Groups the shared token wrote continue under the narrowed token that now writes them.
+    # Groups the shared token wrote continue under the narrowed token that now writes them,
+    # even when its name is one of the new tokens' (only deleting the token is guarded).
     - name: PBS | Move the old token's backup groups to the narrowed tokens
       ansible.builtin.include_tasks: ../../tasks/bootstrap/migrate-pbs-group-owners.yml
       vars:
@@ -742,7 +743,6 @@
           {{ [_pbs_deploy_host.app_config.app.datastore_name]
              + ([_pbs_deploy_host.app_config.second_copy.datastore_name | default('homelab-copy')]
                 if _pbs_deploy_host.app_config.second_copy.enabled | default(false) | bool else []) }}
-      when: _pbs_legacy_retirable | bool
 
     # Datastore, retention, Ntfy routing, PVE storage backend and the vzdump job.
     # PBS runs the backups itself afterwards — Ansible never executes one.

@@ -318,6 +318,27 @@ def check_migration_and_kept_grant(root, port):
     assert migrate(False).returncode == 0 and pbs(root) == before
 
 
+def check_legacy_name_collision(root, port):
+    """An old shared token named like a new one still has its groups moved; the writer's own stay."""
+    seed(root, tokens={"root@pam!backup": "legacy"},
+         acl=[{"path": "/", "roleid": "Admin", "ugid": "root@pam!backup", "propagate": 1}],
+         groups=[{"backup-type": "vm", "backup-id": "100", "owner": "root@pam!backup"},
+                 {"backup-type": "host", "backup-id": "app", "owner": "root@pam!backup"}])
+    registry = {"api_token_id": "root@pam!backup", "api_token_secret": "legacy"}
+    assert token_play(root, port, registry, False).returncode == 0
+    fields = vault(root)
+    steps = [{"ansible.builtin.include_tasks": str(root / "ansible/tasks/bootstrap/migrate-pbs-group-owners.yml")}]
+    result = play(root, [{"hosts": "localhost", "gather_facts": False, "vars": {
+        "homelabinfra_no_log": True, "pbs_api_host": f"http://127.0.0.1:{port}",
+        "pbs_admin_token_id": fields["admin_token_id"], "pbs_admin_token_secret": fields["admin_token_secret"],
+        "pbs_legacy_token_id": "root@pam!backup", "pbs_pve_token_id": fields["pve_token_id"],
+        "pbs_api_token_id": fields["api_token_id"], "pbs_owner_datastores": ["homelab"]}, "tasks": steps}])
+    assert result.returncode == 0, result.stdout[-2000:]
+    owners = {(g["backup-type"], g["backup-id"]): g["owner"] for g in pbs(root)["groups"]}
+    assert owners == {("vm", "100"): "root@pam!pve", ("host", "app"): "root@pam!backup"}, owners
+    check_acls(root, pbs(root), False)
+
+
 def check_recreation_with_stale_grants(root, port):
     """PBS keeps a deleted token's ACL entries, so a recreated identity must be reconciled."""
     stale = [{"path": "/", "roleid": "Admin", "ugid": "root@pam!backup", "propagate": 1},
@@ -385,6 +406,7 @@ def main():
             port = server.server_port
             check_install_and_reuse(root, port)
             check_migration_and_kept_grant(root, port)
+            check_legacy_name_collision(root, port)
             check_recreation_with_stale_grants(root, port)
             check_failed_proof(root, port)
         finally:
