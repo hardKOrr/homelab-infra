@@ -28,3 +28,5 @@ container cannot restart its quiesced Deployments.
 
 The `compose-backup/` proof checks that backup resumes only previously running Compose services,
 including upload failure and state-query failure.
+
+The `mount-rollback/` proof exercises interrupted mount moves and their retries.

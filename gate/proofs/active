@@ -1,1 +1,1 @@
-gate/proofs/compose-backup/test-running-services.py
+gate/proofs/mount-rollback/test-interrupted-moves.py
