@@ -5,8 +5,8 @@ the one shared Admin token, and the Admin grant kept when a stored copy is misse
 The production task files run unchanged against a fake `proxmox-backup-manager` and a small
 HTTP stand-in for the PBS API that share one state file, plus a stub of the Vaultwarden
 write. The test proves:
-- Deploy PBS creates a Deploy PBS token (Admin on `/`), a client token and a PVE token
-  (DatastoreBackup + DatastoreReader on each datastore, the second copy's included), and a
+- Deploy PBS creates a Deploy PBS token (Admin on `/`), a client token
+  (DatastorePowerUser + DatastoreReader) and a PVE token (DatastoreBackup + DatastoreReader), each on every datastore, the second copy's included, and a
   read-only token (DatastoreAudit), and no token but the Deploy PBS one holds a role on `/`,
   `/access` or `/system`; every secret goes to `homelab-infra/backups` in its own field;
 - a second run reuses every token and changes no ACL entry;
@@ -219,8 +219,9 @@ def acl_of(state, tid):
 def check_acls(root, state, second_copy):
     stores = ["/datastore/homelab"] + (["/datastore/homelab-copy"] if second_copy else [])
     full = sorted((s, r) for s in stores for r in ("DatastoreBackup", "DatastoreReader"))
+    client = sorted((s, r) for s in stores for r in ("DatastorePowerUser", "DatastoreReader"))
     assert acl_of(state, "root@pam!deploy") == [("/", "Admin")]
-    assert acl_of(state, "root@pam!backup") == full, "the client token writes and restores snapshots"
+    assert acl_of(state, "root@pam!backup") == client, "the client token writes and restores snapshots"
     assert acl_of(state, "root@pam!pve") == full, "the PVE token backs up, restores and lists"
     assert acl_of(state, "root@pam!reader") == sorted((s, "DatastoreAudit") for s in stores), \
         "the read-only token only audits"

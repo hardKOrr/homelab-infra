@@ -18,7 +18,7 @@ pbs_admin_id: admin@pbs
 pbs_token_specs:
   - {key: admin, name: deploy, id_field: admin_token_id, secret_field: admin_token_secret, scope: root, roles: [Admin]}
   - {key: backup, name: backup, id_field: api_token_id, secret_field: api_token_secret, scope: datastores,
-     roles: [DatastoreBackup, DatastoreReader]}
+     roles: [DatastorePowerUser, DatastoreReader]}
   - {key: pve, name: pve, id_field: pve_token_id, secret_field: pve_token_secret, scope: datastores,
      roles: [DatastoreBackup, DatastoreReader]}
   - {key: reader, name: reader, id_field: reader_token_id, secret_field: reader_token_secret, scope: datastores,

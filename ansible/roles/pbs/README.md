@@ -27,8 +27,8 @@ field [`vars/contract/secrets.md`](../../vars/contract/secrets.md) names. Datast
 | Token | Consumers | Roles on | Why |
 | --- | --- | --- | --- |
 | `deploy` | Deploy PBS's own management API calls; the restore hooks. Nothing else receives it. | `Admin` on `/` | Datastores, sync jobs, notification routing, certificate reads and ACLs need `Datastore.Modify`, `Sys.Audit` and `Permissions.Modify` outside any datastore. |
-| `backup` (the registry's `api_token_id`) | Backup App and Restore App clients, each app guest's scheduled backup, the Kubernetes `<instance>-backup` Secrets and recovery Jobs | `DatastoreBackup`, `DatastoreReader` on each datastore | `DatastoreBackup` writes and prunes the snapshots the token owns; `DatastoreReader` restores snapshots another owner wrote (the second copy's). |
-| `pve` | The PVE `pbs-homelab` and second-copy storage entries | `DatastoreBackup`, `DatastoreReader` on each datastore | `vzdump` backs up and prunes its own groups; restore and storage listing read every group, including the second copy's. |
+| `backup` (the registry's `api_token_id`) | Backup App and Restore App clients, each app guest's scheduled backup, the Kubernetes `<instance>-backup` Secrets and recovery Jobs | `DatastorePowerUser`, `DatastoreReader` on each datastore | `DatastorePowerUser` (Audit, Backup, Prune) writes snapshots and prunes the groups the token owns after each backup, which `proxmox-backup-client prune` refuses without `Datastore.Prune`; `DatastoreReader` restores snapshots another owner wrote (the second copy's). |
+| `pve` | The PVE `pbs-homelab` and second-copy storage entries | `DatastoreBackup`, `DatastoreReader` on each datastore | `vzdump` backs up its own groups (the storage entry sets no retention, so PVE never prunes; PBS's prune job does); restore and storage listing read every group, including the second copy's. |
 | `reader` | Lab Status and a PDM remote for PBS | `DatastoreAudit` on each datastore | Listing datastores and snapshots is all they do; no role on `/access` or `/system`. |
 
 No token but `deploy` holds a role on `/`, `/access` or `/system`. A PBS that still has the
