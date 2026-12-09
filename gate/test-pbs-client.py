@@ -275,6 +275,26 @@ def check_roles_verify_before_stop():
     assert swap in checked, "the check must reach the restore swap's extract and stop"
 
 
+def check_backup_service_restart():
+    """Compose backups preserve stopped services; native restart keeps its existing filter."""
+    tasks = yaml.safe_load((repo / "ansible/tasks/backup/pbs-client-backup.yml").read_text())
+    probe = next(t for t in tasks if t["name"].endswith("Read which Compose services are running"))
+    block = next(t for t in tasks if "always" in t)
+    assert tasks.index(probe) < tasks.index(block)
+    assert "failed_when" not in probe and not probe.get("ignore_errors", False)
+    assert probe["changed_when"] is False
+    assert "'--status', 'running'" in probe["ansible.builtin.command"]["argv"]
+    restart = block["always"][0]
+    module = restart["community.docker.docker_compose_v2"]
+    assert module["services"] == "{{ _pbs_backup_compose_state.stdout_lines | default([]) | intersect(_pbs_backup_services) }}"
+    assert module["dependencies"] is False
+    assert "_pbs_backup_compose_state.stdout_lines | default([]) | intersect(_pbs_backup_services) | length > 0" in restart["when"]
+    native = block["always"][1]
+    assert native["ansible.builtin.systemd_service"] == {"name": "{{ item.item }}", "state": "started"}
+    assert native["loop"] == "{{ _pbs_backup_service_state.results | default([]) }}"
+    assert native["when"] == "item.rc | default(1) == 0"
+
+
 def expect(result, ok, label):
     if (result.returncode == 0) != ok:
         sys.stderr.write(result.stdout + result.stderr)
@@ -283,6 +303,7 @@ def expect(result, ok, label):
 
 def main():
     check_roles_verify_before_stop()
+    check_backup_service_restart()
     assert pins["suites"]["bookworm"]["version"] and pins["suites"]["trixie"]["version"]
     assert pins["tmpfs_size"]
     # The shared code refuses paths under /tmp, where its own tmpfs goes.
