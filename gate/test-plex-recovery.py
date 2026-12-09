@@ -67,7 +67,7 @@ def main():
                     "homelabinfra_infra": {"backups": {
                         "host": f"http://127.0.0.1:{server.server_port}",
                         "datastore": "fixture", "api_token_id": "fixture",
-                        "api_token_secret": "fixture"}},
+                        "api_token_secret": "fixture", "fingerprint": "fixture"}},
                     "restore_overwrite": False, "restore_snapshot": "host/plex/fixture",
                     "_plex_preferences_after": {"content": base64.b64encode(
                         b'<Preferences PlexOnlineToken="fixture-server-token"/>').decode()},

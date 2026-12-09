@@ -1,0 +1,55 @@
+---
+# Remove the shared PBS token every consumer used before each got its own: its ACL entries
+# (Admin on `/`) and then the token. Included only after refresh-pbs-client-settings.yml
+# replaced every stored copy of it; that task fails the play naming any guest or namespace it
+# missed, so this file never runs while an old copy is still in use, and the old Admin grant
+# stays. Nothing runs when the token is already gone.
+#
+# Inputs: pbs_api_host, pbs_admin_token_id, pbs_admin_token_secret, pbs_legacy_token_id,
+# pbs_legacy_manager_argv and pbs_legacy_manager_host (roles/pbs/tasks/legacy-manager.yml).
+
+- name: PBS legacy token | List the ACL
+  ansible.builtin.uri:
+    url: "{{ pbs_api_host }}/api2/json/access/acl"
+    headers:
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
+    validate_certs: false
+  register: _pbs_legacy_acl
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: PBS legacy token | Remove its ACL entries
+  ansible.builtin.uri:
+    url: "{{ pbs_api_host }}/api2/json/access/acl"
+    method: PUT
+    headers:
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
+    body_format: form-urlencoded
+    body:
+      path: "{{ item.path }}"
+      role: "{{ item.roleid }}"
+      auth-id: "{{ pbs_legacy_token_id }}"
+      delete: 1
+    validate_certs: false
+  loop: "{{ _pbs_legacy_acl.json.data | selectattr('ugid', 'equalto', pbs_legacy_token_id) | list }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.roleid }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+# PBS refuses this call over the API (403: a token cannot delete another token of its own
+# user), so the CLI does it.
+- name: PBS legacy token | List the tokens
+  delegate_to: "{{ pbs_legacy_manager_host | default(omit) }}"
+  become: "{{ true if pbs_legacy_manager_host is defined else omit }}"
+  ansible.builtin.command:
+    argv: "{{ pbs_legacy_manager_argv + ['user', 'list-tokens', pbs_legacy_token_id.split('!')[0], '--output-format', 'json'] }}"
+  register: _pbs_legacy_tokens
+  changed_when: false
+
+- name: PBS legacy token | Delete the token
+  delegate_to: "{{ pbs_legacy_manager_host | default(omit) }}"
+  become: "{{ true if pbs_legacy_manager_host is defined else omit }}"
+  ansible.builtin.command:
+    argv: "{{ pbs_legacy_manager_argv + ['user', 'delete-token', pbs_legacy_token_id.split('!')[0], pbs_legacy_token_id.split('!')[1]] }}"
+  when: pbs_legacy_token_id in (_pbs_legacy_tokens.stdout | from_json | map(attribute='tokenid') | list)
+  changed_when: true

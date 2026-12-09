@@ -18,7 +18,7 @@
   ansible.builtin.uri:
     url: "https://localhost:{{ app_config.app.port }}/api2/json/nodes/localhost/certificates/info"
     headers:
-      Authorization: "PBSAPIToken={{ homelabinfra_infra.backups.api_token_id }}:{{ homelabinfra_infra.backups.api_token_secret }}"
+      Authorization: "{{ pbs_deploy_token_header }}"
     validate_certs: false
   register: _pbs_restore_certs_before
   changed_when: false
@@ -35,7 +35,7 @@
     cmd: >-
       {{ role_path }}/files/preserve-auth.py {{ (pbs_project_dir ~ '/etc') | quote }}
       {{ (recovery_swap_stage ~ '/config') | quote }}
-      {{ homelabinfra_infra.backups.api_token_id | quote }}
+      {{ pbs_managed_token_ids | quote }}
     executable: python3
   changed_when: true
   no_log: "{{ homelabinfra_no_log | default(true) }}"

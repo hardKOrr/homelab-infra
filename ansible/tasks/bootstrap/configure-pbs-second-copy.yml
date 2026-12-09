@@ -331,7 +331,7 @@
          and not (_pbs_second_copy_endpoint_changed | bool)
          and (
            (pbs_token_rotated | default(false) | bool)
-           or (_pbs_second_copy_existing_storage | first).username | default('') != pbs_api_token_id
+           or (_pbs_second_copy_existing_storage | first).username | default('') != pbs_pve_token_id
            or (_pbs_second_copy_existing_storage | first).fingerprint | default('') != _pbs_second_copy_fingerprint
            or 'backup' not in ((_pbs_second_copy_existing_storage | first).content | default('')).split(',')
            or ((_pbs_second_copy_existing_storage | first)['encryption-key'] | default(''))
@@ -393,8 +393,8 @@
           'type': 'pbs',
           'server': _pbs_second_copy_server,
           'datastore': _pbs_second_copy_datastore,
-          'username': pbs_api_token_id,
-          'password': pbs_api_token_secret,
+          'username': pbs_pve_token_id,
+          'password': pbs_pve_token_secret,
           'fingerprint': _pbs_second_copy_fingerprint,
           'content': 'backup'}
          | combine({'encryption-key': _pbs_second_copy_key} if _pbs_second_copy_key | length > 0 else {}) }}
@@ -411,8 +411,8 @@
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
     body: >-
-      {{ {'username': pbs_api_token_id,
-          'password': pbs_api_token_secret,
+      {{ {'username': pbs_pve_token_id,
+          'password': pbs_pve_token_secret,
           'fingerprint': _pbs_second_copy_fingerprint,
           'content': 'backup',
           'disable': 0}

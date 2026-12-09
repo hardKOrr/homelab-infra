@@ -17,7 +17,7 @@ SECRET = re.compile(
     re.I,
 )
 TOKEN = re.compile(r"(^|_)token($|_)", re.I)
-SAFE = {"api_token_id", "token_id", "tokenid", "client_id", "notification_id"}
+SAFE = {"api_token_id", "pve_token_id", "reader_token_id", "admin_token_id", "token_id", "tokenid", "client_id", "notification_id"}
 
 
 def secret_key(key: object) -> bool:

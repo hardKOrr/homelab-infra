@@ -5,17 +5,25 @@
 - name: Export the PBS endpoint to the playbook
   ansible.builtin.set_fact:
     pbs_url: "{{ pbs_endpoint }}"
-    pbs_token_id: "{{ _pbs_token_id }}"
-    pbs_token_secret: "{{ _pbs_token_secret }}"
-    pbs_token_rotated: "{{ not (_pbs_token_usable | bool) }}"
+    # The client token: Backup App, the Kubernetes recovery Jobs and the registry.
+    pbs_token_id: "{{ _pbs_token_state.backup.id }}"
+    pbs_token_secret: "{{ _pbs_token_state.backup.secret }}"
+    pbs_pve_token_id: "{{ _pbs_token_state.pve.id }}"
+    pbs_pve_token_secret: "{{ _pbs_token_state.pve.secret }}"
+    pbs_reader_token_id: "{{ _pbs_token_state.reader.id }}"
+    # Deploy PBS's own management token: no other consumer receives it.
+    pbs_admin_token_id: "{{ _pbs_token_state.admin.id }}"
+    pbs_admin_token_secret: "{{ _pbs_token_state.admin.secret }}"
+    pbs_legacy_token_id: "{{ pbs_auth_id }}!{{ pbs_legacy_token_name }}"
+    # Any token created this run: its stored copies need rewriting.
+    pbs_token_rotated: "{{ _pbs_tokens_created | length > 0 }}"
     pbs_encryption_key: "{{ _pbs_encryption_key | default('') | string }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Report a rotated API token
+- name: Report the API tokens created
   ansible.builtin.debug:
     msg: >-
-      A new PBS API token was issued for {{ _pbs_token_id }} because no working
-      secret was recorded. It is written to config/.generated/facts.yml under
-      backups.api_token_secret; any external tool using the previous secret needs
-      updating.
-  when: not (_pbs_token_usable | bool)
+      PBS API token(s) {{ _pbs_tokens_created | join(', ') }} were created for {{ pbs_auth_id }}
+      because no working secret was recorded. Their secrets are in the Vaultwarden item
+      homelab-infra/backups; any external tool using a previous secret needs updating.
+  when: _pbs_tokens_created | length > 0

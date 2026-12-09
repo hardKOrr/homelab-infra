@@ -185,7 +185,7 @@ def check_pve_storage_entry():
                 "gather_facts": False,
                 "vars": {"body_expr": task["ansible.builtin.uri"]["body"], "pbs_encryption_key": key,
                          "_pbs_pve_server": "pbs.example.invalid", "_pbs_datastore": "store",
-                         "pbs_api_token_id": "root@pam!ansible", "pbs_api_token_secret": "token",
+                         "pbs_pve_token_id": "root@pam!pve", "pbs_pve_token_secret": "token",
                          "_pbs_pve_fingerprint": "00:11"},
                 "tasks": [{"ansible.builtin.copy": {"dest": str(root / "body.json"),
                                                     "content": "{{ body_expr | to_json }}"}}],
@@ -540,7 +540,7 @@ def check_target_from_app_guest():
                     {"hosts": "guest", "gather_facts": False, "vars": {
                         "homelabinfra_infra": {"backups": {
                             "host": f"http://127.0.0.1:{server.server_port}", "datastore": "store",
-                            "api_token_id": "root@pam!t", "api_token_secret": "s3cret",
+                            "api_token_id": "root@pam!t", "api_token_secret": "s3cret", "fingerprint": "aa:bb",
                             "encryption_key": KEY}}},
                      "tasks": [
                          {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/backup/resolve-pbs-target.yml")},

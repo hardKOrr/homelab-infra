@@ -21,8 +21,12 @@
 #
 # Inputs:
 #   pbs_api_host          — PBS base URL, e.g. https://192.168.1.30:8007
-#   pbs_api_token_id      — PBS API token, e.g. root@pam!ansible
-#   pbs_api_token_secret  — token secret (from Vaultwarden; created by slice 406)
+#   pbs_admin_token_id, pbs_admin_token_secret — Deploy PBS's management token (Admin on `/`);
+#                           every PBS API call here uses it and nothing else receives it
+#   pbs_pve_token_id, pbs_pve_token_secret — the PVE storage entries' token
+#   pbs_api_token_id      — the client token's id, recorded in the registry for Backup App and
+#                           the recovery Jobs (the secret stays in Vaultwarden)
+#   pbs_reader_token_id   — the read-only token's id, recorded in the registry
 #   pbs_instance          — optional Proxmox hostname of the PBS VM, default 'pbs'
 #   pbs_datastore_name    — optional, default 'homelab'
 #   pbs_datastore_mode    — create (default) or reuse: require the recovered
@@ -39,8 +43,12 @@
   ansible.builtin.assert:
     that:
       - pbs_api_host is defined
+      - pbs_admin_token_id is defined
+      - pbs_admin_token_secret is defined
+      - pbs_pve_token_id is defined
+      - pbs_pve_token_secret is defined
       - pbs_api_token_id is defined
-      - pbs_api_token_secret is defined
+      - pbs_reader_token_id is defined
       - homelabinfra_config.infrastructure.backups.datastore_path is defined
       - homelabinfra_config.proxmox.api_host is defined
       - homelabinfra_config.proxmox.api_user is defined
@@ -48,15 +56,15 @@
       - homelabinfra_config.proxmox.api_token_secret is defined
       - pbs_datastore_mode | default('create') in ['create', 'reuse']
     fail_msg: >-
-      configure-pbs.yml requires pbs_api_host, pbs_api_token_id,
-      pbs_api_token_secret, infrastructure.backups.datastore_path and the
+      configure-pbs.yml requires pbs_api_host, the pbs_admin_token_*, pbs_pve_token_*,
+      pbs_api_token_id and pbs_reader_token_id inputs, infrastructure.backups.datastore_path and the
       proxmox.* connection keys; pbs_datastore_mode must be create or reuse.
 
 - name: PBS | Set connection facts
   ansible.builtin.set_fact:
     _pbs_url: "{{ pbs_api_host }}/api2/json"
     _pbs_headers:
-      Authorization: "PBSAPIToken={{ pbs_api_token_id }}:{{ pbs_api_token_secret }}"
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
     _pve_url: >-
       https://{{ homelabinfra_config.proxmox.api_host }}:{{
         homelabinfra_config.proxmox.api_port | default(8006) }}/api2/json
@@ -465,7 +473,7 @@
          and not (_pbs_storage_endpoint_changed | bool)
          and (
            (pbs_token_rotated | default(false) | bool)
-           or ((_pbs_existing_storage | first).username | default('') != pbs_api_token_id)
+           or ((_pbs_existing_storage | first).username | default('') != pbs_pve_token_id)
            or ((_pbs_existing_storage | first).fingerprint | default('') != _pbs_pve_fingerprint)
            or ('backup' not in ((_pbs_existing_storage | first).content | default('')).split(','))
            or ((_pbs_existing_storage | first)['encryption-key'] | default('')) != _pbs_pve_key_fingerprint
@@ -492,8 +500,8 @@
           'type': 'pbs',
           'server': _pbs_pve_server,
           'datastore': _pbs_datastore,
-          'username': pbs_api_token_id,
-          'password': pbs_api_token_secret,
+          'username': pbs_pve_token_id,
+          'password': pbs_pve_token_secret,
           'fingerprint': _pbs_pve_fingerprint,
           'content': 'backup'}
          | combine({'encryption-key': pbs_encryption_key}
@@ -511,8 +519,8 @@
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
     body: >-
-      {{ {'username': pbs_api_token_id,
-          'password': pbs_api_token_secret,
+      {{ {'username': pbs_pve_token_id,
+          'password': pbs_pve_token_secret,
           'fingerprint': _pbs_pve_fingerprint,
           'content': 'backup',
           'disable': 0}
@@ -683,3 +691,8 @@
       datastore: "{{ _pbs_datastore }}"
       datastore_path: "{{ homelabinfra_config.infrastructure.backups.datastore_path }}"
       api_token_id: "{{ pbs_api_token_id }}"
+      pve_token_id: "{{ pbs_pve_token_id }}"
+      reader_token_id: "{{ pbs_reader_token_id }}"
+      admin_token_id: "{{ pbs_admin_token_id }}"
+      # Clients pin this; reading it needs Sys.Audit, which no client token holds.
+      fingerprint: "{{ _pbs_pve_fingerprint }}"

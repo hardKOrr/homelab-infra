@@ -14,6 +14,35 @@ recreation, vault write, ACL, proof), `tasks/encryption-key.yml` (the backup key
 mounts one declared disk through `tasks/datastore-disk/`: `device.yml`, `stage.yml`,
 `copy.yml` and `mount.yml`.
 
+## API tokens
+
+Each consumer of PBS's API holds its own token, owned by `root@pam`, with only the roles it
+uses. `tasks/token.yml` (one token per `pbs_token_specs` entry in `defaults/main.yml`) reuses
+a token while its recorded secret authenticates, creates it otherwise, gives it exactly its
+ACL, and proves it by reading its effective permissions. A token that fails its proof is
+revoked when this run created it. Every secret is stored in `homelab-infra/backups`, in the
+field [`vars/contract/secrets.md`](../../vars/contract/secrets.md) names. Datastore paths are
+`/datastore/<name>` for the primary and, where `second_copy` is enabled, the second copy.
+
+| Token | Consumers | Roles on | Why |
+| --- | --- | --- | --- |
+| `deploy` | Deploy PBS's own management API calls; the restore hooks. Nothing else receives it. | `Admin` on `/` | Datastores, sync jobs, notification routing, certificate reads and ACLs need `Datastore.Modify`, `Sys.Audit` and `Permissions.Modify` outside any datastore. |
+| `backup` (the registry's `api_token_id`) | Backup App and Restore App clients, each app guest's scheduled backup, the Kubernetes `<instance>-backup` Secrets and recovery Jobs | `DatastorePowerUser`, `DatastoreReader` on each datastore | `DatastorePowerUser` (Audit, Backup, Prune) writes snapshots and prunes the groups the token owns after each backup, which `proxmox-backup-client prune` refuses without `Datastore.Prune`; `DatastoreReader` restores snapshots another owner wrote (the second copy's). |
+| `pve` | The PVE `pbs-homelab` and second-copy storage entries | `DatastoreBackup`, `DatastoreReader` on each datastore | `vzdump` backs up its own groups (the storage entry sets no retention, so PVE never prunes; PBS's prune job does); restore and storage listing read every group, including the second copy's. |
+| `reader` | Lab Status and a PDM remote for PBS | `DatastoreAudit` on each datastore | Listing datastores and snapshots is all they do; no role on `/access` or `/system`. |
+
+No token but `deploy` holds a role on `/`, `/access` or `/system`. A PBS that still has the
+single `ansible` token with `Admin` on `/` is migrated by Deploy PBS: it creates the tokens,
+hands the backup groups the old token owns to the token that continues them
+(`tasks/bootstrap/migrate-pbs-group-owners.yml`), rewrites every stored copy through
+`tasks/backup/refresh-pbs-client-settings.yml` (which now also points each Kubernetes backup
+CronJob at the client token), and only then removes the old token's `Admin` grant and the
+token (`tasks/bootstrap/retire-legacy-pbs-token.yml`). If the refresh misses a guest or
+namespace, it fails naming each one and the old grant stays; run Deploy PBS again after
+repairing them. The client token cannot read the certificate, so the registry records its
+fingerprint (`backups.fingerprint`). The proof is
+[`gate/proofs/pbs-token-scopes/`](../../../gate/proofs/pbs-token-scopes/test-pbs-token-scopes.py).
+
 ## Native install
 
 The native guest clones its own Debian 13 (trixie) cloud template, `debian-13-pbs-cloud`
@@ -234,7 +263,7 @@ A guest on PBS 3.x is not upgraded or checked. Replace it with a fresh native gu
 `datastore_mode: reuse`; PBS 4.2 registers the datastore the 3.x guest wrote and lists its
 snapshots.
 
-When a fresh PBS creates a new API token, Deploy updates the existing PVE PBS storage
+When Deploy creates a new PVE API token, it updates the existing PVE PBS storage
 entry with the fingerprint and token, then waits for the storage to become active. The PVE
 PBS storage plugin fixes the server and datastore fields after creation. If a rebuilt PBS
 guest has a new server address, Deploy checks that no `vzdump` task is running, then

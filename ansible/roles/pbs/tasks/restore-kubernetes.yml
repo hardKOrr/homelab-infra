@@ -19,7 +19,7 @@
       before_replace: |
         test -f /volumes/config/.restore-stage/user.cfg
         apt-get install -y -qq --no-install-recommends python3 >/dev/null
-        python3 - /volumes/config /volumes/config/.restore-stage {{ homelabinfra_infra.backups.api_token_id | quote }} <<'PBS_PRESERVE_AUTH'
+        python3 - /volumes/config /volumes/config/.restore-stage {{ pbs_managed_token_ids | quote }} <<'PBS_PRESERVE_AUTH'
         {{ lookup('ansible.builtin.file', role_path ~ '/files/preserve-auth.py') }}
         PBS_PRESERVE_AUTH
       stop:

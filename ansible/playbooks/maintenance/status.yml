@@ -249,6 +249,7 @@
           when: kuma_session_ready | bool
 
     # ── PBS ────────────────────────────────────────────────────────────────────
+    # The read-only token (Datastore.Audit): Lab Status holds nothing that can write.
     - name: Query PBS snapshots
       ansible.builtin.uri:
         url: >-
@@ -257,8 +258,8 @@
         method: GET
         headers:
           Authorization: >-
-            PBSAPIToken={{ homelabinfra_infra.backups.api_token_id | default('') }}:{{
-               homelabinfra_infra.backups.api_token_secret | default('') }}
+            PBSAPIToken={{ homelabinfra_infra.backups.reader_token_id | default('') }}:{{
+               homelabinfra_infra.backups.reader_token_secret | default('') }}
         validate_certs: false
         status_code: [200, 401, 403, 404]
         timeout: 10
@@ -269,7 +270,7 @@
       when:
         - homelabinfra_infra.backups is defined
         - homelabinfra_infra.backups.host | default('') | length > 0
-        - homelabinfra_infra.backups.api_token_id | default('') | length > 0
+        - homelabinfra_infra.backups.reader_token_id | default('') | length > 0
 
     - name: Reduce PBS snapshots to the newest per backup id
       ansible.builtin.set_fact:

@@ -104,10 +104,10 @@ pbs_defaults:
     port: 8007                  # PBS web UI and REST API (HTTPS, self-signed by default)
     datastore_name: homelab
     datastore_mode: create     # reuse requires a recovered registration; never initialises
-    api_token_name: ansible     # token id becomes root@pam!ansible
+    api_token_name: ansible     # the shared token an older Deploy made (root@pam!ansible); retired by Deploy
     # Docker method only: PBS has no upstream image, so this is the community build
     # (https://github.com/ayufan/pve-backup-server-dockerfiles). Its admin@pbs password is
-    # replaced at Deploy; the token stays root@pam!ansible on both methods.
+    # replaced at Deploy; the tokens belong to root@pam on both methods.
     image: ayufan/proxmox-backup-server:v4.2.0-1
     # Kubernetes method: PVC sizes in GiB. The datastore volume holds the backups and is
     # retained when the namespace is removed. The listener is a LoadBalancer Service on
