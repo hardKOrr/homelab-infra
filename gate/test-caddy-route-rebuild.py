@@ -253,7 +253,42 @@ def main():
               hostnames.get("route_homepage"), "home.alpha.example.test")
         check("estate without SSO stays a plain reverse proxy",
               (homepage_route.get("handle") or [{}])[0].get("handler"), "reverse_proxy")
-        radarr_handler = (radarr_route.get("handle") or [{}])[0]
+        expected_headers = [
+            "X-Authentik-" + suffix for suffix in (
+                "Username", "Groups", "Email", "Name", "Uid", "Jwt", "Meta-Jwks",
+                "Meta-Outpost", "Meta-Provider", "Meta-App", "Meta-Version",
+            )
+        ]
+        check("forward-auth first handler deletes all identity headers",
+              radarr_route["handle"][0],
+              {"handler": "headers", "request": {"delete": expected_headers}})
+        for plain_route in (homepage_route, authentik_route):
+            check("plain route has only its app proxy", len(plain_route["handle"]), 1)
+            check("plain route has no header deletion",
+                  plain_route["handle"][0].get("request", {}).get("delete"), None)
+        radarr_handler = radarr_route["handle"][1]
+        auth_routes = radarr_handler["routes"]
+        check("outpost path retains its direct proxy", auth_routes[0], {
+            "match": [{"path": ["/outpost.goauthentik.io/*"]}],
+            "handle": [{"handler": "reverse_proxy",
+                        "upstreams": [{"dial": "auth.example.test"}],
+                        "transport": {"protocol": "http",
+                                      "tls": {"insecure_skip_verify": True}}}],
+        })
+        auth_handler, app_handler = auth_routes[1]["handle"]
+        check("forward auth runs before the app proxy",
+              auth_handler["rewrite"]["uri"], "/outpost.goauthentik.io/auth/caddy")
+        check("app handler is a proxy", app_handler["handler"], "reverse_proxy")
+        check("2xx responses still copy only non-empty outpost headers",
+              auth_handler["handle_response"], [{
+                  "match": {"status_code": [2]},
+                  "routes": [{
+                      "match": [{"not": [{"vars": {
+                          "{http.reverse_proxy.header." + header + "}": [""]}}]}],
+                      "handle": [{"handler": "headers", "request": {"set": {
+                          header: ["{http.reverse_proxy.header." + header + "}"]}}}],
+                  } for header in expected_headers],
+              }])
         check("default-estate forward-auth route has an auth subroute",
               radarr_handler.get("handler"), "subroute")
         authentik_dial = ""

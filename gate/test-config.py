@@ -873,6 +873,28 @@ def fixture_layers_and_provider_gates():
             True,
         )
 
+    npm_tasks = yaml.safe_load(
+        (repo / "ansible/tasks/wiring/nginx.yml").read_text(encoding="utf-8")
+    )
+    npm_vars = npm_tasks[0]["vars"]
+    snippet = render(npm_vars["_npm_forward_auth_config"],
+                     _npm_outpost="https://auth.example.test",
+                     wiring_upstream_host="192.0.2.25", wiring_upstream_port=8080)
+    app_location = snippet.split("location / {", 1)[1].split("}", 1)[0]
+    directives = [line.strip().split() for line in app_location.splitlines()]
+    for suffix in ("username", "groups", "email", "name", "uid", "jwt", "meta-jwks",
+                   "meta-outpost", "meta-provider", "meta-app", "meta-version"):
+        expected = ("$authentik_" + suffix if suffix in
+                    ("username", "groups", "email", "name", "uid") else '""')
+        check("NPM replaces client X-Authentik-" + suffix,
+              [parts[2] for parts in directives if len(parts) == 3
+               and parts[0] == "proxy_set_header"
+               and parts[1].lower() == "x-authentik-" + suffix], [expected + ";"])
+        if expected != '""':
+            check("NPM identity value comes from the outpost: " + suffix,
+                  ["auth_request_set", expected,
+                   "$upstream_http_x_authentik_" + suffix + ";"] in directives, True)
+
     def find_task(block_tasks, name):
         for task in block_tasks:
             if task.get("name") == name:

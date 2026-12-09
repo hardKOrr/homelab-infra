@@ -136,7 +136,9 @@
          } | combine(_caddy_outpost_transport) }}
 
     _caddy_handle: >-
-      {{ [{'handler': 'subroute',
+      {{ [{'handler': 'headers',
+           'request': {'delete': _caddy_authentik_headers}},
+          {'handler': 'subroute',
            'routes': [
              {'match': [{'path': ['/outpost.goauthentik.io/*']}],
               'handle': [{'handler': 'reverse_proxy',
