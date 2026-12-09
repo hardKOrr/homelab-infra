@@ -4,7 +4,8 @@
 #
 # `mode` defaults to `check`, which changes no device: applying must be somebody's choice.
 # The behavior, the management-path guard and the switch's own rollback are in
-# ansible/roles/network-mikrotik/README.md, network-omada/README.md and network-slzb/README.md.
+# ansible/roles/network-mikrotik/README.md, network-omada/README.md, network-ruckus/README.md
+# and network-slzb/README.md.
 
 - id: c0cdc311-9f1d-5bb4-aebb-07dc0d8418c3
   uuid: c0cdc311-9f1d-5bb4-aebb-07dc0d8418c3

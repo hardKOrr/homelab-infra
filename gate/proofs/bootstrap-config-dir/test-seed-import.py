@@ -30,6 +30,8 @@ SECRETS = {
     "fw_key": "fixture-seed-fw-key-Lm2",
     "fw_secret": "fixture-seed-fw-secret-Nb8",
     "stored": "fixture-stored-other-Vc5",
+    "ap_login": "fixture-seed-ap-login-Hd4",
+    "ssid": "fixture-seed-ssid-pass-Rt6",
 }
 failures = []
 
@@ -201,6 +203,17 @@ def main():
           "network-devices.core-switch (" not in result.text, result)
     check("the seed file is deleted after every readback", not seed_path.exists())
     no_secret_printed("new and matching items", result)
+
+    # An access point's login and SSID passphrases (ssid/<SSID name>) are imported as fields.
+    ap_seed = {"network-devices": {"ap": {"username": "admin", "password": SECRETS["ap_login"],
+                                          "ssid/Home Wi-Fi": SECRETS["ssid"]}}}
+    result, state_ap, _ = run("ap", [], ap_seed)
+    check("access point: the import succeeds", result.returncode == 0, result)
+    check("access point: its login and passphrase fields are stored",
+          fields_of(state_ap, "homelab-infra/network-devices/ap") == {
+              "username": "admin", "password": SECRETS["ap_login"],
+              "ssid/Home Wi-Fi": SECRETS["ssid"]}, result)
+    no_secret_printed("access point", result)
 
     # A rerun on a vault that now holds every seed value writes nothing.
     result, state2, _ = run("rerun", state["items"], seed())

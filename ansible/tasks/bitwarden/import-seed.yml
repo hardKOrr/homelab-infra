@@ -7,7 +7,8 @@
 # keyed by the same service names, so each entry lands in the item that contract reads:
 #
 #   network-devices.<name>   homelab-infra/network-devices/<name>
-#                            username, ssh_private_key, ssh_public_key, backup_password
+#                            username, ssh_private_key, ssh_public_key, backup_password;
+#                            an access point's password and ssid/<SSID name> passphrases
 #   firewall-admin           homelab-infra/firewall-admin   api_key, api_secret
 #   firewall                 homelab-infra/firewall         api_key, api_secret
 #   dns                      homelab-infra/dns              api_key, api_secret
@@ -108,8 +109,8 @@
           {%- set _ = out.append(key ~ '.' ~ name ~ ' is not a non-empty mapping') -%}
           {%- else -%}
           {%- for field, secret in fields.items() -%}
-          {%- if field not in groups[key] -%}
-          {%- set _ = out.append(key ~ '.' ~ name ~ '.' ~ field ~ ' is not a field of ' ~ key ~ ' (' ~ groups[key] | join(', ') ~ ')') -%}
+          {%- if field not in groups[key] and not (key == 'network-devices' and field is match('^ssid/.{1,32}$')) -%}
+          {%- set _ = out.append(key ~ '.' ~ name ~ '.' ~ field ~ ' is not a field of ' ~ key ~ ' (' ~ (groups[key] + (['ssid/<SSID name>'] if key == 'network-devices' else [])) | join(', ') ~ ')') -%}
           {%- elif secret is not string or secret | length == 0 -%}
           {%- set _ = out.append(key ~ '.' ~ name ~ '.' ~ field ~ ' is not a non-empty string') -%}
           {%- endif -%}
