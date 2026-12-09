@@ -53,6 +53,7 @@
     guest_existing_id: "{{ homelabinfra_config.proxmox.vm.vmid }}"
     guest_existing_type: qemu
     guest_existing_config_key: vm
+    guest_existing_name: "{{ homelabinfra_config.proxmox.vm.name }}"
   when: _vmc_existing_guest | length > 0
 
 - name: VM clone | Record the reconciled existing resource
