@@ -13,6 +13,7 @@
     guest_existing_id: "{{ homelabinfra_config.proxmox.vm.vmid | default('') }}"
     guest_existing_type: qemu
     guest_existing_config_key: vm
+    guest_existing_name: "{{ homelabinfra_config.proxmox.vm.name }}"
 
 - name: Resolve the declared placement for this VM
   ansible.builtin.include_tasks: resolve-guest-placement.yml

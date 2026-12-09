@@ -34,6 +34,20 @@
       VMID {{ guest_existing_id }} already belongs to another Proxmox guest type or has
       ambiguous cluster state. Refusing to create or update it.
 
+# Cluster tags are semicolon-delimited; a substring is not proof of ownership.
+- name: Existing guest | Require ownership and the requested identity
+  ansible.builtin.assert:
+    that:
+      - "'_+lab' in (_existing_guest_resources[0].tags | default('', true)).split(';')"
+      - _existing_guest_resources[0].name | default('') == guest_existing_name
+    fail_msg: >-
+      Refusing VMID {{ guest_existing_id }}: existing guest
+      {{ _existing_guest_resources[0].name | default('<unnamed>') }} on node
+      {{ _existing_guest_resources[0].node | default('<unknown>') }} is not owned by
+      this deploy. Requires the exact _+lab tag and requested name
+      {{ guest_existing_name }}. No migration or guest changes were made.
+  when: _existing_guest_resources | length > 0
+
 - name: Existing guest | Record its current node
   ansible.builtin.set_fact:
     _existing_guest_current_node: "{{ (_existing_guest_resources | first | default({})).node | default('') }}"

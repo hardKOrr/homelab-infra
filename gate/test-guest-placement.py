@@ -542,7 +542,7 @@ def verify_existing_guest_node_helper():
         stub.write_text(
             f"#!{ANSIBLE.parent / 'python'}\n"
             "import json\n"
-            "print(json.dumps([{'vmid': 204, 'type': 'qemu', 'node': 'compute-3'}]))\n"
+            "print(json.dumps([{'vmid': 204, 'type': 'qemu', 'node': 'compute-3', 'name': 'owned', 'tags': '_+lab'}]))\n"
         )
         stub.chmod(0o755)
         playbook = root / "existing-node.yml"
@@ -556,6 +556,7 @@ def verify_existing_guest_node_helper():
                 }},
                 "guest_existing_id": 204,
                 "guest_existing_type": "qemu",
+                "guest_existing_name": "owned",
                 "guest_existing_config_key": "vm",
                 "guest_existing_reconcile_pin": False,
                 "_config_proxmox": {"proxmox": {"vm": {"node": "new-pin"}}},
@@ -580,6 +581,100 @@ def verify_existing_guest_node_helper():
         )
         output = result.stdout + result.stderr
         assert result.returncode == 0, f"existing guest node was not preserved\n{output}"
+
+
+def verify_creation_ownership():
+    """#1145: execute each caller through its guard, with external effects as sentinels."""
+    base = REPO / "ansible/tasks/proxmox"
+    for entry, key, kind, field in (
+        ("vm-clone.yml", "vm", "qemu", "name"),
+        ("vm-create.yml", "vm", "qemu", "name"),
+        ("lxc-create.yml", "lxc", "lxc", "hostname"),
+    ):
+        tasks = task_parts.inline(base / entry)
+        guard_index = next(i for i, t in enumerate(tasks)
+                           if str(t.get("ansible.builtin.include_tasks", "")).endswith(
+                               "preserve-existing-guest-node.yml"))
+        # Check the real caller's ordering, including its imported start/update tasks.
+        for i, task in enumerate(tasks):
+            if any(k.startswith("community.proxmox.") for k in task):
+                assert i > guard_index, (entry, task)
+            if "Resolve the declared placement" in task.get("name", ""):
+                assert i > guard_index, (entry, task)
+        guard = tasks[guard_index]
+        assert guard["vars"]["guest_existing_name"] == (
+            "{{ homelabinfra_config.proxmox." + key + "." + field + " }}")
+        for case, tags, name in (
+            ("untagged", "", "foreign"),
+            ("missing-tags", None, "requested"),
+            ("substring", "prefix_+lab;_+lab-suffix", "requested"),
+            ("wrong-name", "_+lab", "other-lab-guest"),
+            ("owned", "other;_+lab;more", "requested"),
+            ("owned-unpinned", "_+lab", "requested"),
+            ("free", "", ""),
+        ):
+            refused = case not in ("owned", "owned-unpinned", "free")
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                resource = {"vmid": 204, "type": kind, "node": "localhost",
+                            "name": name, "status": "running"}
+                if tags is not None:
+                    resource["tags"] = tags
+                stub = root / "pvesh"
+                stub.write_text("#!/bin/sh\ncat " + str(root / "resources.json") + "\n")
+                stub.chmod(0o755)
+                (root / "resources.json").write_text(json.dumps(
+                    [] if case == "free" else [resource]))
+                helper = yaml.safe_load((base / "preserve-existing-guest-node.yml").read_text())
+                # Keep the migration include's inputs/conditions, stub only its API work.
+                migration = next(t for t in helper if t.get("ansible.builtin.include_tasks")
+                                 == "migrate-pinned-guest.yml")
+                migration["ansible.builtin.include_tasks"] = str(root / "migration.yml")
+                (root / "migration.yml").write_text(yaml.safe_dump([
+                    {"ansible.builtin.debug": {"msg": "REACHED_MIGRATION"}},
+                    {"ansible.builtin.set_fact": {"migrate_guest_node":
+                        "{{ migrate_guest_target or migrate_guest_source }}"}},
+                ]))
+                (root / "guard.yml").write_text(yaml.safe_dump(helper))
+                call = dict(guard)
+                call["ansible.builtin.include_tasks"] = str(root / "guard.yml")
+                play_tasks = []
+                # Clone's real lookup/facts establish the condition on its guard include.
+                if entry == "vm-clone.yml":
+                    first = next(i for i, t in enumerate(tasks) if t.get("register")
+                                 == "_vmc_cluster_resources")
+                    play_tasks.extend(tasks[first:guard_index])
+                play_tasks.append(call)
+                play_tasks.extend([
+                    {"ansible.builtin.debug": {"msg": "REACHED_PLACEMENT_CREATE_UPDATE_START"}},
+                    {"ansible.builtin.assert": {"that": [
+                        "(_existing_guest_current_node | default('')) == '"
+                        + ("node-b" if case == "owned" and key == "vm"
+                           else "localhost" if case.startswith("owned") else "") + "'",
+                    ]}},
+                ])
+                play = [{"hosts": "localhost", "gather_facts": False,
+                         "environment": {"PATH": str(root) + os.pathsep + os.environ["PATH"]},
+                         "vars": {"homelabinfra_config": {"proxmox": {
+                             "node": "localhost", key: {"vmid": 204, field: "requested"}}},
+                             "proxmox_placement_node": "node-b" if case == "owned" else ""},
+                         "tasks": play_tasks}]
+                (root / "play.yml").write_text(yaml.safe_dump(play))
+                result = subprocess.run(
+                    [str(ANSIBLE), "-i", "localhost,", "-c", "local", str(root / "play.yml")],
+                    env=os.environ | {"ANSIBLE_STDOUT_CALLBACK": "default", "ANSIBLE_NOCOLOR": "1",
+                                         "ANSIBLE_DISPLAY_OK_HOSTS": "true"},
+                    text=True, capture_output=True, check=False)
+                output = result.stdout + result.stderr
+                assert (result.returncode != 0) == refused, (entry, case, output)
+                if refused:
+                    assert "Refusing VMID 204" in output, output
+                    assert name in output and "localhost" in output and "requested" in output
+                    assert "REACHED_MIGRATION" not in output, output
+                    assert "REACHED_PLACEMENT_CREATE_UPDATE_START" not in output, output
+                else:
+                    assert "REACHED_PLACEMENT_CREATE_UPDATE_START" in output, output
+                    assert ("REACHED_MIGRATION" in output) == (case.startswith("owned") and key == "vm")
 
 
 def node(name, status="online"):
@@ -850,6 +945,7 @@ def main():
     verify_vm_clone_connection_follows_relocated_guest()
     verify_vm_clone_start_skips_running_guest()
     verify_existing_guest_node_helper()
+    verify_creation_ownership()
     run_case(
         "database pinned to storage role",
         "database_vm",
