@@ -1,1 +1,2 @@
 gate/proofs/ruckus-unleashed/test-ruckus-bring-up.py
+gate/proofs/bootstrap-config-dir/test-seed-import.py
