@@ -42,6 +42,10 @@
 #
 # Sets _application_restore_complete when the restored target is running again.
 
+- name: k8s restore | Load the client pins
+  ansible.builtin.include_vars:
+    file: ../../vars/pbs-client.yml
+
 - name: k8s restore | Assert the restore contract
   ansible.builtin.assert:
     that:
