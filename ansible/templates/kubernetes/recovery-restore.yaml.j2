@@ -64,6 +64,21 @@ app.kubernetes.io/component: restore
         > /etc/apt/sources.list.d/pbs-client.list
       apt-get update -qq
       apt-get install -y -qq --no-install-recommends proxmox-backup-client >/dev/null
+      # The lab's PBS client key, from the Secret, in the client's default key path, in the memory-backed cache volume: the
+      # client then encrypts what it writes and decrypts what it reads.
+      export XDG_CONFIG_HOME="${HOME}/.cache/config"
+      if [ -n "${PBS_ENCRYPTION_KEY:-}" ]; then
+        install -d -m 0700 "${XDG_CONFIG_HOME}/proxmox-backup"
+        (umask 077 && printf '%s' "${PBS_ENCRYPTION_KEY}" > "${XDG_CONFIG_HOME}/proxmox-backup/encryption-key.json")
+        unset PBS_ENCRYPTION_KEY
+      fi
+      # An encrypted point cannot be read without the key: stop before anything changes.
+      if [ -n "${SNAPSHOT:-}" ] && [ ! -s "${XDG_CONFIG_HOME}/proxmox-backup/encryption-key.json" ] \
+        && proxmox-backup-client snapshot files "${SNAPSHOT}" --output-format json \
+          | tr -d ' \n' | grep -q '"crypt-mode":"encrypt"'; then
+        echo "${SNAPSHOT} is encrypted and homelab-infra/backups has no encryption_key; nothing was changed" >&2
+        exit 6
+      fi
       volume_state() {
         echo "$(du -sh "$1" 2>/dev/null | cut -f1) in $(find "$1" -type f | wc -l) file(s)"
       }
@@ -76,6 +91,9 @@ app.kubernetes.io/component: restore
     - name: PBS_PASSWORD
       valueFrom:
         secretKeyRef: { name: {{ _kr.secret }}, key: pbs-password }
+    - name: PBS_ENCRYPTION_KEY
+      valueFrom:
+        secretKeyRef: { name: {{ _kr.secret }}, key: pbs-encryption-key, optional: true }
     - name: BACKUP_ID
       value: "{{ _kr.backup_id }}"
     - name: SNAPSHOT

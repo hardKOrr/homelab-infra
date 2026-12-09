@@ -135,6 +135,8 @@
           api_token_id: "{{ _pbs_token_id }}"
           api_token_secret: "{{ _pbs_token_secret }}"
         vault_item_secret_fields: [api_token_secret]
+        # encryption-key.yml owns the item's encryption_key; a rewrite must keep it.
+        vault_item_merge: true
   rescue:
     - name: Revoke a newly created token whose vault write failed
       delegate_to: "{{ pbs_exec_host | default(omit) }}"

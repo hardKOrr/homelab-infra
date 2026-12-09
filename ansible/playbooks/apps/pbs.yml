@@ -740,6 +740,7 @@
         pbs_second_copy: "{{ _pbs_deploy_host.app_config.second_copy | default({}) }}"
         pbs_second_copy_datastore_mode: "{{ _pbs_deploy_host.pbs_second_copy_datastore_mode | default('create') }}"
         pbs_token_rotated: "{{ _pbs_deploy_host.pbs_token_rotated | default(false) }}"
+        pbs_encryption_key: "{{ _pbs_deploy_host.pbs_encryption_key | default('') | string }}"
 
     # Backup CronJobs read the PBS certificate fingerprint from a namespace-local
     # ConfigMap. Refresh every marked namespace now that configure-pbs.yml has read the
@@ -751,6 +752,19 @@
       when: >-
         ((homelabinfra_infra | default({})).kubernetes | default({})).nodes
         | default([]) | length > 0
+
+    # Scheduled app backups read stored client settings (a guest's settings file, a
+    # Kubernetes <instance>-backup Secret), not the registry. Rewrite them from the lab's
+    # current PBS target, token and encryption key, so turning encryption on reaches every
+    # scheduled backup without redeploying each app.
+    - name: PBS | Refresh the stored PBS client settings of app backups
+      ansible.builtin.include_tasks: ../../tasks/backup/refresh-pbs-client-settings.yml
+      vars:
+        pbs_api_host: "{{ _pbs_deploy_host.pbs_url }}"
+        pbs_api_token_id: "{{ _pbs_deploy_host.pbs_token_id }}"
+        pbs_api_token_secret: "{{ _pbs_deploy_host.pbs_token_secret }}"
+        pbs_backup_fingerprint: "{{ _pbs_pve_fingerprint }}"
+        pbs_encryption_key: "{{ _pbs_deploy_host.pbs_encryption_key | default('') | string }}"
 
     # The registry now names this PBS and its current token, which the CronJob targets.
     - name: PBS | Schedule the Kubernetes application backup

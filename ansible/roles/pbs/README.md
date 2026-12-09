@@ -10,7 +10,7 @@ PBS OS disk.
 
 Role layout: `tasks/main.yml` imports `tasks/main/install.yml` (repositories, datastore
 disks, packages, services, API liveness) and `tasks/token.yml` (token reuse or
-recreation, vault write, ACL, proof), then exports the endpoint. `tasks/datastore-disk.yml`
+recreation, vault write, ACL, proof), `tasks/encryption-key.yml` (the backup key), then exports the endpoint. `tasks/datastore-disk.yml`
 mounts one declared disk through `tasks/datastore-disk/`: `device.yml`, `stage.yml`,
 `copy.yml` and `mount.yml`.
 
@@ -75,7 +75,8 @@ on the PBS guest's own Proxmox firewall (`tasks/network-filter-rules.yml` builds
 [`reconcile-guest-firewall.yml`](../../tasks/proxmox/README.md#guest-firewall) applies it):
 IP and MAC filtering, `ipfilter-net0` holding the assigned address only, inbound and outbound
 default-deny. Inbound TCP 8007 comes from the Proxmox nodes, the runner, the reverse proxy
-(the uptime monitor checks PBS through it) and the Kubernetes nodes that run backup jobs;
+(the uptime monitor checks PBS through it), the Kubernetes nodes that run backup jobs and every
+guest in the inventory (app guests run the backup client);
 TCP 22 and 8007 from the runner and `network_filter.operator_addresses`. Outbound allows DNS,
 NTP and ICMP to the network's resolvers, drops private, CGNAT, link-local and loopback
 ranges, then allows TCP 80 and 443 for package updates. The second copy is a local sync, so
@@ -133,6 +134,34 @@ Both reads are necessary: [`qm config`](https://github.com/proxmox/pve-docs/blob
 includes pending configuration unless `--current` is set. A pending correct NIC cannot
 prove the currently running guest matches, and a pending incorrect NIC must not be started.
 Do not change the NIC, remove its tag or delete the guest to bypass the refusal.
+
+## Backup encryption
+
+With `backups.encryption: true` in `infrastructure.yml` (default `false`, see
+[`infrastructure.md`](../../vars/contract/infrastructure.md)), every backup written to PBS is
+encrypted on the client with one key for the lab: PVE's guest backups through the key on the
+`pbs-homelab` storage entry, and Backup App runs and scheduled app backups through the
+client's key file. `tasks/encryption-key.yml` creates the key with
+`proxmox-backup-client key create --kdf none` (the native guest first gets the pinned client, which the server package does not ship) when the Vaultwarden item `homelab-infra/backups`
+has no `encryption_key` field, stores it there, and never replaces it. Deploy PBS then runs
+[`refresh-pbs-client-settings.yml`](../../tasks/backup/refresh-pbs-client-settings.yml), which
+rewrites each guest's `/etc/homelab-infra/pbs-client/<instance>.env` (with a root-only
+`<instance>.key` beside it) and each Kubernetes `<instance>-backup` Secret, so turning
+encryption on needs no redeploy of a guest app (the refresh also installs the current client
+script). A Kubernetes app deployed before this feature needs one redeploy to get a backup
+CronJob that reads the key.
+
+Every restore reads the key from the same field and stops before changing anything when an
+encrypted snapshot is to be read and the key is missing. Snapshots written before encryption
+was turned on stay plain and readable.
+
+**Vaultwarden's own backups are encrypted with this key, and the key is held in Vaultwarden.**
+Keep a copy outside the lab. The operator exports it from a workstation with
+`bw get item homelab-infra/backups` and reads the `encryption_key` field (the key file's JSON), or from the
+Vaultwarden web vault, and stores it in a password manager or safe that does not depend on the
+lab. To recover Vaultwarden, put that JSON in the seed inputs as `backups.encryption_key`
+(`seed/secrets.json`); Vaultwarden Recovery refuses to start with encryption on and no such
+key, and a Seed-mode restore reads the key from the seed, not from Vaultwarden.
 
 ## Recovery boundary and prerequisites
 

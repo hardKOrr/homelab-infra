@@ -15,7 +15,7 @@ The canonical top-level items are:
 | `homelab-infra/sso` | `token`, `admin_password`, `postgres_password`, `secret_key` — **the DEFAULT estate's SSO only**; an instance carrying `routing.estate` writes `homelab-infra/estates/<estate>/sso` instead |
 | `homelab-infra/monitoring` | `api_key`, `admin_password` (the wiring needs `admin_password`, not the key) |
 | `homelab-infra/metrics` | `admin_password` |
-| `homelab-infra/backups` | `api_token_secret` |
+| `homelab-infra/backups` | `api_token_secret`, and while `infrastructure.backups.encryption` is on a hidden `encryption_key` (the PBS client key file's JSON). Deploy PBS creates it when absent and never replaces it; every restore reads it, and so does the Vaultwarden recovery from the seed's `backups.encryption_key`, because Vaultwarden's own backups are encrypted with it |
 | `homelab-infra/dns` | `api_key`, `api_secret` |
 | `homelab-infra/firewall` | `api_key`, `api_secret` |
 | `homelab-infra/firewall-admin` | `api_key`, `api_secret` — OPNsense account management and config-backup listing/restoration |

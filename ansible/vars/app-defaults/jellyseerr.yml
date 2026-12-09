@@ -154,8 +154,6 @@ jellyseerr_defaults:
     # GB. Scratch headroom is generous relative to the 2 GB config volume this archives.
     scratch_size: 2
 
-    # Declared, and deliberately off — the same reasoning as vars/app-defaults/mixpost.yml.
-    encryption: none
 
     # HOW proxmox-backup-client GETS INTO A POD. Same image and same signed-apt-repository
     # install path as Mixpost's backup job; see that file's `client` comment for the three

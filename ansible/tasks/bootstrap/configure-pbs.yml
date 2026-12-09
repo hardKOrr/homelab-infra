@@ -355,6 +355,10 @@
     _pbs_existing_storage: >-
       {{ _pve_storages.json.data
          | selectattr('storage', 'equalto', 'pbs-homelab') | list }}
+    # The key's fingerprint is what PVE lists for `encryption-key`; the key itself is only
+    # ever sent, never read back. '' while backups.encryption is off.
+    _pbs_pve_key_fingerprint: >-
+      {{ (pbs_encryption_key | from_json).fingerprint if pbs_encryption_key | default('') | length > 0 else '' }}
 
 - name: PBS | Validate the existing PVE storage identity
   ansible.builtin.assert:
@@ -464,6 +468,7 @@
            or ((_pbs_existing_storage | first).username | default('') != pbs_api_token_id)
            or ((_pbs_existing_storage | first).fingerprint | default('') != _pbs_pve_fingerprint)
            or ('backup' not in ((_pbs_existing_storage | first).content | default('')).split(','))
+           or ((_pbs_existing_storage | first)['encryption-key'] | default('')) != _pbs_pve_key_fingerprint
            or not (_pbs_existing_storage_active | default(false) | bool)
          ) }}
 
@@ -482,15 +487,17 @@
     method: POST
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
-    body:
-      storage: pbs-homelab
-      type: pbs
-      server: "{{ _pbs_pve_server }}"
-      datastore: "{{ _pbs_datastore }}"
-      username: "{{ pbs_api_token_id }}"
-      password: "{{ pbs_api_token_secret }}"
-      fingerprint: "{{ _pbs_pve_fingerprint }}"
-      content: backup
+    body: >-
+      {{ {'storage': 'pbs-homelab',
+          'type': 'pbs',
+          'server': _pbs_pve_server,
+          'datastore': _pbs_datastore,
+          'username': pbs_api_token_id,
+          'password': pbs_api_token_secret,
+          'fingerprint': _pbs_pve_fingerprint,
+          'content': 'backup'}
+         | combine({'encryption-key': pbs_encryption_key}
+                   if pbs_encryption_key | default('') | length > 0 else {}) }}
     validate_certs: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: >-
@@ -503,12 +510,15 @@
     method: PUT
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
-    body:
-      username: "{{ pbs_api_token_id }}"
-      password: "{{ pbs_api_token_secret }}"
-      fingerprint: "{{ _pbs_pve_fingerprint }}"
-      content: backup
-      disable: 0
+    body: >-
+      {{ {'username': pbs_api_token_id,
+          'password': pbs_api_token_secret,
+          'fingerprint': _pbs_pve_fingerprint,
+          'content': 'backup',
+          'disable': 0}
+         | combine({'encryption-key': pbs_encryption_key}
+                   if pbs_encryption_key | default('') | length > 0
+                   else {'delete': 'encryption-key'}) }}
     validate_certs: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_storage_needs_update | bool

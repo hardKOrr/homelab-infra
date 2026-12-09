@@ -1,0 +1,55 @@
+---
+# One settings file of one guest. Inputs: pbs_refresh_guest, pbs_refresh_file, _pbs_refresh.
+# The lines pbs-client-script.yml wrote are replaced in place; the datastore in
+# PBS_REPOSITORY is kept. The tasks run as root, so a key file is root-owned.
+
+- name: PBS client settings | Resolve this file's key file
+  ansible.builtin.set_fact:
+    _pbs_refresh_key_file: "{{ pbs_refresh_file | regex_replace('\\.env$', '.key') }}"
+
+- name: PBS client settings | Write the root-only key file
+  ansible.builtin.copy:
+    dest: "{{ _pbs_refresh_key_file }}"
+    mode: "0600"
+    content: "{{ _pbs_refresh.key | string }}"
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+  when: _pbs_refresh.key | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: PBS client settings | Remove a key file when encryption is off
+  ansible.builtin.file:
+    path: "{{ _pbs_refresh_key_file }}"
+    state: absent
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+  when: _pbs_refresh.key | length == 0
+
+- name: PBS client settings | Point the settings at the key file, or at none
+  ansible.builtin.lineinfile:
+    path: "{{ pbs_refresh_file }}"
+    regexp: '^PBS_ENCRYPTION_KEY_FILE='
+    line: "PBS_ENCRYPTION_KEY_FILE={{ _pbs_refresh_key_file | quote }}"
+    insertafter: '^PBS_PASSWORD='
+    state: "{{ 'present' if _pbs_refresh.key | length > 0 else 'absent' }}"
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+
+- name: PBS client settings | Rewrite the target, fingerprint and token
+  ansible.builtin.lineinfile:
+    path: "{{ pbs_refresh_file }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    backrefs: true
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+  loop:
+    - regexp: "^PBS_REPOSITORY='?(?:.*):([^:']*)'?$"
+      line: "PBS_REPOSITORY='{{ _pbs_refresh.repository_prefix }}:\\1'"
+    - regexp: '^PBS_FINGERPRINT='
+      line: "PBS_FINGERPRINT={{ _pbs_refresh.fingerprint | quote }}"
+    - regexp: '^PBS_PASSWORD='
+      line: "PBS_PASSWORD={{ _pbs_refresh.password | quote }}"
+  loop_control:
+    label: "{{ item.regexp }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -132,6 +132,9 @@
 - name: PBS Kubernetes | Resolve, store and prove the API token
   ansible.builtin.include_tasks: token.yml
 
+- name: PBS Kubernetes | Resolve the backup encryption key
+  ansible.builtin.include_tasks: encryption-key.yml
+
 # Remove App deletes the namespace; the retained volume keeps the chunks. Let PBS validate
 # and reopen the store when a fresh pod finds them.
 - name: PBS Kubernetes | Check for existing datastore chunks

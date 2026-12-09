@@ -128,13 +128,16 @@
           stop_replicas: "{{ k8s_recovery.stop_replicas | default(1) | int }}"
 
     # The PBS token is canonical in the Vaultwarden item `homelab-infra/backups`, copied
-    # here, never generated here. A namespace Secret is deleted with the namespace.
+    # here, never generated here. A namespace Secret is deleted with the namespace. The
+    # encryption key follows the same rule, and only while backups.encryption is on;
+    # refresh-pbs-client-settings.yml rewrites both when Deploy PBS runs.
     - name: k8s backup | Sync the backup credentials into the namespace
       ansible.builtin.include_tasks: sync-secret.yml
       vars:
         k8s_secret_name: "{{ _kr.secret }}"
         k8s_secret_data: >-
           {{ {'pbs-password': k8s_pbs_password}
+             | combine({'pbs-encryption-key': k8s_pbs_backup_key} if k8s_pbs_backup_key | default('', true) | length > 0 else {})
              | combine((k8s_recovery.database | default({}, true)).secret_data | default({}))
              | combine({'ntfy-token': _kr_ntfy_token} if _kr_ntfy_token | length > 0 else {}) }}
 

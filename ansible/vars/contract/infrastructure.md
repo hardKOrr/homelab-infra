@@ -79,6 +79,7 @@
 | `backups.datastore_path` | required | |
 | `backups.schedule` | optional | |
 | `backups.retention` | optional | |
+| `backups.encryption` | optional, default `false` | `true` or `false`. While `true`, every backup written to PBS is encrypted on the client with the lab's one key, held in the hidden field `encryption_key` of the Vaultwarden item `homelab-infra/backups` (see `secrets.md`): PVE's guest backups through the PBS storage entry's key, and every Backup App run and scheduled app backup through the client's key file. Deploy PBS creates the key when the field is absent and never replaces it. Turning it on or off changes what is written from then on; snapshots already in PBS keep their form and stay readable by every restore path. The per-app `backup.encryption` key no longer exists |
 | `backups.restore_bandwidth_mib_s` | optional | positive integer MiB/s restore limit passed as `--bwlimit` (KiB/s) by Restore Guest; absent or null omits the command option. This is a request to PVE, not a guaranteed cap: current PVE does not forward it to `proxmox-backup-client` for LXC restores from PBS |
 | `vaultwarden.admin_token` | Seed/recovery override only | removed from authored config after cutover |
 | `vaultwarden.instance` | optional | |

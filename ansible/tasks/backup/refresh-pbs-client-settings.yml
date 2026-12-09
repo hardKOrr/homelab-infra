@@ -1,0 +1,69 @@
+---
+# Rewrite every stored PBS client setting from the current `homelab-infra/backups`, so a
+# scheduled backup (one that runs without Backup App) follows the lab's PBS target, API
+# token and encryption setting without redeploying each app:
+#
+#   - each app guest's /etc/homelab-infra/pbs-client/<instance>.env (written by
+#     pbs-client-script.yml), the root-only key file beside it while encryption is on, and the
+#     guest's installed pbs-client.sh;
+#   - each Kubernetes app's `<instance>-backup` Secret (written by kubernetes/
+#     recovery-backup.yml): pbs-password and pbs-encryption-key.
+#
+# Deploy PBS runs it. Everything is attempted; a guest or namespace this run cannot reach
+# is named, and the run fails at the end.
+#
+# Inputs:
+#   pbs_api_host             the PBS URL with scheme and port, as the registry records it
+#   pbs_api_token_id, pbs_api_token_secret
+#   pbs_backup_fingerprint   the PBS certificate fingerprint
+#   pbs_encryption_key       the key file's JSON while backups.encryption is on, else ''
+#
+# A setting an app guest or Secret does not hold is never added (the app's own deploy
+# writes it first); a datastore an app chose with backup.datastore is kept.
+
+- name: PBS client settings | Resolve the values every file takes
+  ansible.builtin.set_fact:
+    _pbs_refresh:
+      repository_prefix: >-
+        {{ pbs_api_token_id }}@{{ pbs_api_host | regex_replace('^https?://', '') | regex_replace(':\d+$', '') }}
+      fingerprint: "{{ pbs_backup_fingerprint }}"
+      password: "{{ pbs_api_token_secret }}"
+      key: "{{ pbs_encryption_key | default('', true) | string }}"
+    _pbs_refresh_missed: []
+    _pbs_refresh_guests: >-
+      {%- set found = [] -%}
+      {%- for h in groups['lab_managed'] | default([]) -%}
+      {%- if (hostvars[h].ansible_host | default('', true)) != '' %}{% set _ = found.append(h) %}{% endif -%}
+      {%- endfor -%}
+      {{ found }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+# An inventory host carries no ansible_user, so a delegated task would connect as the runner's
+# own account, which no guest authorises (see kubernetes/resolve-cluster.yml). A guest with no
+# configured address (DHCP, no agent) is not an app guest and is left out.
+- name: PBS client settings | Connect to each app guest as the platform user
+  ansible.builtin.add_host:
+    name: "{{ item }}"
+    ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
+  loop: "{{ _pbs_refresh_guests }}"
+  changed_when: false
+
+- name: PBS client settings | Refresh each app guest
+  ansible.builtin.include_tasks: refresh-pbs-client-settings-guest.yml
+  loop: "{{ _pbs_refresh_guests }}"
+  loop_control:
+    loop_var: pbs_refresh_guest
+
+- name: PBS client settings | Refresh each Kubernetes backup Secret
+  ansible.builtin.include_tasks: refresh-pbs-client-settings-k8s.yml
+  when: >-
+    ((homelabinfra_infra | default({})).kubernetes | default({})).nodes
+    | default([]) | length > 0
+
+- name: PBS client settings | Fail naming what could not be refreshed
+  ansible.builtin.fail:
+    msg: >-
+      The PBS client settings were refreshed everywhere else, but not for:
+      {{ _pbs_refresh_missed | unique | join(', ') }}. Start or repair them and run
+      Deploy PBS again.
+  when: _pbs_refresh_missed | length > 0

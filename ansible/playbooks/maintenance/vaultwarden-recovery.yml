@@ -25,6 +25,39 @@
         fail_msg: >-
           The runner is already in Seed mode; no marker was changed.
 
+    # Vaultwarden's own backups are encrypted with the lab's PBS client key, which lives in
+    # Vaultwarden. With Vaultwarden gone, the key can only come from the seed inputs, so
+    # the recovery does not start without it in `backups.encryption_key` of the seed.
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+    - name: Read the seed inputs
+      ansible.builtin.slurp:
+        src: "{{ seed_import_file | default('/etc/homelab-infra/secrets.d/seed.json') }}"
+      register: _recovery_seed_raw
+      failed_when: false
+      no_log: true  # unmaskable: a whole-file slurp; its base64 encodes every seed secret
+      when: homelabinfra_config.infrastructure.backups.encryption | default(false) | bool
+
+    - name: Check the seed inputs for the encryption key
+      ansible.builtin.set_fact:
+        _recovery_seed_has_key: >-
+          {{ _recovery_seed_raw.content is defined
+             and (((_recovery_seed_raw.content | b64decode | from_json).backups | default({}))
+                  .encryption_key | default('') | length > 0) }}
+      no_log: true  # unmaskable: parses the whole seed file; the result is only a boolean
+      when: homelabinfra_config.infrastructure.backups.encryption | default(false) | bool
+
+    - name: Require the encryption key in the seed inputs
+      ansible.builtin.assert:
+        that: _recovery_seed_has_key | bool
+        fail_msg: >-
+          backups.encryption is on, so the backups recovery restores from are encrypted, and
+          Vaultwarden, which holds their key, is the thing being recovered. Put the key file's
+          JSON in the seed inputs as backups.encryption_key (see the pbs role README), then
+          run this again. No marker was changed.
+      when: homelabinfra_config.infrastructure.backups.encryption | default(false) | bool
+
     # Both markers go. cutover-complete is what lets bootstrap-rundeck.sh skip cleanup and
     # run Bootstrap Platform; left behind, it would vouch for the NEXT cutover's cleanup
     # before that cutover ran. Removed first, so an interruption between the two leaves

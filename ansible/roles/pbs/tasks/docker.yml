@@ -94,6 +94,9 @@
 - name: PBS Docker | Resolve, store and prove the API token
   ansible.builtin.include_tasks: token.yml
 
+- name: PBS Docker | Resolve the backup encryption key
+  ansible.builtin.include_tasks: encryption-key.yml
+
 # Remove App deletes the Compose project and its registration but keeps the datastore,
 # including on a stack without a separate disk. Let PBS validate and reopen the store.
 - name: PBS Docker | Check for existing datastore chunks

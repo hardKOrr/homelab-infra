@@ -314,6 +314,16 @@
     - _pbs_second_copy_existing_storage | length == 1
     - not (_pbs_second_copy_endpoint_changed | bool)
 
+# The copy is only read, to restore from. It keeps the lab's key whenever the vault holds
+# one, even after backups.encryption is turned off, so the encrypted snapshots it holds
+# still restore.
+- name: PBS second copy | Resolve the key its PVE storage entry carries
+  ansible.builtin.set_fact:
+    _pbs_second_copy_key: >-
+      {{ ((pbs_encryption_key | default('', true))
+          or ((homelabinfra_infra | default({})).backups | default({})).encryption_key | default('', true)) | string }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: PBS second copy | Decide whether the PVE storage entry needs repair
   ansible.builtin.set_fact:
     _pbs_second_copy_storage_needs_update: >-
@@ -324,6 +334,8 @@
            or (_pbs_second_copy_existing_storage | first).username | default('') != pbs_api_token_id
            or (_pbs_second_copy_existing_storage | first).fingerprint | default('') != _pbs_second_copy_fingerprint
            or 'backup' not in ((_pbs_second_copy_existing_storage | first).content | default('')).split(',')
+           or ((_pbs_second_copy_existing_storage | first)['encryption-key'] | default(''))
+              != ((_pbs_second_copy_key | from_json).fingerprint if _pbs_second_copy_key | length > 0 else '')
            or not (_pbs_second_copy_pve_status_before.json.data.active | default(0) | int == 1)
          ) }}
 
@@ -376,15 +388,16 @@
     method: POST
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
-    body:
-      storage: "{{ _pbs_second_copy_pve_storage_id }}"
-      type: pbs
-      server: "{{ _pbs_second_copy_server }}"
-      datastore: "{{ _pbs_second_copy_datastore }}"
-      username: "{{ pbs_api_token_id }}"
-      password: "{{ pbs_api_token_secret }}"
-      fingerprint: "{{ _pbs_second_copy_fingerprint }}"
-      content: backup
+    body: >-
+      {{ {'storage': _pbs_second_copy_pve_storage_id,
+          'type': 'pbs',
+          'server': _pbs_second_copy_server,
+          'datastore': _pbs_second_copy_datastore,
+          'username': pbs_api_token_id,
+          'password': pbs_api_token_secret,
+          'fingerprint': _pbs_second_copy_fingerprint,
+          'content': 'backup'}
+         | combine({'encryption-key': _pbs_second_copy_key} if _pbs_second_copy_key | length > 0 else {}) }}
     validate_certs: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: >-
@@ -397,12 +410,14 @@
     method: PUT
     headers: "{{ _pve_headers }}"
     body_format: form-urlencoded
-    body:
-      username: "{{ pbs_api_token_id }}"
-      password: "{{ pbs_api_token_secret }}"
-      fingerprint: "{{ _pbs_second_copy_fingerprint }}"
-      content: backup
-      disable: 0
+    body: >-
+      {{ {'username': pbs_api_token_id,
+          'password': pbs_api_token_secret,
+          'fingerprint': _pbs_second_copy_fingerprint,
+          'content': 'backup',
+          'disable': 0}
+         | combine({'encryption-key': _pbs_second_copy_key}
+                   if _pbs_second_copy_key | length > 0 else {'delete': 'encryption-key'}) }}
     validate_certs: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _pbs_second_copy_storage_needs_update | default(false) | bool

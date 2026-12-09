@@ -30,6 +30,13 @@
 #                                       each path is mounted at the same path inside it
 #                               native  the client pbs-client-install.yml installed
 #      PBS_CLIENT_TMPFS_SIZE
+#      PBS_ENCRYPTION_KEY     optional client key file content (JSON). With it every backup is
+#                             encrypted on the client and every restore decrypts. A restore
+#                             of an encrypted point without it stops with status 6.
+#      PBS_ENCRYPTION_KEY_FILE  optional root-only file holding that content; read once
+#                             in the first stage, so the key reaches the client only in its
+#                             tmpfs (the client stage writes $HOME/.config/proxmox-backup/
+#                             encryption-key.json, the client's default key path)
 #
 # The client creates unnamed temporary files in /tmp and keeps its cache under $HOME. A
 # Docker overlay, NFS and some LXC root filesystems refuse those files with `Operation
@@ -42,7 +49,8 @@
 # container mount under Docker; neither reaches the host.
 #
 # Exit status: 64 for a bad request, before the client runs; 3 when a point lacks an
-# archive; 4 when pruning removed the previous point; 5 when the native client is absent.
+# archive; 4 when pruning removed the previous point; 5 when the native client is absent;
+# 6 when a point to read is encrypted and no key was given.
 set -eu
 
 script=$(readlink -f "$0")
@@ -53,6 +61,10 @@ if [ -z "${PBS_CLIENT_STAGE:-}" ] && [ -n "${PBS_CLIENT_CONFIG:-}" ]; then
   . "$PBS_CLIENT_CONFIG"
   set +a
   unset PBS_CLIENT_CONFIG
+fi
+if [ -z "${PBS_CLIENT_STAGE:-}" ] && [ -z "${PBS_ENCRYPTION_KEY:-}" ] && [ -n "${PBS_ENCRYPTION_KEY_FILE:-}" ]; then
+  PBS_ENCRYPTION_KEY=$(cat "$PBS_ENCRYPTION_KEY_FILE")
+  export PBS_ENCRYPTION_KEY
 fi
 
 usage() {
@@ -177,7 +189,8 @@ if [ -z "${PBS_CLIENT_STAGE:-}" ]; then
         docker+=("--volume=${mount%%:*}:${mount#*:}:ro")
       done
       for name in PBS_REPOSITORY PBS_FINGERPRINT PBS_PASSWORD PBS_CLIENT_STAGE PBS_CLIENT_RUNTIME \
-        PBS_CLIENT_TMPFS_SIZE PBS_CLIENT_VERSION PBS_CLIENT_KEY_URL PBS_CLIENT_APT_SOURCE; do
+        PBS_CLIENT_TMPFS_SIZE PBS_CLIENT_VERSION PBS_CLIENT_KEY_URL PBS_CLIENT_APT_SOURCE \
+        PBS_ENCRYPTION_KEY; do
         docker+=("--env=$name")
       done
       exec "${docker[@]}" "$PBS_CLIENT_IMAGE" /bin/bash "$script" "${request[@]}"
@@ -198,8 +211,14 @@ if [ "$PBS_CLIENT_RUNTIME" = native ]; then
     mount -o remount,bind,ro "${mount#*:}"
   done
 fi
-export HOME=/tmp/.pbs-client XDG_CACHE_HOME=/tmp/.pbs-client/cache XDG_RUNTIME_DIR=/tmp/.pbs-client/run
+export HOME=/tmp/.pbs-client XDG_CACHE_HOME=/tmp/.pbs-client/cache XDG_RUNTIME_DIR=/tmp/.pbs-client/run \
+  XDG_CONFIG_HOME=/tmp/.pbs-client/.config
 mkdir -p -m 0700 "$HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+if [ -n "${PBS_ENCRYPTION_KEY:-}" ]; then
+  mkdir -p -m 0700 "$XDG_CONFIG_HOME/proxmox-backup"
+  (umask 077 && printf '%s' "$PBS_ENCRYPTION_KEY" > "$XDG_CONFIG_HOME/proxmox-backup/encryption-key.json")
+  unset PBS_ENCRYPTION_KEY
+fi
 if [ "$PBS_CLIENT_RUNTIME" = docker ]; then
 {
   export DEBIAN_FRONTEND=noninteractive
@@ -223,6 +242,14 @@ require_archives() {
       *) echo "recovery point $1 lacks $archive" >&2; return 3 ;;
     esac
   done
+  point_encrypted=0
+  case "$(printf '%s' "$files" | tr -d ' \n')" in
+    *'"crypt-mode":"encrypt"'*) point_encrypted=1 ;;
+  esac
+  if [ "$point_encrypted" = 1 ] && [ ! -s "$XDG_CONFIG_HOME/proxmox-backup/encryption-key.json" ]; then
+    echo "recovery point $1 is encrypted and homelab-infra/backups has no encryption_key; nothing was changed" >&2
+    return 6
+  fi
 }
 
 case "$command" in
