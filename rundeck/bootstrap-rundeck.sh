@@ -1196,7 +1196,7 @@ apt-get -y -qq upgrade
 # permanently DOWN target in Prometheus, which is exactly the host whose health matters
 # most: every job runs on it.
 apt-get install -y -qq \
-  ca-certificates curl gnupg git jq rsync sudo \
+  ca-certificates curl gnupg git jq rsync sudo podman \
   nodejs npm \
   openssh-client openssh-server python3-venv python3-pip \
   unattended-upgrades apt-transport-https prometheus-node-exporter >/dev/null

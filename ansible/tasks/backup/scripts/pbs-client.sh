@@ -6,6 +6,9 @@
 #
 # usage: pbs-client.sh [--mount=PATH:TARGET]... COMMAND ARGUMENTS
 #
+#   check
+#            Check the local runtime has the client image or native binary, before an
+#            application recovery script stops services.
 #   backup --id ID [--keep-last N] [--keep-daily DAYS | --no-prune] NAME:PATH... [-- ARGS]
 #            Uploads each PATH as archive NAME (<name>.pxar|img|conf|log) to a new point
 #            host/ID/<UTC time>, checks the point holds every archive, prunes the group
@@ -25,8 +28,7 @@
 #      PBS_REPOSITORY PBS_FINGERPRINT PBS_PASSWORD
 #      PBS_CLIENT_RUNTIME     docker | native
 #                               docker  a short-lived container of PBS_CLIENT_IMAGE that
-#                                       installs PBS_CLIENT_VERSION from
-#                                       PBS_CLIENT_APT_SOURCE, signed by PBS_CLIENT_KEY_URL;
+#                                       already holds the pinned client;
 #                                       each path is mounted at the same path inside it
 #                               native  the client pbs-client-install.yml installed
 #      PBS_CLIENT_TMPFS_SIZE
@@ -49,7 +51,7 @@
 # container mount under Docker; neither reaches the host.
 #
 # Exit status: 64 for a bad request, before the client runs; 3 when a point lacks an
-# archive; 4 when pruning removed the previous point; 5 when the native client is absent;
+# archive; 4 when pruning removed the previous point; 5 when the client/image is absent;
 # 6 when a point to read is encrypted and no key was given.
 set -eu
 
@@ -83,6 +85,22 @@ path_ok() {
 point_ok() {
   [[ "$1" =~ ^host/[A-Za-z0-9][A-Za-z0-9_.-]*/[^/]+$ ]]
 }
+
+# Scheduled application scripts call this before their own quiesce boundary.
+if [ "${1:-}" = check ]; then
+  if [ "${PBS_CLIENT_RUNTIME:-}" = docker ]; then
+    docker image inspect "${PBS_CLIENT_IMAGE:?PBS_CLIENT_IMAGE is not set}" >/dev/null 2>&1 || {
+      echo "Missing PBS client image $PBS_CLIENT_IMAGE; run Deploy App to build it" >&2
+      exit 5
+    }
+  else
+    command -v proxmox-backup-client >/dev/null || {
+      echo "PBS client missing; run Deploy App to install it" >&2
+      exit 5
+    }
+  fi
+  exit 0
+fi
 
 mounts=()
 while [[ "${1:-}" == --mount=* ]]; do
@@ -174,12 +192,16 @@ if [ -z "${PBS_CLIENT_STAGE:-}" ]; then
       exec unshare --mount --propagation private -- /bin/bash "$script" "${request[@]}"
       ;;
     docker)
-      for name in PBS_CLIENT_IMAGE PBS_CLIENT_VERSION PBS_CLIENT_KEY_URL PBS_CLIENT_APT_SOURCE; do
+      for name in PBS_CLIENT_IMAGE; do
         [ -n "${!name:-}" ] || usage "$name is not set"
       done
+      docker image inspect "$PBS_CLIENT_IMAGE" >/dev/null 2>&1 || {
+        echo "Missing PBS client image $PBS_CLIENT_IMAGE; run Deploy App to build it" >&2
+        exit 5
+      }
       mode=ro
       [ "$command" = extract ] && mode=rw
-      docker=(docker run --rm --network host
+      docker=(docker run --pull=never --rm --network host
         --tmpfs "/tmp:rw,nosuid,nodev,mode=1777,size=$PBS_CLIENT_TMPFS_SIZE"
         "--volume=$script:$script:ro")
       for path in "${paths[@]}"; do
@@ -218,19 +240,6 @@ if [ -n "${PBS_ENCRYPTION_KEY:-}" ]; then
   mkdir -p -m 0700 "$XDG_CONFIG_HOME/proxmox-backup"
   (umask 077 && printf '%s' "$PBS_ENCRYPTION_KEY" > "$XDG_CONFIG_HOME/proxmox-backup/encryption-key.json")
   unset PBS_ENCRYPTION_KEY
-fi
-if [ "$PBS_CLIENT_RUNTIME" = docker ]; then
-{
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
-  apt-get install -y -qq --no-install-recommends ca-certificates
-  install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL "$PBS_CLIENT_KEY_URL" -o /etc/apt/keyrings/proxmox-release.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/proxmox-release.gpg] $PBS_CLIENT_APT_SOURCE" \
-    > /etc/apt/sources.list.d/proxmox-backup-client.list
-  apt-get update -qq
-  apt-get install -y -qq --no-install-recommends "proxmox-backup-client=$PBS_CLIENT_VERSION"
-} >&2
 fi
 
 files=

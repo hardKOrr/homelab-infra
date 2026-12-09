@@ -1,0 +1,24 @@
+# Built only during deploy; backup and restore containers need no package repositories.
+ARG PBS_BASE_IMAGE=debian:12.12-slim
+ARG DATABASE_BASE_IMAGE=debian:12.12-slim
+FROM ${DATABASE_BASE_IMAGE} AS database-recovery
+USER root
+RUN if command -v python3 >/dev/null 2>&1; then :; \
+    elif command -v apt-get >/dev/null 2>&1; then \
+      apt-get update -qq && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*; \
+    elif command -v apk >/dev/null 2>&1; then apk add --no-cache python3; \
+    elif command -v microdnf >/dev/null 2>&1; then microdnf install -y python3 && microdnf clean all; \
+    else echo "Database recovery image needs python3 or a supported package manager" >&2; exit 1; fi
+
+FROM ${PBS_BASE_IMAGE} AS pbs-client
+ARG PBS_VERSION
+ARG PBS_KEY_URL
+ARG PBS_APT_SOURCE
+RUN apt-get update -qq \
+    && apt-get install -y --no-install-recommends ca-certificates curl python3 \
+    && install -d -m 0755 /etc/apt/keyrings \
+    && curl -fsSL "$PBS_KEY_URL" -o /etc/apt/keyrings/proxmox-release.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/proxmox-release.gpg] $PBS_APT_SOURCE" > /etc/apt/sources.list.d/pbs-client.list \
+    && apt-get update -qq \
+    && apt-get install -y --no-install-recommends "proxmox-backup-client=$PBS_VERSION" \
+    && rm -rf /var/lib/apt/lists/*

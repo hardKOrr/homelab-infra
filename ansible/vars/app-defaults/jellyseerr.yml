@@ -159,7 +159,6 @@ jellyseerr_defaults:
     # install path as Mixpost's backup job; see that file's `client` comment for the three
     # options considered and the outbound-network cost this one carries.
     client:
-      image: "buildpack-deps:bookworm-curl"
       key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
       repository: "http://download.proxmox.com/debian/pbs-client"
       suite: bookworm

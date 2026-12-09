@@ -1,0 +1,37 @@
+---
+# Called for each registered cluster node by pbs-client-image.yml.
+- name: k8s PBS image | Inspect the node's containerd images
+  ansible.builtin.command:
+    argv: [k3s, ctr, images, list, -q]
+  delegate_to: "{{ pbs_image_node.name }}"
+  become: true
+  register: _pbs_node_images
+  changed_when: false
+
+- name: k8s PBS image | Import the missing image
+  when: _k8s_pbs_image.image not in _pbs_node_images.stdout_lines
+  delegate_to: "{{ pbs_image_node.name }}"
+  become: true
+  block:
+    - name: k8s PBS image | Reserve a node archive path
+      ansible.builtin.tempfile:
+        state: file
+        suffix: -pbs-image.tar
+      register: _pbs_node_archive
+
+    - name: k8s PBS image | Copy the runner archive
+      ansible.builtin.copy:
+        src: "{{ _k8s_pbs_archive }}"
+        dest: "{{ _pbs_node_archive.path }}"
+        mode: "0600"
+
+    - name: k8s PBS image | Import into K3s containerd
+      ansible.builtin.command:
+        argv: [k3s, ctr, images, import, "{{ _pbs_node_archive.path }}"]
+      changed_when: true
+  always:
+    - name: k8s PBS image | Remove the node archive
+      ansible.builtin.file:
+        path: "{{ _pbs_node_archive.path }}"
+        state: absent
+      when: _pbs_node_archive.path is defined

@@ -112,7 +112,6 @@ frigate_defaults:
     timeout_seconds: 3600
     scratch_size: 2
     client:
-      image: "buildpack-deps:bookworm-curl"
       key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
       repository: "http://download.proxmox.com/debian/pbs-client"
       suite: bookworm

@@ -30,3 +30,5 @@ The `compose-backup/` proof checks that backup resumes only previously running C
 including upload failure and state-query failure.
 
 The `mount-rollback/` proof exercises interrupted mount moves and their retries.
+
+The `pbs-client-image/` proof exercises pinned image builds, archive caching and node imports.

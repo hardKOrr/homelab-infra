@@ -233,7 +233,6 @@ mixpost_defaults:
     # `suite` and `key_url` track the PBS the platform installs (Debian 12 / bookworm,
     # see roles/pbs). Client and server should move together: raise both or neither.
     client:
-      image: "buildpack-deps:bookworm-curl"
       key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
       repository: "http://download.proxmox.com/debian/pbs-client"
       suite: bookworm

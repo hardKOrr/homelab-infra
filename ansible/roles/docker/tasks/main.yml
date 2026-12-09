@@ -3,3 +3,6 @@
 
 - name: Configure Docker
   import_tasks: config.yml
+
+- name: Prepare the PBS client image
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-image-docker.yml

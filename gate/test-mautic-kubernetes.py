@@ -80,7 +80,7 @@ def static_contract():
         "{{ restore_target }}-web", "{{ restore_target }}-cron", "{{ restore_target }}-worker"]
     assert any("restore-kubernetes.yml" in str(task) for task in restore_wrapper)
 
-    assert defaults["backup"]["client"]["image"] == "buildpack-deps:bookworm-curl"
+    assert "image" not in defaults["backup"]["client"]
     assert "open-app-access" not in str(kubernetes_tasks)
     assert {"name": "database", "protocol": "TCP", "destination_from": "database_host",
             "port_from": "database_port"} in defaults["firewall"]["egress"]

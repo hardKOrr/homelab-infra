@@ -226,6 +226,28 @@
   when: k8s_job_succeeded | bool or k8s_job_expected_exit | bool
   changed_when: k8s_job_report_changed | default(true) | bool
 
+# A missing Never-pull image has no container log. Report only startup status, not Pod
+# args or environment, so a recovery failure names the exact image without secrets.
+- name: k8s job | Read failed container startup status
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - --namespace
+      - "{{ k8s_namespace }}"
+      - get
+      - pods
+      - "--selector=job-name={{ k8s_job_name }}"
+      - -o
+      - >-
+        jsonpath={range .items[*]}{range .status.initContainerStatuses[*]}{.image}{": "}{.state.waiting.reason}{" "}{.state.waiting.message}{"\n"}{end}{range .status.containerStatuses[*]}{.image}{": "}{.state.waiting.reason}{" "}{.state.waiting.message}{"\n"}{end}{end}
+  delegate_to: "{{ k8s_api_host }}"
+  become: true
+  register: _k8s_job_startup
+  changed_when: false
+  failed_when: false
+  when: not (k8s_job_succeeded | bool)
+
 # The Job's own log is quoted into the failure, not left for the operator to go and find.
 # The same reasoning as apply-manifest.yml's diagnostic block: a job that reports only
 # "did not complete" costs a cluster login to learn anything at all.
@@ -236,6 +258,9 @@
       {{ 'failed' if 'Failed=True' in (_k8s_job_state.stdout | default(''))
          else 'did not finish within ' ~ (k8s_job_timeout | default(1800) | string) ~ 's' }}.
       The Job has been left in place so its pods can be examined.
+      {{ _k8s_job_startup.stdout | default('') }}
+      {{ 'Run Deploy App to build and import the missing recovery image before retrying.'
+         if 'ErrImageNeverPull' in (_k8s_job_startup.stdout | default('')) else '' }}
 
 
       What it printed:

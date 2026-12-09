@@ -55,7 +55,7 @@ def main():
     for container in containers:
         subprocess.run(['sh', '-n'], input=container['args'][0], text=True, check=True)
     _, cron = shared.backup_documents([{'name': 'data', 'claim': 'forgejo-data', 'dump_writable': True}], portable_db, stop=['forgejo'])
-    dump_container = cron['spec']['jobTemplate']['spec']['template']['spec']['initContainers'][0]
+    dump_container = next(c for c in cron['spec']['jobTemplate']['spec']['template']['spec']['initContainers'] if c['name'] == 'dump')
     assert {'name': 'volume-data', 'mountPath': '/volumes/data'} in dump_container['volumeMounts']
     assert 'cp "${DUMP_DIR}/${DB_NAME}.dump" /volumes/data/database/forgejo.dump' in dump_container['args'][0]
     guard = next(t for t in load('ansible/tasks/kubernetes/recovery-restore.yml')

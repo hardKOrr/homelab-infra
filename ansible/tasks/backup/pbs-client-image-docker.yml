@@ -1,0 +1,10 @@
+---
+# Deploy-time Docker preparation; reused by host setup, Compose deploy and settings writes.
+- name: PBS Docker image | Load the client pins
+  ansible.builtin.include_tasks: pbs-client-source.yml
+
+- name: PBS Docker image | Prepare the configured image
+  ansible.builtin.include_tasks: pbs-client-image.yml
+  vars:
+    pbs_image_runtime: docker
+    pbs_image_source: "{{ pbs_client_resolved }}"

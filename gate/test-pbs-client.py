@@ -5,7 +5,7 @@ The production files under ansible/tasks/backup/ run unchanged, except that the 
 lookup is replaced by fixed facts. Fake `docker`, `unshare`, `mount` and
 `proxmox-backup-client` executables on PATH record every call, so the test proves:
 - both runtimes put /tmp on a bounded tmpfs and run every client call with its cache there;
-- the Docker runtime installs the pinned client build;
+- the Docker runtime uses a prebuilt client without installing packages;
 - an extra mount puts a host directory inside an archive in both runtimes;
 - a backup names its point by the chosen UTC time, verifies the archives, keeps two
   points and proves the previous point survived pruning;
@@ -139,6 +139,8 @@ root = os.environ["PBS_TEST_ROOT"]
 runtime = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 open(os.path.join(root, runtime + ".log"), "a").write(json.dumps(args) + "\n")
+if runtime == "docker" and args[:2] == ["image", "inspect"]:
+    sys.exit(1 if os.environ.get("PBS_TEST_CASE") == "missing-image" else 0)
 if runtime == "docker":
     tmpfs = [args[i + 1] for i, a in enumerate(args) if a == "--tmpfs"]
     assert any(t.startswith("/tmp:") and "size=" in t for t in tmpfs), f"no bounded /tmp tmpfs: {tmpfs}"
@@ -150,9 +152,8 @@ if runtime == "docker":
     assert f"--volume={script}:{script}:ro" in args, "the script is not mounted into the container"
 body = open(script).read()
 if runtime == "docker":
-    install = re.search(r"^\{\n(.*?)\n\} >&2\n", body, re.S | re.M)
-    assert install and 'proxmox-backup-client=$PBS_CLIENT_VERSION' in install.group(1), "no pinned install"
-    body = body.replace(install.group(0), ":\n")
+    assert "apt-get" not in body and "curl -fsSL" not in body
+    assert "--pull=never" in args
 body = re.sub(r"(?<![\w/.])/tmp(?=[/\s])", os.path.join(root, "tmp"), body)
 stage = os.path.join(root, runtime + "-stage.sh")
 open(stage, "w").write(body)
@@ -335,7 +336,8 @@ def main():
                 assert (root / "unshare.log").exists() and not (root / "docker.log").exists()
             else:
                 assert (root / "docker.log").exists() and not (root / "unshare.log").exists()
-                docker = json.loads((root / "docker.log").read_text().splitlines()[0])
+                docker = next(json.loads(line) for line in (root / "docker.log").read_text().splitlines() if json.loads(line)[0] == "run")
+                assert pins["image"].format(suite=pins["suite"], version=pins["suites"][pins["suite"]]["version"]) in docker
                 assert f"--volume={root / 'data/app'}:{root / 'data/app'}:ro" in docker
 
             newest = sorted(points, key=lambda p: p["time"])[-1]["time"]
@@ -401,6 +403,17 @@ def main():
             assert "No usable PBS" in result.stdout + result.stderr
         assert not calls(root), "a lab without PBS must fail before the client runs"
 
+        reset_logs(root)
+        result = run(root, "pbs-client-backup.yml", {
+            "pbs_client_runtime": "docker", "pbs_client_archives": archives,
+            "pbs_client_stop_services": ["app"], "pbs_client_compose_project": str(root)}, case="missing-image")
+        expect(result, False, "missing image before stop")
+        message = " ".join(result.stdout.split())
+        assert "Missing PBS client image" in message and "Deploy App" in message, result.stdout + result.stderr
+        docker_calls = [json.loads(line) for line in (root / "docker.log").read_text().splitlines()]
+        assert all(call[:2] == ["image", "inspect"] for call in docker_calls), docker_calls
+        assert not calls(root)
+
         short = {"pbs_client_runtime": "native", "pbs_client_archives": archives,
                  "pbs_client_keep_last": 1}
         expect(run(root, "pbs-client-backup.yml", short), False, "keep_last 1")
@@ -423,7 +436,7 @@ def main():
                 assert f"--bind {extra} {combined / 'inner'}" in mounts, mounts
                 assert f"-o remount,bind,ro {combined / 'inner'}" in mounts, mounts
             else:
-                docker = json.loads((root / "docker.log").read_text().splitlines()[0])
+                docker = next(json.loads(line) for line in (root / "docker.log").read_text().splitlines() if json.loads(line)[0] == "run")
                 assert f"--volume={extra}:{combined / 'inner'}:ro" in docker, docker
         reset_logs(root)
         outside = nested | {"pbs_client_backup_mounts": [{"path": str(extra), "target": str(root / "stage/data")}]}
@@ -442,7 +455,7 @@ def main():
         assert "pruning removed the previous point" in result.stdout + result.stderr
         assert "gate-only-secret" not in result.stdout + result.stderr
 
-    print("pbs client: tmpfs, pinned install, identity, preview and verify-before-stop checks passed")
+    print("pbs client: tmpfs, prebuilt image, identity, preview and verify-before-stop checks passed")
 
 
 if __name__ == "__main__":

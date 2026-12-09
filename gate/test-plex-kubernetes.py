@@ -35,6 +35,10 @@ def include(task_list, target):
 
 def render(template, variables):
     variables = {**yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text()), **variables}
+    client = variables.get("app_config", {}).get("backup", {}).get("client", {})
+    resolved = variables["pbs_client_defaults"] | client
+    resolved["image"] = resolved["image"].format(suite=resolved["suite"], version=resolved["suites"][resolved["suite"]]["version"])
+    variables["pbs_client_resolved"] = resolved
     return Templar(loader=DataLoader(), variables=variables).template(template)
 
 
@@ -93,7 +97,7 @@ recovery_docs = list(yaml.safe_load_all(render(
     read("ansible/templates/kubernetes/recovery-backup.yaml.j2"), recovery_variables)))
 cronjob = next(d for d in recovery_docs if d["kind"] == "CronJob")
 backup_pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-assert any(c["image"] == defaults["backup"]["client"]["image"] for c in backup_pod["containers"])
+assert any(c["image"] == recovery_variables["_kr"]["client"]["image"] for c in backup_pod["containers"])
 restore = tasks("restore-kubernetes.yml")
 job = include(restore, "tasks/kubernetes/recovery-restore.yml")
 assert job["vars"]["k8s_recovery"]["archives"][0]["claim"] == "{{ restore_target }}-config"

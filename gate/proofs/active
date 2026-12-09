@@ -1,1 +1,1 @@
-gate/proofs/mount-rollback/test-interrupted-moves.py
+gate/proofs/pbs-client-image/test-image.py

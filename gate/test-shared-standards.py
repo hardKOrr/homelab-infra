@@ -104,6 +104,7 @@ PRIMITIVES = {
         "a proxmox-backup-client invocation",
         (
             "ansible/tasks/backup/pbs-client*.yml",
+            "ansible/tasks/backup/Dockerfile.pbs-client",
             "ansible/tasks/backup/scripts/pbs-client.sh",
             "ansible/templates/kubernetes/recovery-*.yaml.j2",
         ),
@@ -113,6 +114,7 @@ PRIMITIVES = {
         "installing the PBS client package or repository",
         (
             "ansible/tasks/backup/pbs-client*.yml",
+            "ansible/tasks/backup/Dockerfile.pbs-client",
             "ansible/tasks/backup/scripts/pbs-client.sh",
             "ansible/templates/kubernetes/recovery-*.yaml.j2",
         ),

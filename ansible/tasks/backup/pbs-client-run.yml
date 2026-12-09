@@ -17,18 +17,17 @@
 # Sets:
 #   pbs_client_output    the script's stdout
 #
-# scripts/pbs-client.sh holds the tmpfs, pinned install and recovery-point rules, so an
+# scripts/pbs-client.sh holds the runtime, tmpfs and recovery-point rules, so an
 # application's own guest-side recovery script (pbs-client-script.yml) runs exactly the
 # same client path.
 
 - name: PBS client | Load the client pins
-  ansible.builtin.include_vars:
-    file: ../../vars/pbs-client.yml
+  ansible.builtin.include_tasks: pbs-client-source.yml
 
 - name: PBS client | Resolve the client source
   ansible.builtin.set_fact:
     _pbs_client_run: >-
-      {{ pbs_client_defaults | combine(pbs_client_source | default(app_config.backup.client | default({}), true), recursive=True) }}
+      {{ pbs_client_resolved }}
 
 - name: PBS client | Validate the run request
   ansible.builtin.assert:
