@@ -5,7 +5,7 @@
 # once and never replaced: every snapshot written with it needs it to be read, and
 # Vaultwarden's own backups are among them.
 #
-# The key comes from `proxmox-backup-client key create --kdf none`, run where
+# The key comes from the shared tasks/backup/pbs-client-key-create.yml, run where
 # proxmox-backup-manager runs (the guest, the container or the pod), so its file format and
 # fingerprint are the client's own. Only the key file's JSON leaves that command, on stdout.
 #
@@ -28,27 +28,15 @@
     - _pbs_encryption_key | length == 0
   block:
     - name: PBS encryption key | Create a client key without a passphrase
-      delegate_to: "{{ pbs_exec_host | default(omit) }}"
-      become: "{{ true if pbs_exec_host is defined else omit }}"
-      ansible.builtin.command:
-        argv: >-
-          {{ pbs_manager_argv[:-1]
-             + ['sh', '-c', 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; '
-                ~ 'proxmox-backup-client key create --kdf none "$d/key.json" >/dev/null 2>&1; '
-                ~ 'cat "$d/key.json"'] }}
-      register: _pbs_encryption_key_create
-      changed_when: true
-      no_log: true  # registered after: the key file's JSON; the next task registers it
-
-    - name: PBS encryption key | Register the new key for masking
-      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-key-create.yml
       vars:
-        register_secret_values: "{{ _pbs_encryption_key_create.stdout | trim | string }}"
+        pbs_key_exec_prefix: "{{ pbs_manager_argv[:-1] }}"
+        pbs_key_exec_host: "{{ pbs_exec_host | default('') }}"
 
     - name: PBS encryption key | Require a key file with a fingerprint
       ansible.builtin.assert:
         that:
-          - (_pbs_encryption_key_create.stdout | trim | from_json).fingerprint | default('') | length > 0
+          - (pbs_client_new_key | from_json).fingerprint | default('') | length > 0
         fail_msg: The PBS client did not create a key file with a fingerprint.
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
@@ -58,11 +46,11 @@
       vars:
         vault_item_name: homelab-infra/backups
         vault_item_fields:
-          encryption_key: "{{ _pbs_encryption_key_create.stdout | trim | string }}"
+          encryption_key: "{{ pbs_client_new_key | string }}"
         vault_item_secret_fields: [encryption_key]
         vault_item_merge: true
 
     - name: PBS encryption key | Use the stored key
       ansible.builtin.set_fact:
-        _pbs_encryption_key: "{{ _pbs_encryption_key_create.stdout | trim | string }}"
+        _pbs_encryption_key: "{{ pbs_client_new_key | string }}"
       no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -114,6 +114,8 @@ def check_key_creation():
         write_exec(root / "bin/proxmox-backup-client", FAKE_KEY_CLIENT)
         (root / "ansible/roles/pbs/tasks").mkdir(parents=True)
         (root / "ansible/tasks/bitwarden").mkdir(parents=True)
+        (root / "ansible/tasks/backup").mkdir(parents=True)
+        shutil.copy(repo / "ansible/tasks/backup/pbs-client-key-create.yml", root / "ansible/tasks/backup")
         shutil.copy(repo / "ansible/roles/pbs/tasks/encryption-key.yml", root / "ansible/roles/pbs/tasks")
         (root / "ansible/tasks/register-secret.yml").write_text("---\n- ansible.builtin.meta: noop\n")
         (root / "ansible/tasks/bitwarden/upsert-item.yml").write_text(STUB_UPSERT)

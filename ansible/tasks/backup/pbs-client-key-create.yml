@@ -1,0 +1,36 @@
+---
+# Create one PBS client encryption key (no passphrase) and return its file's JSON, without
+# leaving a file behind. The key file's format and fingerprint are the client's own.
+#
+# Inputs:
+#   pbs_key_exec_prefix  argv that runs a command where the client is installed (empty for
+#                        the current host; `kubectl exec ... --` or `docker exec <name>`
+#                        elsewhere)
+#   pbs_key_exec_host    optional host to run it on; with it the task becomes root
+#
+# Sets:
+#   pbs_client_new_key   the key file's JSON, as text. no_log; the caller registers it for
+#                        masking before anything prints it.
+
+- name: PBS client key | Create a client key without a passphrase
+  delegate_to: "{{ pbs_key_exec_host if pbs_key_exec_host | default('') | length > 0 else omit }}"
+  become: "{{ true if pbs_key_exec_host | default('') | length > 0 else omit }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ pbs_key_exec_prefix
+         + ['sh', '-c', 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; '
+            ~ 'proxmox-backup-client key create --kdf none "$d/key.json" >/dev/null 2>&1; '
+            ~ 'cat "$d/key.json"'] }}
+  register: _pbs_client_key_create
+  changed_when: true
+  no_log: true  # registered after: the key file's JSON; the next task registers it
+
+- name: PBS client key | Register the new key for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ _pbs_client_key_create.stdout | trim | string }}"
+
+- name: PBS client key | Publish the key
+  ansible.builtin.set_fact:
+    pbs_client_new_key: "{{ _pbs_client_key_create.stdout | trim | string }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
