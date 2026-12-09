@@ -154,7 +154,7 @@ PLAY = """- hosts: localhost
   tasks:
     - ansible.builtin.add_host: {name: app-guest, ansible_host: 192.0.2.60, groups: lab_managed}
     - ansible.builtin.add_host: {name: "extra-{{ item }}", ansible_host: "192.0.2.{{ 100 + item }}", groups: lab_managed}
-      loop: "{{ range(%(extra)s) | list }}"
+      loop: "{{ range(%(extra)s) | list | %(order)s }}"
     - ansible.builtin.add_host: {name: no-address, ansible_host: '', groups: lab_managed}
     - ansible.builtin.include_tasks: %(path)s
     - ansible.builtin.copy: {content: "{{ pbs_network_filter | to_json }}", dest: "%(out)s"}
@@ -166,7 +166,7 @@ def render(method="native", enabled="true", tags="[]", extra=0, seed="0"):
     with tempfile.TemporaryDirectory(prefix="pbs-fw-render.") as tmp:
         out = Path(tmp) / "out.json"
         play = Path(tmp) / "play.yml"
-        play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "extra": extra, "out": out,
+        play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "extra": extra, "order": "reverse" if seed == "2" else "list", "out": out,
                                 "path": ROOT / "ansible/roles/pbs/tasks/network-filter-rules.yml"})
         env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), PYTHONHASHSEED=seed)
         done = subprocess.run([ansible, "-i", "localhost,", "-c", "local", str(play)], capture_output=True, text=True, env=env,
