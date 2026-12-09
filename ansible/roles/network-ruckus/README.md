@@ -1,8 +1,8 @@
 # Ruckus Unleashed access points
 
 The `ruckus` kind of [`network_devices`](../../vars/contract/network-devices.md#kind-ruckus),
-for an AP such as the R650 running Unleashed as its own master. The shared
-[network device job](../../playbooks/network/devices.yml) reaches this kind through
+for an AP such as the R650 running Unleashed as its own master.
+[`devices.yml`](../../playbooks/network/devices.yml) calls its hooks:
 `tasks/access.yml` (HTTPS, `https_port`), `tasks/login.yml` (the AP's admin account) and
 `tasks/reconcile.yml` (check or apply, each run of the script through `tasks/run.yml`).
 `files/ruckus_model.py` turns the entry into differences and the ownership refusal;
@@ -36,11 +36,11 @@ generates and stores each missing passphrase, and first saves the AP's WLAN list
 `$LAB_STATE_DIR/network-devices/ruckus-wlans/<name>.xml` (mode 0600, every `x-` secret attribute
 and its plain twin removed), then removes, adds and changes WLANs, reads them back and fails if
 the AP still differs. That file is the list before homelab-infra first changed the AP; a later
-run keeps it. Passphrases live in the Vaultwarden item (see
-[secrets](../../vars/contract/secrets.md)); a check generates none.
+run keeps it. Passphrases come from
+[`ssid-passphrases.yml`](../../tasks/network/ssid-passphrases.yml).
 
-**Guard.** The script builds no request that writes the management VLAN or address, so a run
-cannot cut the runner off from the AP; it writes WLANs only.
+**Guard.** Only WLAN add, edit and delete requests write; none touches the management VLAN
+or address, which keeps the runner's path to the AP intact.
 
 **Login.** The runner logs in with the AP's own Unleashed admin account, which the operator
 stores as `username` and `password` in `homelab-infra/network-devices/<name>` (in a bring-up
