@@ -1233,6 +1233,10 @@ if [ -n "$RUNDECK_PACKAGE_VERSION_PIN" ]; then
 else
   apt-get install -y -qq rundeck >/dev/null
 fi
+# Rootless podman (the PBS client image build) unpacks layers owned by many uids; the runner is an unprivileged LXC with uids 0-65535, so give rundeck a range inside it.
+for f in /etc/subuid /etc/subgid; do
+  grep -q "^rundeck:" "$f" 2>/dev/null || echo "rundeck:20000:30000" >> "$f"
+done
 RUNDECK_PACKAGE_VERSION="$(dpkg-query -W -f='${Version}' rundeck)"
 dpkg --compare-versions "$RUNDECK_PACKAGE_VERSION" ge 6.0 \
   || { echo "Rundeck 6.0+ is required for AES-GCM Key Storage" >&2; exit 1; }
