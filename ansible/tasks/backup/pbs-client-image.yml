@@ -29,6 +29,9 @@
         argv:
           - "{{ pbs_image_runtime }}"
           - build
+          # The runner's rootless podman cannot start pasta inside its unprivileged LXC.
+          - --network
+          - "{{ 'host' if pbs_image_runtime == 'podman' else 'default' }}"
           - --target
           - "{{ pbs_image_source.target | default('pbs-client') }}"
           - --tag
