@@ -29,20 +29,27 @@
       password: "{{ pbs_api_token_secret }}"
       key: "{{ pbs_encryption_key | default('', true) | string }}"
     _pbs_refresh_missed: []
+    _pbs_refresh_guests: >-
+      {%- set found = [] -%}
+      {%- for h in groups['lab_managed'] | default([]) -%}
+      {%- if (hostvars[h].ansible_host | default('', true)) != '' %}{% set _ = found.append(h) %}{% endif -%}
+      {%- endfor -%}
+      {{ found }}
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # An inventory host carries no ansible_user, so a delegated task would connect as the runner's
-# own account, which no guest authorises (see kubernetes/resolve-cluster.yml).
+# own account, which no guest authorises (see kubernetes/resolve-cluster.yml). A guest with no
+# configured address (DHCP, no agent) is not an app guest and is left out.
 - name: PBS client settings | Connect to each app guest as the platform user
   ansible.builtin.add_host:
     name: "{{ item }}"
     ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
-  loop: "{{ groups['lab_managed'] | default([]) }}"
+  loop: "{{ _pbs_refresh_guests }}"
   changed_when: false
 
 - name: PBS client settings | Refresh each app guest
   ansible.builtin.include_tasks: refresh-pbs-client-settings-guest.yml
-  loop: "{{ groups['lab_managed'] | default([]) }}"
+  loop: "{{ _pbs_refresh_guests }}"
   loop_control:
     loop_var: pbs_refresh_guest
 

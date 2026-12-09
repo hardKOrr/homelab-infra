@@ -441,7 +441,7 @@ def check_refresh():
             "---\n- ansible.builtin.set_fact:\n    k8s_api_host: localhost\n")
         write_exec(root / "bin/k3s", FAKE_K3S)
         (root / "inventory.yml").write_text(yaml.safe_dump({"all": {"children": {"lab_managed": {"hosts": {
-            "localhost": {"ansible_connection": "local"},
+            "localhost": {"ansible_connection": "local", "ansible_host": "127.0.0.1"},
             "ghost": {"ansible_connection": "ssh", "ansible_host": "127.0.0.1", "ansible_port": 1,
                       "ansible_ssh_common_args": "-o ConnectTimeout=2 -o BatchMode=yes"},
         }}}}}))
