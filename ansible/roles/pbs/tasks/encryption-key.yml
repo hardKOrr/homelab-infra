@@ -27,6 +27,12 @@
     - homelabinfra_config.infrastructure.backups.encryption | default(false) | bool
     - _pbs_encryption_key | length == 0
   block:
+    # The PBS server package does not ship the client. The native guest gets the pinned
+    # client; the Docker and Kubernetes images are checked by the key task below.
+    - name: PBS encryption key | Install the pinned PBS client on the native guest
+      ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-install.yml
+      when: pbs_native | bool
+
     - name: PBS encryption key | Create a client key without a passphrase
       ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-key-create.yml
       vars:

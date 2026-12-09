@@ -12,6 +12,23 @@
 #   pbs_client_new_key   the key file's JSON, as text. no_log; the caller registers it for
 #                        masking before anything prints it.
 
+- name: PBS client key | Require the client where the key is created
+  delegate_to: "{{ pbs_key_exec_host if pbs_key_exec_host | default('') | length > 0 else omit }}"
+  become: "{{ true if pbs_key_exec_host | default('') | length > 0 else omit }}"
+  ansible.builtin.command:
+    argv: "{{ pbs_key_exec_prefix + ['sh', '-c', 'command -v proxmox-backup-client'] }}"
+  register: _pbs_client_key_probe
+  changed_when: false
+  failed_when: false
+
+- name: PBS client key | Stop when the client is missing
+  ansible.builtin.fail:
+    msg: >-
+      proxmox-backup-client is not installed where the PBS encryption key is created.
+      Install it there (the native guest gets the pinned client from Deploy PBS) and run
+      Deploy PBS again. No key was created.
+  when: _pbs_client_key_probe.rc | default(1) != 0
+
 - name: PBS client key | Create a client key without a passphrase
   delegate_to: "{{ pbs_key_exec_host if pbs_key_exec_host | default('') | length > 0 else omit }}"
   become: "{{ true if pbs_key_exec_host | default('') | length > 0 else omit }}"

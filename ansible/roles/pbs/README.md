@@ -141,7 +141,7 @@ With `backups.encryption: true` in `infrastructure.yml` (default `false`, see
 encrypted on the client with one key for the lab: PVE's guest backups through the key on the
 `pbs-homelab` storage entry, and Backup App runs and scheduled app backups through the
 client's key file. `tasks/encryption-key.yml` creates the key with
-`proxmox-backup-client key create --kdf none` when the Vaultwarden item `homelab-infra/backups`
+`proxmox-backup-client key create --kdf none` (the native guest first gets the pinned client, which the server package does not ship) when the Vaultwarden item `homelab-infra/backups`
 has no `encryption_key` field, stores it there, and never replaces it. Deploy PBS then runs
 [`refresh-pbs-client-settings.yml`](../../tasks/backup/refresh-pbs-client-settings.yml), which
 rewrites each guest's `/etc/homelab-infra/pbs-client/<instance>.env` (with a root-only

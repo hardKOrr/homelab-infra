@@ -81,8 +81,8 @@ STUB_UPSERT = """\
 """
 
 
-def encryption_key_case(root, encryption, vault_key):
-    for log in ("key-creates.log", "upserts.log"):
+def encryption_key_case(root, encryption, vault_key, native=False, expect_ok=True):
+    for log in ("key-creates.log", "upserts.log", "client-installs.log"):
         (root / log).unlink(missing_ok=True)
     result = play(root, [{
         "hosts": "localhost",
@@ -90,6 +90,7 @@ def encryption_key_case(root, encryption, vault_key):
         "vars": {
             "homelabinfra_no_log": True,
             "pbs_manager_argv": ["proxmox-backup-manager"],
+            "pbs_native": native,
             "homelabinfra_config": {"infrastructure": {"backups": {"encryption": encryption}}},
             "homelabinfra_infra": {"backups": {"encryption_key": vault_key} if vault_key else {}},
         },
@@ -99,9 +100,11 @@ def encryption_key_case(root, encryption, vault_key):
                                       "content": "{{ {'key': _pbs_encryption_key} | to_json }}"}},
         ],
     }])
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert (result.returncode == 0) == expect_ok, result.stdout + result.stderr
     assert "secret-key-bytes" not in result.stdout + result.stderr and "c2VjcmV0" not in result.stdout, \
         "the key reached the job output"
+    if not expect_ok:
+        return result
     creates = (root / "key-creates.log").read_text().count("created") if (root / "key-creates.log").exists() else 0
     upserts = (root / "upserts.log").read_text().splitlines() if (root / "upserts.log").exists() else []
     return json.loads((root / "result.json").read_text())["key"], creates, upserts
@@ -119,6 +122,8 @@ def check_key_creation():
         shutil.copy(repo / "ansible/roles/pbs/tasks/encryption-key.yml", root / "ansible/roles/pbs/tasks")
         (root / "ansible/tasks/register-secret.yml").write_text("---\n- ansible.builtin.meta: noop\n")
         (root / "ansible/tasks/bitwarden/upsert-item.yml").write_text(STUB_UPSERT)
+        (root / "ansible/tasks/backup/pbs-client-install.yml").write_text(
+            "---\n- ansible.builtin.shell: echo installed >> \"$PBS_TEST_ROOT/client-installs.log\"\n  changed_when: false\n")
 
         key, creates, upserts = encryption_key_case(root, True, "")
         assert key == KEY and creates == 1, "a lab with no key gets one"
@@ -126,6 +131,17 @@ def check_key_creation():
             and "merge=True" in upserts[0], upserts
         assert json.loads(upserts[0].split(" ", 1)[1].rsplit(" merge=", 1)[0]) == {"encryption_key": KEY}, \
             "the key is stored whole, in the field `encryption_key`, without dropping the item's other fields"
+
+        assert not (root / "client-installs.log").exists(), "a Docker or Kubernetes PBS installs no client"
+        encryption_key_case(root, True, "", native=True)
+        assert (root / "client-installs.log").exists(), "a fresh native PBS guest gets the client before the key"
+
+        # No client where the key is made: stop with a clear message, create and store nothing.
+        (root / "bin/proxmox-backup-client").rename(root / "bin/hidden-client")
+        result = encryption_key_case(root, True, "", expect_ok=False)
+        assert "proxmox-backup-client is not installed" in result.stdout
+        assert not (root / "upserts.log").exists() or not (root / "upserts.log").read_text()
+        (root / "bin/hidden-client").rename(root / "bin/proxmox-backup-client")
 
         key, creates, upserts = encryption_key_case(root, True, OTHER_KEY)
         assert key == OTHER_KEY and creates == 0 and upserts == [], "a stored key is reused, never replaced"
