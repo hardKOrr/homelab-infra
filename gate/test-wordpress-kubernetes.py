@@ -61,7 +61,7 @@ def check_defaults_and_dispatch():
     )["wordpress_defaults"]
     assert defaults["hosting"]["method"] == "docker"
     assert defaults["hosting"]["impossible"] == {}
-    assert defaults["backup"]["client"]["image"] == "python:3.12-bookworm"
+    assert "image" not in defaults["backup"]["client"]
 
     # Deploy is playbooks/apps/deploy.yml (gate/test-app-matrix.py holds its run); the
     # role's deploy-prepare hook requires the MariaDB backend and resolves the PBS target.
