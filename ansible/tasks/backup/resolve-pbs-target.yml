@@ -105,8 +105,9 @@
         k8s_pbs_encryption_key: "{{ _pbs.encryption_key | default('', true) | string }}"
         k8s_pbs_backup_key: "{{ ((_pbs.encryption_key | default('', true)) if _encrypt | bool else '') | string }}"
       vars:
+        # homelabinfra_config is a localhost fact; the caller may run on an app guest.
         _encrypt: >-
-          {{ (((homelabinfra_config | default({})).infrastructure | default({})).backups
+          {{ (((hostvars['localhost'].homelabinfra_config | default({})).infrastructure | default({})).backups
               | default({})).encryption | default(false) | bool }}
         _datastore: >-
           {{ (k8s_pbs_datastore_override | default('', true)) or _pbs.datastore }}

@@ -506,10 +506,54 @@ def check_wiring():
                 assert "encryption" not in value["backup"], f"{path.name} still sets backup.encryption"
 
 
+def check_target_from_app_guest():
+    """A guest-run backup resolves its target on the app guest, where only localhost holds
+    homelabinfra_config: the backup key must still follow backups.encryption."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"data": [{"fingerprint": "aa:bb"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for encryption, expect in ((True, KEY), (False, "")):
+            with tempfile.TemporaryDirectory(prefix="pbs-guest-target.") as tmp:
+                root = Path(tmp)
+                (root / "bin").mkdir()
+                result = play(root, [
+                    {"hosts": "localhost", "gather_facts": False, "tasks": [{"ansible.builtin.set_fact": {
+                        "homelabinfra_config": {"infrastructure": {"backups": {"encryption": encryption}}}}}]},
+                    {"hosts": "guest", "gather_facts": False, "vars": {
+                        "homelabinfra_infra": {"backups": {
+                            "host": f"http://127.0.0.1:{server.server_port}", "datastore": "store",
+                            "api_token_id": "root@pam!t", "api_token_secret": "s3cret",
+                            "encryption_key": KEY}}},
+                     "tasks": [
+                         {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/backup/resolve-pbs-target.yml")},
+                         {"ansible.builtin.copy": {"content": "{{ k8s_pbs_backup_key | string }}",
+                                                   "dest": str(root / "backup-key")}}]},
+                ], inventory="localhost,guest,")
+                assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-500:]
+                assert (root / "backup-key").read_text() == expect, (encryption, result.stdout[-500:])
+    finally:
+        server.shutdown()
+
+
 check_key_creation()
 check_pve_storage_entry()
 check_client_script()
 check_recovery_and_templates()
 check_refresh()
 check_wiring()
+check_target_from_app_guest()
 print("pbs encryption: key creation and reuse, PVE entry, client script, recovery and refresh checks passed")
