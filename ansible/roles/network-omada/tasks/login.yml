@@ -8,29 +8,10 @@
   ansible.builtin.include_tasks: ../../../tasks/network/device-login.yml
   when: network_device.type | default('switch', true) == 'switch'
 
-- name: Omada login | Read the access point's stored login
-  ansible.builtin.set_fact:
-    network_device_login:
-      username: >-
-        {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}).username | default('', true) }}
-      password: >-
-        {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}).password | default('', true) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: network_device.type | default('switch', true) == 'ap'
-
-- name: Omada login | Stop without an access point login
-  ansible.builtin.fail:
-    msg: >-
-      The Vaultwarden item homelab-infra/network-devices/{{ network_device_name }} has no
-      username and password. Run playbooks/network/prepare.yml, then bootstrap-device.yml
-      with -e kind=omada -e type=ap, and import the seed file.
-  when:
-    - network_device.type | default('switch', true) == 'ap'
-    - network_device_login.username | length == 0 or network_device_login.password | length == 0
-
-- name: Omada login | Register the access point's password for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+- name: Omada login | An access point uses its web interface login
+  ansible.builtin.include_tasks: ../../../tasks/network/device-password-login.yml
   vars:
-    register_secret_values:
-      - "{{ network_device_login.password }}"
+    device_password_login_hint: >-
+      Run playbooks/network/prepare.yml, then bootstrap-device.yml with -e kind=omada
+      -e type=ap, and import the seed file.
   when: network_device.type | default('switch', true) == 'ap'

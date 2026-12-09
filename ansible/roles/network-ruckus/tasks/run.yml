@@ -1,0 +1,39 @@
+---
+# One run of files/ruckus_ap.py (reconcile.yml calls it): ruckus_step is plan or apply. Reports
+# the result and stops the device on a refusal or failure. Output: _ruckus_result.
+
+- name: Ruckus | Run {{ ruckus_step }} on {{ network_device_name }}
+  ansible.builtin.command:
+    argv: >-
+      {{ [ansible_playbook_python, role_path ~ '/files/ruckus_ap.py', ruckus_step,
+          '--state-dir', network_device_state_dir] }}
+    stdin: >-
+      {{ {'name': network_device_name, 'device': network_device,
+          'networks': homelabinfra_config.networks | default({}),
+          'passphrases': network_device_ssid_passphrases,
+          'tested_firmware': network_ruckus_tested_firmware} | to_json }}
+  environment:
+    RUCKUS_USER: "{{ network_device_login.username }}"
+    RUCKUS_PASSWORD: "{{ network_device_login.password }}"
+  register: _ruckus_run
+  changed_when: (_ruckus_run.stdout | from_json).status | default('') == 'applied'
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Ruckus | Read the result
+  ansible.builtin.set_fact:
+    _ruckus_result: "{{ _ruckus_run.stdout | from_json }}"
+
+- name: Ruckus | Report {{ ruckus_step }} on {{ network_device_name }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ {'status': _ruckus_result.status | default('failed'),
+          'firmware': _ruckus_result.firmware | default(''),
+          'differences': _ruckus_result.changes | default([]),
+          'refused': _ruckus_result.refused | default([]),
+          'notes': _ruckus_result.notes | default([])} }}
+
+- name: Ruckus | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ _ruckus_result.error | default('ruckus_ap.py exited ' ~ _ruckus_run.rc) }}"
+  when: _ruckus_run.rc != 0

@@ -1,0 +1,5 @@
+---
+# The Unleashed firmware (`version-num`, as Unleashed reports it) this role has been run
+# against. An apply refuses any other version; a check reports it and still lists differences.
+network_ruckus_tested_firmware:
+  - "200.19.7.11"
