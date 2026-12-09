@@ -17,7 +17,7 @@
 #                             application whose points PBS's own retention prunes
 #   pbs_client_stop_services  optional services stopped for the upload and started after:
 #                             Compose services in pbs_client_compose_project (docker), or
-#                             systemd units, restarted only when they were running (native)
+#                             systemd units (native); only previously running services restart
 #   pbs_client_compose_project  the Compose project directory for docker services
 #   pbs_client_quiesced_hook  optional task file run after the stop, before the upload,
 #                             for app-specific capture such as a database export
@@ -127,6 +127,16 @@
   changed_when: false
   failed_when: false
 
+- name: PBS backup | Read which Compose services are running
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'compose', 'ps', '--services', '--status', 'running'] + _pbs_backup_services }}"
+    chdir: "{{ pbs_client_compose_project }}"
+  register: _pbs_backup_compose_state
+  changed_when: false
+  when:
+    - pbs_client_runtime == 'docker'
+    - _pbs_backup_services | length > 0
+
 - name: PBS backup | Quiesce, upload and verify
   block:
     - name: PBS backup | Stop the Compose services
@@ -183,10 +193,11 @@
       community.docker.docker_compose_v2:
         project_src: "{{ pbs_client_compose_project }}"
         state: present
-        services: "{{ _pbs_backup_services }}"
+        services: "{{ _pbs_backup_compose_state.stdout_lines | default([]) | intersect(_pbs_backup_services) }}"
+        dependencies: false
       when:
         - pbs_client_runtime == 'docker'
-        - _pbs_backup_services | length > 0
+        - _pbs_backup_compose_state.stdout_lines | default([]) | intersect(_pbs_backup_services) | length > 0
 
     - name: PBS backup | Restart the native services that were running
       ansible.builtin.systemd_service:

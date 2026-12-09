@@ -25,3 +25,6 @@ through the shared creation guard.
 
 The `k8s-backup-restart/` proof exercises notification and exit status when the dump
 container cannot restart its quiesced Deployments.
+
+The `compose-backup/` proof checks that backup resumes only previously running Compose services,
+including upload failure and state-query failure.
