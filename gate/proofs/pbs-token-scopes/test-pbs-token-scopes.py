@@ -13,6 +13,7 @@ write. The test proves:
 - from a PBS where the shared token holds Admin on `/`, the groups it owns move to the
   narrowed token that continues them, and its Admin grant stays while the refresh of stored
   client settings misses a guest, and goes (token and all) once nothing is missed;
+- a token recreated over stale ACL entries (PBS keeps them) ends with exactly its own roles;
 - a narrowed token that fails its proof is revoked and the existing ones are kept.
 
 Guards against: one stolen copy of a token being able to delete every datastore, a rewrite
@@ -65,8 +66,7 @@ elif args[:2] == ["user", "generate-token"]:
     print("Result: " + json.dumps({"tokenid": tid, "value": secret}, indent=2))
 elif args[:2] == ["user", "delete-token"]:
     tid = f"{args[2]}!{args[3]}"
-    state["tokens"].pop(tid, None)
-    state["acl"] = [e for e in state["acl"] if e["ugid"] != tid]
+    state["tokens"].pop(tid, None)  # like PBS, the token's ACL entries stay
     save()
 elif args[:2] == ["acl", "update"]:
     p, role = args[2], args[3]
@@ -146,7 +146,6 @@ class Pbs(BaseHTTPRequestHandler):
             if victim not in state["tokens"]:
                 return self.reply(404)
             state["tokens"].pop(victim)
-            state["acl"] = [e for e in state["acl"] if e["ugid"] != victim]
             (self.root / "pbs.json").write_text(json.dumps(state))
             return self.reply(200)
         return self.reply(404)
@@ -319,6 +318,16 @@ def check_migration_and_kept_grant(root, port):
     assert migrate(False).returncode == 0 and pbs(root) == before
 
 
+def check_recreation_with_stale_grants(root, port):
+    """PBS keeps a deleted token's ACL entries, so a recreated identity must be reconciled."""
+    stale = [{"path": "/", "roleid": "Admin", "ugid": "root@pam!backup", "propagate": 1},
+             {"path": "/datastore/homelab-copy", "roleid": "DatastoreBackup", "ugid": "root@pam!pve", "propagate": 1}]
+    seed(root, acl=stale)
+    result = token_play(root, port, {}, False)
+    assert result.returncode == 0, result.stdout[-2500:]
+    check_acls(root, pbs(root), False)
+
+
 def check_failed_proof(root, port):
     """A narrowed token whose grant does not take effect is revoked; the existing ones stay."""
     seed(root)
@@ -376,6 +385,7 @@ def main():
             port = server.server_port
             check_install_and_reuse(root, port)
             check_migration_and_kept_grant(root, port)
+            check_recreation_with_stale_grants(root, port)
             check_failed_proof(root, port)
         finally:
             server.shutdown()

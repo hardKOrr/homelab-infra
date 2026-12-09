@@ -55,7 +55,7 @@
          and ((_pbs_t_check.status | default(0)) == 200) }}
 
 # PBS reveals a token secret only at creation, so a token whose secret we cannot verify is
-# useless to us and has to be replaced. Deleting it also drops its ACL entries.
+# useless to us and has to be replaced. Its ACL entries stay (see the ACL step).
 - name: "PBS token {{ pbs_token_spec.key }} | Remove the unusable API token"
   delegate_to: "{{ pbs_exec_host | default(omit) }}"
   become: "{{ true if pbs_exec_host is defined else omit }}"
@@ -118,16 +118,15 @@
 - name: "PBS token {{ pbs_token_spec.key }} | Grant and prove the token"
   block:
     # The ACL is declarative: read first, and only the difference is applied, so a re-run
-    # reports no change. A token created this run starts with no entries whatever the
-    # earlier read showed. Entries beyond the token's roles are removed.
+    # reports no change. Deleting a token leaves its ACL entries in PBS, so a recreated
+    # identity inherits its old grants: they are reconciled like any other token's, and
+    # entries beyond the token's roles are removed.
     - name: "PBS token {{ pbs_token_spec.key }} | Resolve the ACL difference"
       ansible.builtin.set_fact:
         _pbs_t_held: >-
           {%- set held = [] -%}
-          {%- if _pbs_t_usable | bool -%}
           {%- for e in (_pbs_acl_list.stdout | from_json) if e.ugid == _pbs_t_id -%}
           {%- set _ = held.append(e.path ~ ' ' ~ e.roleid) -%}{%- endfor -%}
-          {%- endif -%}
           {{ held }}
 
     - name: "PBS token {{ pbs_token_spec.key }} | Grant the missing ACL entries"
