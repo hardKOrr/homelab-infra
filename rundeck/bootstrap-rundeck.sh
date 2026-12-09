@@ -1233,9 +1233,9 @@ if [ -n "$RUNDECK_PACKAGE_VERSION_PIN" ]; then
 else
   apt-get install -y -qq rundeck >/dev/null
 fi
-# Rootless podman (the PBS client image build) unpacks layers owned by many uids; the runner is an unprivileged LXC with uids 0-65535, so give rundeck a range inside it.
+# Rootless podman (the PBS client image build) unpacks layers owned by many uids; the runner is an unprivileged LXC with uids 0-65535, so give rundeck the whole range (apt drops to uid 65534).
 for f in /etc/subuid /etc/subgid; do
-  grep -q "^rundeck:" "$f" 2>/dev/null || echo "rundeck:20000:30000" >> "$f"
+  grep -q "^rundeck:" "$f" 2>/dev/null || echo "rundeck:1:65534" >> "$f"
 done
 # The rundeck user has no systemd user session, so podman must not use the systemd cgroup manager.
 install -d /etc/containers/containers.conf.d
