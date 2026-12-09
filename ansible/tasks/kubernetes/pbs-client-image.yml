@@ -1,10 +1,12 @@
 ---
-# Prepare the PBS image, and offline database tooling when a dump must quiesce the app.
+# Prepare the PBS image; backups opt in to offline database quiescing tools.
+# Input: k8s_pbs_prepare_database (default false), enabled only by recovery-backup.yml.
 - name: k8s PBS image | Resolve the client and database images
   ansible.builtin.set_fact:
     _k8s_pbs_database_image: >-
       {{ pbs_client_resolved.image ~ '-database-' ~ (k8s_recovery.database.image | hash('sha256'))
-         if k8s_recovery.database | default({}, true) and k8s_recovery.stop | default([]) | length > 0 else '' }}
+         if k8s_pbs_prepare_database | default(false) | bool
+         and k8s_recovery.database | default({}, true) and k8s_recovery.stop | default([]) | length > 0 else '' }}
 
 - name: k8s PBS image | Prepare the client archive on all nodes
   ansible.builtin.include_tasks: pbs-client-image-archive.yml

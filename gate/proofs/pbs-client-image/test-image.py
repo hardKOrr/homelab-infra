@@ -78,7 +78,17 @@ with tempfile.TemporaryDirectory() as directory:
     prepare = {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/backup/pbs-client-image.yml'),
                'vars': {'pbs_image_runtime': 'docker', 'pbs_image_source': source}}
     cluster = {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/kubernetes/pbs-client-image.yml')}
-    database_cluster = {**cluster, 'vars': {'k8s_recovery': {'database': {'image': 'postgres:16-alpine'}, 'stop': ['app']}}}
+    database_cluster = {**cluster, 'vars': {'k8s_pbs_prepare_database': True, 'k8s_recovery': {'database': {'image': 'postgres:16-alpine'}, 'stop': ['app']}}}
+    # A restore may stop a database app whose original image cannot install Python.
+    # It must never build the backup-only database-recovery target, even after a backup.
+    restore_tasks = yaml.safe_load((ROOT / 'ansible/tasks/kubernetes/recovery-restore.yml').read_text())
+    restore_prepare = next(t for t in restore_tasks if t.get('ansible.builtin.include_tasks') == 'pbs-client-image.yml')
+    restore_cluster = {**cluster, 'vars': restore_prepare.get('vars', {}) | {
+        'k8s_recovery': {'database': {'image': 'scratch:no-package-manager'}, 'stop': ['app']}}}
+    backup_tasks = yaml.safe_load((ROOT / 'ansible/tasks/kubernetes/recovery-backup.yml').read_text())
+    backup_block = next(t['block'] for t in backup_tasks if 'block' in t)
+    backup_prepare = next(t for t in backup_block if t.get('ansible.builtin.include_tasks') == 'pbs-client-image.yml')
+    assert backup_prepare['vars']['k8s_pbs_prepare_database'] is True
     resolve = {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/backup/pbs-client-source.yml')}
     fixture = root / 'ansible'
     (fixture / 'tasks/backup').mkdir(parents=True)
@@ -100,7 +110,8 @@ with tempfile.TemporaryDirectory() as directory:
               'tasks': [{'ansible.builtin.add_host': {'name': '{{ item }}', 'ansible_connection': 'local', 'ansible_become': False},
                          'loop': ['node-a', 'node-b']}, prepare, prepare,
                         {**prepare, 'vars': {'pbs_image_runtime': 'docker', 'pbs_image_source': source | {'image': source['image'] + '-new'}}},
-                        resolve, cluster, cluster, database_cluster, database_cluster, pin_bump,
+                        resolve, cluster, cluster, database_cluster, database_cluster, restore_cluster,
+                        {'ansible.builtin.assert': {'that': ["_k8s_pbs_database_image == ''"]}}, pin_bump,
                         {'ansible.builtin.assert': {'that': ["pbs_client_resolved.image.endswith('-99.0-1')",
                                                            "pbs_client_resolved.suites[pbs_client_resolved.suite].version == '99.0-1'"]}},
                         build_bump]}]
@@ -115,7 +126,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert len([c for c in calls if c[:2] == ['docker', 'build']]) == 3, calls
     assert len([c for c in calls if c[:2] == ['podman', 'build']]) == 2, calls
     assert len([c for c in calls if c[:2] == ['podman', 'save']]) == 2, calls
-    assert len([c for c in calls if c[:4] == ['k3s', 'ctr', 'images', 'import']]) == 12, calls
+    assert len([c for c in calls if c[:4] == ['k3s', 'ctr', 'images', 'import']]) == 14, calls
     check = subprocess.run(['/bin/bash', str(ROOT / 'ansible/tasks/backup/scripts/pbs-client.sh'), 'check'],
                            env=os.environ | {'PATH': str(root) + ':' + os.environ['PATH'],
                                              'PBS_IMAGE_PROOF': str(root), 'PBS_CLIENT_RUNTIME': 'docker',
@@ -127,6 +138,7 @@ with tempfile.TemporaryDirectory() as directory:
     archive.unlink(missing_ok=True)
     database_image = source['image'] + '-database-' + hashlib.sha256(b'postgres:16-alpine').hexdigest()
     Path('/var/tmp/homelab-pbs-' + hashlib.sha256(database_image.encode()).hexdigest() + '.tar').unlink(missing_ok=True)
+    assert not any('DATABASE_BASE_IMAGE=scratch:no-package-manager' in c for c in calls), calls
     assert any('DATABASE_BASE_IMAGE=postgres:16-alpine' in c and 'database-recovery' in c for c in calls)
 print('PBS image: Docker caching, new tag, runner archive reuse, override and all-node imports passed')
 

@@ -97,6 +97,8 @@
   block:
     - name: k8s backup | Prepare the PBS client image on every node
       ansible.builtin.include_tasks: pbs-client-image.yml
+      vars:
+        k8s_pbs_prepare_database: true
 
     - name: k8s backup | Read the notification publish token
       ansible.builtin.set_fact:
