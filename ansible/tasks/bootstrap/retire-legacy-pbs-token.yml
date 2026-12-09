@@ -1,0 +1,48 @@
+---
+# Remove the shared PBS token every consumer used before each got its own: its ACL entries
+# (Admin on `/`) and then the token. Included only after refresh-pbs-client-settings.yml
+# replaced every stored copy of it; that task fails the play naming any guest or namespace it
+# missed, so this file never runs while an old copy is still in use, and the old Admin grant
+# stays. Nothing runs when the token is already gone.
+#
+# Inputs: pbs_api_host, pbs_admin_token_id, pbs_admin_token_secret, pbs_legacy_token_id.
+
+- name: PBS legacy token | List the ACL
+  ansible.builtin.uri:
+    url: "{{ pbs_api_host }}/api2/json/access/acl"
+    headers:
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
+    validate_certs: false
+  register: _pbs_legacy_acl
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: PBS legacy token | Remove its ACL entries
+  ansible.builtin.uri:
+    url: "{{ pbs_api_host }}/api2/json/access/acl"
+    method: PUT
+    headers:
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
+    body_format: form-urlencoded
+    body:
+      path: "{{ item.path }}"
+      role: "{{ item.roleid }}"
+      auth-id: "{{ pbs_legacy_token_id }}"
+      delete: 1
+    validate_certs: false
+  loop: "{{ _pbs_legacy_acl.json.data | selectattr('ugid', 'equalto', pbs_legacy_token_id) | list }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.roleid }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: PBS legacy token | Delete the token
+  ansible.builtin.uri:
+    url: "{{ pbs_api_host }}/api2/json/access/users/{{ pbs_legacy_token_id | replace('!', '/token/') }}"
+    method: DELETE
+    headers:
+      Authorization: "PBSAPIToken={{ pbs_admin_token_id }}:{{ pbs_admin_token_secret }}"
+    validate_certs: false
+    status_code: [200, 400, 404]
+  register: _pbs_legacy_delete
+  changed_when: _pbs_legacy_delete.status | default(0) == 200
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

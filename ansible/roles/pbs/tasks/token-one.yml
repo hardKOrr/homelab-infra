@@ -1,0 +1,212 @@
+---
+# One API token of token.yml: reuse it while its recorded secret authenticates, else
+# recreate it; give it exactly its ACL; prove it. Input: pbs_token_spec (one pbs_token_specs
+# entry). Adds the token to _pbs_token_state, and to _pbs_tokens_created when this run made it.
+# A token that fails its proof is revoked when this run created it, an existing one is kept,
+# and the run fails.
+
+- name: "PBS token {{ pbs_token_spec.key }} | Resolve the identity and the recorded secret"
+  ansible.builtin.set_fact:
+    _pbs_t_id: "{{ pbs_auth_id }}!{{ pbs_token_spec.name }}"
+    _pbs_t_secret: >-
+      {{ (homelabinfra_infra.backups | default({}))[pbs_token_spec.secret_field] | default('', true)
+         if ((homelabinfra_infra.backups | default({}))[pbs_token_spec.id_field] | default(''))
+            == (pbs_auth_id ~ '!' ~ pbs_token_spec.name) else '' }}
+    # "<path> <role>" strings; `acl update` takes one role per call.
+    _pbs_t_acl: >-
+      {%- set out = [] -%}
+      {%- for path in (['/'] if pbs_token_spec.scope == 'root'
+                       else _pbs_token_datastores | map('regex_replace', '^', '/datastore/') | list) -%}
+      {%- for role in pbs_token_spec.roles -%}{%- set _ = out.append(path ~ ' ' ~ role) -%}{%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: "PBS token {{ pbs_token_spec.key }} | Determine whether the token exists"
+  ansible.builtin.set_fact:
+    _pbs_t_exists: >-
+      {{ (_pbs_tokens.stdout | default('[]') | from_json)
+         | selectattr('tokenid', 'defined')
+         | selectattr('tokenid', 'equalto', _pbs_t_id)
+         | list | length > 0 }}
+
+# The recorded secret is only trustworthy if it still authenticates — a restored VM or a
+# hand-deleted token would otherwise leave configure-pbs.yml failing later with an opaque 401.
+- name: "PBS token {{ pbs_token_spec.key }} | Verify the recorded token still authenticates"
+  delegate_to: "{{ pbs_exec_host | default(omit) }}"
+  ansible.builtin.uri:
+    url: "{{ pbs_api_base }}/api2/json/access/permissions"
+    headers:
+      Authorization: "PBSAPIToken={{ _pbs_t_id }}:{{ _pbs_t_secret }}"
+    validate_certs: false
+    status_code: [200, 401, 403]
+  register: _pbs_t_check
+  failed_when: false
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when:
+    - _pbs_t_exists | bool
+    - _pbs_t_secret | length > 0
+
+- name: "PBS token {{ pbs_token_spec.key }} | Decide whether the token must be recreated"
+  ansible.builtin.set_fact:
+    _pbs_t_usable: >-
+      {{ (_pbs_t_exists | bool) and (_pbs_t_secret | length > 0)
+         and ((_pbs_t_check.status | default(0)) == 200) }}
+
+# PBS reveals a token secret only at creation, so a token whose secret we cannot verify is
+# useless to us and has to be replaced. Deleting it also drops its ACL entries.
+- name: "PBS token {{ pbs_token_spec.key }} | Remove the unusable API token"
+  delegate_to: "{{ pbs_exec_host | default(omit) }}"
+  become: "{{ true if pbs_exec_host is defined else omit }}"
+  ansible.builtin.command:
+    cmd: "{{ pbs_manager_argv | join(' ') }} user delete-token {{ pbs_auth_id }} {{ pbs_token_spec.name }}"
+  when:
+    - _pbs_t_exists | bool
+    - not (_pbs_t_usable | bool)
+  changed_when: true
+
+# No --output-format here, unlike every other proxmox-backup-manager call in this role.
+# generate-token does not accept it and rejects the whole command:
+#
+#   Error: parameter verification failed - 'output-format': schema does not allow
+#   additional properties.
+#
+# It always prints JSON behind a literal "Result: " prefix, which is stripped below before
+# from_json (verified against 3.4.8-3):
+#
+#   Result: {
+#     "tokenid": "root@pam!deploy",
+#     "value": "de3980f1-b781-4de3-b671-6ccbf8a0685e"
+#   }
+- name: "PBS token {{ pbs_token_spec.key }} | Create the API token"
+  delegate_to: "{{ pbs_exec_host | default(omit) }}"
+  become: "{{ true if pbs_exec_host is defined else omit }}"
+  ansible.builtin.command:
+    cmd: "{{ pbs_manager_argv | join(' ') }} user generate-token {{ pbs_auth_id }} {{ pbs_token_spec.name }}"
+  register: _pbs_t_create
+  when: not (_pbs_t_usable | bool)
+  changed_when: true
+  no_log: true  # registered after: generate-token prints the new secret; the next task registers it for masking
+
+- name: "PBS token {{ pbs_token_spec.key }} | Register the new token secret for masking"
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: >-
+      {{ ((_pbs_t_create.stdout | regex_replace('^\s*Result:\s*', '')) | from_json).value }}
+  when: not (_pbs_t_usable | bool)
+
+- name: "PBS token {{ pbs_token_spec.key }} | Select the effective token secret"
+  ansible.builtin.set_fact:
+    _pbs_t_effective: >-
+      {{ _pbs_t_secret if _pbs_t_usable | bool
+         else ((_pbs_t_create.stdout | regex_replace('^\s*Result:\s*', '')) | from_json).value }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: "PBS token {{ pbs_token_spec.key }} | Register the secret for masking"
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _pbs_t_effective }}"
+
+- name: "PBS token {{ pbs_token_spec.key }} | Assert a token secret is available"
+  ansible.builtin.assert:
+    that: _pbs_t_effective | length > 0
+    fail_msg: >-
+      Could not obtain a PBS API token secret for {{ _pbs_t_id }}. Check
+      `proxmox-backup-manager user list-tokens {{ pbs_auth_id }}` on the PBS VM.
+
+- name: "PBS token {{ pbs_token_spec.key }} | Grant and prove the token"
+  block:
+    # The ACL is declarative: read first, and only the difference is applied, so a re-run
+    # reports no change. A token created this run starts with no entries whatever the
+    # earlier read showed. Entries beyond the token's roles are removed.
+    - name: "PBS token {{ pbs_token_spec.key }} | Resolve the ACL difference"
+      ansible.builtin.set_fact:
+        _pbs_t_held: >-
+          {%- set held = [] -%}
+          {%- if _pbs_t_usable | bool -%}
+          {%- for e in (_pbs_acl_list.stdout | from_json) if e.ugid == _pbs_t_id -%}
+          {%- set _ = held.append(e.path ~ ' ' ~ e.roleid) -%}{%- endfor -%}
+          {%- endif -%}
+          {{ held }}
+
+    - name: "PBS token {{ pbs_token_spec.key }} | Grant the missing ACL entries"
+      delegate_to: "{{ pbs_exec_host | default(omit) }}"
+      become: "{{ true if pbs_exec_host is defined else omit }}"
+      ansible.builtin.command:
+        cmd: "{{ pbs_manager_argv | join(' ') }} acl update {{ item }} --auth-id '{{ _pbs_t_id }}'"
+      loop: "{{ _pbs_t_acl | difference(_pbs_t_held) }}"
+      changed_when: true
+
+    - name: "PBS token {{ pbs_token_spec.key }} | Remove the ACL entries beyond its roles"
+      delegate_to: "{{ pbs_exec_host | default(omit) }}"
+      become: "{{ true if pbs_exec_host is defined else omit }}"
+      ansible.builtin.command:
+        cmd: "{{ pbs_manager_argv | join(' ') }} acl update {{ item }} --auth-id '{{ _pbs_t_id }}' --delete true"
+      loop: "{{ _pbs_t_held | difference(_pbs_t_acl) }}"
+      changed_when: true
+
+    # "Verify the recorded token" above exercises only a secret this run inherited; a token
+    # this run CREATED reaches the vault, the registry and Play 3 without ever being used
+    # once. /api2/json/ping answers 200 long before any of that, so a deploy that stops at
+    # liveness reports success on a PBS the platform cannot authenticate to. The effective
+    # permissions are read back too: they prove the token holds what it needs and nothing on
+    # /access or /system (an Admin token on `/` is the Deploy PBS one only).
+    - name: "PBS token {{ pbs_token_spec.key }} | Read the effective permissions"
+      delegate_to: "{{ pbs_exec_host | default(omit) }}"
+      ansible.builtin.uri:
+        url: "{{ pbs_api_base }}/api2/json/access/permissions"
+        headers:
+          Authorization: "PBSAPIToken={{ _pbs_t_id }}:{{ _pbs_t_effective }}"
+        validate_certs: false   # self-signed until a certificate is installed
+        status_code: 200
+      register: _pbs_t_final
+      until: _pbs_t_final.status | default(0) == 200
+      retries: 5
+      delay: 3
+      failed_when: false
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: "PBS token {{ pbs_token_spec.key }} | Assert the token authenticates with its own access"
+      ansible.builtin.assert:
+        that:
+          - _pbs_t_final.status | default(0) == 200
+          - >-
+            (pbs_token_spec.scope == 'root')
+            or (_pbs_t_final.json.data.keys() | select('match', '^/(access|system)') | list | length == 0
+                and '/' not in _pbs_t_final.json.data)
+          - >-
+            (pbs_token_spec.scope == 'root')
+            or ((_pbs_token_datastores | map('regex_replace', '^', '/datastore/') | list)
+                | difference(_pbs_t_final.json.data.keys() | list) | length == 0)
+        fail_msg: >-
+          The PBS API token {{ _pbs_t_id }} does not authenticate with exactly its access
+          (HTTP {{ _pbs_t_final.status | default('no response') }}). Check
+          `proxmox-backup-manager user list-tokens {{ pbs_auth_id }}` and
+          `proxmox-backup-manager acl list` on the PBS VM.
+  rescue:
+    - name: "PBS token {{ pbs_token_spec.key }} | Revoke the token this run created"
+      delegate_to: "{{ pbs_exec_host | default(omit) }}"
+      become: "{{ true if pbs_exec_host is defined else omit }}"
+      ansible.builtin.command:
+        cmd: "{{ pbs_manager_argv | join(' ') }} user delete-token {{ pbs_auth_id }} {{ pbs_token_spec.name }}"
+      when: not (_pbs_t_usable | bool)
+      changed_when: true
+
+    - name: "PBS token {{ pbs_token_spec.key }} | Fail after the proof failed"
+      ansible.builtin.fail:
+        msg: >-
+          The PBS API token {{ _pbs_t_id }} failed its proof.
+          {{ 'It was created by this run and has been revoked.' if not (_pbs_t_usable | bool)
+             else 'The existing token was left intact.' }}
+          The other tokens were left intact.
+
+- name: "PBS token {{ pbs_token_spec.key }} | Record the token"
+  ansible.builtin.set_fact:
+    _pbs_token_state: >-
+      {{ _pbs_token_state | combine({pbs_token_spec.key: {'id': _pbs_t_id, 'secret': _pbs_t_effective,
+                                                          'created': not (_pbs_t_usable | bool)}}) }}
+    _pbs_tokens_created: >-
+      {{ _pbs_tokens_created + ([pbs_token_spec.name] if not (_pbs_t_usable | bool) else []) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

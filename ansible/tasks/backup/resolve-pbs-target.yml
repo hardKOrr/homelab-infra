@@ -25,7 +25,7 @@
 #                          declared one and cannot reach it is a failure.
 #   k8s_pbs_datastore    — the datastore name
 #   k8s_pbs_repository   — `<token-id>@<host>:<datastore>`, the client's PBS_REPOSITORY
-#   k8s_pbs_fingerprint  — the server certificate's SHA-256 fingerprint
+#   k8s_pbs_fingerprint  — the server certificate's SHA-256 fingerprint, as Deploy PBS recorded it
 #   k8s_pbs_password     — the API token secret. no_log, and never printed by this file.
 #   k8s_pbs_encrypt      — true when `infrastructure.backups.encryption` is on: new backups
 #                          are encrypted
@@ -58,9 +58,12 @@
     _pbs_bare_host: >-
       {{ _pbs.host | regex_replace('^https?://', '') | regex_replace(':\d+$', '') }}
   block:
-    - name: k8s pbs | Read the PBS certificate fingerprint
+    # The client token holds no Sys.Audit, so it cannot read the certificate; Deploy PBS
+    # records the fingerprint in the registry. This call proves the server answers and the
+    # client token still authenticates.
+    - name: k8s pbs | Check the PBS answers the client token
       ansible.builtin.uri:
-        url: "{{ _pbs.host }}/api2/json/nodes/localhost/certificates/info"
+        url: "{{ _pbs.host }}/api2/json/admin/datastore"
         headers:
           Authorization: "PBSAPIToken={{ _pbs.api_token_id }}:{{ _pbs.api_token_secret }}"
         validate_certs: false
@@ -90,6 +93,13 @@
           `Deploy PBS` job reissues the token and rewrites the registry entry.
       when: (_k8s_pbs_certs.status | default(0)) != 200
 
+    - name: k8s pbs | Require the recorded certificate fingerprint
+      ansible.builtin.fail:
+        msg: >-
+          The PBS registry entry has no certificate fingerprint. Run the `Deploy PBS` job: it
+          records the fingerprint the client token cannot read itself.
+      when: _pbs.fingerprint | default('') | length == 0
+
     # `| first`, exactly as tasks/bootstrap/configure-pbs.yml does when it registers the
     # same server as a PVE storage backend. One selection rule for one server: if that
     # rule is ever wrong, it is wrong in both places at once and is found once.
@@ -97,9 +107,7 @@
       ansible.builtin.set_fact:
         k8s_pbs_datastore: "{{ _datastore }}"
         k8s_pbs_repository: "{{ _pbs.api_token_id }}@{{ _pbs_bare_host }}:{{ _datastore }}"
-        k8s_pbs_fingerprint: >-
-          {{ _k8s_pbs_certs.json.data | selectattr('fingerprint', 'defined')
-             | map(attribute='fingerprint') | first }}
+        k8s_pbs_fingerprint: "{{ _pbs.fingerprint }}"
         k8s_pbs_password: "{{ _pbs.api_token_secret }}"
         k8s_pbs_encrypt: "{{ _encrypt }}"
         k8s_pbs_encryption_key: "{{ _pbs.encryption_key | default('', true) | string }}"

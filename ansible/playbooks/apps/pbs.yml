@@ -703,6 +703,11 @@
     _pbs_k8s: "{{ hostvars['localhost'].app_config.hosting.method | default('native') == 'kubernetes' }}"
     _pbs_deploy_host: >-
       {{ hostvars['localhost'] if _pbs_k8s | bool else hostvars[groups['deploy_' ~ instance][0]] }}
+    # The shared token is retired unless config names a current token the same way.
+    _pbs_legacy_retirable: >-
+      {{ _pbs_deploy_host.pbs_legacy_token_id not in
+         [_pbs_deploy_host.pbs_admin_token_id, _pbs_deploy_host.pbs_token_id,
+          _pbs_deploy_host.pbs_pve_token_id, _pbs_deploy_host.pbs_reader_token_id] }}
 
     # ── WIRING CONTRACT ────────────────────────────────────────────────────────
     # These are the variables all wiring tasks read. Set them here.
@@ -723,6 +728,22 @@
     wiring_access: "{{ _pbs_deploy_host.app_config.routing.access | default('internal') }}"
 
   tasks:
+    # Groups the shared token wrote continue under the narrowed token that now writes them.
+    - name: PBS | Move the old token's backup groups to the narrowed tokens
+      ansible.builtin.include_tasks: ../../tasks/bootstrap/migrate-pbs-group-owners.yml
+      vars:
+        pbs_api_host: "{{ _pbs_deploy_host.pbs_url }}"
+        pbs_admin_token_id: "{{ _pbs_deploy_host.pbs_admin_token_id }}"
+        pbs_admin_token_secret: "{{ _pbs_deploy_host.pbs_admin_token_secret }}"
+        pbs_legacy_token_id: "{{ _pbs_deploy_host.pbs_legacy_token_id }}"
+        pbs_pve_token_id: "{{ _pbs_deploy_host.pbs_pve_token_id }}"
+        pbs_api_token_id: "{{ _pbs_deploy_host.pbs_token_id }}"
+        pbs_owner_datastores: >-
+          {{ [_pbs_deploy_host.app_config.app.datastore_name]
+             + ([_pbs_deploy_host.app_config.second_copy.datastore_name | default('homelab-copy')]
+                if _pbs_deploy_host.app_config.second_copy.enabled | default(false) | bool else []) }}
+      when: _pbs_legacy_retirable | bool
+
     # Datastore, retention, Ntfy routing, PVE storage backend and the vzdump job.
     # PBS runs the backups itself afterwards — Ansible never executes one.
     - name: Configure datastore, backup job and notifications
@@ -732,8 +753,12 @@
         # the tasks it includes, so this is what anchors that write.
         generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
         pbs_api_host: "{{ _pbs_deploy_host.pbs_url }}"
+        pbs_admin_token_id: "{{ _pbs_deploy_host.pbs_admin_token_id }}"
+        pbs_admin_token_secret: "{{ _pbs_deploy_host.pbs_admin_token_secret }}"
+        pbs_pve_token_id: "{{ _pbs_deploy_host.pbs_pve_token_id }}"
+        pbs_pve_token_secret: "{{ _pbs_deploy_host.pbs_pve_token_secret }}"
+        pbs_reader_token_id: "{{ _pbs_deploy_host.pbs_reader_token_id }}"
         pbs_api_token_id: "{{ _pbs_deploy_host.pbs_token_id }}"
-        pbs_api_token_secret: "{{ _pbs_deploy_host.pbs_token_secret }}"
         pbs_instance: "{{ instance }}"
         pbs_datastore_name: "{{ _pbs_deploy_host.app_config.app.datastore_name }}"
         pbs_datastore_mode: "{{ _pbs_deploy_host.app_config.app.datastore_mode | default('create') }}"
@@ -765,6 +790,18 @@
         pbs_api_token_secret: "{{ _pbs_deploy_host.pbs_token_secret }}"
         pbs_backup_fingerprint: "{{ _pbs_pve_fingerprint }}"
         pbs_encryption_key: "{{ _pbs_deploy_host.pbs_encryption_key | default('') | string }}"
+
+    # Every stored copy now holds the client token, so the shared token's Admin grant goes.
+    # The refresh above fails the play naming any guest or namespace it missed; then this
+    # step never runs and the grant stays.
+    - name: PBS | Retire the shared token
+      ansible.builtin.include_tasks: ../../tasks/bootstrap/retire-legacy-pbs-token.yml
+      vars:
+        pbs_api_host: "{{ _pbs_deploy_host.pbs_url }}"
+        pbs_admin_token_id: "{{ _pbs_deploy_host.pbs_admin_token_id }}"
+        pbs_admin_token_secret: "{{ _pbs_deploy_host.pbs_admin_token_secret }}"
+        pbs_legacy_token_id: "{{ _pbs_deploy_host.pbs_legacy_token_id }}"
+      when: _pbs_legacy_retirable | bool
 
     # The registry now names this PBS and its current token, which the CronJob targets.
     - name: PBS | Schedule the Kubernetes application backup

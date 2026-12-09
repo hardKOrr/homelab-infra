@@ -11,6 +11,31 @@ pbs_native: "{{ app_config.hosting.method | default('native') == 'native' }}"
 # only login is admin@pbs, whose password Deploy replaces (tasks/admin-password.yml).
 pbs_auth_id: root@pam
 pbs_admin_id: admin@pbs
+# The API tokens, one per consumer. `roles` are granted on every datastore the token reaches
+# (`/datastore/<name>`, the primary and the second copy), `/` for the Deploy PBS token alone.
+# README "API tokens" gives the reason for each. `id_field` and `secret_field` are the
+# `homelab-infra/backups` fields that hold the token (vars/contract/secrets.md).
+pbs_token_specs:
+  - {key: admin, name: deploy, id_field: admin_token_id, secret_field: admin_token_secret, scope: root, roles: [Admin]}
+  - {key: backup, name: backup, id_field: api_token_id, secret_field: api_token_secret, scope: datastores,
+     roles: [DatastoreBackup, DatastoreReader]}
+  - {key: pve, name: pve, id_field: pve_token_id, secret_field: pve_token_secret, scope: datastores,
+     roles: [DatastoreBackup, DatastoreReader]}
+  - {key: reader, name: reader, id_field: reader_token_id, secret_field: reader_token_secret, scope: datastores,
+     roles: [DatastoreAudit]}
+# The restore hooks read the certificate, which needs Sys.Audit: Deploy PBS's token, or the
+# shared one on a lab that has not been through Deploy PBS since the split.
+pbs_deploy_token_header: >-
+  PBSAPIToken={{ homelabinfra_infra.backups.admin_token_id | default(homelabinfra_infra.backups.api_token_id) }}:{{
+  homelabinfra_infra.backups.admin_token_secret | default(homelabinfra_infra.backups.api_token_secret) }}
+# Every token id the registry names; a restored configuration keeps their live definitions.
+pbs_managed_token_ids: >-
+  {{ [homelabinfra_infra.backups.api_token_id | default(''), homelabinfra_infra.backups.pve_token_id | default(''),
+      homelabinfra_infra.backups.reader_token_id | default(''), homelabinfra_infra.backups.admin_token_id | default('')]
+     | select | join(',') }}
+# The single token every consumer shared before; it held Admin on `/`. Its name stays the
+# `app.api_token_name` knob. Deploy PBS retires it once every stored copy is replaced.
+pbs_legacy_token_name: "{{ app_config.app.api_token_name | default('ansible') }}"
 pbs_project_dir: "/opt/{{ instance }}"
 # proxmox-backup-manager runs inside the container on Docker, and in the pod on Kubernetes
 # (kubectl on the cluster's API node: tasks/kubernetes.yml sets pbs_exec_host there, and

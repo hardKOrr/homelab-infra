@@ -78,7 +78,8 @@
 #                          # never create/initialise a missing datastore (default: create).
 #                          # With datastore_disk configured, attach and mount its retained
 #                          # volume, then register its existing directory without formatting.
-#   api_token_name: ansible # token id becomes root@pam!ansible
+#   api_token_name: ansible # the shared token an older Deploy created, root@pam!ansible; Deploy
+#                          # retires it. The per-consumer tokens are named in the role README
 #
 #   # Use pbs-enterprise instead if this lab has a Proxmox subscription.
 #   apt_repo_component: pbs-no-subscription
