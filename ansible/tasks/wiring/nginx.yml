@@ -86,6 +86,14 @@
           proxy_set_header X-authentik-name $authentik_name;
           proxy_set_header X-authentik-uid $authentik_uid;
 
+          # Headers not lifted from the outpost must never retain a client value.
+          proxy_set_header X-authentik-jwt "";
+          proxy_set_header X-authentik-meta-jwks "";
+          proxy_set_header X-authentik-meta-outpost "";
+          proxy_set_header X-authentik-meta-provider "";
+          proxy_set_header X-authentik-meta-app "";
+          proxy_set_header X-authentik-meta-version "";
+
           proxy_set_header Host $host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
