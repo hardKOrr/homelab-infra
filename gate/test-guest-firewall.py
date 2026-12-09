@@ -153,18 +153,20 @@ PLAY = """- hosts: localhost
       reverse_proxy: {host: "http://192.0.2.40"}
   tasks:
     - ansible.builtin.add_host: {name: app-guest, ansible_host: 192.0.2.60, groups: lab_managed}
+    - ansible.builtin.add_host: {name: "extra-{{ item }}", ansible_host: "192.0.2.{{ 100 + item }}", groups: lab_managed}
+      loop: "{{ range(%(extra)s) | list }}"
     - ansible.builtin.add_host: {name: no-address, ansible_host: '', groups: lab_managed}
     - ansible.builtin.include_tasks: %(path)s
     - ansible.builtin.copy: {content: "{{ pbs_network_filter | to_json }}", dest: "%(out)s"}
 """
 
 
-def render(method="native", enabled="true", tags="[]"):
+def render(method="native", enabled="true", tags="[]", extra=0):
     ansible = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
     with tempfile.TemporaryDirectory(prefix="pbs-fw-render.") as tmp:
         out = Path(tmp) / "out.json"
         play = Path(tmp) / "play.yml"
-        play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "out": out,
+        play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "extra": extra, "out": out,
                                 "path": ROOT / "ansible/roles/pbs/tasks/network-filter-rules.yml"})
         env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"))
         done = subprocess.run([ansible, "-i", "localhost,", "-c", "local", str(play)], capture_output=True, text=True, env=env,
@@ -188,6 +190,9 @@ def test_rules():
     assert {(r["proto"], r.get("dport", "")) for r in accepts_before} == {
         ("tcp", "53"), ("udp", "53"), ("udp", "123"), ("icmp", "")}
     assert "100.64.0.0/10" in out[drops[0]]["dest"] and "169.254.0.0/16" in out[drops[0]]["dest"]
+    many = [r for r in render(extra=40)["rules"] if r["comment"].endswith("api")]
+    assert len(many) == 3 and all(len(r["source"]) <= 512 for r in many), many
+    assert len(set(",".join(r["source"] for r in many).split(","))) == 45
     assert render(method="kubernetes") == {}
     assert render(enabled="false") == {}
     assert render(method="docker", tags='["_+lab", "_-docker", "_pbs"]')["rules"]

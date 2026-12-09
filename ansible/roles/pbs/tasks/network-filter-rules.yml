@@ -49,14 +49,21 @@
     _pbs_fw_resolvers: >-
       {{ (network_effective | default({})).dns_servers
          | default((homelabinfra_instance | default({})).network.dns_servers | default([])) }}
-    _pbs_fw_api_sources: "{{ (_pbs_fw_nodes + _pbs_fw_runner + _pbs_fw_proxy + _pbs_fw_k8s + _pbs_fw_guests) | unique | join(',') }}"
+    # A Proxmox firewall rule's source holds at most 512 characters, so the list is cut into
+    # one rule per 16 addresses.
+    _pbs_fw_api_addresses: "{{ (_pbs_fw_nodes + _pbs_fw_runner + _pbs_fw_proxy + _pbs_fw_k8s + _pbs_fw_guests) | unique | list }}"
+    _pbs_fw_api_rules: >-
+      {%- set rules = [] -%}
+      {%- for start in range(0, _pbs_fw_api_addresses | length, 16) -%}
+      {%- set _ = rules.append({'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '8007',
+           'source': _pbs_fw_api_addresses[start:start + 16] | join(','), 'comment': _pbs_fw_c ~ 'api'}) -%}
+      {%- endfor -%}
+      {{ rules }}
     _pbs_fw_admin_sources: "{{ (_pbs_fw_runner + _pbs_fw_operators) | unique | join(',') }}"
     _pbs_fw_resolvers_text: "{{ _pbs_fw_resolvers | unique | join(',') }}"
     _pbs_fw_c: "homelab-infra: pbs "
     _pbs_filter_rules: >-
-      {{ [{'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '8007',
-           'source': _pbs_fw_api_sources, 'comment': _pbs_fw_c ~ 'api'},
-          {'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '22,8007',
+      {{ _pbs_fw_api_rules + [{'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '22,8007',
            'source': _pbs_fw_admin_sources, 'comment': _pbs_fw_c ~ 'admin'},
           {'type': 'out', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '53',
            'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'dns-tcp'},
