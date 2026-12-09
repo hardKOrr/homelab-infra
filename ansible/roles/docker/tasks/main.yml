@@ -1,5 +1,15 @@
+# A host that already runs Docker with Compose needs no package or repository access, so a
+# deploy, backup or restore works with the host offline.
+- name: Check for an installed Docker Engine with Compose
+  ansible.builtin.command:
+    argv: [docker, compose, version]
+  register: _docker_installed
+  changed_when: false
+  failed_when: false
+
 - name: Install Docker
-  import_tasks: install.yml
+  ansible.builtin.include_tasks: install.yml
+  when: _docker_installed.rc != 0
 
 - name: Configure Docker
   import_tasks: config.yml
