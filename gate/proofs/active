@@ -1,1 +1,1 @@
-gate/proofs/pbs-token-scopes/test-pbs-token-scopes.py
+gate/proofs/k8s-backup-restart/test-restart-notification.py

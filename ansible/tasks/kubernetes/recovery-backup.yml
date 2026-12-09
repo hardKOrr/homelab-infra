@@ -24,8 +24,12 @@
 #     stop_replicas optional positive declared replica count for a Deployment marked as
 #                   quiesced by an interrupted backup (defaults to one)
 #     database plus stop requires a database image that can install Python and a client
-#     image that includes Python, for the shared scale helper and restart trap
+#     image that includes curl, for a restart independent of package installation
 #     describe    one line naming what the recovery point holds, for the operator
+
+- name: k8s backup | Load the client pins
+  ansible.builtin.include_vars:
+    file: ../../vars/pbs-client.yml
 
 - name: k8s backup | Assert inputs
   ansible.builtin.assert:

@@ -205,6 +205,17 @@ spec:
                     fieldRef:
                       fieldPath: metadata.namespace
 {% endif %}
+{% if stop %}
+{% if _kr.ntfy_url | length > 0 %}
+                - name: NTFY_URL
+                  value: "{{ _kr.ntfy_url }}"
+{% endif %}
+{% if _kr.ntfy_token | bool %}
+                - name: NTFY_TOKEN
+                  valueFrom:
+                    secretKeyRef: { name: {{ _kr.secret }}, key: ntfy-token }
+{% endif %}
+{% endif %}
               volumeMounts:
                 - name: recovery
                   mountPath: /recovery
@@ -255,10 +266,30 @@ spec:
                   }
                   on_exit() {
                     status=$1
+                    restart_failed=""
                     trap - EXIT INT TERM
 {% if stop %}
                     if [ "${K8S_RECOVERY_STOPPED:-false}" = true ]; then
+{% if db %}
+                      # curl is already in the client image: restarting must not depend on
+                      # the package installation that may have just failed. The helper
+                      # verified stop_replicas before stopping; test the marker atomically
+                      # so a concurrent restore hold cannot be cleared or resumed.
+{% for deployment in stop %}
+                      if ! curl -fsS --connect-timeout 10 --max-time 30 \
+                        --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
+                        -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
+                        -H 'Content-Type: application/json-patch+json' -X PATCH \
+                        -d '[{"op":"test","path":"/metadata/annotations/homelab-infra.io~1recovery-state","value":"backup-quiesced"},{"op":"replace","path":"/spec/replicas","value":{{ _kr.stop_replicas | default(1) | int }}},{"op":"remove","path":"/metadata/annotations/homelab-infra.io~1recovery-state"}]' \
+                        "https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT_HTTPS:-443}/apis/apps/v1/namespaces/${POD_NAMESPACE}/deployments/{{ deployment }}" >/dev/null; then
+                        restart_failed="${restart_failed} {{ deployment }}"
+                      fi
+{% endfor %}
+                      if [ -n "$restart_failed" ]; then
+{% else %}
                       if ! python3 /tmp/kubernetes-recovery-scale.py start; then
+                        restart_failed='{{ stop | join(' ') }}'
+{% endif %}
                         echo "ERROR: could not restart the quiesced application Deployment(s)"
                         [ "$status" -ne 0 ] || status=1
                       fi
@@ -266,7 +297,7 @@ spec:
 {% endif %}
                     if [ "$status" -ne 0 ]; then
                       notify "Backup FAILED: {{ instance }}" \
-                        "The nightly application backup for {{ instance }} exited $status. It pushes to PBS datastore {{ _kr.datastore }} as host/{{ _kr.backup_id }}. Read the failed job's output with: kubectl -n {{ k8s_namespace }} logs -l app.kubernetes.io/component=backup --all-containers --prefix"
+                        "The nightly application backup for {{ instance }} exited $status. It pushes to PBS datastore {{ _kr.datastore }} as host/{{ _kr.backup_id }}. Deployment(s) that could not restart: ${restart_failed:-none}. Read the failed job's output with: kubectl -n {{ k8s_namespace }} logs -l app.kubernetes.io/component=backup --all-containers --prefix"
                     fi
                     exit "$status"
                   }
@@ -278,9 +309,6 @@ spec:
                   # The dump init container already stopped the application. Set the exit
                   # flag before any PBS setup so even an early failure restarts it.
                   K8S_RECOVERY_STOPPED=true
-                  cat > /tmp/kubernetes-recovery-scale.py <<'PY'
-{{ lookup('ansible.builtin.file', _k8s_recovery_ansible_root ~ '/scripts/kubernetes-recovery-scale.py') | indent(18, true) }}
-                  PY
 {% endif %}
 
                   # No official image ships the client and the lab has no registry, so it
@@ -291,7 +319,7 @@ spec:
                   echo "deb [signed-by=/etc/apt/keyrings/proxmox-release.gpg] ${PBS_APT_REPO}" \
                     > /etc/apt/sources.list.d/pbs-client.list
                   apt-get update -qq
-                  apt-get install -y -qq --no-install-recommends proxmox-backup-client{% if stop %} python3{% endif %} >/dev/null
+                  apt-get install -y -qq --no-install-recommends "proxmox-backup-client={{ pbs_client_defaults.suites[_kr.client.suite | default(pbs_client_defaults.suite)].version }}"{% if stop and not db %} python3{% endif %} >/dev/null
                   # The lab's PBS client key, from the Secret, in the client's default key path, in the memory-backed cache volume: the
                   # client then encrypts what it writes and decrypts what it reads.
                   export XDG_CONFIG_HOME="${HOME}/.cache/config"
@@ -350,7 +378,7 @@ spec:
                 - name: PBS_KEY_URL
                   value: "{{ _kr.client.key_url }}"
                 - name: PBS_APT_REPO
-                  value: "{{ _kr.client.repository }} {{ _kr.client.suite }} {{ _kr.client.component }}"
+                  value: "{{ _kr.client.repository }} {{ _kr.client.suite | default(pbs_client_defaults.suite) }} {{ _kr.client.component }}"
                 - name: HOME
                   value: /root
                 - name: TMPDIR

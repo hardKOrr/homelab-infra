@@ -195,6 +195,25 @@ def start(namespace, names, replicas):
     print(f"restarted Deployment(s): {', '.join(names)}")
 
 
+def notify_restart_failure(error):
+    """The dump image already has Python before it can stop any Deployment."""
+    url = os.environ.get("NTFY_URL", "")
+    if not url:
+        return
+    headers = {"Title": "Backup FAILED: " + os.environ.get("POD_NAMESPACE", ""),
+               "Priority": "high"}
+    token = os.environ.get("NTFY_TOKEN", "")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    message = ("Could not restart quiesced Deployment(s): "
+               + ", ".join(deployment_names()) + f". {error}")
+    try:
+        with urlopen(Request(url, data=message.encode(), headers=headers), timeout=15):
+            pass
+    except Exception:
+        print("WARNING: restart failure notification could not be sent", file=sys.stderr)
+
+
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in {"stop", "start"}:
         raise RuntimeError("usage: kubernetes-recovery-scale.py stop|start")
@@ -214,4 +233,6 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         print(f"ERROR: {error}", file=sys.stderr)
+        if sys.argv[1:] == ["start"]:
+            notify_restart_failure(error)
         raise SystemExit(1)

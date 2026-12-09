@@ -34,6 +34,7 @@ def include(task_list, target):
 
 
 def render(template, variables):
+    variables = {**yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text()), **variables}
     return Templar(loader=DataLoader(), variables=variables).template(template)
 
 

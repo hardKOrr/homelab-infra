@@ -11,6 +11,8 @@ Guards against: the shared Kubernetes backup and restore Jobs losing PBS trust, 
 
 import importlib.util
 import os
+import subprocess
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -64,6 +66,7 @@ APPS = {
 
 
 def render(text, variables):
+    variables = {**yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text()), **variables}
     return Templar(loader=DataLoader(), variables=variables).template(text)
 
 
@@ -557,7 +560,8 @@ def shared_pair(steps):
     push_script = wordpress_pod["containers"][0]["args"][0]
     assert push_script.index("K8S_RECOVERY_STOPPED=true") < push_script.index(
         "apt-get update -qq")
-    assert "python3 /tmp/kubernetes-recovery-scale.py start" in push_script
+    assert "application/json-patch+json" in push_script
+    assert "python3 /tmp/kubernetes-recovery-scale.py start" not in push_script
     assert push_script.index("trap 'on_exit $?' EXIT") < push_script.index(
         "apt-get update -qq")
     assert "database.pxar:/recovery/database" in push_script
@@ -738,9 +742,90 @@ def app_contracts():
     assert "restore_target_config.app.database.name" in contract["ansible.builtin.assert"]["that"]
 
 
+def push_failures_and_pins(steps):
+    archives = [{"name": "data", "claim": "app-data"}]
+    config = {"schedule": "0 3 * * *", "retention_days": 14, "client": CLIENT}
+    _, cron = backup_documents(archives, steps["mariadb"], stop=["app", "worker"],
+                               stop_replicas=3)
+    script = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"][0]
+    # Run the rendered shell, with no installed Python or PBS client. No network or
+    # system files are touched; record all restart PATCHes and notification bodies.
+    for failure in ("update1", "key", "update2", "install", "backup", "prune", "term", "restart", "install-restart", "none"):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sources.list.d").mkdir()
+            prefix = r'''updates=0
+apt_get() {
+  if [ "$1" = update ]; then
+    updates=$((updates + 1))
+    [ "$FAILURE" != "update$updates" ]
+  else
+    case "$FAILURE" in install*) return 1;; esac
+  fi
+}
+install() { :; }
+cat() { printf token; }
+python3() { echo UNEXPECTED_PYTHON >> "$CALLS"; return 127; }
+curl() {
+  case "$*" in
+    *application/json-patch+json*)
+      printf '%s\n' "$*" >> "$CALLS"
+      case "$*" in *deployments/app*) case "$FAILURE" in *restart) return 1;; *) return 0;; esac;; *) return 0;; esac ;;
+    *'Backup FAILED'*) printf '%s\n' "$*" >> "$CALLS" ;;
+    *) [ "$FAILURE" != key ] ;;
+  esac
+}
+pbs_client() {
+  [ "$FAILURE" != term ] || kill -TERM "$$"
+  [ "$FAILURE" != "$1" ]
+}
+'''
+            result = subprocess.run(["/bin/sh", "-c", prefix + script.replace("apt-get", "apt_get").replace(
+                "proxmox-backup-client", "pbs_client").replace("/etc/apt", directory)], env={**os.environ,
+                    "FAILURE": failure, "CALLS": str(root / "calls"),
+                    "NTFY_URL": "https://notify.example.test/topic", "PBS_KEY_URL": "key",
+                    "PBS_APT_REPO": "repo", "KUBERNETES_SERVICE_HOST": "api.example.test",
+                    "POD_NAMESPACE": "app-test", "BACKUP_ID": "app", "RETENTION_DAYS": "14",
+                    "PBS_REPOSITORY": "store", "HOME": directory},
+                capture_output=True, text=True)
+            assert (root / "calls").exists(), (failure, result.returncode, result.stderr)
+            calls = (root / "calls").read_text()
+            assert "UNEXPECTED_PYTHON" not in calls, (failure, calls)
+            assert '"value":3' in calls and '"op":"test"' in calls
+            assert "deployments/app" in calls and "deployments/worker" in calls
+            assert (result.returncode != 0) == (failure != "none"), (failure, result.returncode, result.stderr)
+            assert ("Backup FAILED" in calls) == (failure != "none"), calls
+            if failure.endswith("restart"):
+                assert "could not restart:  app." in calls, calls
+
+    with patch.dict(os.environ, {"NTFY_URL": "https://notify.example.test/topic",
+                                 "K8S_RECOVERY_DEPLOYMENTS": '["app", "worker"]'}):
+        with patch.object(SCALE_SCRIPT, "urlopen") as notify:
+            SCALE_SCRIPT.notify_restart_failure(RuntimeError("restart rejected"))
+            request = notify.call_args.args[0]
+            assert b"app, worker" in request.data and b"restart rejected" in request.data
+
+    pins = yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text())["pbs_client_defaults"]
+    for suite in (*pins["suites"], None):
+        client = dict(CLIENT)
+        if suite is None:
+            client.pop("suite")
+        else:
+            client["suite"] = suite
+        config["client"] = client
+        expected = "proxmox-backup-client=" + pins["suites"][suite or pins["suite"]]["version"]
+        _, cron = backup_documents(archives, None, backup_config=config)
+        assert expected in cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        for mode in ("preview", "restore"):
+            _, containers = restore_pod(mode, archives, None, backup_config=config)
+            for container in containers:
+                assert expected in container["args"][0]
+
+
 def main():
     steps = database_steps()
     shared_pair(steps)
+    push_failures_and_pins(steps)
     restore_tasks()
     app_contracts()
     for app, spec in APPS.items():
