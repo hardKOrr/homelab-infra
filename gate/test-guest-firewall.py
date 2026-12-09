@@ -152,6 +152,8 @@ PLAY = """- hosts: localhost
       runner: {host: "http://192.0.2.30:4440"}
       reverse_proxy: {host: "http://192.0.2.40"}
   tasks:
+    - ansible.builtin.add_host: {name: app-guest, ansible_host: 192.0.2.60, groups: lab_managed}
+    - ansible.builtin.add_host: {name: no-address, ansible_host: '', groups: lab_managed}
     - ansible.builtin.include_tasks: %(path)s
     - ansible.builtin.copy: {content: "{{ pbs_network_filter | to_json }}", dest: "%(out)s"}
 """
@@ -175,7 +177,7 @@ def test_rules():
     rules = render()["rules"]
     api, admin = rules[0], rules[1]
     assert api["dport"] == "8007" and set(api["source"].split(",")) == {
-        "192.0.2.11", "192.0.2.12", "192.0.2.30", "192.0.2.40"}, api
+        "192.0.2.11", "192.0.2.12", "192.0.2.30", "192.0.2.40", "192.0.2.60"}, api
     assert admin["dport"] == "22,8007" and set(admin["source"].split(",")) == {
         "192.0.2.30", "203.0.113.50"}, admin
     out = [r for r in rules if r["type"] == "out"]

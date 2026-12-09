@@ -75,7 +75,8 @@ on the PBS guest's own Proxmox firewall (`tasks/network-filter-rules.yml` builds
 [`reconcile-guest-firewall.yml`](../../tasks/proxmox/README.md#guest-firewall) applies it):
 IP and MAC filtering, `ipfilter-net0` holding the assigned address only, inbound and outbound
 default-deny. Inbound TCP 8007 comes from the Proxmox nodes, the runner, the reverse proxy
-(the uptime monitor checks PBS through it) and the Kubernetes nodes that run backup jobs;
+(the uptime monitor checks PBS through it), the Kubernetes nodes that run backup jobs and every
+guest in the inventory (app guests run the backup client);
 TCP 22 and 8007 from the runner and `network_filter.operator_addresses`. Outbound allows DNS,
 NTP and ICMP to the network's resolvers, drops private, CGNAT, link-local and loopback
 ranges, then allows TCP 80 and 443 for package updates. The second copy is a local sync, so

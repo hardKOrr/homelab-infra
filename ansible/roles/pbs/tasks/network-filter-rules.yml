@@ -36,11 +36,20 @@
     _pbs_fw_k8s: >-
       {{ (_pbs_fw_infra.kubernetes | default({})).nodes | default([])
          | map(attribute='ip_address') | list }}
+    # App guests run the backup client themselves (Backup App and the scheduled backup), so
+    # each guest address in the inventory may reach the API; the API token still decides.
+    _pbs_fw_guests: >-
+      {%- set found = [] -%}
+      {%- for h in groups['lab_managed'] | default([]) -%}
+      {%- set a = hostvars[h].ansible_host | default('', true) -%}
+      {%- if a != '' %}{% set _ = found.append(a) %}{% endif -%}
+      {%- endfor -%}
+      {{ found }}
     _pbs_fw_operators: "{{ app_config.network_filter.operator_addresses | default([]) }}"
     _pbs_fw_resolvers: >-
       {{ (network_effective | default({})).dns_servers
          | default((homelabinfra_instance | default({})).network.dns_servers | default([])) }}
-    _pbs_fw_api_sources: "{{ (_pbs_fw_nodes + _pbs_fw_runner + _pbs_fw_proxy + _pbs_fw_k8s) | unique | join(',') }}"
+    _pbs_fw_api_sources: "{{ (_pbs_fw_nodes + _pbs_fw_runner + _pbs_fw_proxy + _pbs_fw_k8s + _pbs_fw_guests) | unique | join(',') }}"
     _pbs_fw_admin_sources: "{{ (_pbs_fw_runner + _pbs_fw_operators) | unique | join(',') }}"
     _pbs_fw_resolvers_text: "{{ _pbs_fw_resolvers | unique | join(',') }}"
     _pbs_fw_c: "homelab-infra: pbs "
