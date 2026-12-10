@@ -2,13 +2,14 @@
 """Create the Omada Controller's owner login, or check that it works.
 
 Usage: OMADA_URL=https://localhost:8043 OMADA_USER=... OMADA_PASSWORD=... \
-       [OMADA_NAME=... OMADA_SETUP_PATH=/anon/setup OMADA_TIMEZONE=UTC] omada-controller-setup.py
+       [OMADA_NAME=... OMADA_REGION="United States" OMADA_TIMEZONE=UTC] omada-controller-setup.py
 
-Reads GET /api/info for the controller id and whether first-run setup is done. A
-controller that is not set up gets one POST to <url>/<id>/api/v2<OMADA_SETUP_PATH> that
-creates the owner; then, and on a set-up controller, POST <url>/<id>/api/v2/login must
-accept the login. Prints `created` when it created the owner, `present` otherwise, and
-never prints the password. Exits 1 when the login is refused.
+Follows the controller's own first-run wizard. GET /api/info gives the controller id and
+whether setup is finished. A controller with no owner gets POST /api/v2/anon/local/register
+(the wizard's "Create a Local Account"); POST <url>/<id>/api/v2/login must then accept the
+login; and a controller whose setup is not finished gets POST /api/v2/anon/cmd/wizardConfigForLocal
+(name, region, time zone), which also creates its first site. Prints `created` when it did
+either, `present` otherwise, and never prints the password. Exits 1 when a call is refused.
 
 `omada-controller-setup.py canary create|verify|fresh|delete <name>` is the recovery drill's
 canary: a site called <name>, written, required, required absent or removed, through the
@@ -93,14 +94,11 @@ def main():
         return 1
     api = f"{base}/{cid}/api/v2"
     created = False
-    if not result.get("configured", True):
-        status, reply = call(api + os.environ.get("OMADA_SETUP_PATH", "/anon/setup"), {
-            "name": os.environ.get("OMADA_NAME", "omada"),
-            "username": user, "password": password,
-            "timezone": os.environ.get("OMADA_TIMEZONE", "UTC"),
-        })
-        if status != 200 or reply.get("errorCode", 0) != 0:
-            print(f"first-run setup refused: HTTP {status}, errorCode {reply.get('errorCode')}",
+    if not result.get("registeredRoot", True):
+        status, reply = call(base + "/api/v2/anon/local/register",
+                             {"username": user, "password": password})
+        if not ok(status, reply):
+            print(f"creating the owner refused: HTTP {status}, errorCode {reply.get('errorCode')}",
                   file=sys.stderr)
             return 1
         created = True
@@ -108,6 +106,18 @@ def main():
         status, reply = call(api + "/login", {"username": user, "password": password})
         if status == 200 and reply.get("errorCode", -1) == 0:
             HEADERS["Csrf-Token"] = reply.get("result", {}).get("token", "")
+            if not result.get("configured", True):
+                status, reply = call(base + "/api/v2/anon/cmd/wizardConfigForLocal", {
+                    "orgName": os.environ.get("OMADA_NAME", "omada"),
+                    "region": os.environ.get("OMADA_REGION", "United States"),
+                    "timeZone": os.environ.get("OMADA_TIMEZONE", "UTC"),
+                    "networkConfig": {"enable": True, "name": "network", "devices": []},
+                })
+                if not ok(status, reply):
+                    print(f"finishing first-run setup refused: HTTP {status}, "
+                          f"errorCode {reply.get('errorCode')}", file=sys.stderr)
+                    return 1
+                created = True
             if sys.argv[1:2] == ["canary"]:
                 return canary(api, sys.argv[2], sys.argv[3])
             print("created" if created else "present")

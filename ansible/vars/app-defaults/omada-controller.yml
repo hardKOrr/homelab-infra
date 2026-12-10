@@ -40,9 +40,6 @@ omada_controller_defaults:
     service_name: omada-controller
     admin_user: homelab-infra     # the owner login Deploy creates
     controller_name: "{{ instance }}"
-    # Where the controller's own web API offers its first-run setup (the wizard). The path
-    # is relative to the controller's /<omadacId>/api/v2 prefix.
-    setup_path: /anon/setup
     # The ports Omada documents for a device to find, be adopted by and be managed by the
     # controller. Deploy opens exactly these from each Omada device's network.
     device_ports:

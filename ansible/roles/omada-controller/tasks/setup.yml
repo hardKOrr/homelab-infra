@@ -19,7 +19,6 @@
     OMADA_USER: "{{ app_config.app.admin_user }}"
     OMADA_PASSWORD: "{{ _omada_admin_password }}"
     OMADA_NAME: "{{ app_config.app.controller_name }}"
-    OMADA_SETUP_PATH: "{{ app_config.app.setup_path }}"
     OMADA_TIMEZONE: "{{ homelabinfra_config.timezone | default('UTC') }}"
   register: _omada_setup
   changed_when: "'created' in _omada_setup.stdout"

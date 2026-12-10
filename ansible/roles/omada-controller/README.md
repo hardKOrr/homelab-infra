@@ -16,8 +16,11 @@ Hosting methods issue template.
 `homelab-infra/apps/<instance>` (`admin_user`, `admin_password`) and, while the controller's
 first-run setup is open, creates the owner with `files/omada-controller-setup.py`, which
 then proves the login on every run. The image documents no environment variable for the
-owner, and Omada documents no API for first-run setup: `app.setup_path` is the path the
-helper uses, so a controller release that moves it is fixed in the defaults.
+owner, and Omada documents no API for first-run setup: the helper makes the calls the
+controller's own setup wizard makes (create the local account, then finish setup with the
+controller name, region and time zone), which a controller release may change. The 6.x image
+needs a CPU with AVX, so the stack host's `proxmox.floating_vm_cpu_model` must be
+`x86-64-v3` or newer, never `x86-64-v2`.
 
 **Device access.** A device on another network never hears the controller's discovery
 broadcast, so `tasks/deploy-prepare.yml` has Deploy open `app.device_ports` (discovery on UDP
