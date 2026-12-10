@@ -54,3 +54,21 @@
         path: "{{ _pbs_image_context.path }}"
         state: absent
       when: _pbs_image_context.path is defined
+
+# Docker's daily image prune removes images no container references, and PBS runs use
+# `docker run --rm`. A stopped container keeps the image (built here or a custom override,
+# whose contents are left untouched) until the container is removed.
+- name: PBS image | Look for the container that retains the image
+  ansible.builtin.command:
+    argv: [docker, container, inspect, "homelab-pbs-retain-{{ pbs_image_source.image | hash('sha1') }}"]
+  register: _pbs_image_retain
+  changed_when: false
+  failed_when: false
+  when: pbs_image_runtime == 'docker'
+
+- name: PBS image | Create the retaining container
+  ansible.builtin.command:
+    argv: [docker, container, create, --name, "homelab-pbs-retain-{{ pbs_image_source.image | hash('sha1') }}",
+           --pull=never, --entrypoint, /bin/true, "{{ pbs_image_source.image }}"]
+  changed_when: true
+  when: pbs_image_runtime == 'docker' and _pbs_image_retain.rc != 0

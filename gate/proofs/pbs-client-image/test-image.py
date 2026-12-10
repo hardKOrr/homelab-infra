@@ -59,6 +59,10 @@ a=sys.argv[1:]; engine=pathlib.Path(sys.argv[0]).name
 with (r/'calls').open('a') as f: f.write(json.dumps([engine]+a)+'\\n')
 def image(tag): return r/(engine+'-image-'+tag.replace('/','_').replace(':','_'))
 if a[:2]==['image','inspect']: sys.exit(0 if image(a[2]).exists() else 1)
+if a[:2]==['container','inspect']: sys.exit(0 if (r/('container-'+a[2])).exists() else 1)
+if a[:2]==['container','create']:
+ assert '--pull=never' in a and image(a[-1]).exists(), a
+ (r/('container-'+a[a.index('--name')+1])).touch(); sys.exit(0)
 if a[0]=='build':
  assert 'PBS_VERSION=' in ' '.join(a) and 'PBS_APT_SOURCE=' in ' '.join(a)
  assert (pathlib.Path(a[-1])/'Dockerfile').read_text().count('FROM ')==2
@@ -114,7 +118,10 @@ with tempfile.TemporaryDirectory() as directory:
                         {'ansible.builtin.assert': {'that': ["_k8s_pbs_database_image == ''"]}}, pin_bump,
                         {'ansible.builtin.assert': {'that': ["pbs_client_resolved.image.endswith('-99.0-1')",
                                                            "pbs_client_resolved.suites[pbs_client_resolved.suite].version == '99.0-1'"]}},
-                        build_bump]}]
+                        build_bump,
+                        # A prebuilt custom override image is kept as is and retained, never rebuilt.
+                        {'ansible.builtin.copy': {'dest': str(root / 'docker-image-custom_tools-pbs_1'), 'content': 'custom'}},
+                        {**prepare, 'vars': {'pbs_image_runtime': 'docker', 'pbs_image_source': source | {'image': 'custom/tools-pbs:1'}}}]}]
     play = root / 'play.yml'
     play.write_text(yaml.safe_dump(plays))
     result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(play)], text=True, capture_output=True,
@@ -124,6 +131,9 @@ with tempfile.TemporaryDirectory() as directory:
         raise AssertionError('production image tasks failed')
     calls = [json.loads(l) for l in (root / 'calls').read_text().splitlines()]
     assert len([c for c in calls if c[:2] == ['docker', 'build']]) == 3, calls
+    assert len([c for c in calls if c[:3] == ['docker', 'container', 'create']]) == 4, calls
+    assert (root / 'docker-image-custom_tools-pbs_1').read_text() == 'custom'
+    assert not any('custom/tools-pbs:1' in c for c in calls if c[:2] == ['docker', 'build']), calls
     assert len([c for c in calls if c[:2] == ['podman', 'build']]) == 2, calls
     assert len([c for c in calls if c[:2] == ['podman', 'save']]) == 2, calls
     assert len([c for c in calls if c[:4] == ['k3s', 'ctr', 'images', 'import']]) == 14, calls
