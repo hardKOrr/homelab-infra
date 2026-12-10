@@ -27,7 +27,7 @@ names no site on a controller Deploy set up.
 
 **Device access.** A device on another network never hears the controller's discovery
 broadcast, so `tasks/deploy-prepare.yml` has Deploy open `app.device_ports` (discovery on UDP
-29810; adoption and management on TCP 29811-29817; the inform URL on TCP 8088 and 8043) from the network of each Omada device
+29810; adoption and management on TCP 29811-29817) from the network of each Omada device
 whose `mode` is `controller`, and from nowhere else. The web UI is reached through the
 reverse proxy (HTTPS upstream, self-signed certificate).
 

@@ -6,8 +6,9 @@
 #
 # The controller's address is its routed name (<subdomain>.<domain>); its login is the
 # admin_user and admin_password of the Vaultwarden item homelab-infra/apps/<controller>. The
-# switch finds the controller at controller_address (its inform URL), which Deploy opens the
-# device ports to (roles/omada-controller/tasks/deploy-prepare.yml).
+# switch finds the controller at controller_address, given as its inform URL: the bare IP
+# address or hostname, which the switch's Inform URL/IP Address field takes. Deploy opens the
+# device ports to it (roles/omada-controller/tasks/deploy-prepare.yml).
 - name: Omada controller | Load the controller's configuration
   ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
   vars:
@@ -43,9 +44,7 @@
           'networks': homelabinfra_config.networks | default({}),
           'controller': {'url': _omada_ctl_url, 'name': network_device.controller,
                          'site': network_device.site | default('Default', true),
-                         'inform_url': ('http://' ~ network_device.controller_address ~ ':'
-                                        ~ _omada_ctl_config.app.http_port ~ '/inform')
-                                       if network_device.controller_address | default('', true) | length > 0 else ''},
+                         'inform_url': network_device.controller_address | default('', true)},
           'confirm_mode_change': network_device_confirm_mode_change | default(false) | bool,
           'rejoin_seconds': network_device_rejoin_seconds | default(600)} | to_json }}
   environment:

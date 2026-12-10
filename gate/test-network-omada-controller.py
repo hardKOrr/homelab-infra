@@ -70,7 +70,7 @@ class Lab:
     def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True):
         payload = {"name": "sw-poe-13", "device": device or DEVICE, "networks": NETWORKS,
                    "controller": {"url": self.ctl.url, "name": "omada-controller",
-                                  "inform_url": "http://192.0.2.50:8080" if inform else ""},
+                                  "inform_url": "192.0.2.50" if inform else ""},
                    "confirm_mode_change": confirm, "rejoin_seconds": rejoin}
         env = {**os.environ, "FAKE_OMADA_STATE": str(self.switch_file), "OMADA_USER": "admin",
                "OMADA_SSH_KEY": KEY, "OMADA_CTL_USER": "homelab-infra",
@@ -119,7 +119,7 @@ check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
 check(lab.ctl.state["setting"]["mgmtVlan"]["networkId"] ==
       next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99), "management VLAN not set")
 check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
-check("controller inform-url http://192.0.2.50:8080" in lab.commands(), "no inform URL given")
+check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
 sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
 check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==

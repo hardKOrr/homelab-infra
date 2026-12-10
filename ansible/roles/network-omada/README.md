@@ -53,7 +53,8 @@ switch there by its `address`, and compares or changes the controller's configur
 Only when the switch is not under a controller does `omada.py` then run as above.
 
 **Controller address: inform URL, not DHCP option 138.** The switch is given the controller's
-address as an inform URL (`controller_address`) through its own CLI before adoption. Option 138
+address as its inform URL through its own CLI before adoption: `controller_address` as a bare IP
+address or hostname, the form the switch's Inform URL/IP Address field takes. Option 138
 needs the DHCP server of the switch's network to carry it, and homelab-infra does not own that
 server; the CLI is already how the runner reaches the switch, so the address is set where the
 job can see it and check it. The controller's device ports are opened from the switch's network
@@ -86,7 +87,7 @@ switch is at factory defaults: bring it back as in
 refusals against a fake controller (`gate/fake_omada_controller.py`).
 
 **Not yet confirmed on a controller** (the lab set checks each): the web API paths and field
-names in `omada_ctl.py`, the switch CLI's `controller inform-url`, and the inform URL's form.
+names in `omada_ctl.py` and the switch CLI's `controller inform-url`.
 
 ## Access points (`type: ap`)
 
