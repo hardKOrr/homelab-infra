@@ -35,6 +35,9 @@ class FakeApController(FakeController):
         s = self.state
         base = "/sites/s1"
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == APMAC:
+            login = self.ap.get("login") or {}
+            if (body.get("username"), body.get("password")) != (login.get("username"), login.get("password")):
+                return -39003, None
             s["adopted"] = True
             self.ap["controller"] = "fake-controller"
             return 0, None

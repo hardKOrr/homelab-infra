@@ -209,7 +209,10 @@ def controller_mode(run, device):
             if code != 0:
                 raise run.Failed(f"omada_ap.py inform: {out.get('error', 'failed')}")
             device = run.wait(f"{run.name} appearing on the controller", run.find)
-        run.api.call("POST", f"/sites/{run.site}/cmd/devices/adopt", {"mac": device["mac"]})
+        # The AP no longer has the factory login, so the controller needs the one the AP holds.
+        run.api.call("POST", f"/sites/{run.site}/cmd/devices/adopt",
+                     {"mac": device["mac"], "username": os.environ.get("OMADA_USER", ""),
+                      "password": os.environ.get("OMADA_PASSWORD", "")})
         run.wait(f"{run.name} connecting to the controller",
                  lambda: run.is_connected(run.find()))
         r["notes"].append(f"{run.name} adopted by the controller")
