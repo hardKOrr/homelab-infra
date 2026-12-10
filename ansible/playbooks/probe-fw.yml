@@ -6,15 +6,13 @@
     - ansible.builtin.import_tasks: ../tasks/load-user-vars.yml
   tasks:
     - ansible.builtin.uri:
-        url: "https://{{ homelabinfra_infra.firewall.host }}/api/firewall/filter/searchRule"
-        method: POST
+        url: "https://{{ homelabinfra_infra.firewall.host }}/api/diagnostics/firewall/log/filter?limit=2000"
+        method: GET
         url_username: "{{ homelabinfra_infra.firewall.api_key }}"
         url_password: "{{ homelabinfra_infra.firewall.api_secret }}"
         force_basic_auth: true
         validate_certs: false
-        body_format: json
-        body: {current: 1, rowCount: 200, searchPhrase: "omada"}
       register: r
       no_log: true
     - ansible.builtin.debug:
-        msg: "{{ r.json.rows | map(attribute='interface') | zip(r.json.rows | map(attribute='enabled'), r.json.rows | map(attribute='source_net'), r.json.rows | map(attribute='destination_net'), r.json.rows | map(attribute='destination_port'), r.json.rows | map(attribute='description')) | map('join', ' ') | list }}"
+        msg: "{{ r.json | selectattr('src','defined') | selectattr('src','equalto','10.13.10.13') | map('dict2items') | map('selectattr','key','in',['action','dst','dstport','protoname','interface','label']) | map('items2dict') | list | unique | list }}"
