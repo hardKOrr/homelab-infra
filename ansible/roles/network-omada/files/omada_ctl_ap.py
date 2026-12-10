@@ -141,8 +141,8 @@ def apply_changes(run, mac, group, changes, state, want_ssids):
         group = wlan_group(run)
         if group is None:
             raise run.Failed("the controller did not create the AP's WLAN group")
-    if group and want_ssids and run.api.call("GET", f"{base}/eaps/{mac}").get("wlanGroupId") != group:
-        run.api.call("PATCH", f"{base}/eaps/{mac}", {"wlanGroupId": group})
+    if group and want_ssids and run.api.call("GET", f"{base}/eaps/{mac}").get("wlanId") != group:
+        run.api.call("PATCH", f"{base}/eaps/{mac}", {"wlanId": group})
     for change in sorted(changes, key=lambda c: c["op"] != "remove"):
         if change["section"] == "identity":
             run.api.call("PATCH", f"{base}/eaps/{mac}", {"name": change["value"]})
@@ -235,7 +235,7 @@ def controller_mode(run, device):
     group = wlan_group(run)
     eap, state = read_state(run, mac, group)
     changes = model.diff(want, state)
-    if want["ssids"] is not None and (group is None or eap.get("wlanGroupId") != group):
+    if want["ssids"] is not None and (group is None or eap.get("wlanId") != group):
         changes.insert(0, {"section": "group", "op": "group",
                            "describe": f"WLAN group {group_name(run)!r}: create and assign to the AP"})
     r["changes"] = r["changes"] or [c["describe"] for c in changes]

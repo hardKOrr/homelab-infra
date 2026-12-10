@@ -53,9 +53,9 @@ class FakeApController(FakeController):
                 return -1, None
             if method == "PATCH":
                 s["ap_name"] = body.get("name", s["ap_name"])
-                s["ap_group"] = body.get("wlanGroupId", s["ap_group"])
+                s["ap_group"] = body.get("wlanId", s["ap_group"])
                 return 0, None
-            return 0, {"name": s["ap_name"], "ip": self.address, "wlanGroupId": s["ap_group"],
+            return 0, {"name": s["ap_name"], "ip": self.address, "wlanId": s["ap_group"],
                        "radioSetting5g": {}, **s.get("ap_mvlan", {})}
         if path == f"{base}/setting/wlans":
             if method == "POST":
