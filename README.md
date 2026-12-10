@@ -140,7 +140,9 @@ workstation checkout whose `config/` links to the config directory:
 1. `ansible-playbook -i localhost, -c local playbooks/network/prepare.yml` (from `ansible/`) writes each missing
    switch login and the router's API accounts and root password to `seed/secrets.json`,
    keeping every value already there and printing none.
-2. `playbooks/network/bootstrap-device.yml` installs each switch's seed public key.
+2. `playbooks/network/bootstrap-device.yml` installs each MikroTik switch's seed public key.
+   An Omada switch takes its key from its own CLI
+   ([network-omada](ansible/roles/network-omada/README.md#confirmed-on-the-switch)).
 3. [`playbooks/network/devices.yml`](ansible/playbooks/network/devices.yml) with
    `bring_up=true` applies the switches; its header gives the command. It records their
    host keys in `seed/network-devices/known_hosts`.
