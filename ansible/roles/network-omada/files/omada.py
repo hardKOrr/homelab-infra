@@ -270,15 +270,8 @@ def run_device(opts, result: dict) -> dict:
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
                 session.send(f"controller inform-url {opts.inform_url}")
+                session.send("controller discover")
                 session.send("end")
-                dg = []
-                for c in ("configure", "controller ?"):  # DIAG
-                    try:
-                        o = session.send(c, check=False)
-                    except Exception as e:
-                        o = "ERR %s" % e
-                    dg.append(c + ": " + " | ".join(l.strip() for l in o.split("\n") if l.strip())[200:900])
-                raise DeviceError("DIAG " + " ## ".join(dg))
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
