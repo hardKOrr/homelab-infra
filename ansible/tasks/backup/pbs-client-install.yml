@@ -7,7 +7,7 @@
 #
 # The guest's own Debian suite selects the signing key and the pinned build. A repeat run
 # changes nothing; a pin bump in vars/pbs-client.yml moves every guest to that build.
-# Docker hosts need no install: pbs-client-run.yml runs the client in a container there.
+# Docker hosts prepare a client image at deploy; pbs-client-run.yml runs it there.
 
 - name: PBS client install | Load the client pins
   ansible.builtin.include_vars:

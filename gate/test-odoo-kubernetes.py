@@ -111,7 +111,7 @@ def main():
                 assert result.stdout.strip() == expected
     defaults = yaml.safe_load((ROOT / "ansible/vars/app-defaults/odoo.yml").read_text())["odoo_defaults"]
     assert defaults["hosting"]["method"] == "docker"
-    assert defaults["backup"]["client"]["image"] == "buildpack-deps:bookworm-curl"
+    assert "image" not in defaults["backup"]["client"]
     assert [t["ansible.builtin.include_tasks"] for t in tasks("main.yml")] == ["prepare.yml", "docker.yml", "native.yml", "kubernetes.yml"]
     assert [t["ansible.builtin.include_tasks"] for t in tasks("restore.yml")] == ["restore-guest.yml", "restore-kubernetes.yml"]
 

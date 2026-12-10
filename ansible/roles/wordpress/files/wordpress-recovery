@@ -83,6 +83,7 @@ pbs_client() {
 }
 
 backup() {
+  pbs_client check
   [[ -d "$WORDPRESS_CONTENT_PATH" ]] || {
     echo "WordPress content path is absent: $WORDPRESS_CONTENT_PATH" >&2
     exit 1

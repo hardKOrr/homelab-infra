@@ -1,0 +1,18 @@
+---
+# Resolve the tag template from the selected suite's pin; explicit app images are kept.
+# Loads pbs_client_defaults and sets pbs_client_resolved (merged, concrete image tag).
+- name: PBS client source | Load the client pins
+  ansible.builtin.include_vars:
+    file: ../../vars/pbs-client.yml
+
+- name: PBS client source | Merge application overrides
+  ansible.builtin.set_fact:
+    pbs_client_resolved: >-
+      {{ pbs_client_defaults | combine(pbs_client_source | default(app_config.backup.client | default({}), true), recursive=True) }}
+
+- name: PBS client source | Resolve the current image tags
+  ansible.builtin.set_fact:
+    pbs_client_resolved: >-
+      {{ pbs_client_resolved | combine({'image': pbs_client_resolved.image.format(
+           suite=pbs_client_resolved.suite,
+           version=pbs_client_resolved.suites[pbs_client_resolved.suite].version)}, recursive=True) }}

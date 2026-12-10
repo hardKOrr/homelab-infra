@@ -88,6 +88,7 @@ finish() {
 trap finish EXIT
 
 backup() {
+  "$PBS_CLIENT_SCRIPT" check
   if ! mkdir -m 0700 -- "$lock"; then
     echo "Open WebUI recovery is already running for $INSTANCE; refusing overlapping backup/restore work" >&2
     exit 1

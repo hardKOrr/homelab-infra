@@ -13,6 +13,7 @@ actual-budget:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -93,6 +94,7 @@ authentik:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/database/resolve-app-database.yml
@@ -154,6 +156,7 @@ bazarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -242,6 +245,7 @@ bookstack:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/mail/resolve-mail.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -335,6 +339,7 @@ caddy:
     - tasks/stack/find-or-create-host.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/caddy/admin.yml
@@ -417,6 +422,7 @@ comfyui:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -489,6 +495,7 @@ deemix:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -572,6 +579,7 @@ emby:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -658,6 +666,7 @@ flaresolverr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -709,6 +718,7 @@ forgejo-runner:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -769,6 +779,7 @@ forgejo:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -859,6 +870,7 @@ frigate:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -934,6 +946,7 @@ hi-events:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/mail/resolve-mail.yml
@@ -1023,6 +1036,7 @@ home-assistant:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/proxy-sources.yml
@@ -1106,6 +1120,7 @@ homepage:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -1171,6 +1186,7 @@ immich:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
@@ -1254,6 +1270,7 @@ influxdb:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -1345,6 +1362,7 @@ jellyfin:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -1432,6 +1450,7 @@ jellyseerr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -1504,6 +1523,7 @@ karakeep:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -1583,6 +1603,7 @@ kometa:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -1638,6 +1659,7 @@ lidarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -1724,6 +1746,7 @@ litellm:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -1811,6 +1834,7 @@ maintainerr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -1883,6 +1907,7 @@ mariadb:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/database/install-server-recovery.yml
     - tasks/stack/compose-deploy.yml
     - tasks/database/deploy-record.yml
@@ -1968,6 +1993,7 @@ mautic:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/mail/resolve-mail.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -2064,6 +2090,7 @@ mixpost:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -2147,6 +2174,7 @@ mysql:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/database/install-server-recovery.yml
     - tasks/stack/compose-deploy.yml
     - tasks/database/deploy-record.yml
@@ -2232,6 +2260,7 @@ n8n:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -2316,6 +2345,7 @@ navidrome:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -2391,6 +2421,7 @@ ntfy:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/stack/compose-deploy.yml
     - tasks/register-secret.yml
@@ -2487,6 +2518,7 @@ observability:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -2570,6 +2602,7 @@ odoo:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/mail/resolve-mail.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -2668,6 +2701,7 @@ ollama:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
     - tasks/wiring/authentik.yml
@@ -2744,6 +2778,7 @@ open-webui:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -2836,6 +2871,7 @@ plane:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -2931,6 +2967,7 @@ plex:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3019,6 +3056,7 @@ postgresql:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/database/postgresql-repository.yml
     - tasks/stack/compose-deploy.yml
     - tasks/database/deploy-record.yml
@@ -3095,6 +3133,7 @@ prowlarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3180,6 +3219,7 @@ qbittorrent:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3267,6 +3307,7 @@ radarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3352,6 +3393,7 @@ redis:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -3429,6 +3471,7 @@ sabnzbd:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3516,6 +3559,7 @@ searxng:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
@@ -3586,6 +3630,7 @@ slskd:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3671,6 +3716,7 @@ sonarr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3756,6 +3802,7 @@ tautulli:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/resolve-existing-host.yml
     - tasks/stack/compose-deploy.yml
@@ -3838,6 +3885,7 @@ unpackerr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3893,6 +3941,7 @@ uptime-kuma:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -3983,6 +4032,7 @@ vaultwarden:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/vaultwarden/token-sink.yml
@@ -4066,6 +4116,7 @@ wireguard:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - '{{ ''docker'' if wireguard_docker | bool else ''native'' }}.yml'
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
@@ -4142,6 +4193,7 @@ wordpress:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml

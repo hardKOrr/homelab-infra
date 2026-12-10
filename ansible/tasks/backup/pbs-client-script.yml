@@ -49,13 +49,19 @@
   when: pbs_client_config_state | default('') == 'present'
   block:
     - name: PBS client script | Load the client pins
-      ansible.builtin.include_vars:
-        file: ../../vars/pbs-client.yml
+      ansible.builtin.include_tasks: pbs-client-source.yml
 
     - name: PBS client script | Resolve the client source
       ansible.builtin.set_fact:
         _pbs_client_script_source: >-
-          {{ pbs_client_defaults | combine(pbs_client_source | default(app_config.backup.client | default({}), true), recursive=True) }}
+          {{ pbs_client_resolved }}
+
+    - name: PBS client script | Prepare the Docker image
+      ansible.builtin.include_tasks: pbs-client-image.yml
+      vars:
+        pbs_image_runtime: docker
+        pbs_image_source: "{{ _pbs_client_script_source }}"
+      when: pbs_client_runtime == 'docker'
 
     - name: PBS client script | Require a runtime, a pinned suite and PBS
       ansible.builtin.assert:

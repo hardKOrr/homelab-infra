@@ -139,7 +139,7 @@ def test_defaults_and_dispatch():
     assert defaults["hosting"]["method"] == "docker"
     assert defaults["hosting"]["impossible"] == {}
     assert defaults["backup"]["retention_days"] == 14
-    assert defaults["backup"]["client"]["image"] == "python:3.12-bookworm"
+    assert "image" not in defaults["backup"]["client"]
     assert defaults["backup"]["redis_client_image"] == "redis:7-alpine"
     assert {rule["name"] for rule in defaults["firewall"]["egress"]} == {
         "postgresql", "redis"

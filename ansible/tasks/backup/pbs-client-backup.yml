@@ -119,6 +119,26 @@
   loop_control:
     label: "{{ item.item.name }}"
 
+- name: PBS backup | Load the client pins for the image preflight
+  ansible.builtin.include_tasks: pbs-client-source.yml
+  when: pbs_client_runtime == 'docker'
+
+- name: PBS backup | Require the Docker client image before stopping services
+  when: pbs_client_runtime == 'docker'
+  block:
+    - name: PBS backup | Inspect the configured image
+      ansible.builtin.command:
+        argv: [docker, image, inspect, "{{ _pbs_backup_client.image }}"]
+      register: _pbs_backup_image
+      changed_when: false
+      failed_when: false
+    - name: PBS backup | Explain how to prepare the missing image
+      ansible.builtin.assert:
+        that: _pbs_backup_image.rc == 0
+        fail_msg: "Missing PBS client image {{ _pbs_backup_client.image }}; run Deploy App to build it before backup."
+  vars:
+    _pbs_backup_client: "{{ pbs_client_resolved }}"
+
 - name: PBS backup | Read which native services are running
   ansible.builtin.command:
     argv: [systemctl, is-active, "{{ item }}"]

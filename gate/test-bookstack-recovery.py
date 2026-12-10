@@ -77,6 +77,7 @@ printf 'DATABASE\\n' > "$file"
 # gate/test-pbs-client.py proves the script itself.
 PBS = """#!/bin/bash
 set -eu
+[[ "$1" != check ]] || exit 0
 [[ "$1" == backup && "$2" == --id && "$3" == bookstack ]] || exit 93
 printf '%s\\n' "${@:8}" >> "$BOOKSTACK_TEST_CLIENT_LOG"
 [[ "$BOOKSTACK_TEST_CASE" != upload-failure ]] || exit 8

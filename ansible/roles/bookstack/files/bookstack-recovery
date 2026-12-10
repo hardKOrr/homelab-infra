@@ -74,6 +74,7 @@ finish() {
 trap finish EXIT
 
 backup() {
+  pbs_client check
   # BookStack is stopped before the dump and the archive. The external backend remains
   # available to every other application on it; only this application's writes pause.
   stop_bookstack

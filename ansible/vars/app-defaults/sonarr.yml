@@ -104,7 +104,6 @@ sonarr_defaults:
     backup_id: ""
     # The PBS client Job on Kubernetes.
     client:
-      image: "buildpack-deps:bookworm-curl"
       key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
       repository: "http://download.proxmox.com/debian/pbs-client"
       suite: bookworm

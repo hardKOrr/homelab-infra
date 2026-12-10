@@ -23,13 +23,12 @@
 #                 (a pod that cannot start push after a successful dump leaves them at zero)
 #     stop_replicas optional positive declared replica count for a Deployment marked as
 #                   quiesced by an interrupted backup (defaults to one)
-#     database plus stop requires a database image that can install Python and a client
-#     image that includes curl, for a restart independent of package installation
+#     database plus stop prepares an image with Python at deploy; the PBS image includes
+#     curl for the push exit trap
 #     describe    one line naming what the recovery point holds, for the operator
 
 - name: k8s backup | Load the client pins
-  ansible.builtin.include_vars:
-    file: ../../vars/pbs-client.yml
+  ansible.builtin.include_tasks: ../backup/pbs-client-source.yml
 
 - name: k8s backup | Assert inputs
   ansible.builtin.assert:
@@ -96,6 +95,11 @@
     - app_config.backup.enabled | default(false) | bool
     - k8s_pbs_available | default(false) | bool
   block:
+    - name: k8s backup | Prepare the PBS client image on every node
+      ansible.builtin.include_tasks: pbs-client-image.yml
+      vars:
+        k8s_pbs_prepare_database: true
+
     - name: k8s backup | Read the notification publish token
       ansible.builtin.set_fact:
         _kr_ntfy_token: >-
@@ -125,7 +129,7 @@
                    and (homelabinfra_infra.notifications.host | default('') | length > 0))
                else '' }}
           ntfy_token: "{{ _kr_ntfy_token | length > 0 }}"
-          client: "{{ app_config.backup.client }}"
+          client: "{{ pbs_client_resolved }}"
           archives: "{{ k8s_recovery.archives }}"
           database: "{{ k8s_recovery.database | default({}, true) }}"
           stop: "{{ k8s_recovery.stop | default([]) }}"

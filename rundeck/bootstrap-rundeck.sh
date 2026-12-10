@@ -1196,7 +1196,7 @@ apt-get -y -qq upgrade
 # permanently DOWN target in Prometheus, which is exactly the host whose health matters
 # most: every job runs on it.
 apt-get install -y -qq \
-  ca-certificates curl gnupg git jq rsync sudo \
+  ca-certificates curl gnupg git jq rsync sudo podman \
   nodejs npm \
   openssh-client openssh-server python3-venv python3-pip \
   unattended-upgrades apt-transport-https prometheus-node-exporter >/dev/null
@@ -1233,6 +1233,14 @@ if [ -n "$RUNDECK_PACKAGE_VERSION_PIN" ]; then
 else
   apt-get install -y -qq rundeck >/dev/null
 fi
+# Rootless podman (the PBS client image build) unpacks layers owned by many uids; the runner is an unprivileged LXC with uids 0-65535, so give rundeck the whole range (apt drops to uid 65534).
+for f in /etc/subuid /etc/subgid; do
+  grep -q "^rundeck:" "$f" 2>/dev/null || echo "rundeck:1:65534" >> "$f"
+done
+# The rundeck user has no systemd user session, so podman must not use the systemd cgroup manager.
+install -d /etc/containers/containers.conf.d
+printf '[containers]\ncgroups = "disabled"\n[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' \
+  > /etc/containers/containers.conf.d/50-homelab-runner.conf
 RUNDECK_PACKAGE_VERSION="$(dpkg-query -W -f='${Version}' rundeck)"
 dpkg --compare-versions "$RUNDECK_PACKAGE_VERSION" ge 6.0 \
   || { echo "Rundeck 6.0+ is required for AES-GCM Key Storage" >&2; exit 1; }

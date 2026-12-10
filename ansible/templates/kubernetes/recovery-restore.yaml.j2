@@ -42,28 +42,20 @@ app.kubernetes.io/managed-by: homelab-infra
 app.kubernetes.io/component: restore
 {% endset %}
 {#
-  One client container: installs proxmox-backup-client, then runs `body`. The client's
+  One prebuilt client container runs `body`. The client's
   cache and temporary files are on tmpfs because the container overlay answers O_TMPFILE
   with EOPNOTSUPP (os error 95).
 #}
 {% macro client_step(name, body, mount_volumes, volumes_read_only) %}
 - name: {{ name }}
-  image: {{ _kr.client.image }}
-  imagePullPolicy: IfNotPresent
+  image: {{ _kr.client.image | default(pbs_client_defaults.image) }}
+  imagePullPolicy: Never
   command: [/bin/sh, -c]
   args:
     - |
       set -eu
       export DEBIAN_FRONTEND=noninteractive
       # Never `set -x`: PBS_PASSWORD is in this process's environment.
-      apt-get update -qq
-      apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null
-      install -d -m 0755 /etc/apt/keyrings
-      curl -fsSL "${PBS_KEY_URL}" -o /etc/apt/keyrings/proxmox-release.gpg
-      echo "deb [signed-by=/etc/apt/keyrings/proxmox-release.gpg] ${PBS_APT_REPO}" \
-        > /etc/apt/sources.list.d/pbs-client.list
-      apt-get update -qq
-      apt-get install -y -qq --no-install-recommends "proxmox-backup-client={{ pbs_client_defaults.suites[_kr.client.suite | default(pbs_client_defaults.suite)].version }}" >/dev/null
       # The lab's PBS client key, from the Secret, in the client's default key path, in the memory-backed cache volume: the
       # client then encrypts what it writes and decrypts what it reads.
       export XDG_CONFIG_HOME="${HOME}/.cache/config"
@@ -98,10 +90,7 @@ app.kubernetes.io/component: restore
       value: "{{ _kr.backup_id }}"
     - name: SNAPSHOT
       value: "{{ _kr.snapshot }}"
-    - name: PBS_KEY_URL
-      value: "{{ _kr.client.key_url }}"
-    - name: PBS_APT_REPO
-      value: "{{ _kr.client.repository }} {{ _kr.client.suite | default(pbs_client_defaults.suite) }} {{ _kr.client.component }}"
+
     - name: HOME
       value: /root
     - name: TMPDIR
@@ -284,6 +273,8 @@ spec:
   activeDeadlineSeconds: {{ _kr.timeout | int }}
   template:
     metadata:
+      annotations:
+        homelab-infra.io/pbs-image-help: "Missing {{ _kr.client.image | default(pbs_client_defaults.image) }}? Run Deploy App to build and import it."
       labels:
 {{ labels | trim | indent(8, true) }}
     spec:

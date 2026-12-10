@@ -156,3 +156,7 @@
   changed_when: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: compose_health is defined
+
+- name: Compose deploy | Prepare the PBS client image
+  ansible.builtin.include_tasks: ../backup/pbs-client-image-docker.yml
+  when: app_config.backup.enabled | default(false) | bool

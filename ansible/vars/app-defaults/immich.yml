@@ -116,7 +116,6 @@ immich_defaults:
     timeout_seconds: 3600
     scratch_size: 2
     client:
-      image: python:3.12-bookworm
       key_url: https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg
       repository: http://download.proxmox.com/debian/pbs-client
       suite: bookworm

@@ -67,7 +67,7 @@ def main():
     assert defaults["routing"] == {"proxy": "none", "access": "internal", "identity": "none"}
     # The shared backup scheduler renders these required inputs even in a stateless drill.
     assert defaults["backup"]["retention_days"] > 0
-    assert {"image", "key_url", "repository", "suite", "component"} <= defaults["backup"]["client"].keys()
+    assert {"key_url", "repository", "suite", "component"} <= defaults["backup"]["client"].keys()
 
     # Deploy is the shared deploy.yml; the role's main.yml picks the Docker or native install.
     main_tasks = read_yaml(ROLE / "tasks/main.yml")

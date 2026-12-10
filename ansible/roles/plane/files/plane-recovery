@@ -121,6 +121,7 @@ database_client() {
 }
 
 backup() {
+  "$PBS_CLIENT_SCRIPT" check
   if ! mkdir -m 0700 -- "$lock"; then
     echo "Plane recovery is already running for $INSTANCE; refusing overlapping backup/restore work" >&2
     exit 1

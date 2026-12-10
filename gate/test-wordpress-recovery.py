@@ -61,6 +61,7 @@ PBS = r'''#!/usr/bin/env python3
 import os,sys
 from pathlib import Path
 args=sys.argv[1:]
+if args == ['check']: sys.exit(0)
 assert args[:3]==['backup','--id','wordpress'], args
 with (Path(os.environ['WORDPRESS_TEST_ROOT'])/'docker.log').open('a') as log:
     log.write('pbs '+' '.join(args[7:])+'\n')

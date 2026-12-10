@@ -197,7 +197,7 @@ def static_contract():
     assert deploy_names.index(record_now["name"]) < deploy_names.index(converge_block["name"])
     assert deploy_names.index(converge_block["name"]) < deploy_names.index(start_background["name"])
 
-    assert config["backup"]["client"]["image"] == "buildpack-deps:bookworm-curl"
+    assert "image" not in config["backup"]["client"]
     upload = next(task for task in tasks_recursive(backup_source)
                   if task.get("ansible.builtin.include_tasks", "").endswith("pbs-client-backup.yml"))
     assert "app_config.hosting.method" in upload["vars"]["pbs_client_runtime"]

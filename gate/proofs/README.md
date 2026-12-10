@@ -31,5 +31,7 @@ including upload failure and state-query failure.
 
 The `mount-rollback/` proof exercises interrupted mount moves and their retries.
 
+The `pbs-client-image/` proof exercises pinned image builds, archive caching and node imports.
+
 The `ruckus-unleashed/` proof applies a Ruckus Unleashed AP from a workstation (`bring_up`):
 a missing seeded passphrase stops it unchanged, a seeded one applies.

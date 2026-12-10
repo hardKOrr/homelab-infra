@@ -43,8 +43,7 @@
 # Sets _application_restore_complete when the restored target is running again.
 
 - name: k8s restore | Load the client pins
-  ansible.builtin.include_vars:
-    file: ../../vars/pbs-client.yml
+  ansible.builtin.include_tasks: ../backup/pbs-client-source.yml
 
 - name: k8s restore | Assert the restore contract
   ansible.builtin.assert:
@@ -124,6 +123,9 @@
       No Proxmox Backup Server is recorded in config/.generated/facts.yml, so there is
       nothing to restore from. Application backups live in the lab's PBS datastore.
 
+- name: k8s restore | Prepare the PBS client image on every node
+  ansible.builtin.include_tasks: pbs-client-image.yml
+
 - name: k8s restore | Resolve the restore's identity
   ansible.builtin.set_fact:
     _kr:
@@ -137,7 +139,7 @@
         {{ (app_config.backup.timeout_seconds | default(3600) | int)
            if restore_overwrite | bool else 900 }}
       scratch_gi: "{{ restore_target_config.backup.scratch_size | default(app_config.backup.scratch_size | default(2)) | int }}"
-      client: "{{ app_config.backup.client }}"
+      client: "{{ pbs_client_resolved }}"
       archives: "{{ k8s_recovery.archives }}"
       database: "{{ k8s_recovery.database | default({}, true) }}"
       stage_first: "{{ k8s_recovery.stage_first | default(false) | bool }}"

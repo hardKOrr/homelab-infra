@@ -19,7 +19,6 @@ authentik_defaults:
     application_consistent: true
     schedule: "0 3 * * *"
     client:
-      image: "python:3.12-bookworm"
       key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
       repository: "http://download.proxmox.com/debian/pbs-client"
       suite: bookworm

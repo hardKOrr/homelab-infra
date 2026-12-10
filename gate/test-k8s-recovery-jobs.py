@@ -67,6 +67,10 @@ APPS = {
 
 def render(text, variables):
     variables = {**yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text()), **variables}
+    client = variables.get("app_config", {}).get("backup", {}).get("client", {})
+    resolved = variables["pbs_client_defaults"] | client
+    resolved["image"] = resolved["image"].format(suite=resolved["suite"], version=resolved["suites"][resolved["suite"]]["version"])
+    variables["pbs_client_resolved"] = resolved
     return Templar(loader=DataLoader(), variables=variables).template(text)
 
 
@@ -272,7 +276,7 @@ def shared_pair(steps):
     assert cronjob["spec"]["timeZone"] == "UTC"
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     assert [c["name"] for c in pod["initContainers"]] == ["dump"]
-    assert pod["initContainers"][0]["image"] == "docker.io/library/postgres:16-alpine"
+    assert next(c for c in pod["initContainers"] if c["name"] == "dump")["image"] == "docker.io/library/postgres:16-alpine"
     push = pod["containers"][0]
     script = push["args"][0]
     assert_client_tmpfs(pod, push)
@@ -288,7 +292,7 @@ def shared_pair(steps):
     assert '--keep-last 2 --keep-daily "${RETENTION_DAYS}"' in script
     assert all(m.get("readOnly") for m in push["volumeMounts"]
                if m["name"].startswith("volume-"))
-    dump = pod["initContainers"][0]
+    dump = next(c for c in pod["initContainers"] if c["name"] == "dump")
     assert not any(m["name"].startswith("volume-") for m in dump["volumeMounts"])
     volumes = {v["name"]: v for v in pod["volumes"]}
     assert volumes["volume-data"]["persistentVolumeClaim"] == {
@@ -309,7 +313,7 @@ def shared_pair(steps):
                     "dump_writable": True}
     _, cronjob = backup_documents([dump_archive], steps["postgresql"])
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-    dump = pod["initContainers"][0]
+    dump = next(c for c in pod["initContainers"] if c["name"] == "dump")
     push = pod["containers"][0]
     dump_mount = next(m for m in dump["volumeMounts"] if m["name"] == "volume-redis")
     push_mount = next(m for m in push["volumeMounts"] if m["name"] == "volume-redis")
@@ -537,7 +541,7 @@ def shared_pair(steps):
         [{"name": "storage", "claim": "bookstack-config"}], steps["mariadb"], "bookstack"
     )
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-    dump = pod["initContainers"][0]
+    dump = next(c for c in pod["initContainers"] if c["name"] == "dump")
     assert dump["image"] == "docker.io/library/mariadb:11.4"
     assert "database-client.sh dump" in dump["args"][0]
     assert "database.pxar:/recovery/database" in pod["containers"][0]["args"][0]
@@ -552,18 +556,18 @@ def shared_pair(steps):
     )
     wordpress_cronjob = next(doc for doc in wordpress_docs if doc["kind"] == "CronJob")
     wordpress_pod = wordpress_cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-    dump_script = wordpress_pod["initContainers"][0]["args"][0]
+    dump_script = next(c for c in wordpress_pod["initContainers"] if c["name"] == "dump")["args"][0]
     assert dump_script.index("kubernetes-recovery-scale.py stop") < dump_script.index(
         "database-client.sh dump")
     assert "trap 'resume_after_dump_failure' EXIT" in dump_script
     assert "kubernetes-recovery-scale.py start" in dump_script
     push_script = wordpress_pod["containers"][0]["args"][0]
     assert push_script.index("K8S_RECOVERY_STOPPED=true") < push_script.index(
-        "apt-get update -qq")
+        "proxmox-backup-client backup")
     assert "application/json-patch+json" in push_script
     assert "python3 /tmp/kubernetes-recovery-scale.py start" not in push_script
     assert push_script.index("trap 'on_exit $?' EXIT") < push_script.index(
-        "apt-get update -qq")
+        "proxmox-backup-client backup")
     assert "database.pxar:/recovery/database" in push_script
     assert "content.pxar:/volumes/content" in push_script
 
@@ -750,7 +754,7 @@ def push_failures_and_pins(steps):
     script = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"][0]
     # Run the rendered shell, with no installed Python or PBS client. No network or
     # system files are touched; record all restart PATCHes and notification bodies.
-    for failure in ("update1", "key", "update2", "install", "backup", "prune", "term", "restart", "install-restart", "none"):
+    for failure in ("backup", "prune", "term", "restart", "none"):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "sources.list.d").mkdir()
@@ -813,13 +817,14 @@ pbs_client() {
         else:
             client["suite"] = suite
         config["client"] = client
-        expected = "proxmox-backup-client=" + pins["suites"][suite or pins["suite"]]["version"]
+        expected = CLIENT["image"]
         _, cron = backup_documents(archives, None, backup_config=config)
-        assert expected in cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        assert expected == cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["image"]
         for mode in ("preview", "restore"):
             _, containers = restore_pod(mode, archives, None, backup_config=config)
             for container in containers:
-                assert expected in container["args"][0]
+                assert expected == container["image"]
+                assert "apt-get" not in container["args"][0]
 
 
 def main():
