@@ -252,6 +252,10 @@ class Run:
         r["refused"] = [c["describe"] + ": the controller owns the management path"
                         for c in found if c["section"] == "management"
                         and state["address"] is not None]
+        # The same guard as a standalone apply: a port that carries the management VLAN keeps
+        # it, tagged as it is, and its PVID. Runs before any write.
+        r["refused"] += [m for m in model.guard([c for c in found if c["section"] == "ports"],
+                                                want, state) if m not in r["refused"]]
         if r["refused"]:
             raise Refused("refusing: the controller's settings for the switch differ on its "
                           "management path, which the job never changes: "

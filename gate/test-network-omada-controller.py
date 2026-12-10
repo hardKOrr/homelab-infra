@@ -134,6 +134,28 @@ code, out = lab.run("apply")
 check(code == 0 and out["status"] == "applied" and lab.ctl.state["switch"]["ports"][1]["poe"] == 0,
       f"apply on adopted: {code} {out}")
 
+# Settings that would cut the management VLAN off a port that carries it are refused
+# before any PATCH.
+lab = Lab()
+lab.run("apply", confirm=True)
+mgmt_id = next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99)
+cases = {
+    "removal": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["servers"], "pvid": "servers"}),
+                "management VLAN"),
+    "retag": (lambda d: d["ports"].__setitem__(UP, {"untagged": ["management", "servers"],
+                                                    "pvid": "management"}), "tagging"),
+    "pvid": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["management"], "pvid": "iot"}),
+             "PVID"),
+}
+for name, (edit, word) in cases.items():
+    dev = copy.deepcopy(DEVICE)
+    edit(dev)
+    before = len(lab.ctl.calls)
+    for mode in ("plan", "apply"):
+        code, out = lab.run(mode, dev)
+        check(code == 3 and any(word in m for m in out["refused"]), f"{name} {mode}: {code} {out}")
+    check(len(lab.ctl.calls) == before, f"{name}: a write was sent before the refusal")
+
 # A site whose management VLAN other devices use refuses the adoption, changing nothing.
 lab = Lab()
 lab.ctl.state["others"] = [{"mac": "AA-00", "ip": "192.0.2.99", "name": "other"}]
