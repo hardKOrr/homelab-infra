@@ -298,6 +298,8 @@ class Run:
 
     def adopt(self, want, networks, pending):
         networks = self.ensure_networks(want, networks)
+        mgmt = self.ids(networks).get(want["management"]["vlan"])
+        self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)

@@ -269,8 +269,7 @@ def run_device(opts, result: dict) -> dict:
             if opts.mode == "inform":
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
-                session.send(f"controller inform-url 10.13.40.142")
-                session.send("controller discover")
+                session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
                 result["status"] = "applied"
                 return result

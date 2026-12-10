@@ -113,12 +113,12 @@ lab = Lab()
 code, out = lab.run("apply", confirm=True)
 check(code == 0 and out["status"] == "applied", f"apply: {code} {out}")
 paths = [(m, p) for m, p, _ in lab.ctl.calls]
-first_adopt = paths.index(("POST", f"/sites/s1/cmd/devices/{__import__('fake_omada_controller').MAC}/adopt"))
+first_adopt = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
 check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
       f"networks and management were not set before adoption: {paths}")
-check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
 check(lab.ctl.state["setting"]["mgmtVlan"]["networkId"] ==
       next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99), "management VLAN not set")
+check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
 check("controller inform-url http://192.0.2.50:8080" in lab.commands(), "no inform URL given")
 sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")

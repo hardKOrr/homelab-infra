@@ -117,7 +117,7 @@ class FakeController:
             devices = [dict(d, status="Connected", ip=d["ip"]) for d in s["others"]]
             mine = self.device()
             return 0, {"data": devices + ([mine] if mine else [])}
-        if path == f"{base}/cmd/devices/{MAC}/adopt":
+        if path == f"{base}/cmd/devices/adopt" and body.get("mac") == MAC:
             s["adopted"] = True
             self.set_switch(unreachable=True)
             return 0, None
