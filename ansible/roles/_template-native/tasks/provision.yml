@@ -21,15 +21,29 @@
 - name: Native guest | Resolve placement and reject an existing type mismatch
   ansible.builtin.include_tasks: ../../../tasks/proxmox/resolve-native-placement.yml
 
-# Device provenance describes an attachment, not shared hosting. Keep every other
-# topology marker fail-closed, including markers introduced by future features.
+# Device provenance is an attachment. Other topology markers must be declared by
+# the repository app defaults (Caddy declares its cross-estate edge as _.shared).
+# Authored instance overrides cannot grant an exception, and shared workload or
+# template hosts remain forbidden even if accidentally listed in app defaults.
 - name: Native guest | Refuse a shared or template guest
+  vars:
+    _native_declared_topology: >-
+      {{ ((_app_defaults | default({})).proxmox | default({})).tags | default([])
+         | select('match', '^_[.]')
+         | reject('match', '^_[.](stack|cluster|template)([+]|$)') | list }}
   ansible.builtin.assert:
-    that: >-
-      hostvars[item].proxmox_tags_parsed | default([])
-      | reject('match', '^_[.]dev[+][a-z0-9][a-z0-9-]*$')
-      | select('match', '^_[.]') | list | length == 0
-    fail_msg: Native applications require a dedicated owned guest, not a shared guest or template.
+    that:
+      - "'_+lab' in (hostvars[item].proxmox_tags_parsed | default([]))"
+      - >-
+        hostvars[item].proxmox_tags_parsed | default([])
+        | select('match', '^_[A-Za-z0-9]')
+        | difference(['_' ~ instance]) | length == 0
+      - >-
+        hostvars[item].proxmox_tags_parsed | default([])
+        | reject('match', '^_[.]dev[+][a-z0-9][a-z0-9-]*$')
+        | select('match', '^_[.]') | difference(_native_declared_topology)
+        | length == 0
+    fail_msg: Native applications require a dedicated owned guest, not a shared guest or template. Only topology declared by app defaults is allowed.
   loop: "{{ _existing_hosts }}"
 
 - name: Reconcile the existing guest's explicit pin

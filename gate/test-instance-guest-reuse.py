@@ -69,7 +69,7 @@ def resolver_includes(path):
 
 
 def run_case(guests, expected=None, failure=None, guest_type="", native_guard=False, maintenance=False,
-             caller=None):
+             caller=None, app_defaults=None, app_config=None):
     assert ANSIBLE_PLAYBOOK, "ansible-playbook executable is not configured"
     provision = yaml.safe_load(
         (ROOT / "ansible/roles/_template-native/tasks/provision.yml").read_text()
@@ -102,7 +102,8 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
             "resolve_guest_instance": "ntfy",
             "instance": "ntfy",
             "_native_guest_guest_type": guest_type or "lxc",
-            "app_config": {},
+            "app_config": app_config or {},
+            "_app_defaults": app_defaults or {},
             "homelabinfra_config": {"ansible": {"ssh_user": "root"},
                                     "proxmox": {"node": "pve-b", "storage": "keep-storage"}},
         }
@@ -204,6 +205,25 @@ def check_resolver():
     for topology in ("_.shared", "_.template", "_.stack+media", "_.cluster+k3s", "_.future"):
         run_case({"ntfy": guest(tags=device_tags + [topology])}, ["ntfy"],
                  failure="Native applications require a dedicated owned guest", native_guard=True)
+
+
+    declared = {"proxmox": {"tags": ["_+lab", "_-debian", "_.shared"]}}
+    run_case({"ntfy": guest(tags=device_tags + ["_.shared"])}, ["ntfy"],
+             native_guard=True, app_defaults=declared)
+    # Instance overrides cannot turn an undeclared marker into an app capability.
+    run_case({"ntfy": guest(tags=device_tags + ["_.shared"])}, ["ntfy"],
+             failure="Native applications require a dedicated owned guest", native_guard=True,
+             app_config=declared)
+    run_case({"ntfy": guest(tags=device_tags + ["_.shared", "_another-app"])}, ["ntfy"],
+             failure="Native applications require a dedicated owned guest", native_guard=True,
+             app_defaults=declared)
+    for forbidden in ("_.stack+media", "_.cluster+k3s", "_.template", "_.template+debian"):
+        run_case({"ntfy": guest(tags=device_tags + [forbidden])}, ["ntfy"],
+                 failure="Native applications require a dedicated owned guest", native_guard=True,
+                 app_defaults={"proxmox": {"tags": [forbidden]}})
+    run_case({"ntfy": guest(tags=device_tags + ["_.shared", "_.future"])}, ["ntfy"],
+             failure="Native applications require a dedicated owned guest", native_guard=True,
+             app_defaults=declared)
 
 
 def check_own_guest_callers():
