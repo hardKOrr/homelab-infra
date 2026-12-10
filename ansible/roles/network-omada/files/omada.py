@@ -271,6 +271,9 @@ def run_device(opts, result: dict) -> dict:
                 session.send("configure")
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
+                o1 = session.send("show controller", check=False)  # DIAG
+                o2 = session.send("show system-time", check=False)
+                raise DeviceError("DIAG " + " | ".join(l.strip()[22:] for l in (o1 + o2).split("\n") if "Inform" in l or "system time" in l or "Time Source" in l))
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
