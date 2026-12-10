@@ -31,7 +31,6 @@ RESOLVER = ROOT / "ansible/tasks/proxmox/resolve-instance-guest.yml"
 # Steps that provision the instance's own guest. Each selects it with resolve_guest_own_only.
 OWN_GUEST_CALLERS = [
     ROOT / "ansible/roles/_template-native/tasks/provision.yml",
-    ROOT / "ansible/roles/caddy/tasks/provision-native.yml",
     ROOT / "ansible/playbooks/apps/pbs.yml",
     ROOT / "ansible/tasks/proxmox/provision-app-vm.yml",
 ]
@@ -77,6 +76,8 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
     )
     keep_node = next(task for task in provision if task["name"] ==
                      "Native guest | Keep the existing host's node for downstream operations")
+    reuse = next(task for task in provision if task["name"] ==
+                 "Native guest | Reuse the existing host")
     guard = next(task for task in provision if task["name"] ==
                  "Native guest | Refuse a shared or template guest")
     with tempfile.TemporaryDirectory(prefix="homelab-instance-guest.") as directory:
@@ -99,7 +100,11 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
         (root / "inventory.yml").write_text(yaml.safe_dump(inventory), encoding="utf-8")
         variables = {
             "resolve_guest_instance": "ntfy",
-            "homelabinfra_config": {"proxmox": {"node": "pve-b", "storage": "keep-storage"}},
+            "instance": "ntfy",
+            "_native_guest_guest_type": guest_type or "lxc",
+            "app_config": {},
+            "homelabinfra_config": {"ansible": {"ssh_user": "root"},
+                                    "proxmox": {"node": "pve-b", "storage": "keep-storage"}},
         }
         if guest_type:
             variables["resolve_guest_type"] = guest_type
@@ -125,6 +130,10 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
                 {"ansible.builtin.set_fact": {"_existing_hosts": "{{ resolve_guest_hosts }}"}},
                 *([guard] if native_guard else []),
                 keep_node,
+                reuse,
+                {"ansible.builtin.assert": {"that": [
+                    "groups.get('deploy_ntfy', []) == resolve_guest_hosts",
+                ]}},
                 {"ansible.builtin.assert": {"that": [
                     "homelabinfra_config.proxmox.node == "
                     "('pve-a' if resolve_guest_hosts | length > 0 else 'pve-b')",
@@ -233,7 +242,7 @@ def check_playbooks_use_it():
             text += (ROOT / "ansible/roles/_template-native/tasks/provision.yml").read_text()
         if "tasks/proxmox/resolve-instance-guest.yml" in text:
             users.append(playbook.stem)
-    assert {"ntfy", "vaultwarden", "ollama", "comfyui", "postgresql", "mariadb"} <= set(users), users
+    assert {"caddy", "ntfy", "vaultwarden", "ollama", "comfyui", "postgresql", "mariadb"} <= set(users), users
 
 
 def main():

@@ -56,12 +56,12 @@
       ansible.builtin.include_tasks: ../../tasks/wiring/load-caddy-route-configs.yml
 
   tasks:
-    # PATH B: NATIVE LXC APP — dedicated container per instance. Mirrors
-    # find-or-create-host.yml: an existing `_<instance>` host is reused so
-    # re-runs are idempotent (a fresh generate-ip would otherwise allocate a
-    # second IP/VMID and provision a duplicate guest).
-    - name: Provision a dedicated native LXC
-      ansible.builtin.include_tasks: ../../roles/caddy/tasks/provision-native.yml
+    - name: Provision or reuse the native guest
+      ansible.builtin.include_role:
+        name: _template-native
+        tasks_from: provision
+      vars:
+        native_guest_network_app: caddy
       when: app_config.hosting.method | default('native') == 'native'
 
     # Docker: the stack host (LXC or VM per the stack's guest_type), found or created.
