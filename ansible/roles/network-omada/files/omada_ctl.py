@@ -291,18 +291,18 @@ class Run:
         for vlan in self.vlans_needed(want):
             if vlan not in have:
                 self.api.call("POST", f"/sites/{self.site}/setting/lan/networks",
-                              {"name": f"homelab-vlan-{vlan}", "purpose": "vlan", "vlan": vlan})
+                              {"name": f"homelab-vlan-{vlan}", "purpose": "vlan", "vlan": vlan,
+                               "vlanType": 0, "application": 0, "igmpSnoopEnable": False,
+                               "dhcpL2RelayEnable": False})
         return self.api.rows(f"/sites/{self.site}/setting/lan/networks")
 
     def adopt(self, want, networks, pending):
         networks = self.ensure_networks(want, networks)
-        mgmt = self.ids(networks).get(want["management"]["vlan"])
-        self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
             pending = self.wait(f"{self.name} appearing on the controller", self.find)
-        self.api.call("POST", f"/sites/{self.site}/cmd/devices/{pending['mac']}/adopt", {})
+        self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt", {"mac": pending["mac"]})
         self.wait(f"{self.name} connecting to the controller",
                   lambda: (self.find() or {}).get("status") == "Connected")
         self.result["notes"].append(f"{self.name} adopted by the controller")

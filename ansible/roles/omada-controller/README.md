@@ -21,6 +21,9 @@ controller's own setup wizard makes (create the local account, then finish setup
 controller name, region and time zone), which a controller release may change. The 6.x image
 needs a CPU with AVX, so the stack host's `proxmox.floating_vm_cpu_model` must be
 `x86-64-v3` or newer, never `x86-64-v2`.
+The wizard names the controller's first site after the controller (`app.controller_name`, the
+instance name), so a device entry sets `site` to that name; the contract's default `Default`
+names no site on a controller Deploy set up.
 
 **Device access.** A device on another network never hears the controller's discovery
 broadcast, so `tasks/deploy-prepare.yml` has Deploy open `app.device_ports` (discovery on UDP
