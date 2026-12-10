@@ -67,10 +67,10 @@ class Lab:
         self.ctl = FakeController(str(self.switch_file), password=PASSWORD, **kwargs)
         self.state_dir = Path(self.dir.name) / "state"
 
-    def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2):
+    def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True):
         payload = {"name": "sw-poe-13", "device": device or DEVICE, "networks": NETWORKS,
                    "controller": {"url": self.ctl.url, "name": "omada-controller",
-                                  "inform_url": "http://192.0.2.50:8080"},
+                                  "inform_url": "http://192.0.2.50:8080" if inform else ""},
                    "confirm_mode_change": confirm, "rejoin_seconds": rejoin}
         env = {**os.environ, "FAKE_OMADA_STATE": str(self.switch_file), "OMADA_USER": "admin",
                "OMADA_SSH_KEY": KEY, "OMADA_CTL_USER": "homelab-infra",
@@ -94,6 +94,13 @@ for mode in ("plan", "apply"):
     check(code == 3 and "confirm_mode_change=true" in out.get("error", ""), f"{mode}: {code} {out}")
     check(any("adopt" in c for c in out["changes"]), f"{mode}: no steps listed: {out}")
     check(not lab.ctl.calls and not lab.commands(), f"{mode} without confirmation sent something")
+
+# Without a controller address the adoption is refused before anything is written.
+for mode in ("plan", "apply"):
+    lab = Lab()
+    code, out = lab.run(mode, confirm=True, inform=False)
+    check(code == 3 and "controller_address" in out["error"], f"no address {mode}: {code} {out}")
+    check(not lab.ctl.calls and not lab.commands(), f"{mode} without an address wrote something")
 
 # Check mode with the option reports the steps and changes nothing.
 lab = Lab()

@@ -235,6 +235,9 @@ class Run:
                     "changed. Run again with confirm_mode_change=true to: " + "; ".join(steps))
             r["changes"] = steps
             r["status"] = "differs"
+            if not self.p["controller"].get("inform_url"):
+                raise Refused(f"network_devices.{self.name}.controller_address is required to adopt: "
+                              "the address the switch reaches the controller on; nothing was changed")
             others = [d for d in self.api.rows(f"/sites/{self.site}/devices")
                       if d.get("ip") != str(self.device["address"])
                       and d.get("status") != "Pending"]
@@ -295,10 +298,7 @@ class Run:
         networks = self.ensure_networks(want, networks)
         mgmt = self.ids(networks).get(want["management"]["vlan"])
         self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
-        url = self.p["controller"].get("inform_url")
-        if not url:
-            raise Refused(f"network_devices.{self.name}.controller_address is required to adopt: "
-                          "the address the switch reaches the controller on; nothing was changed")
+        url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
             pending = self.wait(f"{self.name} appearing on the controller", self.find)
