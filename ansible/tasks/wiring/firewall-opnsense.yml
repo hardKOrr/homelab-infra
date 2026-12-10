@@ -17,6 +17,9 @@
 #       egress:   list of {name, protocol, port, source_port, destination, sequence}
 #                 protocol TCP | UDP | TCP/UDP; port '' means any destination port;
 #                 source_port and sequence are optional; destination defaults to any
+#                 `interface_host` (an address on another network than the guest's) makes the
+#                 rule enter on that address's interface with that interface's cidr as its
+#                 source; `to_guest: true` makes the guest the destination
 #       inbound:  list of {name, protocol, port, local_port, enabled}
 #                 a WAN port forward to the guest. Opt-in: a rule is published only
 #                 when its `enabled` is true in config/apps/<instance>.yml.
@@ -55,6 +58,21 @@
       {%- endfor -%}
       {{ found | to_json }}
     _fw_interfaces: "{{ _fw_interfaces_json | from_json }}"
+    _fw_egress_entries_json: >-
+      {%- set out = [] -%}
+      {%- for e in wiring_firewall.egress | default([]) -%}
+      {%-   set found = [] -%}
+      {%-   if e.interface_host is defined -%}
+      {%-     for entry in _fw_cfg.interfaces | default([]) -%}
+      {%-       if entry.cidr is defined and entry.interface is defined
+                  and entry.cidr | ansible.utils.network_in_network(e.interface_host) -%}
+      {%-         set _ = found.append(entry) -%}
+      {%-       endif -%}
+      {%-     endfor -%}
+      {%-   endif -%}
+      {%-   set _ = out.append({'rule': e, 'matches': found}) -%}
+      {%- endfor -%}
+      {{ out | to_json }}
   block:
     - name: Firewall account | Ensure the owned API credential before firewall access
       ansible.builtin.include_tasks: opnsense-firewall-account.yml
@@ -77,6 +95,18 @@
           {{ _fw_interfaces | length }}) in config/infrastructure.yml, and api_key +
           api_secret in the homelab-infra/firewall vault item (Store Secret job).
 
+    - name: Wire firewall | Assert each rule from another network has one interface
+      ansible.builtin.assert:
+        that: item.rule.interface_host is not defined or item.matches | length == 1
+        fail_msg: >-
+          {{ wiring_app_name }}'s rule {{ item.rule.name }} enters from
+          {{ item.rule.interface_host | default('') }}, which needs exactly one
+          firewall.interfaces entry whose cidr contains it (found {{ item.matches | length }}).
+        quiet: true
+      loop: "{{ _fw_egress_entries_json | from_json }}"
+      loop_control:
+        label: "{{ item.rule.name }}"
+
     - name: Wire firewall | Build the declared rules
       ansible.builtin.set_fact:
         _fw_filter_desired: "{{ _fw_filter_json | from_json }}"
@@ -84,13 +114,17 @@
       vars:
         _fw_filter_json: >-
           {%- set rules = [] -%}
-          {%- for e in wiring_firewall.egress | default([]) -%}
+          {%- for item in _fw_egress_entries_json | from_json -%}
+          {%-   set e = item.rule -%}
+          {%-   set from_net = item.matches[0] if item.matches | length > 0 else none -%}
           {%-   set fields = {
                   'enabled': '1', 'action': 'pass', 'quick': '1',
-                  'interface': _fw_interfaces[0], 'direction': 'in',
+                  'interface': from_net.interface if from_net else _fw_interfaces[0],
+                  'direction': 'in',
                   'ipprotocol': 'inet', 'protocol': e.protocol | default('TCP') | upper,
-                  'source_net': _fw_source_net,
-                  'destination_net': e.destination | default('any', true),
+                  'source_net': from_net.cidr if from_net else _fw_source_net,
+                  'destination_net': wiring_upstream_host if e.to_guest | default(false) | bool
+                                     else e.destination | default('any', true),
                   'destination_port': e.port | default('', true) | string,
                   'sequence': e.sequence | default(_fw_cfg.sequence | default(1000)) | string,
                   'log': '0',

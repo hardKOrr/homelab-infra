@@ -1,0 +1,82 @@
+---
+# Default configuration for the TP-Link Omada SDN Controller, on its own Docker stack host.
+# Users override specific values in config/apps/<instance>.yml.
+# This file is git-managed — git pull may update these defaults.
+#
+# The controller keeps its database and settings below one data directory. Deploy creates
+# the admin login once and stores it in the Vaultwarden item homelab-infra/apps/<instance>.
+omada_controller_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Each combination the controller cannot run on, with the technical reason.
+    impossible:
+      kubernetes: >-
+        devices reach the controller on fixed ports (UDP 29810, TCP 29811-29817) that sit
+        below Kubernetes' default NodePort range (30000-32767) and are not served by an
+        ingress, so no Service exposes them without changing the cluster's API server flags.
+      native-lxc: >-
+        the controller ships as a vendor installer that bundles its own MongoDB and
+        Java runtime for specific Ubuntu releases; there is no package for the platform's
+        Debian guests, and the maintained container image is the supported install.
+      native-vm: >-
+        the controller ships as a vendor installer that bundles its own MongoDB and
+        Java runtime for specific Ubuntu releases; there is no package for the platform's
+        Debian guests, and the maintained container image is the supported install.
+  stack: network
+
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  app:
+    image: docker.io/mbentley/omada-controller:6.3
+    port: 8043                    # management HTTPS: the web UI, /api/info and the API
+    http_port: 8088               # management HTTP, which redirects to the HTTPS port
+    data_path: "/opt/{{ instance }}/data"
+    logs_path: "/opt/{{ instance }}/logs"
+    service_name: omada-controller
+    admin_user: homelab-infra     # the owner login Deploy creates
+    controller_name: "{{ instance }}"
+    # Where the controller's own web API offers its first-run setup (the wizard). The path
+    # is relative to the controller's /<omadacId>/api/v2 prefix.
+    setup_path: /anon/setup
+    # The ports Omada documents for a device to find, be adopted by and be managed by the
+    # controller. Deploy opens exactly these from each Omada device's network.
+    device_ports:
+      - {name: discovery, protocol: UDP, port: 29810}
+      - {name: management, protocol: TCP, port: "29811-29817"}
+
+  routing:
+    subdomain: omada
+    proxy: internal
+    access: internal
+    # catalog: the controller documents no OIDC or SAML login for its local accounts, so
+    # Authentik only publishes the launch tile; see the role README.
+    identity: catalog
+    monitor_path: /api/info       # anonymous; the image's own health check uses it
+
+  deploy:
+    upstream_scheme: https        # the controller serves only HTTPS (8043)...
+    upstream_tls_insecure_skip_verify: true   # ...with a certificate it generates itself
+    notify_note: >-
+      The admin login is in the Vaultwarden item homelab-infra/apps/<instance>. Omada
+      devices whose mode is controller reach it on UDP 29810 and TCP 29811-29817.
+
+  # Stop only this service while the data and logs are archived to PBS.
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 2
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

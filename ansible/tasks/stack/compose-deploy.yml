@@ -32,7 +32,8 @@
 #                           created when absent and never removed here
 #   compose_pull_policy   — `missing` (default) or `always`
 #   compose_health        — optional `{url, status (default 200), retries (default 30),
-#                           delay (default 5), headers}`, checked from the stack host; a
+#                           delay (default 5), headers, validate_certs (default true; false
+#                           for an app's self-signed HTTPS)}`, checked from the stack host; a
 #                           header's token belongs in compose_secrets
 #
 # Sets:
@@ -149,6 +150,7 @@
     url: "{{ compose_health.url }}"
     status_code: "{{ compose_health.status | default(200) }}"
     headers: "{{ compose_health.headers | default(omit) }}"
+    validate_certs: "{{ compose_health.validate_certs | default(true) }}"
   register: _compose_health
   until: _compose_health.status | default(0) in ([compose_health.status | default(200)] | flatten)
   retries: "{{ compose_health.retries | default(30) }}"

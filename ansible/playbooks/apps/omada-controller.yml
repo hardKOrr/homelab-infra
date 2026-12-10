@@ -1,0 +1,7 @@
+---
+# Deploy one omada-controller instance: playbooks/apps/deploy.yml does the work, per-app
+# behavior is in roles/omada-controller and vars/app-defaults/omada-controller.yml.
+- name: Deploy omada-controller
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: omada-controller

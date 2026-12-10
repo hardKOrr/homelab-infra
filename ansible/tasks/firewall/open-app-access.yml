@@ -16,6 +16,9 @@
 #                           references below)
 #   firewall_sends_mail   — true for a mail consumer (default app_config.firewall.sends_mail,
 #                           else false)
+#   firewall_extra_egress — optional egress rules a deploy-prepare hook computes from lab
+#                           config (Omada: each controller-mode device's network to the
+#                           controller); added to the declared egress
 #   firewall_inbound_ports — optional {inbound name: port the app listens on}; an enabled
 #                           forward with that name must land on that port, so a changed
 #                           app port fails Deploy instead of forwarding to nothing
@@ -186,6 +189,7 @@
             | map('rejectattr', 'key', 'in', ['backend_instance', 'upstream_instance', 'source_port_key',
                                            'destination_key', 'port_key'])
             | map('items2dict') | list)
+           + (firewall_extra_egress | default([]))
            + ([{'name': 'smtp', 'protocol': 'TCP', 'port': wiring_mail.port | string}]
               if (_fw_sends_mail | bool)
                  and (wiring_mail.enabled | default(false) | bool) else [])}) }}

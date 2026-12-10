@@ -46,7 +46,8 @@
 #                                (a code or list, default 200) once the restored
 #                                application serves; recovery_swap_health_retries (default
 #                                60), _delay (default 5), _follow_redirects (default safe)
-#                                and _headers (default none) pace and shape the uri check
+#                                _headers (default none) and _validate_certs (default true;
+#                                false for a self-signed HTTPS app) pace and shape the uri check
 #
 # Optional inputs:
 #   recovery_swap_staging_parent  where staging is created; default the first non-mount
@@ -469,6 +470,7 @@
             url: "{{ recovery_swap_health_url }}"
             follow_redirects: "{{ recovery_swap_health_follow_redirects | default('safe') }}"
             headers: "{{ recovery_swap_health_headers | default({}) }}"
+            validate_certs: "{{ recovery_swap_health_validate_certs | default(true) }}"
             status_code: "{{ recovery_swap_health_status | default(200) }}"
           register: _swap_health
           until: _swap_health.status | default(0) in ([recovery_swap_health_status | default(200)] | flatten | map('int'))

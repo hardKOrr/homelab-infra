@@ -102,6 +102,13 @@ applications:
     root: Platform
     category: Network
     scope: lab
+  omada-controller:
+    name: Omada Controller
+    summary: TP-Link's network controller; Omada devices whose mode is controller join it.
+    deploy_uuid: b820d651-020a-4b9b-9e6c-904f7b6d5d52
+    root: Platform
+    category: Network
+    scope: lab                          # one controller serves every estate's Omada devices
   wireguard:
     name: WireGuard
     summary: inbound WireGuard VPN server; its keys live in Vaultwarden and survive Remove.
