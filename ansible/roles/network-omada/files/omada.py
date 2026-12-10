@@ -272,9 +272,9 @@ def run_device(opts, result: dict) -> dict:
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("controller discover")
                 session.send("end")
-                o = session.send("show logging buffer", check=False)  # DIAG
-                ls = [l.strip() for l in o.split("\n") if re.search(r"(?i)contr|inform|omada|cloud|discover", l)]
-                raise DeviceError("DIAG %d " % len(o) + " | ".join(ls[-6:])[:900])
+                session.send("configure")  # DIAG
+                o = session.send("controller ?", check=False)
+                raise DeviceError("DIAG " + " | ".join(l.strip()[:50] for l in o.split("\n") if l.strip())[100:330])
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
