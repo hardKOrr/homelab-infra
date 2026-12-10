@@ -45,6 +45,8 @@ omada_controller_defaults:
     device_ports:
       - {name: discovery, protocol: UDP, port: 29810}
       - {name: management, protocol: TCP, port: "29811-29817"}
+      - {name: inform, protocol: TCP, port: "8088"}      # the inform URL a switch is given
+      - {name: inform-tls, protocol: TCP, port: "8043"}
 
   routing:
     subdomain: omada
