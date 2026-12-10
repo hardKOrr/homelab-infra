@@ -272,8 +272,15 @@ def run_device(opts, result: dict) -> dict:
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
                 session.send("configure")  # DIAG
-                o1 = session.send("no controller ?", check=False)
-                raise DeviceError("DIAG " + " | ".join(l.strip()[:60] for l in o1.split("\n") if l.strip())[:700])
+                session.send("no controller inform-url", check=False)
+                session.send("end")
+                o1 = session.send("show controller", check=False)
+                session.send("configure")
+                session.send("controller inform-url 10.13.40.155")
+                session.send("end")
+                o2 = session.send("show controller", check=False)
+                g = lambda o: " | ".join(l.strip()[22:] for l in o.split("\n") if "Inform" in l)
+                raise DeviceError("DIAG after-no: " + g(o1) + " ## after-set: " + g(o2))
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
