@@ -50,15 +50,10 @@ if containers is None:
 # Every fixture represents a stopped container: omitting --all hides it.
 if '--all' not in args:
     sys.exit(0)
-filters = [args[i + 1] for i, value in enumerate(args) if value == '--filter']
+fmt = args[args.index('--format') + 1]
+assert fmt == '{{{{.ID}}}} {{{{.Label "com.docker.compose.project"}}}}', fmt
 for index, labels in enumerate(containers):
-    keep = True
-    for expression in filters:
-        assert expression.startswith('label!='), expression
-        key, value = expression[len('label!='):].split('=', 1)
-        keep = keep and labels.get(key) != value
-    if keep:
-        print('container-' + str(index))
+    print('container-' + str(index) + ' ' + labels.get('com.docker.compose.project', ''))
 ''')
     docker.chmod(0o755)
     for vmtype in ('lxc', 'qemu'):
