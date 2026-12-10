@@ -272,7 +272,7 @@ def run_device(opts, result: dict) -> dict:
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
                 dg = []
-                for c in ("show controller",):  # DIAG
+                for c in ("ping ip 10.13.40.142",):  # DIAG
                     try:
                         o = session.send(c, check=False)
                     except Exception as e:
