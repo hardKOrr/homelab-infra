@@ -133,6 +133,15 @@ code, out = lab.run("apply")
 check(code == 0 and out["status"] == "applied" and ssids(lab)["Home"]["vlanId"] == 30,
       f"apply drift: {code} {out}")
 
+# An identity-only entry never moves the AP between WLAN groups.
+lab.ctl.state["ap_group"] = "g0"
+code, out = lab.run("apply", {k: v for k, v in DEVICE.items() if k != "ssids"} | {"identity": "ap-renamed"})
+check(code == 0 and lab.ctl.state["ap_name"] == "ap-renamed" and lab.ctl.state["ap_group"] == "g0",
+      f"identity-only moved the AP's group: {code} {out}")
+lab.ctl.state["ap_group"] = "g1"
+code, out = lab.run("apply")
+check(code == 0 and lab.ctl.state["ap_name"] == "ap-wall", f"restore: {code} {out}")
+
 # An AP whose address the controller reports differently is refused, nothing written.
 before = len(lab.ctl.calls)
 lab.ctl.address = "198.51.100.9"
