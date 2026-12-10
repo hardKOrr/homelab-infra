@@ -119,7 +119,7 @@ check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
 check(lab.ctl.state["setting"]["mgmtVlan"]["networkId"] ==
       next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99), "management VLAN not set")
 check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
-check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
+check(f"controller inform-url 192.0.2.50?dPort=29810&mPort=0&omadacId={__import__('fake_omada_controller').CID}" in lab.commands(), "no inform URL given")
 sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
 check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==
