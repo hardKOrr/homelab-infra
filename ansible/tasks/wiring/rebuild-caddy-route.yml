@@ -99,6 +99,8 @@
          else hostvars[_caddy_rebuild_app_hosts[0]].ansible_host }}
     _caddy_rebuild_upstream_port: >-
       {{ 80 if (_caddy_rebuild_app_config.hosting.method | default('')) == 'kubernetes'
+               and (_caddy_rebuild_app_config.deploy | default({})).kubernetes_upstream_port
+                   | default('ingress') != 'app'
          else _caddy_rebuild_app_port }}
   when: _caddy_rebuild_route_enabled | bool
 
@@ -108,6 +110,10 @@
     wiring_app_name: "{{ caddy_rebuild_instance }}"
     wiring_upstream_host: "{{ _caddy_rebuild_upstream_host }}"
     wiring_upstream_port: "{{ _caddy_rebuild_upstream_port }}"
+    wiring_upstream_scheme: >-
+      {{ (_caddy_rebuild_app_config.deploy | default({})).upstream_scheme | default('http') }}
+    wiring_upstream_tls_insecure_skip_verify: >-
+      {{ (_caddy_rebuild_app_config.deploy | default({})).upstream_tls_insecure_skip_verify | default(false) }}
     wiring_subdomain: >-
       {{ (_caddy_rebuild_app_config.routing | default({})).subdomain
          | default(caddy_rebuild_instance, true) }}
