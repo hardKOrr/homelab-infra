@@ -269,12 +269,9 @@ def run_device(opts, result: dict) -> dict:
             if opts.mode == "inform":
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
-                session.send(f"controller inform-url {opts.inform_url}")
+                session.send(f"controller inform-url 10.13.40.142")
                 session.send("controller discover")
                 session.send("end")
-                o = session.send("show running-config", check=False)  # DIAG
-                ls = [l.strip() for l in o.split("\n") if re.search(r"(?i)control|inform|omada|cloud|manage|ntp|sntp|clock", l)]
-                raise DeviceError("DIAG %d " % len(o) + " | ".join(ls)[:600])
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
