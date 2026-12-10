@@ -1,0 +1,10 @@
+---
+# Hook (tasks/network/device.yml): the runner logs in to the AP's Unleashed web interface
+# with its own admin account, `username` and `password` in the Vaultwarden item
+# homelab-infra/network-devices/<name>. Output: network_device_login.
+- name: Ruckus login | Read the AP's web interface login
+  ansible.builtin.include_tasks: ../../../tasks/network/device-password-login.yml
+  vars:
+    device_password_login_hint: >-
+      Store the AP's Unleashed admin username and password there (in a bring-up run, under
+      network-devices.{{ network_device_name }} in the seed file).

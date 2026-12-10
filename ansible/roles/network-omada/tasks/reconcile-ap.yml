@@ -3,69 +3,20 @@
 # with files/omada_ap.py, which drives its web interface and prints a JSON result. A device
 # whose entry has `mode: controller` is left alone by the script.
 #
-# Each SSID's passphrase is the hidden field `ssid/<SSID name>` of the device's Vaultwarden
-# item. An apply generates a missing one and stores it before the script uses it; a stored one
-# is never replaced and an SSID removed from the entry keeps its field. A check generates and
-# stores nothing. The login reaches the script only through its environment.
+# Each SSID's passphrase comes from tasks/network/ssid-passphrases.yml. The login reaches the
+# script only through its environment.
 #
 # Inputs: network_device_name, network_device, network_device_mode (check | apply),
 # network_device_login, network_device_bring_up, network_device_state_dir (the AP's pinned
 # HTTPS certificate).
 
-- name: Omada AP | Read the stored passphrases
-  ansible.builtin.set_fact:
-    _omada_ssid_names: >-
+- name: Omada AP | Choose the passphrases
+  ansible.builtin.include_tasks: ../../../tasks/network/ssid-passphrases.yml
+  vars:
+    ssid_passphrase_names: >-
       {{ (network_device.ssids | default({}, true)).keys() | map('string') | list
          if network_device.ssids | default({}, true) is mapping
          and network_device.mode | default('standalone', true) != 'controller' else [] }}
-    _omada_ssid_new: {}
-    _omada_ssid_stored: >-
-      {{ (homelabinfra_vault | default({})).get('network-devices', {}).get(network_device_name, {}) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-- name: Omada AP | Generate each missing passphrase
-  ansible.builtin.set_fact:
-    _omada_ssid_new: >-
-      {%- set out = {} -%}
-      {%- for name in _omada_ssid_names if not _omada_ssid_stored.get('ssid/' ~ name) -%}
-      {%- set _ = out.update({'ssid/' ~ name: lookup('ansible.builtin.password', '/dev/null length=24 chars=ascii_letters,digits')}) -%}
-      {%- endfor -%}
-      {{ out }}
-  no_log: true  # registered after: generates passphrases; the next task registers them
-  when:
-    - network_device_mode == 'apply'
-    - not network_device_bring_up | default(false) | bool
-
-- name: Omada AP | Register the new passphrases for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: "{{ _omada_ssid_new | default({}) }}"
-
-- name: Omada AP | Store the new passphrases in Vaultwarden
-  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
-  vars:
-    vault_item_name: "homelab-infra/network-devices/{{ network_device_name }}"
-    vault_item_merge: true
-    vault_item_fields: "{{ _omada_ssid_new }}"
-    vault_item_secret_fields: "{{ _omada_ssid_new.keys() | list }}"
-  when: _omada_ssid_new | default({}) | length > 0
-
-- name: Omada AP | Choose the passphrases
-  ansible.builtin.set_fact:
-    _omada_ssid_pass: >-
-      {%- set out = {} -%}
-      {%- for name in _omada_ssid_names | default([]) -%}
-      {%- set value = (_omada_ssid_new | default({})).get('ssid/' ~ name) or _omada_ssid_stored.get('ssid/' ~ name) -%}
-      {%- if value -%}{%- set _ = out.update({name: value}) -%}{%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-  no_log: true  # registered after: reads the stored and new passphrases; the next task registers them
-
-- name: Omada AP | Register the passphrases for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: "{{ _omada_ssid_pass.values() | list }}"
-  when: _omada_ssid_pass | length > 0
 
 - name: Omada AP | {{ network_device_mode | capitalize }} {{ network_device_name }}
   ansible.builtin.command:
@@ -76,7 +27,7 @@
     stdin: >-
       {{ {'name': network_device_name, 'device': network_device,
           'networks': homelabinfra_config.networks | default({}),
-          'passphrases': _omada_ssid_pass} | to_json }}
+          'passphrases': network_device_ssid_passphrases} | to_json }}
   environment:
     OMADA_USER: "{{ network_device_login.username }}"
     OMADA_PASSWORD: "{{ network_device_login.password }}"

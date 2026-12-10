@@ -579,6 +579,14 @@ vaultwarden:
 #     ssids:                        # passphrases: Vaultwarden fields ssid/<name>, generated
 #       Home: {network: personal}   # the VLAN is the network's vlan
 #       Guests: {network: guests, bands: ["2.4", "5"], security: wpa2, hidden: false}
+#   ap-ceiling:
+#     kind: ruckus                  # Ruckus Unleashed AP (its own master), over HTTPS (443)
+#     address: "192.0.2.15"
+#     managed: false
+#     # tls_fingerprint: <sha256>   # its certificate; omitted, pinned on first contact
+#     ssids:                        # only WLANs described "Owned by homelab-infra" are changed
+#       Home: {network: personal}   # the Access VLAN is the network's vlan
+#       Guests: {network: guests, security: wpa2, hidden: false}
 #   zigbee-coordinator:
 #     kind: slzb                    # SMLIGHT SLZB-MR3U: roles/network-slzb/
 #     address: "192.0.2.140"        # its DHCP reservation; the job never moves it

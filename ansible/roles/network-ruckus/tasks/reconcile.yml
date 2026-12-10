@@ -1,0 +1,41 @@
+---
+# Hook (tasks/network/device.yml): check or apply one Ruckus Unleashed AP's SSIDs with
+# files/ruckus_ap.py (run through run.yml), which drives the AP through aioruckus.
+#
+# Every run checks first with the passphrases already stored, so a refusal (a declared name
+# an unowned WLAN uses, untested firmware) stops it before a passphrase is generated or
+# stored. An apply then generates and stores each missing passphrase
+# (tasks/network/ssid-passphrases.yml) and applies.
+#
+# Inputs: network_device_name, network_device, network_device_mode (check | apply),
+# network_device_login, network_device_bring_up, network_device_state_dir (the AP's pinned
+# HTTPS certificate and its WLAN list from before the first change).
+
+- name: Ruckus | Read the stored passphrases
+  ansible.builtin.include_tasks: ../../../tasks/network/ssid-passphrases.yml
+  vars:
+    ssid_passphrase_names: &ruckus_ssid_names >-
+      {{ (network_device.ssids | default({}, true)).keys() | map('string') | list
+         if network_device.ssids | default({}, true) is mapping else [] }}
+    ssid_passphrase_generate: false
+
+- name: Ruckus | Check {{ network_device_name }}
+  ansible.builtin.include_tasks: run.yml
+  vars:
+    ruckus_step: plan
+
+- name: Ruckus | Choose the passphrases for the apply
+  ansible.builtin.include_tasks: ../../../tasks/network/ssid-passphrases.yml
+  vars:
+    ssid_passphrase_names: *ruckus_ssid_names
+  when:
+    - network_device_mode == 'apply'
+    - _ruckus_result.status == 'differs'
+
+- name: Ruckus | Apply {{ network_device_name }}
+  ansible.builtin.include_tasks: run.yml
+  vars:
+    ruckus_step: apply
+  when:
+    - network_device_mode == 'apply'
+    - _ruckus_result.status == 'differs'
