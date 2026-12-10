@@ -86,9 +86,14 @@ def main():
         return 0
     base = os.environ["OMADA_URL"].rstrip("/")
     user, password = os.environ["OMADA_USER"], os.environ["OMADA_PASSWORD"]
-    status, info = call(base + "/api/info")
-    result = info.get("result", {})
-    cid = result.get("omadacId")
+    # A fresh controller answers /api/info before it has made its controller id.
+    for _ in range(24):
+        status, info = call(base + "/api/info")
+        result = info.get("result", {})
+        cid = result.get("omadacId")
+        if status == 200 and cid:
+            break
+        time.sleep(5)
     if status != 200 or not cid:
         print("the controller's /api/info gave no controller id", file=sys.stderr)
         return 1
