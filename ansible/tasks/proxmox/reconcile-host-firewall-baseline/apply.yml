@@ -3,6 +3,14 @@
 # missing datacenter and node rules, remove stale and legacy baseline rules, then enable
 # host rule processing and the datacenter policy.
 
+- name: Proxmox host firewall | Restart stopped local firewalls under rollback protection
+  ansible.builtin.service:
+    name: pve-firewall
+    state: started
+  delegate_to: "{{ item.item }}"
+  loop: "{{ _pve_fw_daemons.results }}"
+  when: item.rc != 0
+
 - name: Proxmox host firewall | Create missing datacenter rules first
   ansible.builtin.command:
     argv: >-

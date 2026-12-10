@@ -230,6 +230,49 @@ def rollback_cancellation_is_guarded_and_idempotent():
           in by_name, True)
 
 
+def local_rollback_contract():
+    base = ROOT / "ansible/tasks/proxmox/reconcile-host-firewall-baseline"
+    tasks = yaml.safe_load(base.with_suffix(".yml").read_text())
+    transaction = next(t for t in tasks if "block" in t)
+    arm = transaction["block"][0]
+    check("local rollback covers every member", arm["loop"], "{{ _pve_fw_plan.members }}")
+    check("no-change run skips local arms", arm["when"], "_pve_fw_initial_plan.changed | bool")
+    local = yaml.safe_load((base.parent / "arm-host-firewall-local-rollback.yml").read_text())
+    new = next(t for t in local if "Track newly" in t["name"])
+    check("only new local timers enter cleanup", new["when"], "_pve_fw_local_status.rc != 0")
+    argv = next(t for t in local if "Arm eleven-minute" in t["name"])["ansible.builtin.command"]["argv"]
+    check("local action and delay", argv, ["systemd-run", "--unit=homelab-infra-fw-local-rollback",
+          "--on-active=11min", "pve-firewall", "stop"])
+    guard = next(t for t in local if "Refuse unexpected" in t["name"])
+    pattern = re.search(r"search\('(.+)'\)", guard["ansible.builtin.assert"]["that"][0]).group(1)
+    for action, accepted in (("/usr/sbin/pve-firewall stop", True),
+                             ("/usr/sbin/pve-firewall start", False),
+                             ("/bin/sh -c pve-firewall stop", False),
+                             ("/usr/sbin/pve-firewall stop extra", False)):
+        value = "{ path=" + action.split()[0] + " ; argv[]=" + action + " ; ignore_errors=no ; }"
+        check("local action guard " + action, bool(re.search(pattern, value)), accepted)
+    cleanup = transaction["rescue"][0]
+    check("failure cleanup visits only tracked new timers", cleanup["loop"], "{{ _pve_fw_new_local_timers }}")
+    verify = yaml.safe_load((base / "verify.yml").read_text())
+    names = [t["name"] for t in verify]
+    stop = next(t for t in verify if "Stop local rollback" in t["name"])
+    check("local cancellation covers every member", stop["loop"], "{{ _pve_fw_plan.members }}")
+    check("local cancellation follows quorum guard", names.index(stop["name"]) >
+          names.index("Proxmox host firewall | Require quorum before cancelling rollback"), True)
+    after = next(t for t in verify if "Read local rollback units" in t["name"])
+    check("local timer and service must both be inactive", after["failed_when"],
+          "_pve_fw_local_after_cancel.rc not in [3, 4]")
+
+    daemon_read = next(t for t in tasks if "Read local firewall daemon" in t["name"])
+    check("stopped daemons are read on every member", daemon_read["loop"], "{{ _pve_fw_plan.members }}")
+    recovery = yaml.safe_load((base / "apply.yml").read_text())[0]
+    check("stopped daemons restart under armed timers", recovery["ansible.builtin.service"],
+          {"name": "pve-firewall", "state": "started"})
+    check("only stopped daemons restart", recovery["when"], "item.rc != 0")
+    check("verification detects local rollback firing during cancellation",
+          any("Require firewall daemons running" in t["name"] for t in verify), True)
+
+
 def main():
     example = yaml.safe_load((ROOT / "config.example/proxmox.yml").read_text())
     proxmox = copy.deepcopy(example["proxmox"])
@@ -353,6 +396,7 @@ def main():
     api_health_check_uses_configured_token()
     quorum_guard_accepts_aligned_output()
     rollback_cancellation_is_guarded_and_idempotent()
+    local_rollback_contract()
 
     legacy = copy.deepcopy(empty)
     legacy["node_rules"] = {

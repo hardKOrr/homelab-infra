@@ -59,7 +59,13 @@ so a broad client subnet cannot cause an unrelated hand-written rule to be remov
 Before a change it arms `homelab-infra-fw-rollback` on `proxmox.node`; it cancels that
 timer only after API and SSH access to every current node, cluster quorum, and NFS mounts
 on compute nodes pass. A failed verification leaves the timer armed to disable the
-datacenter firewall after ten minutes.
+datacenter firewall after ten minutes. Before arming that cluster timer, every member
+also gets `homelab-infra-fw-local-rollback`, which runs `pve-firewall stop` locally after
+11 minutes, even without quorum. Existing timers are checked and refreshed; an arm
+failure stops only newly attempted timers and preserves earlier timers. Successful
+verification cancels both local units on every member and checks they are inactive.
+A later reconcile detects stopped firewall daemons and starts them under fresh rollback
+protection before applying the baseline. A converged run arms no timers.
 
 The shared creation seams are `lxc-create.yml`, `vm-create.yml`, and `vm-clone.yml`.
 Kubernetes node provisioning uses `vm-clone.yml`; it does not maintain a second VM

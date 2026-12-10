@@ -38,3 +38,5 @@ a missing seeded passphrase stops it unchanged, a seeded one applies.
 
 The `image-pins/` proof checks image and Action pins, template overrides and Authentik's
 empty-tag lookup.
+
+The `local-firewall-rollback/` proof exercises per-member rollback arming and failure cleanup.
