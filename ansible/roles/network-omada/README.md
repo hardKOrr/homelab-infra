@@ -167,11 +167,15 @@ still does not answer, reset it with its button, then run
 `gate/test-network-omada-controller-ap.py` covers adoption, the difference report and the
 refusals against `gate/fake_omada_controller_ap.py`.
 
-**Not yet confirmed on a controller** (the lab set checks each): the `eaps`, `setting/wlans`
-and `ssids` paths and fields in `omada_ctl_ap.py`.
-
 **Confirmed on the lab (EAP615-Wall 1.5.4, controller 6.3.0.112).** The AP's `controllerSetting`
 page is read and written with POST (a GET is a 404) and takes `controllerUrl` (host only), `dPort`,
 `mPort` and `omadacId`; the AP then sends discovery to UDP 29810 every ten seconds, and the
 controller lists it with `statusCategory` 2 (`status` 20, site `PENDING-SITE`), connected is
 `statusCategory` 1. The AP reports a controller manages it with `managedMode.json` `errCode` 200.
+Adopting needs the device's own login in the body (`mac`, `username`, `password`). An AP's group is
+`wlanId` on its `eaps` record (read and PATCH). An SSID POST needs `rateLimit`, `macFilterEnable`
+and `wlanScheduleEnable` besides `vlanEnable` and `vlanId`, and the result key is `ssidId`; one SSID
+cannot be read alone, so the job reads the list. A device with `mvlanSetting.mode` 0 has no
+management VLAN of its own. A factory AP refuses web logins from other subnets (Layer 3 access is
+off), so returning an AP to standalone from the runner works only where the runner shares the AP's
+subnet or the AP was bootstrapped before it joined the controller.
