@@ -10,8 +10,9 @@ switch such as the SG2210XMP-M2 that runs standalone. The shared
 The switch holds one SSH key file and its CLI runs no command given on the `ssh` command
 line, so the runner logs in with the key already on the switch (store it, with `username`,
 in the device's Vaultwarden item) and drives one interactive `ssh -tt` session by prompt.
-Host key pinning and the management-path refusal work as for MikroTik. `mode: controller`
-leaves the switch alone: the standalone tasks read and change nothing.
+Host key pinning and the management-path refusal work as for MikroTik. Under a
+controller (`mode: controller`) the standalone tasks read and change nothing; see
+[Under a controller](#under-a-controller).
 
 **Check** reads `show running-config` and `show startup-config` and lists each difference
 for the declared sections: identity, NTP client, management interface and gateway, and per
@@ -41,6 +42,52 @@ needed. The CLI ends a command on a carriage return only. The running configurat
 may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
 `ip route 0.0.0.0 0.0.0.0 <gateway>`. Their set forms were checked with the CLI's `?`
 help, not run, because they move the management path.
+
+## Under a controller
+
+`tasks/reconcile-switch.yml` sends a switch whose mode is `controller`, or whose entry still
+names a `controller`, through `tasks/reconcile-switch-controller.yml` and `files/omada_ctl.py`
+first. The script logs in to the [Omada Controller](../omada-controller/README.md) app named
+by `controller` with the admin login in Vaultwarden (`homelab-infra/apps/<instance>`), finds the
+switch there by its `address`, and compares or changes the controller's configuration for it.
+Only when the switch is not under a controller does `omada.py` then run as above.
+
+**Controller address: inform URL, not DHCP option 138.** The switch is given the controller's
+address as its inform URL through its own CLI before adoption: `controller_address` as a bare IP
+address or hostname, the form the switch's Inform URL/IP Address field takes. Option 138
+needs the DHCP server of the switch's network to carry it, and homelab-infra does not own that
+server; the CLI is already how the runner reaches the switch, so the address is set where the
+job can see it and check it. The controller's device ports are opened from the switch's network
+by the controller's Deploy.
+
+**Check** reports each difference between the controller's configuration (networks, name,
+port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
+has not adopted, first sets each network the entry uses and the site's management VLAN on the
+controller, then gives the switch the inform URL, has the controller adopt it, and sets the
+ports; each setting is read back. A switch already adopted gets only the differing settings.
+`ntp_client` is a controller site setting and is refused in this mode, and `management` is
+required.
+
+**Guard.** The controller pushes its site settings to a switch it adopts, so before any change
+the job refuses the adoption when the site's management VLAN differs and other devices use it
+(setting it would move them), or when the controller's network for the management VLAN has a
+different gateway. A switch whose controller settings differ on address, VLAN or gateway is
+refused, never changed. Vaultwarden login and repeat runs behave as in standalone mode: a
+second run sends no write.
+
+**Moving between modes.** When the configured mode differs from how the switch is managed and
+the run lacks `confirm_mode_change=true`, the job lists the steps, changes nothing and fails;
+this comes before any adoption. With it, a move to the controller adopts as above. A move to
+`standalone` has the controller forget the switch (which resets it to factory defaults), waits
+up to `rejoin_seconds` (default 600) for the runner's login to work on its management address,
+then applies the standalone configuration. If it does not answer, the job fails and says the
+switch is at factory defaults: bring it back as in
+[The network first](../../../README.md#the-network-first), then run the job in `apply`.
+`gate/test-network-omada-controller.py` covers adoption, the difference report and the
+refusals against a fake controller (`gate/fake_omada_controller.py`).
+
+**Not yet confirmed on a controller** (the lab set checks each): the web API paths and field
+names in `omada_ctl.py` and the switch CLI's `controller inform-url`.
 
 ## Access points (`type: ap`)
 

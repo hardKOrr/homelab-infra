@@ -134,6 +134,13 @@ stack_defaults:
     memory: 4096
     disk_size: 32
 
+  # The Omada Controller alone: a Java application with its own MongoDB. Network devices
+  # reach it on fixed ports, so it gets a host no other app's ports can collide with.
+  network:
+    cores: 2
+    memory: 4096
+    disk_size: 32
+
   # Forgejo Runner alone: CI jobs build images and run arbitrary workloads, so they get a
   # host no other app shares. Pin it with infrastructure.stacks.ci.node.
   ci:

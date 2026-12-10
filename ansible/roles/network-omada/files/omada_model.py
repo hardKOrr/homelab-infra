@@ -52,7 +52,8 @@ def network_vlan(networks: dict, name, where: str) -> int:
 def compile_desired(device: dict, networks: dict) -> dict:
     """The entry as {identity, ntp, management, ports}; absent sections stay None / {}."""
     known = {"kind", "type", "mode", "address", "managed", "ssh_port", "ssh_host_key",
-             "confirm_seconds", "identity", "ntp_client", "management", "ports"}
+             "confirm_seconds", "identity", "ntp_client", "management", "ports",
+             "controller", "site", "controller_address"}
     unknown = sorted(set(device) - known)
     if unknown:
         raise ConfigError(f"unknown key(s) {', '.join(unknown)} for kind omada")

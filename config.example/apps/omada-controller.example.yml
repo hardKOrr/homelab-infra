@@ -1,0 +1,27 @@
+---
+# Omada Controller — TP-Link's network controller, on Docker on its own stack host.
+# Omada devices whose `mode` is `controller` in `network_devices` (config/infrastructure.yml)
+# are adopted by it; Deploy opens their discovery, adoption and management ports to it.
+#
+# Deploy creates the owner login and stores it in Vaultwarden at homelab-infra/apps/<instance>.
+# Do not add credentials here.
+
+app:
+  # Pin a controller release deliberately; the image's 6.x tag follows the 6.3 line.
+  image: docker.io/mbentley/omada-controller:6.3
+  # admin_user: homelab-infra
+  # data_path: /opt/omada-controller/data   # the database and settings: the recovery unit
+
+routing:
+  access: internal
+  identity: catalog
+  # estate: <name>      # required in a multi-estate lab
+  # subdomain: omada
+
+backup:
+  # Stops only the controller while its data is archived to PBS, then restarts it.
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14
+  # datastore: ""       # blank uses the lab's configured PBS datastore
+  # backup_id: ""       # blank uses the instance name

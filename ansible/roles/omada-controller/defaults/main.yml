@@ -1,0 +1,2 @@
+---
+omada_controller_project_dir: "/opt/{{ instance }}"

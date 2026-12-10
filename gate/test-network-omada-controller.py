@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""An Omada switch under a controller, against a fake controller API and a fake switch CLI.
+
+Checks: a controller-mode switch that is not adopted is refused without confirm_mode_change
+(the steps are listed, nothing is sent); check mode with the option reports the steps and
+changes nothing; apply sets the networks and management VLAN on the controller, gives the
+switch the inform URL, adopts it and sets the ports, and a second apply sends nothing; an
+adopted switch's check lists each difference without a write and apply fixes them; a site
+whose management VLAN other devices use refuses the adoption before any change; a mode
+change to standalone is refused without the option, then forgets the switch and waits for it
+to answer, and fails when it never does; a wrong controller login stops the run; no password
+reaches the output.
+
+Guards against: adopting a switch whose management path the controller would move, and a
+mode change that runs without the operator's confirmation.
+"""
+
+import copy
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
+                            if (p / "repo_root.py").is_file())))
+from repo_root import ROOT  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fake_omada  # noqa: E402
+from fake_omada_controller import FakeController  # noqa: E402
+
+ENGINE = ROOT / "ansible/roles/network-omada/files/omada_ctl.py"
+FAKE = ROOT / "gate/fake_omada.py"
+KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nfake-private-key-material\n-----END OPENSSH PRIVATE KEY-----"
+PASSWORD = "controller-secret-pw"
+failures = []
+NETWORKS = {"default": {"cidr": "192.0.2.0/24", "gateway": "192.0.2.1"},
+            "management": {"vlan": 99}, "iot": {"vlan": 30}, "servers": {"vlan": 20}}
+P1, P2, UP = "two-gigabitEthernet 1/0/1", "two-gigabitEthernet 1/0/2", "ten-gigabitEthernet 1/0/9"
+DEVICE = {
+    "kind": "omada", "address": "192.0.2.13", "managed": True, "mode": "controller",
+    "controller": "omada-controller", "identity": "sw-poe-13",
+    "management": {"network": "management"},
+    "ports": {UP: {"tagged": ["management", "servers", "iot"], "pvid": "management"},
+              P1: {"untagged": ["iot"], "pvid": "iot", "poe": True},
+              P2: {"tagged": ["management"], "untagged": ["servers"], "pvid": "servers",
+                   "poe": False}},
+}
+
+
+def check(condition, message):
+    if not condition:
+        failures.append(message)
+
+
+class Lab:
+    def __init__(self, **kwargs):
+        self.dir = tempfile.TemporaryDirectory(prefix="hli-omada-ctl-")
+        self.switch_file = Path(self.dir.name) / "switch.json"
+        cfg = fake_omada.factory()
+        cfg["mgmt"]["vlan"], cfg["gateway"] = 99, "192.0.2.1"
+        self.switch_file.write_text(json.dumps({
+            "host_key": "ssh-rsa AAAAfakekeyone", "running": cfg,
+            "startup": copy.deepcopy(cfg), "log": []}))
+        self.ctl = FakeController(str(self.switch_file), password=PASSWORD, **kwargs)
+        self.state_dir = Path(self.dir.name) / "state"
+
+    def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True):
+        payload = {"name": "sw-poe-13", "device": device or DEVICE, "networks": NETWORKS,
+                   "controller": {"url": self.ctl.url, "name": "omada-controller",
+                                  "inform_url": "192.0.2.50" if inform else ""},
+                   "confirm_mode_change": confirm, "rejoin_seconds": rejoin}
+        env = {**os.environ, "FAKE_OMADA_STATE": str(self.switch_file), "OMADA_USER": "admin",
+               "OMADA_SSH_KEY": KEY, "OMADA_CTL_USER": "homelab-infra",
+               "OMADA_CTL_PASSWORD": password}
+        proc = subprocess.run(
+            [sys.executable, str(ENGINE), mode, "--state-dir", str(self.state_dir),
+             "--runner-address", "203.0.113.10", "--ssh", str(FAKE)],
+            input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=120)
+        check(PASSWORD not in proc.stdout + proc.stderr and "fake-private-key" not in
+              proc.stdout + proc.stderr, f"{mode}: a secret reached the output")
+        return proc.returncode, json.loads(proc.stdout)
+
+    def commands(self):
+        return [c for _, c in json.loads(self.switch_file.read_text())["log"]]
+
+
+# Not adopted, no confirmation: the steps are listed, the job fails, nothing is sent.
+for mode in ("plan", "apply"):
+    lab = Lab()
+    code, out = lab.run(mode)
+    check(code == 3 and "confirm_mode_change=true" in out.get("error", ""), f"{mode}: {code} {out}")
+    check(any("adopt" in c for c in out["changes"]), f"{mode}: no steps listed: {out}")
+    check(not lab.ctl.calls and not lab.commands(), f"{mode} without confirmation sent something")
+
+# Without a controller address the adoption is refused before anything is written.
+for mode in ("plan", "apply"):
+    lab = Lab()
+    code, out = lab.run(mode, confirm=True, inform=False)
+    check(code == 3 and "controller_address" in out["error"], f"no address {mode}: {code} {out}")
+    check(not lab.ctl.calls and not lab.commands(), f"{mode} without an address wrote something")
+
+# Check mode with the option reports the steps and changes nothing.
+lab = Lab()
+code, out = lab.run("plan", confirm=True)
+check(code == 0 and out["status"] == "differs" and out["then"] == "done", f"plan: {code} {out}")
+check(not lab.ctl.calls and not lab.commands(), "plan sent something")
+
+# Apply adopts: networks and management first, then the inform URL, adoption, ports.
+lab = Lab()
+code, out = lab.run("apply", confirm=True)
+check(code == 0 and out["status"] == "applied", f"apply: {code} {out}")
+paths = [(m, p) for m, p, _ in lab.ctl.calls]
+first_adopt = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
+check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
+      f"networks and management were not set before adoption: {paths}")
+check(lab.ctl.state["setting"]["mgmtVlan"]["networkId"] ==
+      next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99), "management VLAN not set")
+check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
+check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
+sw = lab.ctl.state["switch"]
+check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
+check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==
+      next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 30), "port 1 wrong")
+
+# A second apply sends nothing.
+before = len(lab.ctl.calls)
+code, out = lab.run("apply", confirm=True)
+check(code == 0 and out["status"] == "unchanged" and len(lab.ctl.calls) == before,
+      f"second apply: {code} {out}")
+
+# Check lists a difference on an adopted switch and writes nothing.
+lab.ctl.state["switch"]["ports"][1]["poe"] = 1
+before = len(lab.ctl.calls)
+code, out = lab.run("plan")
+check(code == 0 and out["status"] == "differs" and any("poe" in c for c in out["changes"])
+      and len(lab.ctl.calls) == before, f"plan on adopted: {code} {out}")
+code, out = lab.run("apply")
+check(code == 0 and out["status"] == "applied" and lab.ctl.state["switch"]["ports"][1]["poe"] == 0,
+      f"apply on adopted: {code} {out}")
+
+# Settings that would cut the management VLAN off a port that carries it are refused
+# before any PATCH.
+lab = Lab()
+lab.run("apply", confirm=True)
+mgmt_id = next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99)
+cases = {
+    "removal": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["servers"], "pvid": "servers"}),
+                "management VLAN"),
+    "retag": (lambda d: d["ports"].__setitem__(UP, {"untagged": ["management", "servers"],
+                                                    "pvid": "management"}), "tagging"),
+    "pvid": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["management"], "pvid": "iot"}),
+             "PVID"),
+}
+for name, (edit, word) in cases.items():
+    dev = copy.deepcopy(DEVICE)
+    edit(dev)
+    before = len(lab.ctl.calls)
+    for mode in ("plan", "apply"):
+        code, out = lab.run(mode, dev)
+        check(code == 3 and any(word in m for m in out["refused"]), f"{name} {mode}: {code} {out}")
+    check(len(lab.ctl.calls) == before, f"{name}: a write was sent before the refusal")
+
+# A site whose management VLAN other devices use refuses the adoption, changing nothing.
+lab = Lab()
+lab.ctl.state["others"] = [{"mac": "AA-00", "ip": "192.0.2.99", "name": "other"}]
+code, out = lab.run("apply", confirm=True)
+check(code == 3 and out["refused"] and "management VLAN" in out["refused"][0], f"guard: {code} {out}")
+check(not lab.ctl.calls and not lab.commands(), "the refused adoption changed something")
+
+# Controller to standalone: refused without the option, then forgotten and awaited.
+standalone = {**DEVICE, "mode": "standalone"}
+lab = Lab()
+lab.run("apply", confirm=True)
+code, out = lab.run("apply", standalone)
+check(code == 3 and "confirm_mode_change=true" in out["error"] and any("forget" in c for c in out["changes"]),
+      f"standalone without confirm: {code} {out}")
+check(lab.ctl.state["adopted"], "the switch was forgotten without confirmation")
+code, out = lab.run("plan", standalone, confirm=True)
+check(code == 0 and lab.ctl.state["adopted"], f"plan with confirm forgot it: {code} {out}")
+code, out = lab.run("apply", standalone, confirm=True)
+check(code == 0 and out["then"] == "standalone" and not lab.ctl.state["adopted"],
+      f"standalone with confirm: {code} {out}")
+# Not under a controller any more: the caller carries on with the standalone run.
+code, out = lab.run("apply", standalone)
+check(code == 0 and out["then"] == "standalone", f"standalone after: {code} {out}")
+
+# A switch that never answers again is at factory defaults.
+lab = Lab(stay_down=True)
+lab.run("apply", confirm=True)
+code, out = lab.run("apply", standalone, confirm=True, rejoin=1)
+check(code == 2 and "factory defaults" in out["error"], f"never rejoined: {code} {out}")
+
+# A refused controller login stops the run.
+lab = Lab()
+code, out = lab.run("plan", confirm=True, password="wrong")
+check(code == 2 and "refused" in out["error"], f"wrong login: {code} {out}")
+
+if failures:
+    print("\n".join(failures))
+    sys.exit(1)
+print("ok")

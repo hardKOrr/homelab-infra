@@ -1,0 +1,25 @@
+---
+# The Omada Controller runs on Docker only (hosting.supported in its defaults). The
+# playbook runs this on the stack host after credentials are resolved.
+- name: Omada Controller | Resolve and store the admin login
+  ansible.builtin.include_tasks: credentials.yml
+
+- name: Omada Controller | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ omada_controller_project_dir }}"
+    compose_dirs:
+      - path: "{{ app_config.app.data_path }}"
+        owner: "508"
+        group: "508"
+      - path: "{{ app_config.app.logs_path }}"
+        owner: "508"
+        group: "508"
+    compose_health:
+      url: "https://localhost:{{ app_config.app.port }}/api/info"
+      validate_certs: false
+      retries: 90
+      delay: 10
+
+- name: Omada Controller | Create the admin login on a new controller
+  ansible.builtin.include_tasks: setup.yml

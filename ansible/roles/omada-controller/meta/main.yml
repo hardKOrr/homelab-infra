@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: omada_controller
+  description: "Deploys the TP-Link Omada SDN Controller on Docker"
+  min_ansible_version: "2.15"
+dependencies: []

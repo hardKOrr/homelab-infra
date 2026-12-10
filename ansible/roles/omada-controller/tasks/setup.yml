@@ -1,0 +1,26 @@
+---
+# Create the owner login on a controller whose first-run setup is still open, and prove
+# the stored login works on one that is not. The helper runs on the stack host against the
+# controller's own HTTPS port; the password travels in its environment, never on a command line.
+- name: Omada Controller | Install the setup helper
+  ansible.builtin.copy:
+    src: omada-controller-setup.py
+    dest: "{{ omada_controller_project_dir }}/omada-controller-setup.py"
+    mode: "0750"
+
+- name: Omada Controller | Set up or verify the admin login
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ omada_controller_project_dir }}/omada-controller-setup.py"
+    # The password stays out of argv; the helper reads it from its environment.
+  environment:
+    OMADA_URL: "https://localhost:{{ app_config.app.port }}"
+    OMADA_USER: "{{ app_config.app.admin_user }}"
+    OMADA_PASSWORD: "{{ _omada_admin_password }}"
+    OMADA_NAME: "{{ app_config.app.controller_name }}"
+    OMADA_TIMEZONE: "{{ homelabinfra_config.timezone | default('UTC') }}"
+  register: _omada_setup
+  changed_when: "'created' in _omada_setup.stdout"
+  failed_when: _omada_setup.rc != 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

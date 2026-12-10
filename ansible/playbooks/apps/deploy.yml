@@ -80,6 +80,7 @@
         deploy_host_shared_devices: []
         native_guest_database: false
         firewall_inbound_ports: {}
+        firewall_extra_egress: []
         deploy_notify_note: ""
 
     - name: Resolve the estate, role and published hostname
@@ -245,6 +246,9 @@
       {{ app_config.app.port if not (_deploy_k8s | bool)
             or (app_config.deploy | default({})).kubernetes_upstream_port | default('ingress') == 'app'
          else 80 }}
+    wiring_upstream_scheme: "{{ (app_config.deploy | default({})).upstream_scheme | default('http') }}"
+    wiring_upstream_tls_insecure_skip_verify: >-
+      {{ (app_config.deploy | default({})).upstream_tls_insecure_skip_verify | default(false) }}
     wiring_subdomain: "{{ _deploy_subdomain }}"
     wiring_domain: "{{ _deploy_fqdn }}"
     wiring_app_display: "{{ _deploy_display }} ({{ instance }})"

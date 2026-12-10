@@ -561,7 +561,11 @@ vaultwarden:
 #           - {name: storage, traffic-class: 5}
 #   poe-switch:
 #     kind: omada                   # TP-Link Omada switch: roles/network-omada/
-#     mode: standalone              # or controller: the controller owns it; nothing is changed
+#     mode: standalone              # or controller: an Omada Controller app manages it (set `controller`)
+#     # controller: omada-controller   # the controller's instance name; required in mode controller,
+#     #                                # and kept after a move back to standalone so the job can forget it
+#     # controller_address: "192.0.2.50"  # where the switch reaches the controller (its inform URL)
+#     # site: Default                  # the controller site that holds the switch
 #     address: "192.0.2.13"
 #     managed: false
 #     identity: poe-switch

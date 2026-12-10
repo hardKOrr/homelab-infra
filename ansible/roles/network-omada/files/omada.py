@@ -4,6 +4,10 @@
 Usage:
   omada.py plan  --state-dir DIR --runner-address IP < device.json
   omada.py apply --state-dir DIR --runner-address IP [--withhold-confirmation] < device.json
+  omada.py reach|inform --state-dir DIR [--inform-url URL] < device.json
+
+`reach` only logs in (status reachable | unreachable); `inform` sets the controller's inform
+URL on the switch. Both are driven by omada_ctl.py, which adopts the switch to a controller.
 
 device.json is {"name", "device": network_devices.<name>, "networks": networks:}.
 Both modes log in as OMADA_USER with the private key in OMADA_SSH_KEY (neither is printed)
@@ -220,13 +224,14 @@ def run_device(opts, result: dict) -> dict:
     mode = device.get("mode", "standalone")
     if mode not in ("standalone", "controller"):
         raise Refused(f"network_devices.{opts.name}: mode must be standalone or controller")
-    if mode == "controller":
+    probing = opts.mode in ("reach", "inform")  # driven by omada_ctl.py, whatever the mode
+    if mode == "controller" and not probing:
         result["status"] = "controller"
         result["notes"].append("mode is controller: the Omada controller owns this switch; "
                                "nothing was read or changed")
         return result
     try:
-        want = model.compile_desired(device, payload.get("networks") or {})
+        want = None if probing else model.compile_desired(device, payload.get("networks") or {})
     except model.ConfigError as exc:
         raise Refused(f"network_devices.{opts.name}: {exc}") from None
     opts.host = str(device["address"])
@@ -252,8 +257,22 @@ def run_device(opts, result: dict) -> dict:
                            user=os.environ.get("OMADA_USER", "admin"), key_file=key_file,
                            known_hosts=known, alias=alias, pinned=bool(pinned), secrets=[key])
 
+        if opts.mode == "reach":
+            try:
+                open_session().close()
+                result["status"] = "reachable"
+            except DeviceError as exc:
+                result["status"], result["notes"] = "unreachable", [str(exc)]
+            return result
         session = open_session()
         try:
+            if opts.mode == "inform":
+                # Point the switch at its controller; the controller then lists it as pending.
+                session.send("configure")
+                session.send(f"controller inform-url {opts.inform_url}")
+                session.send("end")
+                result["status"] = "applied"
+                return result
             running, startup = read_state(session)
             changes = model.diff(want, running)
             result["changes"] = [c["describe"] for c in changes]
@@ -286,10 +305,11 @@ def run_device(opts, result: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("mode", choices=["plan", "apply"])
+    parser.add_argument("mode", choices=["plan", "apply", "reach", "inform"])
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--runner-address", default="")
     parser.add_argument("--withhold-confirmation", action="store_true")
+    parser.add_argument("--inform-url", default="")
     parser.add_argument("--ssh", default="ssh")
     opts = parser.parse_args()
     result = {}

@@ -67,6 +67,7 @@ EXTRA_IMPLEMENTED = {
     "slskd": {"docker-lxc"},
     "sonarr": {"docker-lxc"},
     "ntfy": {"docker-lxc", "docker-vm"},
+    "omada-controller": {"docker-vm"},
     "tautulli": {"docker-lxc"},
     "unpackerr": {"docker-lxc"},
     "uptime-kuma": {"docker-lxc"},
@@ -275,7 +276,9 @@ def check_declarations(paths):
                 f"{path}: appliance/cluster must explain all four unsupported combinations"
             )
         else:
-            assert not impossible, f"{path}: impossible combinations are empty today"
+            # An ordinary app may record a combination it truly cannot run on (the Omada
+            # Controller's device ports), never the one it runs on now.
+            assert expected not in impossible, f"{path}: the current {expected} path is impossible"
 
         validate_deploy_preflight(slug)
     return expected_by_slug

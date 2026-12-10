@@ -51,9 +51,14 @@ Cutover imports into that item.
 
 A TP-Link Omada switch or access point. `type` is `switch` (default, configured over its
 CLI) or `ap` (an EAP, [below](#kind-omada-type-ap)); any other value is refused. `mode` is
-`standalone` (default) or `controller`; `controller` changes nothing on the device, for one an
-Omada controller owns. The switch's standalone sections, all optional (a section left out is
-never read or changed):
+`standalone` (default) or `controller`. In `controller` mode `controller` is required: the
+instance name of the [Omada Controller](../../roles/omada-controller/README.md) app that
+manages the device. Also optional: `controller_address` (the IPv4 address the switch reaches
+that controller on; adoption needs it), `site` (the controller site, default `Default`), and
+`controller` on a standalone entry, which names the controller that may still hold the switch
+so the job can forget it there. The job moves a switch between the modes only with
+`confirm_mode_change=true`. The switch's sections, all optional (a section left out is never
+read or changed; under a controller `ntp_client` is refused and `management` is required):
 
 | Key | Matching |
 |---|---|

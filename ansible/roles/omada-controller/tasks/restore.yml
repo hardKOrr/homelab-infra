@@ -1,0 +1,30 @@
+---
+# Restore the controller's data directory through the shared swap. The recovery point holds
+# the database, the sites, the adopted devices and the admin login, so nothing is
+# re-created after the swap.
+- name: Omada Controller restore | Assert the restore contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - restore_overwrite is defined
+      - (restore_snapshot | default('') | length > 0) or not (restore_overwrite | bool)
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      The Omada Controller restore needs a PBS-backed application recovery contract. Keep
+      overwrite=false to list snapshots before selecting one.
+
+- name: Omada Controller restore | Preview or replace the data directory
+  ansible.builtin.include_tasks: ../../../tasks/recovery/restore-swap.yml
+  vars:
+    recovery_swap_runtime: docker
+    recovery_swap_archives: [data.pxar]
+    recovery_swap_paths:
+      - path: "{{ app_config.app.data_path }}"
+        owner: 508
+        group: 508
+        mode: "0750"
+    recovery_swap_stop_services: [omada]
+    recovery_swap_compose_project: "/opt/{{ restore_target }}"
+    recovery_swap_health_url: "https://localhost:{{ app_config.app.port }}/api/info"
+    recovery_swap_health_validate_certs: false
