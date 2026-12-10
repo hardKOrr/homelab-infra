@@ -271,6 +271,9 @@ def run_device(opts, result: dict) -> dict:
                 session.send("configure")
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
+                session.send("configure")  # DIAG
+                o1 = session.send("no controller ?", check=False)
+                raise DeviceError("DIAG " + " | ".join(l.strip()[:60] for l in o1.split("\n") if l.strip())[:700])
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)

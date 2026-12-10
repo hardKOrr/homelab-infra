@@ -65,7 +65,6 @@ class Api:
         cid = (info.get("result") or {}).get("omadacId")
         if status != 200 or not cid:
             raise Failed(f"{self.base}/api/info gave no controller id (HTTP {status})")
-        self.cid = cid
         self.api = f"{self.base}/{cid}/api/v2"
         status, reply = self.raw("POST", self.api + "/login",
                                  {"username": user, "password": password})
@@ -301,9 +300,7 @@ class Run:
         networks = self.ensure_networks(want, networks)
         mgmt = self.ids(networks).get(want["management"]["vlan"])
         self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
-        # A switch keeps the controller id it last answered to and ignores any other, so the
-        # address carries this controller's id, in the form the switch itself stores.
-        url = f"{self.p['controller']['inform_url']}?dPort=29810&mPort=0&omadacId={self.api.cid}"
+        url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
             pending = self.wait(f"{self.name} appearing on the controller", self.find)
