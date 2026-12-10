@@ -272,13 +272,13 @@ def run_device(opts, result: dict) -> dict:
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
                 diag = []
-                for c in ("show controller", "show running-config", "show omada-cloud", "show cloud-client"):
+                for c in ("show controller"):
                     try:
                         o = session.send(c, check=False)
                     except Exception as e:  # DIAG
                         o = f"ERR {e}"
                     keep = [l for l in o.split("\n") if re.search(r"(?i)controller|inform|omada|cloud|Unrecog|Invalid", l)]
-                    diag.append(c + ": " + " | ".join(keep)[:400])
+                    diag.append(c + ": " + " | ".join(keep)[:900])
                 raise DeviceError("DIAG " + " ## ".join(diag))
                 result["status"] = "applied"
                 return result
