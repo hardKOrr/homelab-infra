@@ -28,6 +28,9 @@ assert not any('bookworm-curl' in p.read_text() for p in (ROOT / 'ansible/vars/a
 script = (ROOT / 'ansible/tasks/backup/scripts/pbs-client.sh').read_text()
 assert 'apt-get' not in script and 'curl -fsSL' not in script
 assert '--pull=never' in script
+prune = (ROOT / 'ansible/roles/docker/tasks/config.yml').read_text()
+dockerfile = (ROOT / 'ansible/tasks/backup/Dockerfile.pbs-client').read_text()
+assert 'label!=homelab-infra.retain=true' in prune and dockerfile.count('LABEL homelab-infra.retain="true"') == 2
 assert script.index('docker image inspect') < script.index('exec "${docker[@]}"')
 
 # Render the production Jobs with their current default client and an explicit override.
@@ -58,11 +61,14 @@ r=pathlib.Path(os.environ['PBS_IMAGE_PROOF'])
 a=sys.argv[1:]; engine=pathlib.Path(sys.argv[0]).name
 with (r/'calls').open('a') as f: f.write(json.dumps([engine]+a)+'\\n')
 def image(tag): return r/(engine+'-image-'+tag.replace('/','_').replace(':','_'))
-if a[:2]==['image','inspect']: sys.exit(0 if image(a[2]).exists() else 1)
+if a[:2]==['image','inspect']:
+ if not image(a[2]).exists(): sys.exit(1)
+ if image(a[2]).read_text()!='unlabeled': print('true')
+ sys.exit(0)
 if a[0]=='build':
  assert 'PBS_VERSION=' in ' '.join(a) and 'PBS_APT_SOURCE=' in ' '.join(a)
  assert (pathlib.Path(a[-1])/'Dockerfile').read_text().count('FROM ')==2
- image(a[a.index('--tag')+1]).touch()
+ image(a[a.index('--tag')+1]).write_text('built')
 elif a[0]=='save': pathlib.Path(a[a.index('--output')+1]).write_text('archive')
 elif a[:3]==['ctr','images','import']: assert pathlib.Path(a[3]).read_text()=='archive'
 elif a[:3]!=['ctr','images','list']: raise AssertionError(a)
@@ -114,7 +120,10 @@ with tempfile.TemporaryDirectory() as directory:
                         {'ansible.builtin.assert': {'that': ["_k8s_pbs_database_image == ''"]}}, pin_bump,
                         {'ansible.builtin.assert': {'that': ["pbs_client_resolved.image.endswith('-99.0-1')",
                                                            "pbs_client_resolved.suites[pbs_client_resolved.suite].version == '99.0-1'"]}},
-                        build_bump]}]
+                        build_bump,
+                        # An image from before the retain label exists but is unlabeled: it must be rebuilt.
+                        {'ansible.builtin.copy': {'dest': str(root / ('docker-image-' + source['image'].replace('/', '_').replace(':', '_'))), 'content': 'unlabeled'}},
+                        prepare]}]
     play = root / 'play.yml'
     play.write_text(yaml.safe_dump(plays))
     result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(play)], text=True, capture_output=True,
@@ -123,7 +132,7 @@ with tempfile.TemporaryDirectory() as directory:
         print(result.stdout[-9000:], result.stderr[-2000:])
         raise AssertionError('production image tasks failed')
     calls = [json.loads(l) for l in (root / 'calls').read_text().splitlines()]
-    assert len([c for c in calls if c[:2] == ['docker', 'build']]) == 3, calls
+    assert len([c for c in calls if c[:2] == ['docker', 'build']]) == 4, calls
     assert len([c for c in calls if c[:2] == ['podman', 'build']]) == 2, calls
     assert len([c for c in calls if c[:2] == ['podman', 'save']]) == 2, calls
     assert len([c for c in calls if c[:4] == ['k3s', 'ctr', 'images', 'import']]) == 14, calls

@@ -4,13 +4,14 @@
 # Podman callers delegate this entire include to localhost with become: false.
 - name: PBS image | Inspect the local image
   ansible.builtin.command:
-    argv: ["{{ pbs_image_runtime }}", image, inspect, "{{ pbs_image_source.image }}"]
+    argv: ["{{ pbs_image_runtime }}", image, inspect, "{{ pbs_image_source.image }}", --format, '{{ "{{" }} index .Config.Labels "homelab-infra.retain" {{ "}}" }}']
   register: _pbs_image_inspect
   changed_when: false
   failed_when: false
 
 - name: PBS image | Build the missing pinned image
-  when: _pbs_image_inspect.rc != 0
+  # An image without the retain label predates the prune exclusion; rebuild (cached layers) to add it.
+  when: _pbs_image_inspect.rc != 0 or _pbs_image_inspect.stdout | trim != 'true'
   block:
     - name: PBS image | Create a build context
       ansible.builtin.tempfile:
