@@ -67,6 +67,9 @@ class FakeApController(FakeController):
         match = re.fullmatch(base + "/setting/wlans/(g\\d+)/ssids(?:/(.+))?", path)
         if match:
             rows = s["group_ssids"][match[1]]
+            if method in ("POST", "PATCH") and any(
+                    k not in body for k in ("rateLimit", "macFilterEnable", "wlanScheduleEnable")):
+                return -1001, None  # the real controller names these as required
             if method == "POST":
                 rows.append({"id": f"w{len(rows) + 1}-{len(self.calls)}", **body})
             elif method == "GET":

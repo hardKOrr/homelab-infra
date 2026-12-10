@@ -126,6 +126,10 @@ def ssid_body(name, ssid):
     return {"name": name, "band": sum(BAND_BIT[b] for b in ssid["bands"]),
             "guestNetEnable": False, "security": 3, "broadcast": not ssid["hidden"],
             "vlanEnable": True, "vlanId": ssid["vlan"],
+            # Fields the controller requires on every SSID (its -1001 reply names them).
+            "rateLimit": {"downLimitEnable": False, "downLimit": 0, "upLimitEnable": False,
+                          "upLimit": 0},
+            "macFilterEnable": False, "wlanScheduleEnable": False,
             "pskSetting": {"versionPsk": PSK_VERSION[ssid["security"]], "encryptionPsk": 3,
                            "gikRekeyPskEnable": False, "securityKey": ssid["passphrase"]}}
 
