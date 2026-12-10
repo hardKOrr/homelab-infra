@@ -271,16 +271,12 @@ def run_device(opts, result: dict) -> dict:
                 session.send("configure")
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
-                session.send("configure")  # DIAG
-                session.send("no controller inform-url", check=False)
-                session.send("end")
-                o1 = session.send("show controller", check=False)
-                session.send("configure")
-                session.send("controller inform-url 10.13.40.155")
-                session.send("end")
-                o2 = session.send("show controller", check=False)
-                g = lambda o: " | ".join(l.strip()[22:] for l in o.split("\n") if "Inform" in l)
-                raise DeviceError("DIAG after-no: " + g(o1) + " ## after-set: " + g(o2))
+                session.send("copy running-config startup-config", check=False)  # DIAG
+                session.proc.stdin.write(b"reboot\r"); session.proc.stdin.flush()
+                import time as _t; _t.sleep(3)
+                session.proc.stdin.write(b"y\r"); session.proc.stdin.flush()
+                _t.sleep(3)
+                raise DeviceError("DIAG reboot sent")
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
