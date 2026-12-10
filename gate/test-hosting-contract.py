@@ -176,8 +176,9 @@ def implemented_combinations(expected, source):
     if "tasks/kubernetes/open-app-access.yml" in source or "kubernetes.core." in source:
         implemented.add("kubernetes")
     # Database backends take their guest type per instance (proxmox.guest_type).
-    if ("tasks/database/resolve-backend-placement.yml" in source
-            or "name: _template-native" in source):
+    # The shared provisioner alone does not imply an app supports both types:
+    # Caddy uses it but its install path remains native LXC only.
+    if "tasks/database/resolve-backend-placement.yml" in source:
         implemented |= {"native-lxc", "native-vm"}
     return implemented
 

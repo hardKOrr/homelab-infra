@@ -175,6 +175,7 @@ def main():
                 {
                     "hosting": {"method": "native"},
                     "app": {"port": 17878},
+                    "deploy": {"upstream_scheme": "https", "upstream_tls_insecure_skip_verify": True},
                     "routing": {
                         "identity": "forward_auth",
                         "subdomain": "radarr-four-k",
@@ -187,6 +188,8 @@ def main():
             yaml.safe_dump(
                 {
                     "routing": {"estate": "alpha", "subdomain": "home"},
+                    "app": {"port": 8443},
+                    "deploy": {"kubernetes_upstream_port": "app", "upstream_scheme": "https"},
                 }
             ),
             encoding="utf-8",
@@ -244,7 +247,12 @@ def main():
               route_upstream_dials(radarr_route),
               ["auth.example.test", "auth.example.test", "192.0.2.25:17878"])
         check("Kubernetes apps route through the ingress VIP",
-              route_upstream_dials(homepage_route), ["192.0.2.80:80"])
+              route_upstream_dials(homepage_route), ["192.0.2.80:8443"])
+        check("Kubernetes app-port TLS keeps certificate verification",
+              homepage_route["handle"][0].get("transport"),
+              {"protocol": "http", "tls": {"insecure_skip_verify": False}})
+        check("default HTTP upstream has no TLS transport",
+              authentik_route["handle"][0].get("transport"), None)
         check("default estate domain and subdomain are preserved",
               hostnames.get("route_radarr-4k"), "radarr-four-k.example.test")
         check("Authentik default hostname is preserved",
@@ -279,6 +287,9 @@ def main():
         check("forward auth runs before the app proxy",
               auth_handler["rewrite"]["uri"], "/outpost.goauthentik.io/auth/caddy")
         check("app handler is a proxy", app_handler["handler"], "reverse_proxy")
+        check("forward-auth app retains its HTTPS upstream transport",
+              app_handler.get("transport"),
+              {"protocol": "http", "tls": {"insecure_skip_verify": True}})
         check("2xx responses still copy only non-empty outpost headers",
               auth_handler["handle_response"], [{
                   "match": {"status_code": [2]},
@@ -397,6 +408,8 @@ def main():
                             "wiring_app_name": "radarr-4k",
                             "wiring_upstream_host": "192.0.2.25",
                             "wiring_upstream_port": 17878,
+                            "wiring_upstream_scheme": "https",
+                            "wiring_upstream_tls_insecure_skip_verify": True,
                             "wiring_domain": "radarr-four-k.example.test",
                             "wiring_identity_mode": "forward_auth",
                             "wiring_access": "internal",

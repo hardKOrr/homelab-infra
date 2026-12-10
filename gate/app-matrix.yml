@@ -381,13 +381,12 @@ caddy:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/wiring/load-caddy-route-configs.yml
+    - tasks/proxmox/resolve-native-type.yml
     - tasks/proxmox/resolve-instance-guest.yml
+    - tasks/proxmox/resolve-native-placement.yml
     - tasks/proxmox/migrate-inventory-guest.yml
     - tasks/proxmox/ensure-guest-running.yml
-    - tasks/network/resolve-network.yml
-    - tasks/network/generate-ip.yml
-    - tasks/proxmox/ip-to-vmid.yml
-    - tasks/proxmox/lxc-create.yml
+    - tasks/proxmox/provision-native-guest.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/register-secret.yml

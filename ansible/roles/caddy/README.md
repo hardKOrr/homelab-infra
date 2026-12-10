@@ -5,7 +5,8 @@ Deploy runs `tasks/main.yml`, which imports its phases from `tasks/main/` in ord
 (DNS-01 policies, wildcard names), `docker.yml` (Docker only: Compose project and an image
 with the needed modules compiled in), `config.yml` (base config, service or container
 start), `public-dns.yml` (the apps below) and `routes.yml` (owned subtrees, wildcard gate).
-`provision-native.yml` creates the dedicated LXC; Docker uses a stack host instead.
+Native provisioning uses [the shared native step](../_template-native/tasks/provision.yml);
+Docker uses a stack host instead.
 `hosting.method: kubernetes` runs `main/kubernetes.yml` and the Kubernetes branch of `config.yml` on the runner: a LoadBalancer
 Service gives Caddy its own address for HTTP and HTTPS, the DNS modules are
 built into a cached binary by an init container, and `restore-kubernetes.yml` restores the
