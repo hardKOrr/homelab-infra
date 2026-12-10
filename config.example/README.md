@@ -33,6 +33,11 @@ Deploy checks its resolved combination against the app's fixed `hosting.supporte
 before changing state. For stack-backed Docker apps, `stacks.<stack>.guest_type` in
 `infrastructure.yml` selects `lxc` or `vm` and defaults to `vm`.
 
+Image defaults are pinned. Override an app image under `app` in
+`config/apps/<instance>.yml` (for example, `app.image`); the configured value is used
+as written, including `latest`. Watchtower updates an opted-in container only within
+the tag its config names.
+
 ## Public DNS
 
 Public DNS is commented out in [`infrastructure.yml`](infrastructure.yml) (top-level

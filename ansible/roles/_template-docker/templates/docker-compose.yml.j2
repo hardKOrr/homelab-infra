@@ -3,7 +3,7 @@
 # To make permanent changes, update the role template or your instance config.
 services:
   APP_NAME:
-    image: ghcr.io/OWNER/APP_NAME:latest   # pin a specific tag if needed
+    image: ghcr.io/OWNER/APP_NAME:1.2.3   # replace with the app release
     container_name: "{{ instance }}"
     restart: unless-stopped
     labels:

@@ -21,7 +21,7 @@ spec:
       restartPolicy: Never
       initContainers:
         - name: prepare-data
-          image: busybox:1.36
+          image: {{ app_config.app.busybox_image }}
           command: [/bin/sh, -c]
           args:
             - mkdir -p /data/api /data/worker /data/beat /data/migrator /data/proxy /data/rabbitmq

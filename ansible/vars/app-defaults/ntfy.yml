@@ -44,7 +44,7 @@ ntfy_defaults:
 
   app:
     port: 80                    # HTTP listener (publish + subscribe + web UI)
-    image: binwiederhier/ntfy:latest   # Docker and Kubernetes
+    image: binwiederhier/ntfy:v2.38.4   # Docker and Kubernetes
     storage: 4                   # GB — auth database, message cache and attachments
     data_path: /var/lib/ntfy    # auth database lives here (native; Docker uses /opt/<instance>/data)
     service_name: ntfy          # systemd unit — playbooks/apps/remove.yml stops this

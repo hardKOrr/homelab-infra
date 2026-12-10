@@ -48,6 +48,7 @@ cd "$repo"
 "$py" gate/check-links.py
 "$py" gate/check-fixture-secrets.py
 "$py" gate/check-workflow-policy.py
+"$py" gate/check-image-pins.py
 "$py" gate/check-structure.py
 "$py" gate/proofs.py check
 "$py" gate/check-app-config-reads.py

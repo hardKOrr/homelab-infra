@@ -47,10 +47,9 @@ authentik_defaults:
     data_path: "/opt/{{ instance }}/data"
     admin_email: "admin@example.com"   # akadmin's address; change to reach password resets
 
-    # Image tag. Empty means "resolve the latest GitHub release at deploy time",
-    # which is how this app stays current — see the role header for why Authentik
-    # is not left to Watchtower like other containers.
-    image_tag: ""
+    # Pinned default. Set app.image_tag: "" in instance config to resolve the latest
+    # GitHub release at deploy time; upgrades remain coordinated by this role.
+    image_tag: "2026.11.0"
     postgres_image: "docker.io/library/postgres:16-alpine"
     redis_image: "docker.io/library/redis:7-alpine"
 

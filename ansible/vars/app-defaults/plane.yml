@@ -38,6 +38,9 @@ plane_defaults:
 
   app:
     release: v1.4.2
+    busybox_image: busybox:1.36
+    rabbitmq_image: rabbitmq:3.13.6-management-alpine
+    silo_image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
     # Native: the v1.4.2 source built on the guest, with the Node version its Dockerfiles
     # use, and the S3 server (the Silo release the Docker image is pinned to).
     native_source_sha256: 99c69e67d5c06e6c78eca690aaecba36a7f5d1c0d9184d3283c743d9b2e5da05

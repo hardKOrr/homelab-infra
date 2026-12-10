@@ -83,7 +83,7 @@ services:
       - "{{ app_config.app.data_path }}/migrator:/code/plane/media"
 
   plane-mq:
-    image: rabbitmq:3.13.6-management-alpine
+    image: {{ app_config.app.rabbitmq_image }}
     container_name: "{{ instance }}-plane-mq"
     env_file: ["{{ plane_env_file }}"]
     restart: unless-stopped
@@ -93,7 +93,7 @@ services:
   plane-minio:
     # MinIO removed its public Docker Hub image; Silo keeps the MinIO-compatible
     # S3 API and bundles the matching mc-compatible client used by the init service.
-    image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    image: {{ app_config.app.silo_image }}
     container_name: "{{ instance }}-plane-minio"
     env_file: ["{{ plane_env_file }}"]
     command: ["server", "/export", "--console-address", ":9090"]
@@ -102,7 +102,7 @@ services:
       - "{{ app_config.app.object_storage_path }}:/export"
 
   plane-minio-init:
-    image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    image: {{ app_config.app.silo_image }}
     container_name: "{{ instance }}-plane-minio-init"
     # See plane-migrator above: init services never start as part of default `up`.
     profiles: ["init"]
