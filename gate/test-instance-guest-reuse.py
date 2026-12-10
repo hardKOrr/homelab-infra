@@ -7,9 +7,12 @@ instead of an inline tag-group lookup, which cannot see a guest Remove kept.
 
 Checks: `resolve-instance-guest.yml` reuses the one unclaimed same-name guest Remove kept,
 refuses ambiguous, wrong-type or claimed guests, and every own-guest playbook selects its
-guest through it.
+guest through it. Every own-guest provisioning step passes `resolve_guest_own_only`, so a
+stack host that still carries the instance tag is never selected as the app's own guest.
 
-Guards against: Deploy not finding the own guest again after Remove withdrew its instance tag.
+Guards against: Deploy not finding the own guest again after Remove withdrew its instance tag;
+a switch from a shared Docker stack to the app's own guest (Caddy or PBS native, Ollama,
+ComfyUI or Home Assistant on their own VM) reusing the stack host as that guest.
 """
 
 import os
@@ -25,6 +28,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 RESOLVER = ROOT / "ansible/tasks/proxmox/resolve-instance-guest.yml"
+# Steps that provision the instance's own guest. Each selects it with resolve_guest_own_only.
+OWN_GUEST_CALLERS = [
+    ROOT / "ansible/roles/_template-native/tasks/provision.yml",
+    ROOT / "ansible/roles/caddy/tasks/provision-native.yml",
+    ROOT / "ansible/playbooks/apps/pbs.yml",
+    ROOT / "ansible/tasks/proxmox/provision-app-vm.yml",
+]
 APP_PLAYBOOKS = ROOT / "ansible/playbooks/apps"
 ANSIBLE_PLAYBOOK = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
 # An inline own-guest lookup: `_<something>existing_hosts` straight from the tag group.
@@ -41,7 +51,26 @@ def guest(name="ntfy", vmtype="lxc", tags=None):
     }
 
 
-def run_case(guests, expected=None, failure=None, guest_type="", native_guard=False, maintenance=False):
+def resolver_includes(path):
+    """Every task in a task file or playbook that includes resolve-instance-guest.yml."""
+    found = []
+
+    def walk(tasks):
+        for task in tasks or []:
+            if not isinstance(task, dict):
+                continue
+            for key in ("block", "rescue", "always", "pre_tasks", "tasks", "post_tasks"):
+                walk(task.get(key))
+            target = task.get("ansible.builtin.include_tasks", "")
+            if isinstance(target, str) and target.endswith("resolve-instance-guest.yml"):
+                found.append(task)
+
+    walk(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return found
+
+
+def run_case(guests, expected=None, failure=None, guest_type="", native_guard=False, maintenance=False,
+             caller=None):
     assert ANSIBLE_PLAYBOOK, "ansible-playbook executable is not configured"
     provision = yaml.safe_load(
         (ROOT / "ansible/roles/_template-native/tasks/provision.yml").read_text()
@@ -82,6 +111,10 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
             resolve_task["ansible.builtin.include_tasks"] = str(RESOLVER)
             variables.update(_rat_kind="native", _rat_instance="ntfy",
                              app_config={"proxmox": {"guest_type": guest_type}})
+        if caller is not None:
+            resolve_task = copy.deepcopy(caller)
+            resolve_task["ansible.builtin.include_tasks"] = str(RESOLVER)
+            variables.update(instance="ntfy", _native_guest_guest_type=guest_type or "vm")
         (root / "resolve.yml").write_text(yaml.safe_dump([{
             "hosts": "localhost",
             "gather_facts": False,
@@ -164,6 +197,22 @@ def check_resolver():
                  failure="Native applications require a dedicated owned guest", native_guard=True)
 
 
+def check_own_guest_callers():
+    # A shared stack VM still tagged _ntfy after a switch to the app's own guest: the
+    # own-guest step finds no guest and creates one, and finds the own guest beside it.
+    stack = guest("stack-media", vmtype="qemu", tags=["_+lab", "_-docker", "_ntfy", "_.stack+media"])
+    for path in OWN_GUEST_CALLERS:
+        includes = resolver_includes(path)
+        assert includes, f"{path.relative_to(ROOT)} no longer selects its guest with the resolver"
+        for task in includes:
+            assert (task.get("vars") or {}).get("resolve_guest_own_only") is True, (
+                f"{path.relative_to(ROOT)}: {task.get('name')} must pass resolve_guest_own_only: true"
+            )
+            run_case({"stack-media": stack}, [], caller=task)
+            run_case({"stack-media": stack, "ntfy": guest(vmtype="qemu", tags=["_+lab", "_ntfy"])},
+                     ["ntfy"], caller=task)
+
+
 def check_playbooks_use_it():
     users = []
     for playbook in sorted(APP_PLAYBOOKS.glob("*.yml")):
@@ -189,8 +238,10 @@ def check_playbooks_use_it():
 
 def main():
     check_resolver()
+    check_own_guest_callers()
     check_playbooks_use_it()
-    print("Instance guest reuse: shared resolver cases and every own-guest playbook use it")
+    print("Instance guest reuse: shared resolver cases, own-guest steps skip stack hosts, "
+          "and every own-guest playbook uses it")
 
 
 if __name__ == "__main__":
