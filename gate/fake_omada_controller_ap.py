@@ -4,7 +4,7 @@
 `FakeApController(ap_state)` extends fake_omada_controller.FakeController with the AP paths
 roles/network-omada/files/omada_ctl_ap.py uses: devices, eaps/<mac>, setting/wlans and its
 ssids. It is linked to the fake AP (gate/fake_omada_ap.py) through that AP's state dict: the AP
-is listed as Pending once `informUrl` was written to its controllerSetting page, adoption sets
+is listed as Pending once `controllerUrl` was written to its controllerSetting page, adoption sets
 the AP's `controller`, and forgetting it returns the AP to factory defaults (login admin/admin,
 never answering with `stay_down=True`). `.state["group_ssids"]` holds each WLAN group's SSIDs; the Default group has an unmanaged peer's SSID.
 """
@@ -28,7 +28,8 @@ class FakeApController(FakeController):
         if not (self.state["adopted"] or self.ap.get("inform")):
             return None
         return {"mac": APMAC, "ip": self.address, "name": self.state["ap_name"], "type": "ap",
-                "status": "Connected" if self.state["adopted"] else "Pending"}
+                "statusCategory": 1 if self.state["adopted"] else 2,
+                "status": 1 if self.state["adopted"] else 20}
 
     def route(self, method, path, body):
         s = self.state

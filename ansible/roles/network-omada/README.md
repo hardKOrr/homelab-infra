@@ -168,5 +168,10 @@ still does not answer, reset it with its button, then run
 refusals against `gate/fake_omada_controller_ap.py`.
 
 **Not yet confirmed on a controller** (the lab set checks each): the `eaps`, `setting/wlans`
-and `ssids` paths and fields in `omada_ctl_ap.py`, and the `informUrl` field of the AP's
-`controllerSetting` page.
+and `ssids` paths and fields in `omada_ctl_ap.py`.
+
+**Confirmed on the lab (EAP615-Wall 1.5.4, controller 6.3.0.112).** The AP's `controllerSetting`
+page is read and written with POST (a GET is a 404) and takes `controllerUrl` (host only), `dPort`,
+`mPort` and `omadacId`; the AP then sends discovery to UDP 29810 every ten seconds, and the
+controller lists it with `statusCategory` 2 (`status` 20, site `PENDING-SITE`), connected is
+`statusCategory` 1. The AP reports a controller manages it with `managedMode.json` `errCode` 200.

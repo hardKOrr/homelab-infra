@@ -172,11 +172,11 @@ class Ap:
     def info(self) -> dict:
         device = self.read("status.device").get("data") or {}
         sysmod = self.read("sysmod").get("data") or {}
-        controller = self.read("controllerSetting").get("data") or {}
+        managed = self.read("managedMode")  # the AP answers errCode 200 while a controller manages it
         return {"identity": device.get("deviceName", ""), "firmware": device.get("firmwareVersion", ""),
                 "bands": ["2.4"] + (["5"] if sysmod.get("radioMode5G") else []),
                 "wpa3": bool(sysmod.get("supportWpa3")), "factory": bool(sysmod.get("factoryStatus")),
-                "controller": bool(controller.get("cloudEnable")) or controller.get("cloudStatus") == 1}
+                "controller": managed.get("success") is False and managed.get("errCode") == 200}
 
     def read_wireless(self, bands: list) -> dict:
         """The radios' on/off state and each radio's SSID rows (also kept in self.rows)."""
@@ -328,11 +328,19 @@ def run(opts, result: dict) -> None:
 
 
 def inform(ap: Ap, url: str, result: dict) -> None:
-    """Point the AP at a controller: the `controllerSetting` page's inform URL, which the AP
-    uses to find the controller that then adopts it (the switch is given the same through its
-    CLI). Not yet confirmed on the AP's firmware; the lab set checks the field name."""
+    """Point the AP at a controller: the `controllerSetting` page's Controller Inform URL, which
+    the AP uses to find the controller that then lists it as pending (the switch is given the same
+    through its CLI). The page is read and written with POST; its form fields are controllerUrl
+    (host only), dPort, mPort and omadacId (confirmed on EAP615-Wall 1.5.4 from its page script).
+    The firmware fills in the omadacId itself."""
+    host, _, port = url.split("://")[-1].split("?")[0].partition(":")
     ap.login(os.environ.get("OMADA_USER", ""), os.environ.get("OMADA_PASSWORD", ""))
-    ap.write("controllerSetting", {"informUrl": url})
+    ap.write("controllerSetting", {"controllerUrl": host, "dPort": port or "29810", "mPort": "0",
+                                   "omadacId": ""})
+    held = ap._json("POST", "/data/controllerSetting.json", {"operation": "read"}).get("data") or {}
+    if held.get("controllerUrl") != host:
+        raise DeviceError(f"the AP did not keep the inform URL {host} (it holds "
+                          f"{held.get('controllerUrl') or 'none'})")
     result["status"] = "applied"
     result["notes"].append("the controller's inform URL was set on the AP")
 

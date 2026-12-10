@@ -173,7 +173,7 @@ def held_elsewhere(run):
             api = run.Api(other["url"], other["user"], other["password"])
             for site in api.rows("/sites"):
                 for dev in api.rows(f"/sites/{site['id']}/devices"):
-                    if dev.get("ip") == str(run.device["address"]) and dev.get("status") != "Pending":
+                    if dev.get("ip") == str(run.device["address"]) and not run.is_pending(dev):
                         return other["name"]
         except Exception:  # an unreachable other controller cannot be shown to hold it
             continue
@@ -182,7 +182,7 @@ def held_elsewhere(run):
 
 def controller_mode(run, device):
     r, o = run.result, run.opts
-    adopted = bool(device) and device.get("status") != "Pending"
+    adopted = bool(device) and not run.is_pending(device)
     ctl = run.p["controller"]
     if not adopted:
         steps = steps_to_controller(run.name, run.device["address"], ctl.get("name", "controller"))
@@ -211,7 +211,7 @@ def controller_mode(run, device):
             device = run.wait(f"{run.name} appearing on the controller", run.find)
         run.api.call("POST", f"/sites/{run.site}/cmd/devices/adopt", {"mac": device["mac"]})
         run.wait(f"{run.name} connecting to the controller",
-                 lambda: (run.find() or {}).get("status") == "Connected")
+                 lambda: run.is_connected(run.find()))
         r["notes"].append(f"{run.name} adopted by the controller")
         device = run.find()
     mac = device["mac"]

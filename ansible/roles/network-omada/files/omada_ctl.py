@@ -100,6 +100,16 @@ class Api:
         return (result or {}).get("data", []) if isinstance(result, dict) else result or []
 
 
+def is_pending(device) -> bool:
+    """A device record in the controller's Pending state: `statusCategory` 2 (`status` 20)."""
+    return (device or {}).get("statusCategory") == 2
+
+
+def is_connected(device) -> bool:
+    """`statusCategory` 1: the controller manages the device and it answers."""
+    return (device or {}).get("statusCategory") == 1
+
+
 def port_number(name: str) -> int:
     return int(name.rsplit("/", 1)[1])
 
@@ -137,6 +147,7 @@ def steps_to_standalone(name, address, controller):
 
 class Run:
     Refused, Failed, Api = Refused, Failed, Api
+    is_pending, is_connected = staticmethod(is_pending), staticmethod(is_connected)
 
     def __init__(self, opts, payload):
         self.opts, self.p = opts, payload
@@ -224,7 +235,7 @@ class Run:
     def controller_mode(self, device, want):
         r, o = self.result, self.opts
         mac = (device or {}).get("mac")
-        adopted = bool(device) and device.get("status") != "Pending"
+        adopted = bool(device) and not is_pending(device)
         networks = self.api.rows(f"/sites/{self.site}/setting/lan/networks")
         if not adopted:
             steps = steps_to_controller(self.name, self.device["address"],
@@ -301,7 +312,7 @@ class Run:
             pending = self.wait(f"{self.name} appearing on the controller", self.find)
         self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt", {"mac": pending["mac"]})
         self.wait(f"{self.name} connecting to the controller",
-                  lambda: (self.find() or {}).get("status") == "Connected")
+                  lambda: is_connected(self.find()))
         self.result["notes"].append(f"{self.name} adopted by the controller")
 
     def apply_settings(self, mac, want, changes, networks):
@@ -370,7 +381,7 @@ class Run:
             raise Refused(f"network_devices.{self.name}.controller is required in mode controller")
         self.connect()
         device = self.find()
-        adopted = bool(device) and device.get("status") != "Pending"
+        adopted = bool(device) and not is_pending(device)
         if self.device.get("type") == "ap":
             if mode == "standalone":
                 if adopted:

@@ -139,10 +139,11 @@ class Fake:
                     return self.send({**ok, "data": {"radioMode2G": 180, "supportWpa3": int(st["wpa3"]),
                                                      "radioMode5G": 352 if "5" in st["bands"] else 0,
                                                      "factoryStatus": st["factory"]}})
-                if page == "controllerSetting":
-                    if not st["controller"]:
-                        return self.send(b"<html>404</html>", 404)
-                    return self.send({**ok, "data": {"cloudEnable": 1, "cloudStatus": 1}})
+                if page == "managedMode":
+                    # A controller-managed AP answers errCode 200; the real AP has no GET
+                    # controllerSetting (404): that page is read with POST.
+                    return self.send({"success": not st["controller"], "timeout": False,
+                                      "errCode": 200 if st["controller"] else 0})
                 if page == "webserver":
                     return self.send({"success": True, "errCode": 0, "data": {
                         "secureConnEnable": True, "secureServerPort": 443, "serverPort": 80,
@@ -181,6 +182,10 @@ class Fake:
                 if not self.authed():
                     return self.send(ENVELOPE)
                 page = url.path.removeprefix("/data/").removesuffix(".json")
+                if page == "controllerSetting" and form.get("operation") == "read":
+                    return self.send({"success": True, "timeout": False, "data": {
+                        "cloudEnable": False, "cloudStatus": 0, "controllerUrl": st["inform"],
+                        "dPort": 29810, "mPort": 0, "omadacId": "c21f969b5f03d33d43e04f8f136e7682"}})
                 if form.get("operation") not in ("write", "insert", "update", "remove"):
                     return self.drop()
                 st["writes"].append(f"{form['operation']} {page}")
@@ -193,7 +198,7 @@ class Fake:
                 if page == "wireless.ssids":
                     return self.ssids(form)
                 if page == "controllerSetting":
-                    st["inform"] = form.get("informUrl", "")
+                    st["inform"] = form.get("controllerUrl", "")
                     return self.send({"success": True, "timeout": False, "error": 0})
                 if page == "webserver":
                     st["l3"] = form.get("l3AccessEnable") == "true"

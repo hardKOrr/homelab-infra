@@ -98,7 +98,8 @@ class FakeController:
         if not (self.state["adopted"] or informed):
             return None
         return {"mac": MAC, "ip": self.address, "name": self.state["switch"]["name"],
-                "status": "Connected" if self.state["adopted"] else "Pending"}
+                "statusCategory": 1 if self.state["adopted"] else 2,
+                "status": 1 if self.state["adopted"] else 20}
 
     def route(self, method, path, body):
         s = self.state
@@ -117,7 +118,7 @@ class FakeController:
                 return 0, None
             return 0, s["setting"]
         if path == base + "/devices":
-            devices = [dict(d, status="Connected", ip=d["ip"]) for d in s["others"]]
+            devices = [dict(d, statusCategory=1, status=1, ip=d["ip"]) for d in s["others"]]
             mine = self.device()
             return 0, {"data": devices + ([mine] if mine else [])}
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == MAC:
