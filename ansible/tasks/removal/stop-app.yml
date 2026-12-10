@@ -150,11 +150,11 @@
         - _rm_delete_data | bool
         - item | length > 0
 
-# A Docker guest is destroyed only when its Compose projects are all gone: a container
-# no app tag accounts for is still something the guest runs.
+# The host-managed Watchtower project may remain when the last app is gone. Every
+# other container, even one no app tag accounts for, still blocks guest destruction.
 - name: List the containers left on a Docker guest selected for destruction
   ansible.builtin.command:
-    argv: [docker, ps, --all, --quiet]
+    argv: [docker, ps, --all, --quiet, --filter, "label!=com.docker.compose.project=watchtower"]
   register: _rm_remaining_containers
   changed_when: false
   when:
