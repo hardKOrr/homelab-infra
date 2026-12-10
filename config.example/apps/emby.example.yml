@@ -27,7 +27,7 @@ stack: media
 #   # devices: [/dev/dri/renderD129]
 #   # Hardware transcoding requires Emby Premiere; false exposes devices without enabling it.
 #   # hardware_transcoding: false
-#   # image: lscr.io/linuxserver/emby:latest
+#   # image: lscr.io/linuxserver/emby:4.10.2.0
 #   # config_path: /opt/emby/config
 #
 # To use Docker on an LXC, set stack: emby-lxc (any stack name) and

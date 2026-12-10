@@ -2058,6 +2058,7 @@ def plane_compose_provides_the_proxy_upstream_aliases():
             "plane_env_file": "/opt/plane/plane.env",
             "app_config": {
                 "app": {
+                    **yaml.safe_load(read("ansible/vars/app-defaults/plane.yml"))["plane_defaults"]["app"],
                     "release": "v1.4.2",
                     "data_path": "/opt/plane/data",
                     "object_storage_path": "/opt/plane/object-storage",

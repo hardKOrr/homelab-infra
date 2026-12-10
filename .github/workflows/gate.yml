@@ -23,9 +23,9 @@ jobs:
     name: gate / lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         id: python
         with:
           python-version: "3.12"
@@ -33,7 +33,7 @@ jobs:
       # The cached venv links to the runner's Python, so the key carries its exact patch
       # version; a runner image with a newer 3.12 would otherwise restore a dangling venv.
       - name: Cache gate toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ${{ env.GATE_VENV }}
@@ -68,9 +68,9 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         id: python
         with:
           python-version: "3.12"
@@ -78,7 +78,7 @@ jobs:
       # The cached venv links to the runner's Python, so the key carries its exact patch
       # version; a runner image with a newer 3.12 would otherwise restore a dangling venv.
       - name: Cache gate toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ${{ env.GATE_VENV }}

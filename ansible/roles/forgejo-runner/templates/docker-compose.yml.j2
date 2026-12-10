@@ -1,7 +1,7 @@
 {{ ansible_managed | comment }}
 services:
   docker:
-    image: docker:27-dind
+    image: {{ app_config.app.dind_image }}
     container_name: "{{ instance }}-runner-docker"
     privileged: true
     environment:

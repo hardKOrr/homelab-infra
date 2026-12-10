@@ -27,6 +27,7 @@ Every `.github/workflows/*.yml` file must:
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -124,7 +125,25 @@ def _pull_request_triggers(on: object) -> bool:
 
 def check_workflow(path: Path) -> list[str]:
     findings: list[str] = []
-    data = yaml.safe_load(path.read_text()) or {}
+    source = path.read_text()
+    # Inspect YAML nodes so job-level reusable workflows and quoted/flow keys count too.
+    def check_uses(node):
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                if key.value == "uses":
+                    line = value.start_mark.line + 1
+                    ref = value.value if isinstance(value, yaml.ScalarNode) else ""
+                    comment = source.splitlines()[line - 1][value.end_mark.column:]
+                    if not re.fullmatch(r"[^@\s]+@[0-9a-fA-F]{40}", ref):
+                        findings.append(f"{path.name}:{line}: uses {ref!r} must pin a full commit SHA")
+                    elif not re.search(r"#\s*v?\d[^\s]*", comment):
+                        findings.append(f"{path.name}:{line}: uses needs a trailing release-tag comment")
+                check_uses(value)
+        elif isinstance(node, yaml.SequenceNode):
+            for child in node.value:
+                check_uses(child)
+    check_uses(yaml.compose(source))
+    data = yaml.safe_load(source) or {}
     # PyYAML parses the bare `on:` key as boolean True under YAML 1.1.
     on = data.get("on", data.get(True))
     top_permissions = data.get("permissions")

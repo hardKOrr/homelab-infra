@@ -30,7 +30,8 @@
 # UPDATES — no Watchtower label on this stack. An Authentik upgrade runs database
 # migrations and needs server and worker to move together; letting Watchtower pull
 # them independently risks a half-migrated cluster. Re-running this playbook is the
-# upgrade path: it re-resolves the newest GitHub release and recreates the stack.
+# upgrade path: it uses the pinned default and recreates the stack. An instance
+# setting app.image_tag: "" opts into resolving the latest GitHub release instead.
 #
 # Variables available:
 #   app_config         — merged defaults + user config (from Play 1)

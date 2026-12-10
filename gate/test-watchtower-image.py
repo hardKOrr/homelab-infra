@@ -19,7 +19,9 @@ resolve = next(t for t in tasks if t["name"].endswith("Resolve image and tag fro
 write = next(t for t in tasks if t["name"].endswith("Write docker-compose.yml"))["ansible.builtin.copy"]["content"]
 
 CASES = {
-    "default": ({}, "ghcr.io/nicholas-fedor/watchtower:" + DEFAULTS["homelabinfra_defaults"]["infrastructure"]["watchtower"]["tag"]),
+    "default": ({}, DEFAULTS["homelabinfra_defaults"]["infrastructure"]["watchtower"]["image"]),
+    "full-reference": ({"infrastructure": {"watchtower": {"image": "registry.example:5000/wt:latest"}}},
+                       "registry.example:5000/wt:latest"),
     "configured": ({"infrastructure": {"watchtower": {"image": "registry.example/wt", "tag": "9.9"}}},
                    "registry.example/wt:9.9"),
     "tag-only": ({"infrastructure": {"watchtower": {"tag": "edge"}}},

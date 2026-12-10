@@ -24,7 +24,7 @@ actual_budget_defaults:
   app:
     native_version: "26.10.0"
     node_version: "24.21.0"
-    image: docker.io/actualbudget/actual-server:latest
+    image: docker.io/actualbudget/actual-server:26.12.0
     port: 5006
     container_port: 5006
     data_path: "/opt/{{ instance }}/data"

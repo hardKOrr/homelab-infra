@@ -28,7 +28,7 @@ forgejo_runner_defaults:
     # The native guest runs no Docker engine, so jobs run directly on it under the runner's
     # account (https://forgejo.org/docs/latest/admin/actions/runner-installation/).
     native_labels: "docker:host"
-    # Docker-in-Docker image, run as a privileged sidecar when hosting.method is kubernetes.
+    # Docker-in-Docker image, run as a privileged sidecar for Docker and Kubernetes.
     dind_image: docker:27-dind
     storage: 1
   # Used only when hosting.method is native.

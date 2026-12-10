@@ -39,6 +39,7 @@ def fixture():
         "plane_fqdn": "plane.example.test",
         "app_config": {
             "app": {
+                **yaml.safe_load((ROOT / "ansible/vars/app-defaults/plane.yml").read_text())["plane_defaults"]["app"],
                 "release": "v1.4.2",
                 "port": 8093,
                 "data_storage": 10,

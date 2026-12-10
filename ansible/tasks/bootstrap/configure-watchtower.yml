@@ -43,8 +43,9 @@
 
 - name: Watchtower | Resolve image and tag from config
   ansible.builtin.set_fact:
-    _watchtower_image: "{{ _wt.image }}"
-    _watchtower_tag: "{{ _wt.tag }}"
+    # Keep legacy separate tag overrides; full image references are used as written.
+    _watchtower_image: "{{ (_wt.image | regex_replace(':[^/:]+$', '') ~ ':' ~ _wt.tag)
+      if _wt.tag is defined else _wt.image }}"
   vars:
     _wt: "{{ homelabinfra_defaults.infrastructure.watchtower | default({})
       | combine((homelabinfra_config.infrastructure | default({})).watchtower | default({}), recursive=True) }}"
@@ -94,7 +95,7 @@
     content: |
       services:
         watchtower:
-          image: "{{ _watchtower_image }}:{{ _watchtower_tag }}"
+          image: "{{ _watchtower_image }}"
           container_name: watchtower
           restart: unless-stopped
           volumes:

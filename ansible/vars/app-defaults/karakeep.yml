@@ -38,7 +38,7 @@ karakeep_defaults:
     native_version: "0.33.2"
     native_script_sha256: 42904f6ee981bf518a5b93a4d868e73cdcc81111757ea6532f96c2c9bab74d18
     native_meilisearch_version: "v1.41.0"
-    chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release
+    chrome_image: ghcr.io/karakeep-app/karakeep-chrome:154.0.8037.57-r1
     meilisearch_image: getmeili/meilisearch:v1.41.0
     port: 3005
     # One default-StorageClass claim keeps the SQLite/assets directory and Meilisearch

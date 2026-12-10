@@ -14,7 +14,7 @@
 
 app:
   # The upstream stable image. Override only when deliberately pinning or testing a tag.
-  image: docker.io/actualbudget/actual-server:latest
+  image: docker.io/actualbudget/actual-server:26.12.0
   # Native hosting uses these independent pins rather than the Docker image tag.
   # native_version: "26.10.0"
   # node_version: "24.21.0"

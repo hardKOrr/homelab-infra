@@ -35,3 +35,6 @@ The `pbs-client-image/` proof exercises pinned image builds, archive caching and
 
 The `ruckus-unleashed/` proof applies a Ruckus Unleashed AP from a workstation (`bring_up`):
 a missing seeded passphrase stops it unchanged, a seeded one applies.
+
+The `image-pins/` proof checks image and Action pins, template overrides and Authentik's
+empty-tag lookup.
