@@ -271,12 +271,6 @@ def run_device(opts, result: dict) -> dict:
                 session.send("configure")
                 session.send(f"controller inform-url {opts.inform_url}")
                 session.send("end")
-                session.send("copy running-config startup-config", check=False)  # DIAG
-                session.proc.stdin.write(b"reboot\r"); session.proc.stdin.flush()
-                import time as _t; _t.sleep(3)
-                session.proc.stdin.write(b"y\r"); session.proc.stdin.flush()
-                _t.sleep(3)
-                raise DeviceError("DIAG reboot sent")
                 result["status"] = "applied"
                 return result
             running, startup = read_state(session)
