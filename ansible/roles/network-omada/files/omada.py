@@ -277,7 +277,7 @@ def run_device(opts, result: dict) -> dict:
                         o = session.send(c, check=False)
                     except Exception as e:
                         o = "ERR %s" % e
-                    dg.append(c + ": " + " | ".join(l.strip() for l in o.split("\n") if l.strip())[:1400])
+                    dg.append(c + ": " + " | ".join(l.strip() for l in o.split("\n") if l.strip() and "Cloud" not in l and "Inform" not in l)[:1400])
                 raise DeviceError("DIAG " + " ## ".join(dg))
                 result["status"] = "applied"
                 return result
