@@ -8,7 +8,7 @@
   ansible.builtin.set_fact:
     firewall_extra_egress: >-
       {%- set out = [] -%}
-      {%- for name, device in (homelabinfra_infra.network_devices | default({})).items() | sort -%}
+      {%- for name, device in (homelabinfra_config.infrastructure.network_devices | default({}, true)).items() | sort -%}
       {%-   if device.kind | default('') == 'omada' and device.mode | default('standalone') == 'controller'
               and device.controller | default(instance) == instance -%}
       {%-     for p in app_config.app.device_ports -%}
