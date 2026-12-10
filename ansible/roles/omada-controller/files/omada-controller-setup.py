@@ -44,15 +44,25 @@ def call(url, body=None, method=None):
         return error.code, {}
 
 
+def ok(status, reply):
+    return status == 200 and reply.get("errorCode", -1) == 0
+
+
 def canary(api, action, name):
     """Act on the canary site <name> with a logged-in session; return the exit code."""
-    _, listing = call(api + "/sites?currentPage=1&currentPageSize=100")
-    found = [s for s in listing.get("result", {}).get("data", []) if s.get("name") == name]
+    status, listing = call(api + "/sites?currentPage=1&currentPageSize=100")
+    sites = listing.get("result", {}).get("data")
+    if not ok(status, listing) or not isinstance(sites, list):
+        print(f"listing the sites failed: HTTP {status}, errorCode {listing.get('errorCode')}",
+              file=sys.stderr)
+        return 1
+    found = [s for s in sites if s.get("name") == name]
     if action == "create" and not found:
         status, reply = call(api + "/sites", {"name": name, "region": "United States",
                                               "timeZone": "UTC", "scenario": "Home"})
-        if status != 200 or reply.get("errorCode", 0) != 0:
-            print(f"creating the canary site failed: HTTP {status}", file=sys.stderr)
+        if not ok(status, reply):
+            print(f"creating the canary site failed: HTTP {status}, "
+                  f"errorCode {reply.get('errorCode')}", file=sys.stderr)
             return 1
     elif action in ("create", "verify") and not found:
         print(f"the canary site {name} is missing", file=sys.stderr)
@@ -61,7 +71,11 @@ def canary(api, action, name):
         print(f"the canary site {name} exists on a fresh install", file=sys.stderr)
         return 1
     elif action == "delete" and found:
-        call(f"{api}/sites/{found[0]['id']}", method="DELETE")
+        status, reply = call(f"{api}/sites/{found[0]['id']}", method="DELETE")
+        if not ok(status, reply):
+            print(f"deleting the canary site failed: HTTP {status}, "
+                  f"errorCode {reply.get('errorCode')}", file=sys.stderr)
+            return 1
     return 0
 
 
