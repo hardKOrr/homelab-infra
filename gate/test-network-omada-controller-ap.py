@@ -81,7 +81,7 @@ class Lab:
 
 
 def ssids(lab):
-    return {s["name"]: s for s in lab.ctl.state["ssids"]}
+    return {s["name"]: s for s in lab.ctl.state["group_ssids"][lab.ctl.state["ap_group"]]}
 
 
 # Not adopted, no confirmation: steps listed, nothing sent.
@@ -112,6 +112,10 @@ check(set(rows) == {"Home", "Guest"} and rows["Home"]["vlanId"] == 30 and rows["
       and rows["Guest"]["broadcast"] is False and rows["Guest"]["band"] == 1
       and rows["Home"]["band"] == 3, f"SSIDs wrong: {rows}")
 check(lab.ctl.state["ap_name"] == "ap-wall", "name not set")
+peer = lab.ctl.state["group_ssids"]["g0"]
+check(len(peer) == 1 and peer[0]["id"] == "peer1" and peer[0]["vlanId"] == 7 and
+      all(m != "DELETE" and "g0" not in p for m, p, _ in lab.ctl.calls),
+      f"the shared Default group was touched: {peer}")
 
 # A second apply, and a check, send nothing.
 before = len(lab.ctl.calls)

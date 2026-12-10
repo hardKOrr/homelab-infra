@@ -144,7 +144,7 @@ and cannot be checked from config, while the inform URL comes from the entry.
 **Check** lists each difference between the controller's name and SSIDs for the AP and the
 entry (the SSID's VLAN is its network's `vlan`) and sends no write; for an AP not yet adopted
 it lists the steps. **Apply** informs, adopts, then sets the name and SSIDs and reads them back.
-Radios are the controller's. A second run changes nothing.
+Radios are the controller's. The SSIDs live in a WLAN group the job owns for this AP (`homelab-infra <name>`), created and assigned to the AP on apply; a group other APs use, such as Default, is never changed. A second run changes nothing.
 
 **Guards.** The job writes no management VLAN or address: `management` is refused, an adoption
 is refused when the site's management VLAN differs from the VLAN of the network holding the

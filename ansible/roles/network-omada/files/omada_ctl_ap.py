@@ -59,7 +59,8 @@ def read_state(run, mac, group):
     """The controller's name and SSIDs for one adopted AP in omada_ap_model's state shape."""
     eap = run.api.call("GET", f"/sites/{run.site}/eaps/{mac}")
     state = {"identity": eap.get("name"), "radios": {}, "ssids": {}}
-    for row in run.api.rows(f"/sites/{run.site}/setting/wlans/{group}/ssids"):
+    rows = run.api.rows(f"/sites/{run.site}/setting/wlans/{group}/ssids") if group else []
+    for row in rows:
         psk = row.get("pskSetting") or {}
         state["ssids"][row["name"]] = {
             "vlan": int(row.get("vlanId") or 0) if row.get("vlanEnable") else 0,
@@ -69,13 +70,17 @@ def read_state(run, mac, group):
     return eap, state
 
 
-def wlan_group(run, eap):
-    groups = run.api.rows(f"/sites/{run.site}/setting/wlans")
-    wanted = eap.get("wlanGroupId")
-    pick = [g for g in groups if g["id"] == wanted] or [g for g in groups if g.get("name") == "Default"]
-    if not pick:
-        raise run.Refused("the controller has no WLAN group for the AP; nothing was changed")
-    return pick[0]["id"]
+def group_name(run):
+    return f"homelab-infra {run.name}"
+
+
+def wlan_group(run):
+    """The id of this AP's own WLAN group, or None before the job has made it. The job never
+    changes a group other APs may use: SSIDs live only in the group it owns for this AP."""
+    for group in run.api.rows(f"/sites/{run.site}/setting/wlans"):
+        if group.get("name") == group_name(run):
+            return group["id"]
+    return None
 
 
 def desired(run, eap):
@@ -111,8 +116,15 @@ def ssid_body(name, ssid):
                            "gikRekeyPskEnable": False, "securityKey": ssid["passphrase"]}}
 
 
-def apply_changes(run, mac, group, changes, state):
+def apply_changes(run, mac, group, changes, state, want_ssids):
     base = f"/sites/{run.site}"
+    if group is None and want_ssids:
+        run.api.call("POST", f"{base}/setting/wlans", {"name": group_name(run), "clone": False})
+        group = wlan_group(run)
+        if group is None:
+            raise run.Failed("the controller did not create the AP's WLAN group")
+    if group and run.api.call("GET", f"{base}/eaps/{mac}").get("wlanGroupId") != group:
+        run.api.call("PATCH", f"{base}/eaps/{mac}", {"wlanGroupId": group})
     for change in sorted(changes, key=lambda c: c["op"] != "remove"):
         if change["section"] == "identity":
             run.api.call("PATCH", f"{base}/eaps/{mac}", {"name": change["value"]})
@@ -203,9 +215,12 @@ def controller_mode(run, device):
                           f"{run.device['address']}; the job never changes an AP's management "
                           "address")
     want = desired(run, eap)
-    group = wlan_group(run, eap)
+    group = wlan_group(run)
     eap, state = read_state(run, mac, group)
     changes = model.diff(want, state)
+    if want["ssids"] is not None and (group is None or eap.get("wlanGroupId") != group):
+        changes.insert(0, {"section": "group", "op": "group",
+                           "describe": f"WLAN group {group_name(run)!r}: create and assign to the AP"})
     r["changes"] = r["changes"] or [c["describe"] for c in changes]
     if changes and r["status"] == "unchanged":
         r["status"] = "differs"
@@ -214,7 +229,9 @@ def controller_mode(run, device):
     if any(c["op"] in ("add", "set") and c["ssid"]["passphrase"] is None for c in changes):
         raise run.Refused("an SSID has no stored passphrase; the job generates and stores it "
                           "before applying")
-    apply_changes(run, mac, group, changes, state)
+    apply_changes(run, mac, group, [c for c in changes if c['section'] != 'group'], state,
+                  want["ssids"] is not None)
+    group = wlan_group(run)
     left = model.diff(want, read_state(run, mac, group)[1])
     if left:
         raise run.Failed("the controller still differs after the change: "

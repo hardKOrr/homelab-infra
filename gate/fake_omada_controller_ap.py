@@ -6,7 +6,7 @@ roles/network-omada/files/omada_ctl_ap.py uses: devices, eaps/<mac>, setting/wla
 ssids. It is linked to the fake AP (gate/fake_omada_ap.py) through that AP's state dict: the AP
 is listed as Pending once `informUrl` was written to its controllerSetting page, adoption sets
 the AP's `controller`, and forgetting it returns the AP to factory defaults (login admin/admin,
-never answering with `stay_down=True`). `.state["ssids"]` holds the default WLAN group's SSIDs.
+never answering with `stay_down=True`). `.state["group_ssids"]` holds each WLAN group's SSIDs; the Default group has an unmanaged peer's SSID.
 """
 
 import re
@@ -20,7 +20,9 @@ class FakeApController(FakeController):
     def __init__(self, ap_state, address="192.0.2.31", name="EAP615-Wall-FF", **kwargs):
         super().__init__("/nonexistent", address=address, **kwargs)
         self.ap = ap_state
-        self.state.update(ap_name=name, ssids=[], others=[])
+        self.state.update(ap_name=name, others=[], ap_group="g0",
+                          groups=[{"id": "g0", "name": "Default"}],
+                          group_ssids={"g0": [{"id": "peer1", "name": "Guest", "vlanId": 7}]})
 
     def device(self):
         if not (self.state["adopted"] or self.ap.get("inform")):
@@ -46,25 +48,32 @@ class FakeApController(FakeController):
             if not s["adopted"]:
                 return -1, None
             if method == "PATCH":
-                s["ap_name"] = body["name"]
+                s["ap_name"] = body.get("name", s["ap_name"])
+                s["ap_group"] = body.get("wlanGroupId", s["ap_group"])
                 return 0, None
-            return 0, {"name": s["ap_name"], "ip": self.address, "wlanGroupId": "g1",
+            return 0, {"name": s["ap_name"], "ip": self.address, "wlanGroupId": s["ap_group"],
                        "radioSetting5g": {}}
         if path == f"{base}/setting/wlans":
-            return 0, {"data": [{"id": "g1", "name": "Default"}]}
-        if path == f"{base}/setting/wlans/g1/ssids" and method == "POST":
-            s["ssids"].append({"id": f"w{len(s['ssids']) + 1}-{len(self.calls)}", **body})
-            return 0, None
-        if path == f"{base}/setting/wlans/g1/ssids":
-            return 0, {"data": s["ssids"]}
-        match = re.fullmatch(base + "/setting/wlans/g1/ssids/(.+)", path)
+            if method == "POST":
+                gid = f"g{len(s['groups'])}"
+                s["groups"].append({"id": gid, "name": body["name"]})
+                s["group_ssids"][gid] = []
+                return 0, None
+            return 0, {"data": s["groups"]}
+        match = re.fullmatch(base + "/setting/wlans/(g\\d+)/ssids(?:/(.+))?", path)
         if match:
-            row = next((r for r in s["ssids"] if r["id"] == match[1]), None)
-            if row is None:
-                return -1, None
-            if method == "DELETE":
-                s["ssids"].remove(row)
+            rows = s["group_ssids"][match[1]]
+            if method == "POST":
+                rows.append({"id": f"w{len(rows) + 1}-{len(self.calls)}", **body})
+            elif method == "GET":
+                return 0, {"data": rows}
             else:
-                row.update(body)
+                row = next((r for r in rows if r["id"] == match[2]), None)
+                if row is None:
+                    return -1, None
+                if method == "DELETE":
+                    rows.remove(row)
+                else:
+                    row.update(body)
             return 0, None
         return super().route(method, path, body)
