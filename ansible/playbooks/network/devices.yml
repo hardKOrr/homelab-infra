@@ -10,6 +10,10 @@
 #                          `apply` makes each managed device match its entry
 #   withhold_confirmation  `true` only for a rollback drill: apply, then leave the device's
 #                          own rollback armed so it returns to its prior configuration
+#   confirm_mode_change    `true` lets the job move a device between standalone and its
+#                          controller when its configured mode differs from how it is
+#                          managed; without it the job lists the steps and fails
+#   rejoin_seconds         how long to wait for such a device to answer (default 600)
 #   bring_up               `true` for a run from the operator's workstation before any runner
 #                          exists: each login comes from the file HOMELABINFRA_VAULT_FILE names
 #                          (the seed file prepare.yml wrote) and nothing is written to
@@ -72,6 +76,8 @@
         network_device_runner: "{{ ansible_default_ipv4.address | default('') }}"
         network_device_withhold: "{{ withhold_confirmation | default(false) | bool }}"
         network_device_bring_up: "{{ _netdev_bring_up }}"
+        network_device_confirm_mode_change: "{{ confirm_mode_change | default(false) | bool }}"
+        network_device_rejoin_seconds: "{{ rejoin_seconds | default(600, true) | int }}"
         network_device_state_dir: >-
           {{ (_luv_config_dir ~ '/seed') if _netdev_bring_up
              else (lookup('ansible.builtin.env', 'LAB_STATE_DIR')

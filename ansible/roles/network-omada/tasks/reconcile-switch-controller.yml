@@ -1,0 +1,77 @@
+---
+# Check or apply one Omada switch against its Omada Controller with files/omada_ctl.py: manage
+# it there when its mode is controller, or forget it there when its mode is standalone and the
+# controller still holds it. Sets _omada_then (standalone: carry on with omada.py; done: this
+# script managed the switch; none: nothing more to do in a check).
+#
+# The controller's address is its routed name (<subdomain>.<domain>); its login is the
+# admin_user and admin_password of the Vaultwarden item homelab-infra/apps/<controller>. The
+# switch finds the controller at controller_address (its inform URL), which Deploy opens the
+# device ports to (roles/omada-controller/tasks/deploy-prepare.yml).
+- name: Omada controller | Load the controller's configuration
+  ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+  vars:
+    load_config_app: omada-controller
+    load_config_instance: "{{ network_device.controller }}"
+    load_config_fact: _omada_ctl_config
+    load_config_instance_required: true
+
+- name: Omada controller | Resolve the controller's address and login
+  ansible.builtin.set_fact:
+    _omada_ctl_url: >-
+      https://{{ _omada_ctl_config.routing.subdomain | default(network_device.controller, true) }}.{{ homelabinfra_infra.domain }}
+    _omada_ctl_login: "{{ (homelabinfra_vault | default({})).get('apps', {}).get(network_device.controller, {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Omada controller | The controller's login is stored
+  ansible.builtin.assert:
+    that: _omada_ctl_login.admin_password | default('') | length > 0
+    fail_msg: >-
+      Vaultwarden has no admin login at homelab-infra/apps/{{ network_device.controller }}; deploy
+      the controller first (playbooks/apps/deploy.yml).
+
+- name: Omada controller | {{ network_device_mode | capitalize }} {{ network_device_name }}
+  ansible.builtin.command:
+    argv: >-
+      {{ [ansible_playbook_python, role_path ~ '/files/omada_ctl.py',
+          'apply' if network_device_mode == 'apply' else 'plan',
+          '--state-dir', network_device_state_dir,
+          '--runner-address', network_device_runner,
+          '--ssh', network_device_ssh | default('ssh')] }}
+    stdin: >-
+      {{ {'name': network_device_name, 'device': network_device,
+          'networks': homelabinfra_config.networks | default({}),
+          'controller': {'url': _omada_ctl_url, 'name': network_device.controller,
+                         'site': network_device.site | default('Default', true),
+                         'inform_url': ('http://' ~ network_device.controller_address ~ ':'
+                                        ~ _omada_ctl_config.app.http_port ~ '/inform')
+                                       if network_device.controller_address | default('', true) | length > 0 else ''},
+          'confirm_mode_change': network_device_confirm_mode_change | default(false) | bool,
+          'rejoin_seconds': network_device_rejoin_seconds | default(600)} | to_json }}
+  environment:
+    OMADA_CTL_USER: "{{ _omada_ctl_login.admin_user | default('homelab-infra', true) }}"
+    OMADA_CTL_PASSWORD: "{{ _omada_ctl_login.admin_password }}"
+    OMADA_USER: "{{ network_device_login.username }}"
+    OMADA_SSH_KEY: "{{ network_device_login.ssh_private_key }}"
+  register: _omada_ctl_run
+  changed_when: (_omada_ctl_run.stdout | from_json).status | default('') == 'applied'
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Omada controller | Read the result
+  ansible.builtin.set_fact:
+    _omada_ctl_result: "{{ _omada_ctl_run.stdout | from_json }}"
+    _omada_then: "{{ (_omada_ctl_run.stdout | from_json).then | default('none') }}"
+
+- name: Omada controller | Report {{ network_device_name }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ {'status': _omada_ctl_result.status | default('failed'),
+          'differences': _omada_ctl_result.changes | default([]),
+          'refused': _omada_ctl_result.refused | default([]),
+          'notes': _omada_ctl_result.notes | default([])} }}
+
+- name: Omada controller | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ _omada_ctl_result.error | default('omada_ctl.py exited ' ~ _omada_ctl_run.rc) }}"
+  when: _omada_ctl_run.rc != 0

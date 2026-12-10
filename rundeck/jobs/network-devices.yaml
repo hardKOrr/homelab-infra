@@ -43,6 +43,20 @@
     value: 'false'
     values: ['false', 'true']
     enforced: true
+  - name: confirm_mode_change
+    description: '`true` lets the job move an Omada switch between standalone and its
+      controller (adopt it, or forget it there) when its configured mode differs from how
+      it is managed. Without it the job lists the steps and fails.'
+    required: true
+    value: 'false'
+    values: ['false', 'true']
+    enforced: true
+  - name: rejoin_seconds
+    description: How long the job waits for an Omada switch to answer on its management
+      address after it was forgotten on the controller (and to appear on a controller
+      before adoption).
+    required: true
+    value: '600'
   sequence:
     keepgoing: false
     strategy: node-first
@@ -57,4 +71,6 @@
           exec lab-run playbooks/network/devices.yml \
             --option device "$RD_OPTION_DEVICE" \
             --option mode "$RD_OPTION_MODE" \
-            --option withhold_confirmation "${RD_OPTION_WITHHOLD_CONFIRMATION:-false}"
+            --option withhold_confirmation "${RD_OPTION_WITHHOLD_CONFIRMATION:-false}" \
+            --option confirm_mode_change "${RD_OPTION_CONFIRM_MODE_CHANGE:-false}" \
+            --option rejoin_seconds "${RD_OPTION_REJOIN_SECONDS:-600}"

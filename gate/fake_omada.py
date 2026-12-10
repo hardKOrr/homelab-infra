@@ -8,7 +8,8 @@ runs an interactive CLI on stdin/stdout: prompts, echo, `enable`, `configure`, c
 
   host_key, running / startup (hostname, ntp, vlans, mgmt, gateway, ports), log (every
   command with its connection number), cut_after_change (every login after a change times
-  out), pager (show output stops at "Press any key to continue").
+  out), unreachable (every login times out, as an adopted switch does for the runner's key),
+  inform (the controller URL set by `controller inform-url`), pager (show output stops at "Press any key to continue").
 
 A command the real switch rejects in the issue's notes (`... allowed vlan 1 remove`) fails
 with "Invalid parameter".
@@ -79,7 +80,7 @@ def main():
         return 255
     state["connections"] = state.get("connections", 0) + 1
     conn = state["connections"]
-    if state.get("cut_after_change") and state.get("changed"):
+    if state.get("unreachable") or (state.get("cut_after_change") and state.get("changed")):
         save(state_file, state)
         print("ssh: connect to host: Connection timed out", file=sys.stderr)
         return 255
@@ -174,6 +175,8 @@ def main():
                 run["ntp"] = {"timezone": words[2], "servers": words[3:-1],
                               "interval": int(words[-1])}
                 state["changed"] = True
+            elif words[:2] == ["controller", "inform-url"] and len(words) == 3:
+                state["inform"] = words[2]
             elif words[:3] == ["ip", "route", "0.0.0.0"] and len(words) == 5:
                 run["gateway"] = words[4]
                 state["changed"] = True

@@ -9,6 +9,16 @@
       network_devices.{{ network_device_name }}.type is {{ network_device.type | default('') | string | to_json }};
       the accepted values are switch (default) and ap.
 
+- name: Omada | Assert the mode and the controller
+  ansible.builtin.assert:
+    that:
+      - (network_device.mode | default('standalone', true)) in ['standalone', 'controller']
+      - network_device.mode | default('standalone', true) != 'controller'
+        or (network_device.controller | default('', true) | string | length > 0)
+    fail_msg: >-
+      network_devices.{{ network_device_name }}.mode must be standalone or controller, and a
+      device in mode controller needs `controller`, the instance name of its Omada Controller app.
+
 - name: Omada | The runner reaches the device
   ansible.builtin.set_fact:
     network_device_access:

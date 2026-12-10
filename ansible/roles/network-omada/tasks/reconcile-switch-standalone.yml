@@ -1,0 +1,47 @@
+---
+# Reconcile for type switch (reconcile-switch.yml routes here when no controller owns it): check or apply one Omada switch in standalone mode with
+# files/omada.py, which drives its CLI over `ssh -tt` and prints a JSON result. A switch
+# whose entry has `mode: controller` is left alone by the script.
+#
+# Inputs: network_device_name, network_device, network_device_mode (check | apply),
+# network_device_runner, network_device_withhold, network_device_login,
+# network_device_state_dir, optional network_device_ssh (the ssh client; the gate passes a
+# fake switch). The key reaches the script only through its environment and is registered
+# for masking by device-login.yml.
+
+- name: Omada | {{ network_device_mode | capitalize }} {{ network_device_name }}
+  ansible.builtin.command:
+    argv: >-
+      {{ [ansible_playbook_python, role_path ~ '/files/omada.py',
+          'apply' if network_device_mode == 'apply' else 'plan',
+          '--state-dir', network_device_state_dir,
+          '--runner-address', network_device_runner,
+          '--ssh', network_device_ssh | default('ssh')]
+         + (['--withhold-confirmation']
+            if network_device_mode == 'apply' and network_device_withhold | bool else []) }}
+    stdin: >-
+      {{ {'name': network_device_name, 'device': network_device,
+          'networks': homelabinfra_config.networks | default({})} | to_json }}
+  environment:
+    OMADA_USER: "{{ network_device_login.username }}"
+    OMADA_SSH_KEY: "{{ network_device_login.ssh_private_key }}"
+  register: _omada_run
+  changed_when: (_omada_run.stdout | from_json).status | default('') in ['applied', 'confirmation withheld']
+  failed_when: false
+
+- name: Omada | Read the result
+  ansible.builtin.set_fact:
+    _omada_result: "{{ _omada_run.stdout | from_json }}"
+
+- name: Omada | Report {{ network_device_name }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ {'status': _omada_result.status | default('failed'),
+          'differences': _omada_result.changes | default([]),
+          'refused': _omada_result.refused | default([]),
+          'notes': _omada_result.notes | default([])} }}
+
+- name: Omada | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ _omada_result.error | default('omada.py exited ' ~ _omada_run.rc) }}"
+  when: _omada_run.rc != 0
