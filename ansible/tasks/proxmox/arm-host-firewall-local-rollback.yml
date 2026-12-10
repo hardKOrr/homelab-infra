@@ -1,0 +1,84 @@
+---
+# Called once per member, inside the arm transaction. Existing timers are never added
+# to cleanup tracking: an earlier run may already have written firewall rules.
+- name: Proxmox host firewall | Track local rollback target
+  ansible.builtin.set_fact:
+    _pve_fw_arm_node: "{{ _pve_fw_local_node }}"
+
+- name: Proxmox host firewall | Inspect local rollback timer
+  ignore_unreachable: true
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, homelab-infra-fw-local-rollback.timer]
+  delegate_to: "{{ _pve_fw_local_node }}"
+  register: _pve_fw_local_status
+  changed_when: false
+  failed_when: _pve_fw_local_status.rc not in [0, 3, 4]
+
+- name: Proxmox host firewall | Require reachable rollback target
+  ansible.builtin.assert:
+    that:
+      - not (_pve_fw_local_status.unreachable | default(false))
+    fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+
+- name: Proxmox host firewall | Inspect existing local rollback action
+  ignore_unreachable: true
+  ansible.builtin.command:
+    argv: [systemctl, show, --property=ExecStart, --value, homelab-infra-fw-local-rollback.service]
+  delegate_to: "{{ _pve_fw_local_node }}"
+  register: _pve_fw_local_action
+  changed_when: false
+  when: _pve_fw_local_status.rc == 0
+
+- name: Proxmox host firewall | Require reachable rollback target
+  ansible.builtin.assert:
+    that:
+      - not (_pve_fw_local_action.unreachable | default(false))
+    fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+  when: _pve_fw_local_status.rc == 0
+
+- name: Proxmox host firewall | Refuse unexpected local rollback action
+  ansible.builtin.assert:
+    that:
+      - _pve_fw_local_action.stdout is search('path=/[^ ;]+/pve-firewall ; argv\[\]=/[^ ;]+/pve-firewall stop ;')
+    fail_msg: "Unexpected local rollback action on {{ _pve_fw_local_node }}."
+  when: _pve_fw_local_status.rc == 0
+
+- name: Proxmox host firewall | Refresh verified local rollback
+  ignore_unreachable: true
+  register: _pve_fw_arm_attempt
+  ansible.builtin.command:
+    argv: [systemctl, restart, homelab-infra-fw-local-rollback.timer]
+  delegate_to: "{{ _pve_fw_local_node }}"
+  changed_when: true
+  when: _pve_fw_local_status.rc == 0
+
+- name: Proxmox host firewall | Require reachable rollback target
+  ansible.builtin.assert:
+    that:
+      - not (_pve_fw_arm_attempt.unreachable | default(false))
+    fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+  when: _pve_fw_local_status.rc == 0
+
+# Track before systemd-run, so even a partially successful arm is cleaned up.
+
+- name: Proxmox host firewall | Track newly attempted local timer
+  ansible.builtin.set_fact:
+    _pve_fw_new_local_timers: "{{ _pve_fw_new_local_timers + [_pve_fw_local_node] }}"
+  when: _pve_fw_local_status.rc != 0
+
+- name: Proxmox host firewall | Arm eleven-minute local rollback
+  ignore_unreachable: true
+  register: _pve_fw_arm_attempt
+  ansible.builtin.command:
+    argv: [systemd-run, --unit=homelab-infra-fw-local-rollback, --on-active=11min, pve-firewall, stop]
+  delegate_to: "{{ _pve_fw_local_node }}"
+  changed_when: true
+  when: _pve_fw_local_status.rc != 0
+
+- name: Proxmox host firewall | Require reachable rollback target
+  ansible.builtin.assert:
+    that:
+      - not (_pve_fw_arm_attempt.unreachable | default(false))
+    fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+  when: _pve_fw_local_status.rc != 0
+

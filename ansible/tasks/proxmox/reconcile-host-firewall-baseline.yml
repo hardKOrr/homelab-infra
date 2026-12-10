@@ -43,6 +43,21 @@
 - name: Proxmox host firewall | Compare current state with the baseline
   ansible.builtin.include_tasks: plan-host-firewall-state.yml
 
+- name: Proxmox host firewall | Read local firewall daemon activity
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, pve-firewall.service]
+  delegate_to: "{{ item }}"
+  loop: "{{ _pve_fw_plan.members }}"
+  register: _pve_fw_daemons
+  changed_when: false
+  failed_when: _pve_fw_daemons.rc not in [0, 3]
+
+- name: Proxmox host firewall | Include stopped daemons in the change plan
+  ansible.builtin.set_fact:
+    _pve_fw_plan: >-
+      {{ _pve_fw_plan | combine({'changed': true}) }}
+  when: _pve_fw_daemons.results | selectattr('rc', 'ne', 0) | list | length > 0
+
 - name: Proxmox host firewall | Save the initial reconciliation plan
   ansible.builtin.set_fact:
     _pve_fw_initial_plan: "{{ _pve_fw_plan }}"
@@ -83,36 +98,111 @@
     fail_msg: Refusing to reuse a rollback timer with an unexpected action.
   when: _pve_fw_rollback_timer_status.rc == 0
 
-- name: Proxmox host firewall | Refresh a verified rollback timer before retrying changes
-  ansible.builtin.command:
-    argv:
-      - systemctl
-      - restart
-      - homelab-infra-fw-rollback.timer
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
-  changed_when: true
-  when:
-    - _pve_fw_initial_plan.changed | bool
-    - _pve_fw_rollback_timer_status.rc == 0
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: Proxmox host firewall | Initialize rollback arm tracking
+  ansible.builtin.set_fact:
+    _pve_fw_new_local_timers: []
+    _pve_fw_new_cluster_timer: false
 
-- name: Proxmox host firewall | Arm the ten-minute rollback before any changes
-  ansible.builtin.command:
-    argv:
-      - systemd-run
-      - --unit=homelab-infra-fw-rollback
-      - --on-active=10min
-      - pvesh
-      - set
-      - /cluster/firewall/options
-      - --enable
-      - "0"
-  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
-  changed_when: true
-  when:
-    - _pve_fw_initial_plan.changed | bool
-    - _pve_fw_rollback_timer_status.rc != 0
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: Proxmox host firewall | Arm all rollback timers before changes
+  block:
+    - name: Proxmox host firewall | Arm local rollback on every member first
+      ansible.builtin.include_tasks: arm-host-firewall-local-rollback.yml
+      loop: "{{ _pve_fw_plan.members }}"
+      loop_control:
+        loop_var: _pve_fw_local_node
+      when: _pve_fw_initial_plan.changed | bool
+
+    - name: Proxmox host firewall | Track cluster rollback target
+      ansible.builtin.set_fact:
+        _pve_fw_arm_node: "{{ homelabinfra_config.proxmox.node }}"
+
+    - name: Proxmox host firewall | Refresh a verified rollback timer before retrying changes
+      ignore_unreachable: true
+      register: _pve_fw_arm_attempt
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - restart
+          - homelab-infra-fw-rollback.timer
+      delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+      changed_when: true
+      when:
+        - _pve_fw_initial_plan.changed | bool
+        - _pve_fw_rollback_timer_status.rc == 0
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+
+    - name: Proxmox host firewall | Require reachable rollback target
+      ansible.builtin.assert:
+        that:
+          - not (_pve_fw_arm_attempt.unreachable | default(false))
+        fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+      when:
+        - _pve_fw_initial_plan.changed | bool
+        - _pve_fw_rollback_timer_status.rc == 0
+
+    - name: Proxmox host firewall | Track newly attempted cluster timer
+      ansible.builtin.set_fact:
+        _pve_fw_new_cluster_timer: true
+      when:
+        - _pve_fw_initial_plan.changed | bool
+        - _pve_fw_rollback_timer_status.rc != 0
+
+    - name: Proxmox host firewall | Arm the ten-minute rollback before any changes
+      ignore_unreachable: true
+      register: _pve_fw_arm_attempt
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit=homelab-infra-fw-rollback
+          - --on-active=10min
+          - pvesh
+          - set
+          - /cluster/firewall/options
+          - --enable
+          - "0"
+      delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+      changed_when: true
+      when:
+        - _pve_fw_initial_plan.changed | bool
+        - _pve_fw_rollback_timer_status.rc != 0
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Proxmox host firewall | Require reachable rollback target
+      ansible.builtin.assert:
+        that:
+          - not (_pve_fw_arm_attempt.unreachable | default(false))
+        fail_msg: "Rollback target {{ _pve_fw_arm_node }} is unreachable."
+      when:
+        - _pve_fw_initial_plan.changed | bool
+        - _pve_fw_rollback_timer_status.rc != 0
+
+  rescue:
+    - name: Proxmox host firewall | Stop newly attempted local timers after arm failure
+      ansible.builtin.command:
+        argv: [systemctl, stop, homelab-infra-fw-local-rollback.timer, homelab-infra-fw-local-rollback.service]
+      delegate_to: "{{ item }}"
+      loop: "{{ _pve_fw_new_local_timers }}"
+      register: _pve_fw_local_cleanup
+      changed_when: _pve_fw_local_cleanup.rc == 0
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Proxmox host firewall | Stop newly attempted cluster timer after arm failure
+      ansible.builtin.command:
+        argv: [systemctl, stop, homelab-infra-fw-rollback.timer, homelab-infra-fw-rollback.service]
+      delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+      when: _pve_fw_new_cluster_timer | bool
+      register: _pve_fw_cluster_cleanup
+      changed_when: _pve_fw_cluster_cleanup.rc == 0
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Proxmox host firewall | Refuse rule changes after rollback arm failure
+      ansible.builtin.fail:
+        msg: >-
+          Rollback arm failed on {{ _pve_fw_arm_node | default(homelabinfra_config.proxmox.node) }};
+          newly attempted timers were stopped where reachable; earlier timers remain armed.
 
 - name: Proxmox host firewall | Add the baseline, remove stale rules and enable the policy
   ansible.builtin.import_tasks: reconcile-host-firewall-baseline/apply.yml

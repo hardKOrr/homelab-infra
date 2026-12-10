@@ -107,6 +107,39 @@
       - _pve_fw_quorum.stdout | regex_search('(?im)^\s*Quorate:\s*Yes\s*$') is not none
     fail_msg: Proxmox cluster does not report quorum.
 
+- name: Proxmox host firewall | Require local rollback still armed before cancellation
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, homelab-infra-fw-local-rollback.timer]
+  delegate_to: "{{ item }}"
+  loop: "{{ _pve_fw_plan.members }}"
+  changed_when: false
+  when: _pve_fw_initial_plan.changed | bool
+
+- name: Proxmox host firewall | Stop local rollback after verified access storage and quorum
+  ansible.builtin.command:
+    argv: [systemctl, stop, homelab-infra-fw-local-rollback.timer, homelab-infra-fw-local-rollback.service]
+  delegate_to: "{{ item }}"
+  loop: "{{ _pve_fw_plan.members }}"
+  register: _pve_fw_local_stop
+  changed_when: _pve_fw_local_stop.rc == 0
+  failed_when: _pve_fw_local_stop.rc not in [0, 5]
+
+- name: Proxmox host firewall | Read local rollback units after cancellation
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, "{{ item.1 }}"]
+  delegate_to: "{{ item.0 }}"
+  loop: "{{ _pve_fw_plan.members | product(['homelab-infra-fw-local-rollback.timer', 'homelab-infra-fw-local-rollback.service']) | list }}"
+  register: _pve_fw_local_after_cancel
+  changed_when: false
+  failed_when: _pve_fw_local_after_cancel.rc not in [3, 4]
+
+- name: Proxmox host firewall | Require firewall daemons running after local cancellation
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, pve-firewall.service]
+  delegate_to: "{{ item }}"
+  loop: "{{ _pve_fw_plan.members }}"
+  changed_when: false
+
 - name: Proxmox host firewall | Recheck datacenter options after all health checks
   ansible.builtin.command:
     argv:
