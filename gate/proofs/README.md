@@ -40,3 +40,5 @@ The `image-pins/` proof checks image and Action pins, template overrides and Aut
 empty-tag lookup.
 
 The `local-firewall-rollback/` proof exercises per-member rollback arming and failure cleanup.
+
+The `remove-watchtower/` proof runs the permanent Docker removal guard regression for #1181.

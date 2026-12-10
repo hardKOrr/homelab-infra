@@ -150,11 +150,17 @@
         - _rm_delete_data | bool
         - item | length > 0
 
-# A Docker guest is destroyed only when its Compose projects are all gone: a container
-# no app tag accounts for is still something the guest runs.
+# The host-managed Watchtower project may remain when the last app is gone. Every
+# other container, even one no app tag accounts for, still blocks guest destruction.
+# Each line is "<id> <compose project>"; older Docker has no negated label filter.
 - name: List the containers left on a Docker guest selected for destruction
   ansible.builtin.command:
-    argv: [docker, ps, --all, --quiet]
+    argv:
+      - docker
+      - ps
+      - --all
+      - --format
+      - '{% raw %}{{.ID}} {{.Label "com.docker.compose.project"}}{% endraw %}'
   register: _rm_remaining_containers
   changed_when: false
   when:
@@ -164,7 +170,9 @@
 
 - name: Refuse to destroy a Docker guest that still runs containers
   ansible.builtin.assert:
-    that: _rm_remaining_containers.stdout | trim | length == 0
+    that: >-
+      _rm_remaining_containers.stdout_lines
+      | reject('match', '^\S+ watchtower$') | list | length == 0
     fail_msg: >-
       Refusing to destroy {{ remove_guest_name }}: Docker still lists containers on it
       after {{ instance }} was removed. Remove the app that owns them first.
