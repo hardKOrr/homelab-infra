@@ -1,9 +1,9 @@
 ---
-# Drill canary hook (playbooks/maintenance/drill-canary.yml): a site named
-# p2-canary-omada-<id> on the controller. create writes it, fresh requires it absent, verify
+# Drill canary hook (playbooks/maintenance/drill-canary.yml): the
+# controller's name set to p2-canary-omada-<id>. create writes it, fresh requires it absent, verify
 # requires it; the final verify deletes it. The helper the deploy installed on the guest
 # makes the calls against the controller's own HTTPS port.
-- name: Omada Controller drill canary | Write, check or delete the canary site
+- name: Omada Controller drill canary | Write, check or delete the canary name
   ansible.builtin.command:
     argv:
       - python3
@@ -15,12 +15,13 @@
     OMADA_URL: "https://localhost:{{ app_config.app.port }}"
     OMADA_USER: "{{ app_config.app.admin_user }}"
     OMADA_PASSWORD: "{{ app_config.app.admin_password }}"
+    OMADA_NAME: "{{ app_config.app.controller_name }}"
   delegate_to: "{{ _rat_host }}"
   become: true
   changed_when: drill_canary_action == 'create'
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Omada Controller drill canary | Delete the canary site after the final verify
+- name: Omada Controller drill canary | Delete the canary name after the final verify
   ansible.builtin.command:
     argv:
       - python3
@@ -32,6 +33,7 @@
     OMADA_URL: "https://localhost:{{ app_config.app.port }}"
     OMADA_USER: "{{ app_config.app.admin_user }}"
     OMADA_PASSWORD: "{{ app_config.app.admin_password }}"
+    OMADA_NAME: "{{ app_config.app.controller_name }}"
   delegate_to: "{{ _rat_host }}"
   become: true
   changed_when: true

@@ -12,8 +12,8 @@ login; and a controller whose setup is not finished gets POST /api/v2/anon/cmd/w
 either, `present` otherwise, and never prints the password. Exits 1 when a call is refused.
 
 `omada-controller-setup.py canary create|verify|fresh|delete <name>` is the recovery drill's
-canary: a site called <name>, written, required, required absent or removed, through the
-logged-in session.
+canary: the controller's own name set to <name> (create), required (verify), required
+absent (fresh) or put back to OMADA_NAME (delete), through the logged-in session.
 """
 import json
 import os
@@ -50,31 +50,30 @@ def ok(status, reply):
 
 
 def canary(api, action, name):
-    """Act on the canary site <name> with a logged-in session; return the exit code."""
-    status, listing = call(api + "/sites?currentPage=1&currentPageSize=100")
-    sites = listing.get("result", {}).get("data")
-    if not ok(status, listing) or not isinstance(sites, list):
-        print(f"listing the sites failed: HTTP {status}, errorCode {listing.get('errorCode')}",
-              file=sys.stderr)
+    """Act on the canary, the controller's own name set to <name>; return the exit code."""
+    status, reply = call(api + "/controller/setting")
+    general = reply.get("result", {}).get("general")
+    if not ok(status, reply) or not isinstance(general, dict):
+        print(f"reading the controller settings failed: HTTP {status}, "
+              f"errorCode {reply.get('errorCode')}", file=sys.stderr)
         return 1
-    found = [s for s in sites if s.get("name") == name]
-    if action == "create" and not found:
-        status, reply = call(api + "/sites", {"name": name, "region": "United States",
-                                              "timeZone": "UTC", "scenario": "Home"})
-        if not ok(status, reply):
-            print(f"creating the canary site failed: HTTP {status}, "
-                  f"errorCode {reply.get('errorCode')}", file=sys.stderr)
-            return 1
-    elif action in ("create", "verify") and not found:
-        print(f"the canary site {name} is missing", file=sys.stderr)
+    found = general.get("name") == name
+    wanted = None
+    if action == "create":
+        wanted = name
+    elif action == "verify" and not found:
+        print(f"the canary name {name} is missing", file=sys.stderr)
         return 1
     elif action == "fresh" and found:
-        print(f"the canary site {name} exists on a fresh install", file=sys.stderr)
+        print(f"the canary name {name} exists on a fresh install", file=sys.stderr)
         return 1
     elif action == "delete" and found:
-        status, reply = call(f"{api}/sites/{found[0]['id']}", method="DELETE")
+        wanted = os.environ.get("OMADA_NAME", "omada")
+    if wanted is not None:
+        status, reply = call(api + "/controller/setting", method="PATCH", body={
+            "general": {"name": wanted, "timeZone": general.get("timeZone", "UTC")}})
         if not ok(status, reply):
-            print(f"deleting the canary site failed: HTTP {status}, "
+            print(f"setting the canary name failed: HTTP {status}, "
                   f"errorCode {reply.get('errorCode')}", file=sys.stderr)
             return 1
     return 0
