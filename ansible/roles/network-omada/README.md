@@ -40,8 +40,17 @@ port without VLAN 1), `copy running-config startup-config`, `show startup-config
 needed. The CLI ends a command on a carriage return only. The running configuration reads
 `hostname "<name>"`, `system-time ntp <UTC±HH:MM> <server> <server> <hours>` (more servers
 may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
-`ip route 0.0.0.0 0.0.0.0 <gateway>`. Their set forms were checked with the CLI's `?`
-help, not run, because they move the management path.
+`ip route 0.0.0.0 0.0.0.0 <gateway>`. Their set forms (`hostname <name>`, `vlan <id>` with
+`name <name>`, `ip address` under `interface vlan <id>`, `ip route`) were run while bringing a
+reset switch back by hand.
+
+**At factory defaults** the switch answers only untagged VLAN 1, by DHCP or else at
+`192.168.0.1`, with SSH on. The first `admin`/`admin` login demands a new password before
+any command; the repository stores no such password, so keep the one you choose with your
+own records. The CLI takes a public key only from a TFTP server:
+`ip ssh download v2 <file> ip-address <server>` in `configure` mode, for the `admin` user.
+Set the management VLAN interface, gateway and uplink trunk, check that the address
+answers, then `copy running-config startup-config`.
 
 ## Under a controller
 
