@@ -1,0 +1,257 @@
+"""An Omada EAP under an Omada Controller: omada_ctl.py hands an entry with `type: ap` to `go`.
+
+Mode controller: the controller adopts the AP (after the AP is given the inform URL over its
+web interface, omada_ap.py inform), then its name and SSIDs are compared with the entry's
+(plan) and made to match (apply). An SSID's VLAN is that of its mapped network, as in
+standalone mode. The AP's management VLAN and address are written by no request: an adoption
+that would move the AP to another management VLAN, or an adopted AP whose address differs from
+its entry, is refused. Mode standalone with the AP still adopted: the controller forgets it, the
+script waits until the AP answers at factory defaults on its address, sets the runner's login
+on it (omada_ap.py bootstrap) and returns `then: standalone` so the caller applies the
+standalone configuration. An AP that a controller named in `other_controllers` holds is refused
+with that controller's name.
+
+The controller API paths below (eaps, setting/wlans, ssids) are those of Omada's web API; the
+role README lists what the lab has not yet confirmed.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+import time
+
+import omada_ap_model as model
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BAND_BIT = {"2.4": 1, "5": 2, "6": 4}
+PSK_VERSION = {"wpa2": 2, "wpa2-wpa3": 4}
+
+
+def steps_to_controller(name, address, controller):
+    return [f"give {name} ({address}) the controller's inform URL over its web interface",
+            f"adopt {name} on controller {controller}",
+            f"set {name}'s name and SSIDs through the controller"]
+
+
+def steps_to_standalone(name, address, controller):
+    return [f"forget {name} on controller {controller} (it resets to factory defaults)",
+            f"wait for {name} to answer at {address} at factory defaults",
+            f"set {name}'s standalone login from its Vaultwarden item",
+            "apply its standalone configuration"]
+
+
+def bands_of(eap):
+    if not eap:  # before adoption the AP's radios are unknown: assume a dual-band AP
+        return ["2.4", "5"]
+    return ["2.4"] + (["5"] if eap.get("radioSetting5g") is not None else []) + (
+        ["6"] if eap.get("radioSetting6g") else [])
+
+
+def band_list(mask):
+    return [b for b, bit in BAND_BIT.items() if int(mask) & bit]
+
+
+def read_state(run, mac, group):
+    """The controller's name and SSIDs for one adopted AP in omada_ap_model's state shape."""
+    eap = run.api.call("GET", f"/sites/{run.site}/eaps/{mac}")
+    state = {"identity": eap.get("name"), "radios": {}, "ssids": {}}
+    for row in run.api.rows(f"/sites/{run.site}/setting/wlans/{group}/ssids"):
+        psk = row.get("pskSetting") or {}
+        state["ssids"][row["name"]] = {
+            "vlan": int(row.get("vlanId") or 0) if row.get("vlanEnable") else 0,
+            "hidden": not row.get("broadcast", True), "bands": band_list(row.get("band", 3)),
+            "security": {2: "wpa2", 4: "wpa2-wpa3"}.get(psk.get("versionPsk"), "other"),
+            "passphrase": psk.get("securityKey", ""), "id": row["id"]}
+    return eap, state
+
+
+def wlan_group(run, eap):
+    groups = run.api.rows(f"/sites/{run.site}/setting/wlans")
+    wanted = eap.get("wlanGroupId")
+    pick = [g for g in groups if g["id"] == wanted] or [g for g in groups if g.get("name") == "Default"]
+    if not pick:
+        raise run.Refused("the controller has no WLAN group for the AP; nothing was changed")
+    return pick[0]["id"]
+
+
+def desired(run, eap):
+    try:
+        want = model.compile_desired(run.device, run.p.get("networks") or {},
+                                     run.p.get("passphrases") or {},
+                                     {"bands": bands_of(eap), "wpa3": True})
+    except model.ConfigError as exc:
+        raise run.Refused(f"network_devices.{run.name}: {exc}") from None
+    if want["ssids"] is not None:
+        # The controller owns each radio's state; only the SSIDs and the name are compared.
+        want["radios"] = {}
+    return want
+
+
+def network_vlan_of(address, networks):
+    """The VLAN of the network whose cidr holds the AP's address (VLAN 1 when none)."""
+    ip = ipaddress.ip_address(str(address))
+    for net in (networks or {}).values():
+        try:
+            if net.get("cidr") and ip in ipaddress.ip_network(net["cidr"], strict=False):
+                return int(net.get("vlan") or 1)
+        except ValueError:
+            continue
+    return 1
+
+
+def ssid_body(name, ssid):
+    return {"name": name, "band": sum(BAND_BIT[b] for b in ssid["bands"]),
+            "guestNetEnable": False, "security": 3, "broadcast": not ssid["hidden"],
+            "vlanEnable": True, "vlanId": ssid["vlan"],
+            "pskSetting": {"versionPsk": PSK_VERSION[ssid["security"]], "encryptionPsk": 3,
+                           "gikRekeyPskEnable": False, "securityKey": ssid["passphrase"]}}
+
+
+def apply_changes(run, mac, group, changes, state):
+    base = f"/sites/{run.site}"
+    for change in sorted(changes, key=lambda c: c["op"] != "remove"):
+        if change["section"] == "identity":
+            run.api.call("PATCH", f"{base}/eaps/{mac}", {"name": change["value"]})
+        elif change["op"] == "remove":
+            run.api.call("DELETE", f"{base}/setting/wlans/{group}/ssids/{state['ssids'][change['name']]['id']}")
+        elif change["op"] == "add":
+            run.api.call("POST", f"{base}/setting/wlans/{group}/ssids",
+                         ssid_body(change["name"], change["ssid"]))
+        else:
+            run.api.call("PATCH", f"{base}/setting/wlans/{group}/ssids/{state['ssids'][change['name']]['id']}",
+                         ssid_body(change["name"], change["ssid"]))
+
+
+def ap_script(run, mode, extra_env=None, payload=None, settle="10"):
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, "omada_ap.py"), mode, "--state-dir", run.opts.state_dir],
+        input=json.dumps(payload or {"name": run.name, "device": run.device,
+                                     "networks": run.p.get("networks") or {}}),
+        capture_output=True, text=True, timeout=300,
+        env={**os.environ, "OMADA_AP_SETTLE": settle, **(extra_env or {})})
+    try:
+        out = json.loads(proc.stdout)
+    except ValueError:
+        out = {"error": proc.stderr.strip()[-300:]}
+    return proc.returncode, out
+
+
+def held_elsewhere(run):
+    """Name the other controller that has adopted the AP, if one has."""
+    for other in run.p.get("other_controllers") or []:
+        try:
+            api = run.Api(other["url"], other["user"], other["password"])
+            for site in api.rows("/sites"):
+                for dev in api.rows(f"/sites/{site['id']}/devices"):
+                    if dev.get("ip") == str(run.device["address"]) and dev.get("status") != "Pending":
+                        return other["name"]
+        except Exception:  # an unreachable other controller cannot be shown to hold it
+            continue
+    return None
+
+
+def controller_mode(run, device):
+    r, o = run.result, run.opts
+    adopted = bool(device) and device.get("status") != "Pending"
+    ctl = run.p["controller"]
+    if not adopted:
+        steps = steps_to_controller(run.name, run.device["address"], ctl.get("name", "controller"))
+        holder = held_elsewhere(run)
+        if holder:
+            raise run.Refused(f"{run.name} is adopted by controller {holder}, not "
+                              f"{ctl.get('name', 'controller')}; nothing was changed")
+        r["changes"] = steps
+        if not run.confirm:
+            raise run.Refused(
+                f"{run.name} is set to mode controller but is not adopted; nothing was changed. "
+                "Run again with confirm_mode_change=true to: " + "; ".join(steps))
+        r["status"] = "differs"
+        if not ctl.get("inform_url"):
+            raise run.Refused(f"network_devices.{run.name}.controller_address is required to adopt: "
+                              "the address the AP reaches the controller on; nothing was changed")
+        desired(run, {})  # a bad entry is refused before anything is sent
+        setting = run.api.call("GET", f"/sites/{run.site}/setting")
+        nets = {n["id"]: n["vlan"] for n in run.api.rows(f"/sites/{run.site}/setting/lan/networks")}
+        site_vlan = nets.get((setting.get("mgmtVlan") or {}).get("networkId"), 1)
+        ap_vlan = network_vlan_of(run.device["address"], run.p.get("networks"))
+        if site_vlan != ap_vlan:
+            raise run.Refused(f"the site's management VLAN is {site_vlan} and {run.name} is on VLAN "
+                              f"{ap_vlan}; adopting would move its management VLAN, which the job "
+                              "never does; nothing was changed")
+        if o.mode != "apply":
+            return
+        if not device:
+            code, out = ap_script(run, "inform", payload={
+                "name": run.name, "device": run.device, "inform_url": ctl["inform_url"]},
+                extra_env={"OMADA_AP_SETTLE": "30"})
+            if code != 0:
+                raise run.Failed(f"omada_ap.py inform: {out.get('error', 'failed')}")
+            device = run.wait(f"{run.name} appearing on the controller", run.find)
+        run.api.call("POST", f"/sites/{run.site}/cmd/devices/adopt", {"mac": device["mac"]})
+        run.wait(f"{run.name} connecting to the controller",
+                 lambda: (run.find() or {}).get("status") == "Connected")
+        r["notes"].append(f"{run.name} adopted by the controller")
+        device = run.find()
+    mac = device["mac"]
+    eap = run.api.call("GET", f"/sites/{run.site}/eaps/{mac}")
+    if eap.get("ip") not in (None, str(run.device["address"])):
+        raise run.Refused(f"the controller reports {run.name} at {eap.get('ip')}, not "
+                          f"{run.device['address']}; the job never changes an AP's management "
+                          "address")
+    want = desired(run, eap)
+    group = wlan_group(run, eap)
+    eap, state = read_state(run, mac, group)
+    changes = model.diff(want, state)
+    r["changes"] = r["changes"] or [c["describe"] for c in changes]
+    if changes and r["status"] == "unchanged":
+        r["status"] = "differs"
+    if o.mode != "apply" or not changes:
+        return
+    if any(c["op"] in ("add", "set") and c["ssid"]["passphrase"] is None for c in changes):
+        raise run.Refused("an SSID has no stored passphrase; the job generates and stores it "
+                          "before applying")
+    apply_changes(run, mac, group, changes, state)
+    left = model.diff(want, read_state(run, mac, group)[1])
+    if left:
+        raise run.Failed("the controller still differs after the change: "
+                         + "; ".join(c["describe"] for c in left))
+    r["status"] = "applied"
+
+
+def leave_controller(run, device):
+    r, o = run.result, run.opts
+    ctl = run.p["controller"].get("name", "controller")
+    steps = steps_to_standalone(run.name, run.device["address"], ctl)
+    r["changes"], r["status"] = steps, "differs"
+    if not run.confirm:
+        raise run.Refused(f"{run.name} is set to mode standalone but controller {ctl} manages it; "
+                          "nothing was changed. Run again with confirm_mode_change=true to: "
+                          + "; ".join(steps))
+    if o.mode != "apply":
+        r["then"] = "none"
+        return
+    run.api.call("POST", f"/sites/{run.site}/cmd/devices/{device['mac']}/forget", {})
+    login = {"username": os.environ.get("OMADA_USER", ""),
+             "password": os.environ.get("OMADA_PASSWORD", "")}
+    deadline = time.monotonic() + run.rejoin
+    while True:
+        code, out = ap_script(run, "bootstrap", payload={
+            "name": run.name, "device": {"address": run.device["address"],
+                                         "https_port": run.device.get("https_port")},
+            "login": login}, settle="5")
+        if code == 0:
+            break
+        if code == 3:  # answering, but with a login that is neither factory nor the seed
+            raise run.Refused(out.get("error", "the AP's login is not the factory one"))
+        if time.monotonic() >= deadline:
+            raise run.Failed(
+                f"{run.name} did not answer at {run.device['address']} within rejoin_seconds "
+                f"({run.rejoin}); it is at factory defaults. Set it up again as the role README "
+                "says, then run the job in apply")
+        time.sleep(min(2, max(0.1, deadline - time.monotonic())))
+    r["status"], r["then"] = "applied", "standalone"
+    r["notes"].append(f"{run.name} forgotten on the controller and reachable again")

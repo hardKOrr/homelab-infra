@@ -76,6 +76,9 @@ class FakeController:
             def do_PATCH(self):
                 self.handle_any("PATCH")
 
+            def do_DELETE(self):
+                self.handle_any("DELETE")
+
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

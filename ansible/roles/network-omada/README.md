@@ -128,3 +128,45 @@ file's (through `data/forceChpwd.json` on a factory unit, through the account pa
 the AP refuses the password `admin`) and refuses any other login. It also switches on the AP's
 Layer 3 accessibility (`webserver` page, default off): until then the AP answers only its own
 subnet and the runner, on another VLAN, times out. Run it from a machine on the AP's subnet. The gate covers this against `gate/fake_omada_ap.py`.
+
+### An AP under the controller
+
+`mode: controller` routes the AP through `reconcile-ap-controller.yml`, which runs
+`files/omada_ctl.py` (its AP half is `omada_ctl_ap.py`) as for a switch; the passphrases come
+from the same Vaultwarden fields as in standalone mode.
+
+**How the AP learns the controller.** As for the switch, the job gives the AP the
+controller's inform URL, the bare `controller_address`, which the AP's `controllerSetting` page
+takes (`omada_ap.py inform`, using its own login). It does not rely on DHCP option 138 or
+Omada discovery: those need the lab's DHCP server or the AP's L2 segment to be set up for them
+and cannot be checked from config, while the inform URL comes from the entry.
+
+**Check** lists each difference between the controller's name and SSIDs for the AP and the
+entry (the SSID's VLAN is its network's `vlan`) and sends no write; for an AP not yet adopted
+it lists the steps. **Apply** informs, adopts, then sets the name and SSIDs and reads them back.
+Radios are the controller's. A second run changes nothing.
+
+**Guards.** The job writes no management VLAN or address: `management` is refused, an adoption
+is refused when the site's management VLAN differs from the VLAN of the network holding the
+AP's `address`, and an adopted AP the controller reports at another address is refused. An AP
+that another controller holds (any other `controller` the config's network devices name) is
+refused with that controller's name, changing nothing.
+
+**Moving between modes.** As for a switch, without `confirm_mode_change=true` the job lists the
+steps, changes nothing and fails. To `standalone`, the controller forgets the AP (factory
+defaults), the job waits up to `rejoin_seconds` for it to answer on its `address` (a DHCP
+reservation on its untagged network; the factory AP takes its address by DHCP), sets the
+runner's login from the device's Vaultwarden item (`bootstrap`), and applies the standalone
+config.
+
+**An AP that does not answer after it leaves the controller:** the job fails and says the AP is
+at factory defaults. At the AP: check it has power and a link on its untagged network, and that
+the DHCP server gives its MAC the reservation for `address` (the lease list shows it); if it
+still does not answer, reset it with its button, then run
+`bootstrap-device.yml -e kind=omada -e type=ap` from the AP's subnet and the job again in apply.
+`gate/test-network-omada-controller-ap.py` covers adoption, the difference report and the
+refusals against `gate/fake_omada_controller_ap.py`.
+
+**Not yet confirmed on a controller** (the lab set checks each): the `eaps`, `setting/wlans`
+and `ssids` paths and fields in `omada_ctl_ap.py`, and the `informUrl` field of the AP's
+`controllerSetting` page.

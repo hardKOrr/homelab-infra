@@ -5,10 +5,11 @@ Usage:
   omada_ap.py plan      --state-dir DIR < device.json
   omada_ap.py apply     --state-dir DIR < device.json
   omada_ap.py bootstrap --state-dir DIR < device.json   (first login: set the admin login)
+  omada_ap.py inform    --state-dir DIR < device.json   (give the AP a controller's inform URL)
 
 device.json is {"name", "device": network_devices.<name>, "networks": networks:,
 "passphrases": {SSID name: passphrase}}; bootstrap takes {"name", "device": {"address",
-"https_port"}, "login": {"username", "password"}}. The AP's login is OMADA_USER and
+"https_port"}, "login": {"username", "password"}}; inform takes {"name", "device", "inform_url"}. The AP's login is OMADA_USER and
 OMADA_PASSWORD in the environment (never printed). Prints one JSON object: changes, refused,
 status, notes; exit 0 on success, 3 when the entry or the AP's state is refused, 2 on any other
 failure.
@@ -285,6 +286,8 @@ def run(opts, result: dict) -> None:
             str(device.get("tls_fingerprint") or ""), opts.state_dir)
     if opts.mode == "bootstrap":
         return bootstrap(ap, req["login"], result)
+    if opts.mode == "inform":
+        return inform(ap, req["inform_url"], result)
     if (device.get("mode") or "standalone") == "controller":
         result["notes"].append("mode controller: the AP was neither read nor changed")
         return
@@ -324,6 +327,16 @@ def run(opts, result: dict) -> None:
     result["status"] = "applied"
 
 
+def inform(ap: Ap, url: str, result: dict) -> None:
+    """Point the AP at a controller: the `controllerSetting` page's inform URL, which the AP
+    uses to find the controller that then adopts it (the switch is given the same through its
+    CLI). Not yet confirmed on the AP's firmware; the lab set checks the field name."""
+    ap.login(os.environ.get("OMADA_USER", ""), os.environ.get("OMADA_PASSWORD", ""))
+    ap.write("controllerSetting", {"informUrl": url})
+    result["status"] = "applied"
+    result["notes"].append("the controller's inform URL was set on the AP")
+
+
 def bootstrap(ap: Ap, login: dict, result: dict) -> None:
     """Set the AP's admin login to the seed's. A factory unit takes it through the page that
     forces a password change, a configured one through the account page; a different existing
@@ -333,7 +346,9 @@ def bootstrap(ap: Ap, login: dict, result: dict) -> None:
     try:
         ap.login(login["username"], login["password"])
         seeded = True
-    except DeviceError:
+    except DeviceError as exc:
+        if "cannot reach" in str(exc):
+            raise
         seeded = False
     if seeded:
         result["notes"].append("the AP already has the seed login")
@@ -391,7 +406,7 @@ def ensure_l3_access(ap: Ap, result: dict) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("mode", choices=["plan", "apply", "bootstrap"])
+    parser.add_argument("mode", choices=["plan", "apply", "bootstrap", "inform"])
     parser.add_argument("--state-dir", default="")
     opts = parser.parse_args()
     result = {"status": "matches", "changes": [], "refused": [], "notes": []}

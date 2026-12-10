@@ -9,7 +9,7 @@ data/<page>.json?operation=read, and wireless.basic and wireless.ssids drop the 
 without radioID; a wireless.basic write changes the radio only under its form name
 `wireless-bset-status` (`status` is accepted and ignored); an SSID insert or update without every
 field of the AP's editor form drops the connection; the account page changes a configured unit's
-login, forceChpwd a factory unit's; controllerSetting exists only on a controller-managed AP; webserver holds Layer 3 accessibility (`l3`).
+login, forceChpwd a factory unit's; controllerSetting exists only on a controller-managed AP; webserver holds Layer 3 accessibility (`l3`); a controllerSetting write keeps the inform URL (`inform`); `down` drops every connection.
 
 The state is a dict: login {"username", "password"}, device_name, factory, controller (a non-empty
 string when a controller manages the AP), bands, wpa3, flaky, mgmt {"vlan", "address"}, radios
@@ -118,6 +118,8 @@ class Fake:
 
             def do_GET(self):
                 st = fake.state
+                if st.get("down"):
+                    return self.drop()
                 url = urllib.parse.urlparse(self.path)
                 query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
                 st["requests"].append(f"GET {url.path}")
@@ -163,6 +165,8 @@ class Fake:
 
             def do_POST(self):
                 st = fake.state
+                if st.get("down"):
+                    return self.drop()
                 url = urllib.parse.urlparse(self.path)
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
@@ -188,6 +192,9 @@ class Fake:
                     return self.send(b"")
                 if page == "wireless.ssids":
                     return self.ssids(form)
+                if page == "controllerSetting":
+                    st["inform"] = form.get("informUrl", "")
+                    return self.send({"success": True, "timeout": False, "error": 0})
                 if page == "webserver":
                     st["l3"] = form.get("l3AccessEnable") == "true"
                     return self.send({"success": True, "errCode": 0, "data": {"relogin": False}})

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or apply an Omada switch through its Omada Controller, and move it between modes.
+"""Check or apply an Omada switch or EAP through its Omada Controller, and move it between modes.
 
 Usage: omada_ctl.py plan|apply --state-dir DIR [--runner-address IP] [--ssh SSH] < in.json
 
@@ -22,6 +22,9 @@ mode standalone with a `controller` that has adopted the switch: refused unless
 confirm_mode_change; then, on apply, the controller forgets it and the script waits up to
 rejoin_seconds for the runner to log in to the switch again.
 
+An entry with `type: ap` is handled by omada_ctl_ap.py (the AP's own login is OMADA_USER /
+OMADA_PASSWORD; the input adds "passphrases" and "other_controllers").
+
 The Omada Controller paths used are those of its web API (/<omadacId>/api/v2); see the role
 README for what the lab has confirmed.
 """
@@ -39,6 +42,7 @@ import urllib.error
 import urllib.request
 import http.cookiejar
 
+import omada_ctl_ap as ap
 import omada_model as model
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -132,6 +136,8 @@ def steps_to_standalone(name, address, controller):
 
 
 class Run:
+    Refused, Failed, Api = Refused, Failed, Api
+
     def __init__(self, opts, payload):
         self.opts, self.p = opts, payload
         self.name, self.device = payload["name"], payload["device"]
@@ -376,6 +382,15 @@ class Run:
         self.connect()
         device = self.find()
         adopted = bool(device) and device.get("status") != "Pending"
+        if self.device.get("type") == "ap":
+            if mode == "standalone":
+                if adopted:
+                    ap.leave_controller(self, device)
+                else:
+                    r["then"] = "standalone"
+            else:
+                ap.controller_mode(self, device)
+            return r
         if mode == "standalone":
             if adopted:
                 self.leave_controller(device)
@@ -405,7 +420,8 @@ def main() -> int:
         run.result["error"], code = str(exc), 3
     except (Failed, OSError, ValueError, KeyError) as exc:
         run.result["error"], code = f"{type(exc).__name__}: {exc}", 2
-    for secret in (os.environ.get("OMADA_CTL_PASSWORD"),):
+    for secret in (os.environ.get("OMADA_CTL_PASSWORD"), os.environ.get("OMADA_PASSWORD"),
+                   *(o.get("password") for o in run.p.get("other_controllers") or [])):
         if secret:
             run.result = json.loads(json.dumps(run.result).replace(secret, "***"))
     print(json.dumps(run.result, indent=1, sort_keys=True))
