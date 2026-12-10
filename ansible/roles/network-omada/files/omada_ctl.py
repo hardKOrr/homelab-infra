@@ -211,16 +211,11 @@ class Run:
             needed |= set(port["member"]) | ({port["pvid"]} if port["pvid"] else set())
         return sorted(needed - {1})
 
-    def adoption_refusals(self, want, networks, site_setting, others):
+    def adoption_refusals(self, want, networks):
         """Controller settings that would move the switch's management path on adoption."""
         mgmt, refused = want["management"], []
         by_vlan = {n["vlan"]: n for n in networks}
         net = by_vlan.get(mgmt["vlan"])
-        current = by_id(networks).get((site_setting.get("mgmtVlan") or {}).get("networkId"), 1)
-        if current != mgmt["vlan"] and others:
-            refused.append(f"the site's management VLAN is {current} and {others} other "
-                           f"device(s) use it; adopting would move this switch to it from "
-                           f"VLAN {mgmt['vlan']}")
         if net and net.get("gateway") not in (None, "", mgmt["gateway"]):
             refused.append(f"the controller's network for VLAN {mgmt['vlan']} has gateway "
                            f"{net['gateway']}, not {mgmt['gateway']}")
@@ -244,11 +239,7 @@ class Run:
             if not self.p["controller"].get("inform_url"):
                 raise Refused(f"network_devices.{self.name}.controller_address is required to adopt: "
                               "the address the switch reaches the controller on; nothing was changed")
-            others = [d for d in self.api.rows(f"/sites/{self.site}/devices")
-                      if d.get("ip") != str(self.device["address"])
-                      and d.get("status") != "Pending"]
-            setting = self.api.call("GET", f"/sites/{self.site}/setting")
-            r["refused"] = self.adoption_refusals(want, networks, setting, len(others))
+            r["refused"] = self.adoption_refusals(want, networks)
             if r["refused"]:
                 raise Refused("refusing to adopt, nothing was changed: " + "; ".join(r["refused"]))
             if o.mode != "apply":
@@ -304,8 +295,6 @@ class Run:
 
     def adopt(self, want, networks, pending):
         networks = self.ensure_networks(want, networks)
-        mgmt = self.ids(networks).get(want["management"]["vlan"])
-        self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)

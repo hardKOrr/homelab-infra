@@ -116,8 +116,7 @@ paths = [(m, p) for m, p, _ in lab.ctl.calls]
 first_adopt = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
 check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
       f"networks and management were not set before adoption: {paths}")
-check(lab.ctl.state["setting"]["mgmtVlan"]["networkId"] ==
-      next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99), "management VLAN not set")
+check("mgmtVlan" not in lab.ctl.state["setting"], "a site management VLAN was written")
 check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
 check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
 sw = lab.ctl.state["switch"]
@@ -163,12 +162,13 @@ for name, (edit, word) in cases.items():
         check(code == 3 and any(word in m for m in out["refused"]), f"{name} {mode}: {code} {out}")
     check(len(lab.ctl.calls) == before, f"{name}: a write was sent before the refusal")
 
-# A site whose management VLAN other devices use refuses the adoption, changing nothing.
+# A controller network for the management VLAN with another gateway refuses the adoption.
 lab = Lab()
-lab.ctl.state["others"] = [{"mac": "AA-00", "ip": "192.0.2.99", "name": "other"}]
+lab.ctl.state["networks"].append({"id": "n99", "name": "mgmt", "vlan": 99, "gateway": "192.0.2.254"})
 code, out = lab.run("apply", confirm=True)
-check(code == 3 and out["refused"] and "management VLAN" in out["refused"][0], f"guard: {code} {out}")
-check(not lab.ctl.calls and not lab.commands(), "the refused adoption changed something")
+check(code == 3 and out["refused"] and "gateway" in out["refused"][0], f"guard: {code} {out}")
+check(not lab.ctl.calls[-1:] or lab.ctl.calls[-1][0] == "GET", "the refused adoption wrote something")
+check(not lab.commands(), "the refused adoption changed the switch")
 
 # Controller to standalone: refused without the option, then forgotten and awaited.
 standalone = {**DEVICE, "mode": "standalone"}

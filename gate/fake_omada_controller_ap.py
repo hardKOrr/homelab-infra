@@ -52,7 +52,7 @@ class FakeApController(FakeController):
                 s["ap_group"] = body.get("wlanGroupId", s["ap_group"])
                 return 0, None
             return 0, {"name": s["ap_name"], "ip": self.address, "wlanGroupId": s["ap_group"],
-                       "radioSetting5g": {}}
+                       "radioSetting5g": {}, **s.get("ap_mvlan", {})}
         if path == f"{base}/setting/wlans":
             if method == "POST":
                 gid = f"g{len(s['groups'])}"

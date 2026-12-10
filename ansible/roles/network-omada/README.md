@@ -62,16 +62,16 @@ by the controller's Deploy.
 
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
-has not adopted, first sets each network the entry uses and the site's management VLAN on the
+has not adopted, first sets each network the entry uses on the
 controller, then gives the switch the inform URL, has the controller adopt it, and sets the
 ports; each setting is read back. A switch already adopted gets only the differing settings.
 `ntp_client` is a controller site setting and is refused in this mode, and `management` is
 required.
 
-**Guard.** The controller pushes its site settings to a switch it adopts, so before any change
-the job refuses the adoption when the site's management VLAN differs and other devices use it
-(setting it would move them), or when the controller's network for the management VLAN has a
-different gateway. A switch whose controller settings differ on address, VLAN or gateway is
+**Guard.** Omada 6.3 has no site management VLAN: each device's record carries its own (`mvlan*`
+fields), so adoption leaves the management VLAN to the port's native VLAN. Before any change the
+job refuses the adoption when the controller's network for the management VLAN has a different
+gateway. A switch whose controller settings differ on address, VLAN or gateway is
 refused, never changed. Vaultwarden login and repeat runs behave as in standalone mode: a
 second run sends no write.
 
@@ -146,9 +146,9 @@ entry (the SSID's VLAN is its network's `vlan`) and sends no write; for an AP no
 it lists the steps. **Apply** informs, adopts, then sets the name and SSIDs and reads them back.
 Radios are the controller's. The SSIDs live in a WLAN group the job owns for this AP (`homelab-infra <name>`), created and assigned to the AP on apply; a group other APs use, such as Default, is never changed. A second run changes nothing.
 
-**Guards.** The job writes no management VLAN or address: `management` is refused, an adoption
-is refused when the site's management VLAN differs from the VLAN of the network holding the
-AP's `address`, and an adopted AP the controller reports at another address is refused. An AP
+**Guards.** The job writes no management VLAN or address: `management` is refused, an AP whose
+record in the controller tags a management VLAN other than that of the network holding its
+`address` (`mvlanSetting` mode 1, else the flat `mvlanEnable`) is refused, and an adopted AP the controller reports at another address is refused. An AP
 that another controller holds (any other `controller` the config's network devices name) is
 refused with that controller's name, changing nothing.
 

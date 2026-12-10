@@ -96,6 +96,20 @@ def desired(run, eap):
     return want
 
 
+def management_vlan(run, eap):
+    """The VLAN the controller tags the AP's management traffic with; None when the AP has none
+    (untagged on the port's native VLAN, which adoption leaves alone). Fields are the AP record's
+    `mvlanSetting` {mode, lanNetworkId, bridgeVlan} and the older flat mvlanEnable/mvlanNetworkId."""
+    setting = eap.get("mvlanSetting") or {}
+    if not (setting.get("mode") == 1 or eap.get("mvlanEnable")):
+        return None
+    net_id = setting.get("lanNetworkId") or eap.get("mvlanNetworkId")
+    for net in run.api.rows(f"/sites/{run.site}/setting/lan/networks"):
+        if net.get("id") == net_id:
+            return int(net.get("vlan") or 1)
+    return int(setting.get("bridgeVlan") or eap.get("mvlanBridgeVlan") or 1)
+
+
 def network_vlan_of(address, networks):
     """The VLAN of the network whose cidr holds the AP's address (VLAN 1 when none)."""
     ip = ipaddress.ip_address(str(address))
@@ -186,14 +200,6 @@ def controller_mode(run, device):
             raise run.Refused(f"network_devices.{run.name}.controller_address is required to adopt: "
                               "the address the AP reaches the controller on; nothing was changed")
         desired(run, {})  # a bad entry is refused before anything is sent
-        setting = run.api.call("GET", f"/sites/{run.site}/setting")
-        nets = {n["id"]: n["vlan"] for n in run.api.rows(f"/sites/{run.site}/setting/lan/networks")}
-        site_vlan = nets.get((setting.get("mgmtVlan") or {}).get("networkId"), 1)
-        ap_vlan = network_vlan_of(run.device["address"], run.p.get("networks"))
-        if site_vlan != ap_vlan:
-            raise run.Refused(f"the site's management VLAN is {site_vlan} and {run.name} is on VLAN "
-                              f"{ap_vlan}; adopting would move its management VLAN, which the job "
-                              "never does; nothing was changed")
         if o.mode != "apply":
             return
         if not device:
@@ -214,6 +220,10 @@ def controller_mode(run, device):
         raise run.Refused(f"the controller reports {run.name} at {eap.get('ip')}, not "
                           f"{run.device['address']}; the job never changes an AP's management "
                           "address")
+    mvlan = management_vlan(run, eap)
+    if mvlan not in (None, network_vlan_of(run.device["address"], run.p.get("networks"))):
+        raise run.Refused(f"the controller gives {run.name} management VLAN {mvlan}, which is not "
+                          "the VLAN of its address; the job never changes an AP's management VLAN")
     want = desired(run, eap)
     group = wlan_group(run)
     eap, state = read_state(run, mac, group)

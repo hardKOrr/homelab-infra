@@ -26,10 +26,10 @@ class FakeController:
         self.stay_down, self.calls = stay_down, []
         self.state = {
             "networks": [{"id": "n1", "name": "Default", "vlan": 1}],
-            "setting": {"mgmtVlan": {"networkId": "n1"}},
+            "setting": {},
             "adopted": False, "others": [],
             "switch": {"name": "TL-SG2210XMP-M2",
-                       "ipSetting": {"vlan": 1, "ip": address, "mask": "255.255.255.0",
+                       "ipSetting": {"vlan": 99, "ip": address, "mask": "255.255.255.0",
                                      "gateway": "192.0.2.1"},
                        "ports": [{"port": n, "nativeNetworkId": "n1", "tagNetworkIds": [],
                                   "untagNetworkIds": [], "poe": 1} for n in range(1, 11)]},
@@ -134,9 +134,8 @@ class FakeController:
             if method == "PATCH":
                 s["switch"]["name"] = body["name"]
                 return 0, None
-            # The controller pushes its site's management VLAN to an adopted switch.
-            vlan = next(n["vlan"] for n in s["networks"]
-                        if n["id"] == s["setting"]["mgmtVlan"]["networkId"])
+            # A fresh switch has no management VLAN of its own: it keeps the one it has.
+            vlan = s["switch"]["ipSetting"]["vlan"]
             return 0, {**s["switch"], "ipSetting": {**s["switch"]["ipSetting"], "vlan": vlan}}
         match = re.fullmatch(base + f"/switches/{MAC}/ports/(\\d+)", path)
         if match and method == "PATCH":

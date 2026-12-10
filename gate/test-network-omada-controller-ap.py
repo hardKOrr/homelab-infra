@@ -103,6 +103,17 @@ check(not lab.ctl.calls and not lab.ap.get("inform"), "plan sent something")
 code, out = lab.run("plan", {**DEVICE, "management": {"network": "iot"}}, confirm=True)
 check(code == 3 and "management" in out["error"], f"management key: {code} {out}")
 
+# An adopted AP the controller tags with a management VLAN other than its address's is refused,
+# changing nothing; an AP without one (untagged on its port) is not.
+guard = Lab()
+guard.ctl.state["adopted"] = True
+guard.ctl.state["ap_mvlan"] = {"mvlanSetting": {"mode": 1, "lanNetworkId": "n5", "bridgeVlan": 5}}
+guard.ctl.state["networks"].append({"id": "n5", "name": "m", "vlan": 5})
+before = len(guard.ctl.calls)
+code, out = guard.run("apply", confirm=True)
+check(code == 3 and "management VLAN" in out["error"], f"mvlan: {code} {out}")
+check(all(m == "GET" for m, _, _ in guard.ctl.calls[before:]), "the refused AP was written")
+
 # Apply adopts and sets the name and SSIDs on their networks' VLANs.
 code, out = lab.run("apply", confirm=True)
 check(code == 0 and out["status"] == "applied", f"apply: {code} {out}")
