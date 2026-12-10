@@ -8,8 +8,8 @@
 # consumer: Postgres-backed, and the first application that must prove the public access
 # class and SMTP contract." Three things follow directly from that sentence:
 #
-#   1. Postgres-backed, not a private sidecar. roles/hi_events/tasks/main.yml provisions
-#      its database on the named PostgreSQL backend through tasks/database/provision.yml
+#   1. Postgres-backed, not a private sidecar. playbooks/apps/deploy.yml provisions its
+#      database on the named PostgreSQL backend through tasks/database/deploy-consumer.yml
 #      — the same seam roles/odoo already proved for a Docker consumer, now proved for a
 #      Kubernetes one. One application snapshot contains that named database and the
 #      instance's uploaded event/ticket media; the backend guest and its other databases
@@ -86,7 +86,7 @@ hi_events_defaults:
 
     # Uploaded event cover images, attendee-facing assets and generated ticket PDFs — not
     # the database, which lives entirely on the named PostgreSQL backend. This is the
-    # recovery unit roles/hi_events' backup CronJob covers. Mounted at
+    # recovery unit roles/hi-events' backup CronJob covers. Mounted at
     # /app/backend/storage — this image's Laravel application root is /app/backend, not
     # /var/www/html.
     storage: 10   # GB

@@ -63,11 +63,8 @@
   ansible.builtin.assert:
     that: stack_name | default('') | length > 0
     fail_msg: >-
-      stack_name is undefined or empty. Docker apps must declare `stack` in
-      vars/app-defaults/<app>.yml (or config/apps/<instance>.yml). If you copied
-      playbooks/apps/_template.yml for a native LXC app, delete PATH A (Docker)
-      and uncomment PATH B (native LXC) in Play 1 — PATH A is what calls this
-      task file.
+      stack_name is undefined or empty. A Docker app on a shared stack declares
+      `stack` in vars/app-defaults/<app>.yml or config/apps/<instance>.yml.
 
 # A GPU's declared stack is the one VM that receives its PCI device. App defaults remain
 # useful for CPU deployments, but a stack-hosted app that names a GPU follows that device's
