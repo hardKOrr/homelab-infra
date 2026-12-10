@@ -13,6 +13,9 @@
   ansible.builtin.include_tasks: ../proxmox/resolve-instance-guest.yml
   vars:
     resolve_guest_instance: "{{ instance }}"
+    # A move off a shared stack leaves the instance tag on that stack host, which must
+    # not be reused as the app's own VM (or receive its GPU).
+    resolve_guest_own_only: true
 
 - name: Record the resolved {{ app_vm_display }} VM candidates
   ansible.builtin.set_fact:

@@ -11,6 +11,8 @@
   ansible.builtin.include_tasks: ../../../tasks/proxmox/resolve-instance-guest.yml
   vars:
     resolve_guest_instance: "{{ instance }}"
+    # A switch from Docker leaves the instance tag on its stack host.
+    resolve_guest_own_only: true
 
 - name: Check for existing instance host
   ansible.builtin.set_fact:
