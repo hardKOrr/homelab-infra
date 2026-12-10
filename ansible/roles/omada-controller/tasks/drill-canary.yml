@@ -16,6 +16,7 @@
     OMADA_USER: "{{ app_config.app.admin_user }}"
     OMADA_PASSWORD: "{{ app_config.app.admin_password }}"
   delegate_to: "{{ _rat_host }}"
+  become: true
   changed_when: drill_canary_action == 'create'
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
@@ -32,6 +33,7 @@
     OMADA_USER: "{{ app_config.app.admin_user }}"
     OMADA_PASSWORD: "{{ app_config.app.admin_password }}"
   delegate_to: "{{ _rat_host }}"
+  become: true
   changed_when: true
   when: drill_canary_action == 'verify' and drill_final | default(false) | bool
   no_log: "{{ homelabinfra_no_log | default(true) }}"
