@@ -23,38 +23,10 @@
       tls for implicit TLS, or none when plaintext is acceptable.
   when: wiring_mail.enabled | default(false) | bool
 
-- name: Mautic Kubernetes | Generate or reuse the administrator password
-  ansible.builtin.set_fact:
-    _mautic_admin_password: >-
-      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
-         | default(lookup('password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
-  no_log: true  # registered after: the values may be generated here, so they are unknown to masking until the task after this one registers them
-
-- name: Register the new secret for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+- name: Mautic Kubernetes | Resolve shared credentials
+  ansible.builtin.include_tasks: credentials.yml
   vars:
-    register_secret_values: >-
-      {{ _mautic_admin_password }}
-
-- name: Mautic Kubernetes | Store credentials in the canonical Vaultwarden item
-  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
-  when: not ansible_check_mode
-  vars:
-    vault_item_name: "homelab-infra/apps/{{ instance }}"
-    vault_item_merge: true
-    vault_item_fields:
-      provider: mautic
-      instance: "{{ instance }}"
-      admin_user: "{{ app_config.app.admin_user }}"
-      admin_password: "{{ _mautic_admin_password }}"
-      database_provider: mariadb
-      database_host: "{{ app_config.app.database_host }}"
-      database_port: "{{ app_config.app.database_port }}"
-      database_name: "{{ app_config.app.database.name }}"
-      database_user: "{{ app_config.app.database_user }}"
-      database_password: "{{ app_config.app.database_password }}"
-    vault_item_secret_fields: [admin_password, database_password]
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+    mautic_credentials_mail_resolved: true
 
 - name: Mautic Kubernetes | Sync runtime credentials and the initial config
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml

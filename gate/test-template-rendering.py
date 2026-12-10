@@ -1859,9 +1859,9 @@ def comfyui_accelerator_profile_controls_gpu_runtime():
 
 
 def immich_task_defaults_missing_gpu_device_to_empty():
-    tasks = yaml.safe_load(read("ansible/roles/immich/tasks/main.yml"))
+    tasks = yaml.safe_load(read("ansible/roles/immich/tasks/credentials.yml"))
     task = task_named(tasks, "Immich | Store the backend and device contract in Vaultwarden")
-    expression = task["vars"]["vault_item_fields"]["gpu_device"]
+    expression = task["vars"]["_immich_backend_fields"]["gpu_device"]
 
     assert render(expression, {"app_config": {"app": {}}}) == ""
     assert (
