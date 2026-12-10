@@ -103,7 +103,7 @@ def run_case(guests, expected=None, failure=None, guest_type="", native_guard=Fa
             "instance": "ntfy",
             "_native_guest_guest_type": guest_type or "lxc",
             "app_config": app_config or {},
-            "_app_defaults": app_defaults or {},
+            "_app_defaults": {"ntfy_defaults": app_defaults or {}},
             "homelabinfra_config": {"ansible": {"ssh_user": "root"},
                                     "proxmox": {"node": "pve-b", "storage": "keep-storage"}},
         }

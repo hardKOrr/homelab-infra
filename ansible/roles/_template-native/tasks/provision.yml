@@ -27,8 +27,12 @@
 # template hosts remain forbidden even if accidentally listed in app defaults.
 - name: Native guest | Refuse a shared or template guest
   vars:
+    _native_app_defaults: >-
+      {{ _app_defaults | default({}) | dict2items
+         | selectattr('key', 'match', '^[a-z0-9_]+_defaults$')
+         | map(attribute='value') | first | default({}) }}
     _native_declared_topology: >-
-      {{ ((_app_defaults | default({})).proxmox | default({})).tags | default([])
+      {{ (_native_app_defaults.proxmox | default({})).tags | default([])
          | select('match', '^_[.]')
          | reject('match', '^_[.](stack|cluster|template)([+]|$)') | list }}
   ansible.builtin.assert:
