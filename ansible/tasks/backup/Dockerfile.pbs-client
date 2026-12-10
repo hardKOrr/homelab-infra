@@ -2,7 +2,6 @@
 ARG PBS_BASE_IMAGE=debian:12.12-slim
 ARG DATABASE_BASE_IMAGE=debian:12.12-slim
 FROM ${DATABASE_BASE_IMAGE} AS database-recovery
-LABEL homelab-infra.retain="true"
 USER root
 RUN if command -v python3 >/dev/null 2>&1; then :; \
     elif command -v apt-get >/dev/null 2>&1; then \
@@ -12,7 +11,6 @@ RUN if command -v python3 >/dev/null 2>&1; then :; \
     else echo "Database recovery image needs python3 or a supported package manager" >&2; exit 1; fi
 
 FROM ${PBS_BASE_IMAGE} AS pbs-client
-LABEL homelab-infra.retain="true"
 ARG PBS_VERSION
 ARG PBS_KEY_URL
 ARG PBS_APT_SOURCE
