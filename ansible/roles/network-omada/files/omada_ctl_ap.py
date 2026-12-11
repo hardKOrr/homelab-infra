@@ -285,8 +285,8 @@ def leave_controller(run, device):
         try:
             run.api.call("POST", f"/sites/{run.site}/cmd/devices/{device['mac']}/forget", {})
             break
-        except run.Failed as exc:  # -39131: the controller is still provisioning the AP
-            if "-39131" not in str(exc) or time.monotonic() >= deadline:
+        except run.Failed as exc:  # -39131: still provisioning the AP; 502: the controller is busy
+            if not ("-39131" in str(exc) or "HTTP 502" in str(exc)) or time.monotonic() >= deadline:
                 raise
             time.sleep(5)
     forget_pin(run.opts.state_dir, f"hli-{run.name}")  # the reset AP makes a new certificate
