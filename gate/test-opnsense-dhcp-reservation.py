@@ -2,7 +2,7 @@
 """A device's DHCP reservation on the lab's router (tasks/firewall/opnsense-dhcp-reservation.yml).
 
 Checks, against gate/fake_kea.py: a new reservation (and the pool-less subnet and interface
-it needs) is written and Kea reloaded; a second run changes nothing; check mode reports the
+it needs) is written and Kea reloaded; a second run changes nothing; a failed reload leaves a saved reservation that the next apply activates; check mode reports the
 reservation it would add and writes nothing; a reservation of its own that holds the MAC at
 another address is replaced; a foreign reservation on the MAC or on the address, in any mode,
 is refused and left in place; an existing subnet is used unchanged; Kea disabled is refused and
@@ -98,12 +98,24 @@ with tempfile.TemporaryDirectory() as tmp:
     check("new: one reservation of its own", len(state["reservations"]) == 1
           and state["reservations"][0]["hw_address"] == MAC and mine(state["reservations"][0]),
           state["reservations"])
-    check("new: reloaded", "POST service/reconfigure" in server.writes, server.writes)
+    check("new: reloaded and active", "POST service/reconfigure" in server.calls
+          and [r["ip_address"] for r in state["active"]] == [ADDRESS], server.calls)
 
     # A second run changes nothing and writes nothing.
     result, out = run(server, root)
     check("again: succeeds with no write", result.returncode == 0 and not server.writes and "changed=False" in out,
           f"{server.writes} {out[-800:]}")
+
+    # The reload fails after the records were saved: the run fails, and the next apply, which
+    # sees nothing to write, activates the saved reservation.
+    server6 = case(fresh(reconfigure_failures=1))
+    result, out = run(server6, root)
+    check("reload failure: run fails, record saved but not active", result.returncode != 0
+          and len(server6.state["reservations"]) == 1 and not server6.state.get("active"), out[-800:])
+    result, out = run(server6, root)
+    check("reload failure, next apply: activated with nothing to write", result.returncode == 0
+          and not server6.writes and [r["ip_address"] for r in server6.state["active"]] == [ADDRESS],
+          f"{server6.writes} {server6.state.get('active')} {out[-800:]}")
 
     # Check mode on a router that lacks the reservation: reports it, writes nothing.
     server2 = case(fresh(subnets=[{"uuid": "s1", "subnet": CIDR, "pools": "", "description": "foreign"}],
@@ -111,7 +123,8 @@ with tempfile.TemporaryDirectory() as tmp:
     result, out = run(server2, root, check_mode=True)
     check("check: succeeds, reports the reservation", result.returncode == 0 and f"reserve {ADDRESS}" in out,
           out[-1200:])
-    check("check: writes nothing", not server2.writes and not server2.state["reservations"], server2.writes)
+    check("check: writes nothing, no reload", not server2.writes and not server2.state["reservations"]
+          and "POST service/reconfigure" not in server2.calls, server2.calls)
 
     # An existing subnet is used as it is.
     result, out = run(server2, root)

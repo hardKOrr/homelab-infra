@@ -4,14 +4,16 @@ Serves the calls tasks/firewall/opnsense-dhcp-reservation.yml makes: dhcpv4/get,
 search_reservation, add_subnet, set, add_reservation, del_reservation/<uuid> and
 service/reconfigure, behind Basic auth. `state` holds enabled, interfaces (the router's
 interface names, each selected or not), subnets and reservations; `calls` logs every request
-as "METHOD path" and `writes` the ones that change state.
+as "METHOD path" and `writes` the ones that change the saved configuration. `active` is
+what the running service holds: the reservations as of the last successful service/reconfigure
+(`reconfigure_failures` makes that many calls fail first).
 """
 
 import base64
 import http.server
 import json
 
-WRITES = ("add_subnet", "set", "add_reservation", "del_reservation", "reconfigure")
+WRITES = ("add_subnet", "set", "add_reservation", "del_reservation")
 
 
 class FakeKea(http.server.BaseHTTPRequestHandler):
@@ -69,6 +71,10 @@ class FakeKea(http.server.BaseHTTPRequestHandler):
             state["reservations"] = [r for r in state["reservations"] if r["uuid"] != uuid]
             return self._reply({"result": "deleted"})
         if path == "service/reconfigure":
+            if state.get("reconfigure_failures", 0) > 0:
+                state["reconfigure_failures"] -= 1
+                return self._reply({"status": "failed"})
+            state["active"] = [dict(r) for r in state["reservations"]]
             return self._reply({"status": "ok"})
         return self._reply({"status": 404}, 404)
 

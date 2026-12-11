@@ -1,8 +1,8 @@
 ---
 # Give one device a fixed DHCP address on the lab's router (OPNsense Kea DHCPv4), so a device
 # that resets to factory defaults comes back at the address its entry names. Idempotent: a
-# reservation that already holds the address for the MAC is left alone, and Kea reloads only
-# when something changed.
+# reservation that already holds the address for the MAC is left alone. Every apply reloads Kea
+# (see the last task), so saved records are always activated.
 #
 # The router's Kea service is seeded from config at install (roles/opnsense/README.md) and no
 # other task changes it, so this file is the one place a live reservation is written. It writes
@@ -232,21 +232,26 @@
       failed_when: _dr_add.json.result | default('') != 'saved'
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-    - name: DHCP reservation | Reload Kea
-      ansible.builtin.uri:
-        url: "{{ _dr_base }}/service/reconfigure"
-        method: POST
-        url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
-        url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
-        force_basic_auth: true
-        validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
-        body_format: json
-        body: {}
-        status_code: 200
-      register: _dr_reload
-      failed_when: _dr_reload.json.status | default('') | lower not in ['ok', 'done']
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-
     - name: DHCP reservation | Record that the router changed
       ansible.builtin.set_fact:
         dhcp_reservation_changed: true
+
+# The add and set calls save the configuration before this one activates it, so a run that
+# stopped between them leaves saved but inactive records that look unchanged on the next read.
+# Reloading on every apply (not check) activates them.
+- name: DHCP reservation | Reload Kea
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/service/reconfigure"
+    method: POST
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: {}
+    status_code: 200
+  register: _dr_reload
+  when: not (dhcp_reservation_check | default(false) | bool)
+  changed_when: dhcp_reservation_changes | length > 0
+  failed_when: _dr_reload.json.status | default('') | lower not in ['ok', 'done']
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
