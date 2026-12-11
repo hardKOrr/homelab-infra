@@ -194,7 +194,9 @@ class Reconciler:
             values = {k:credential[k] for k in auth['credential_fields']}
             if auth.get('server_type'):
                 values['server_type'] = auth['server_type']
-                if public.get(response_fields['server_type']) == self.spec['unconfigured_type']:
+                # A fresh Seerr can advertise Plex before any server is configured.
+                # Same-kind partial setup already has an address and rejects a new one.
+                if public.get(response_fields['server_type']) != auth['server_type']:
                     values.update(address(server['host']))
             self.api.call(auth['path'], 'POST', mapped(values, auth['fields']))
             settings = self.api.call(self.spec['main_path'])
