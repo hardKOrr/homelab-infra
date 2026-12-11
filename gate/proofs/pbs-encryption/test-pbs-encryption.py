@@ -473,6 +473,8 @@ def check_refresh():
             "broken/app-backup": {"pbs-password": b64("old-secret")},
         }))
 
+        missing_file = settings_dir / "no-repository.env"
+        missing_file.write_text("PBS_FINGERPRINT=AA:BB\nPBS_PASSWORD=new-token-secret\n")
         cases = ["own-store", r"\1", "", "bad/store", "-bad", "_valid.2-3"]
         state = json.loads((root / "secrets.json").read_text())
         for index, datastore in enumerate(cases):
@@ -499,6 +501,7 @@ def check_refresh():
         assert secrets["ns1/app-backup"]["pbs-encryption-key"] == b64(KEY)
         assert secrets["ns1/app-backup"]["other"] == "kept", "other keys of the Secret stay"
 
+        assert "PBS_REPOSITORY=" not in missing_file.read_text()
         import shlex
         for index, datastore in enumerate(cases):
             expected_store = datastore if datastore in ("own-store", "_valid.2-3") else "default-store"

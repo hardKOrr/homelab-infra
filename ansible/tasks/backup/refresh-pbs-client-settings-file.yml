@@ -70,6 +70,7 @@
       line: "PBS_FINGERPRINT={{ _pbs_refresh.fingerprint | quote }}"
     - regexp: '^PBS_PASSWORD='
       line: "PBS_PASSWORD={{ _pbs_refresh.password | quote }}"
+  when: item.regexp != '^PBS_REPOSITORY=' or _pbs_refresh_repository_line | length > 0
   loop_control:
     label: "{{ item.regexp }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
