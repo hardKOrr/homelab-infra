@@ -151,6 +151,19 @@ class Connections(unittest.TestCase):
         self.assertNotIn('hostname',worker.api.writes[0][2])
         self.assertEqual(worker.api.writes[0][2]['serverType'],3)
 
+    def test_initialized_request_manager_wires_arr_without_registered_media_server(self):
+        registry = {'requests':{'app':'jellyseerr','host':'http://requests','api_key':'proof-key'},
+                    'a':{'app':'sonarr','host':'http://a','api_key':'key'}}
+        worker = self.make('requests',registry)
+        worker.api.data = {'/api/v1/settings/public':{'initialized':True},
+                           '/api/v1/settings/sonarr':[]}
+        worker.factory('http://a').data = {'/api/v3/rootfolder':[{'path':'/tv'}],
+                                         '/api/v3/qualityprofile':[{'id':1,'name':'HD'}]}
+        result = worker.run()
+        self.assertTrue(result['changed'])
+        self.assertEqual(result['connections'],[{'connection':'requests → a','state':'created'}])
+        self.assertEqual(worker.api.headers['X-Api-Key'],'proof-key')
+
     def test_same_host_different_arr_ports_remain_separate(self):
         registry = {'requests':{'app':'jellyseerr','host':'http://requests'},
                     'a':{'app':'sonarr','host':'http://shared:8989','api_key':'key'},

@@ -311,8 +311,18 @@ class Reconciler:
             if chosen[0]:
                 action = self.request_server if role == 'request_manager' else self.library_server
                 server_ok = self.result(chosen[0], lambda:action(chosen[0]))
-            if role == 'request_manager' and (not chosen[0] or not server_ok):
-                return self.output()
+            if role == 'request_manager':
+                if not server_ok:
+                    return self.output()
+                if not chosen[0]:
+                    # A previously initialized manager can drive *arr apps even
+                    # when its media server is outside this registry.
+                    if not self.entry.get('api_key'):
+                        return self.output()
+                    self.api.headers['X-Api-Key'] = self.entry['api_key']
+                    public = self.api.call(self.spec['public_path'])
+                    if not public[self.spec['response_fields']['initialized']]:
+                        return self.output()
             for name,target in sorted(self.registry.items()):
                 if target['app'] in self.spec['arr']:
                     action = self.request_arr if role == 'request_manager' else self.library_arr
