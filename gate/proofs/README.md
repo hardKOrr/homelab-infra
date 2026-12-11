@@ -49,3 +49,5 @@ The `restore-rebase/` proof checks migrated path declarations and the lint guard
 against redundant or conflicting restore config hooks.
 
 The `pbs-provisioning/` proof checks that PBS guest provisioning is included from its role.
+The `runner-setup/` proof exercises the single-file guest launcher with a local Git
+branch, checking the selected head, inherited inputs and cleanup after success and failure.

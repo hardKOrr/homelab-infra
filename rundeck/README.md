@@ -1,5 +1,11 @@
 # Rundeck
 
+`bootstrap-rundeck.sh` is the only file copied to the Proxmox node. In the guest,
+it installs locale and clone prerequisites, then runs `runner-setup.sh` from a fresh
+root-owned temporary clone of `REPO_BRANCH`. That checkout supplies root setup scripts
+and restart-hook files; it is removed on exit. The separate `REPO_DIR` checkout belongs
+to Rundeck and supplies jobs.
+
 ## Driving jobs with rd
 
 Load the operator-owned environment file containing `RD_URL` and `RD_TOKEN` with
