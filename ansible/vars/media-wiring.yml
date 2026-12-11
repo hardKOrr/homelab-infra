@@ -245,6 +245,7 @@ media_wiring:
           method: PATCH
           token_path: /api/settings/plex/token
           test_path: /api/settings/test/plex
+          integer_fields: [plex_ssl, plex_manual_mode]
           fields:
             host: plex_hostname
             port: plex_port

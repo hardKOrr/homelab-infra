@@ -139,6 +139,20 @@ class Connections(unittest.TestCase):
         self.assertFalse(second['changed'])
         self.assertEqual(worker.api.writes,[])
 
+    def test_request_server_endpoint_repair_omits_read_only_metadata(self):
+        registry = {'requests':{'app':'jellyseerr','host':'http://requests','api_key':'proof-key'},
+                    'server':{'app':'plex','host':'http://server:32400'}}
+        worker = self.make('requests',registry)
+        worker.api.data = {'/api/v1/settings/public':{'initialized':True,'mediaServerType':1},
+                           '/api/v1/settings/main':{'mediaServerType':1,'apiKey':'proof-key'},
+                           '/api/v1/settings/plex':{'ip':'old-server','port':32400,'useSsl':False,
+                                                   'name':'Read only','machineId':'read-only-id'}}
+        self.assertEqual(worker.request_server('server'),'updated')
+        self.assertEqual(worker.api.writes[0][2],{'ip':'server','port':32400,'useSsl':False})
+        worker.api.writes.clear()
+        self.assertEqual(worker.request_server('server'),'unchanged')
+        self.assertEqual(worker.api.writes,[])
+
     def test_partial_setup_logs_in_without_resupplying_hostname(self):
         registry = {'requests':{'app':'jellyseerr','host':'http://requests'},
                     'server':{'app':'emby','host':'http://server:8096'}}
@@ -197,6 +211,23 @@ class Connections(unittest.TestCase):
         result = worker.run()
         self.assertEqual(result['connections'][0]['state'],'failed')
         self.assertIn('emby',result['connections'][0]['detail'])
+
+    def test_library_plex_numeric_flags_and_repeat(self):
+        registry = {'library':{'app':'maintainerr','host':'http://library'},
+                    'server':{'app':'plex','host':'http://server:32400'}}
+        worker = self.make('library',registry)
+        worker.credentials = {'server':{'token':'proof-token'}}
+        worker.api.data = {'/api/settings':{'media_server_type':'plex'},
+                           '/api/settings/test/plex':True}
+        self.assertEqual(worker.library_server('server'),'updated')
+        patch = next(body for path, method, body in worker.api.writes
+                     if path == '/api/settings' and method == 'PATCH')
+        self.assertIs(type(patch['plex_ssl']),int)
+        self.assertIs(type(patch['plex_manual_mode']),int)
+        self.assertEqual((patch['plex_ssl'],patch['plex_manual_mode']),(0,1))
+        worker.api.writes.clear()
+        self.assertEqual(worker.library_server('server'),'unchanged')
+        self.assertEqual(worker.api.writes,[])
 
     def test_library_reuses_existing_server_token(self):
         registry = {'library':{'app':'maintainerr','host':'http://library'}, 'server':{'app':'jellyfin','host':'http://server'}}

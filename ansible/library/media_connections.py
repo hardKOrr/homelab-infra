@@ -206,7 +206,8 @@ class Reconciler:
         endpoint = mapped(address(server['host']), auth['settings_fields'])
         drift = any(current.get(k) != v for k,v in endpoint.items())
         if drift:
-            self.api.call(path, 'POST', {**current, **endpoint})
+            # GET includes read-only server metadata that the write schema rejects.
+            self.api.call(path, 'POST', endpoint)
         if not public[response_fields['initialized']]:
             # Initialization is performed after all request-manager connections succeed.
             return 'created'
@@ -265,6 +266,8 @@ class Reconciler:
             values['name'] = name
             values['manual'] = True
         payload = mapped(values, contract['fields'])
+        for field in contract.get('integer_fields', []):
+            payload[field] = int(payload[field])
         comparable = dict(payload)
         if contract.get('token_path'):
             token_field = contract['fields']['token']
