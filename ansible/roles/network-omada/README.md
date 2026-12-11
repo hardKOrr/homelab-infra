@@ -48,12 +48,15 @@ may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
 reset switch back by hand.
 
 **At factory defaults** the switch answers only untagged VLAN 1, by DHCP or else at
-`192.168.0.1`, with SSH on. The first `admin`/`admin` login demands a new password before
-any command; the repository stores no such password, so keep the one you choose with your
-own records. The CLI takes a public key only from a TFTP server:
+`192.168.0.1`. Initialize its administrator before using SSH; firmware 1.0.27 required
+administrator creation through HTTPS first, and reset SSH connections before it was done.
+Older firmware prompts the first `admin`/`admin` CLI login for a new password. Keep that
+password in private operator records; the key-only device item does not store it.
+The CLI takes a public key only from a TFTP server:
 `ip ssh download v2 <file> ip-address <server>` in `configure` mode, for the `admin` user.
-Set the management VLAN interface, gateway and uplink trunk, check that the address
-answers, then `copy running-config startup-config`.
+For standalone setup, set the management VLAN interface, gateway and uplink trunk, check
+that the address answers, then `copy running-config startup-config`. For adoption, use
+the minimal factory preparation below instead; do not apply standalone setup first.
 
 ## Under a controller
 
@@ -84,19 +87,39 @@ it is separate from the local controller's inform setting. The
 [vendor CLI reference](https://static.tp-link.com/upload/manual/2026/202604/20260423/1900002754_Managed%20Switch_Multi-model_CLI.pdf)
 documents `no controller inform-url` to clear it, and says `controller discover` controls
 broadcast discovery, independently of a specified controller's unicast discovery.
-The switch needs a working management interface, gateway and route to the controller
-as described above. A lab diagnosis corrected a manual clock from 2006 with `system-time manual
-MM/DD/YYYY-HH:MM:SS` (using the switch's existing timezone), confirmed it with
-`show system-time`, and reapplied both inform commands without saving startup config.
-A subsequent 40-second controller capture still saw no switch traffic, although the
-switch's ping to the controller received four replies and its management gateway and
-default route were present. Neither the clock correction nor discovery enablement has
-therefore been shown sufficient for adoption. If the switch does not appear within
+**Factory preparation confirmed on SG2210XMP-M2, firmware 1.0.27 Build 20260804.**
+A fresh reset followed by minimal preparation produced discovery broadcasts and routed
+UDP 29810 informs; the controller listed the switch as pending. For this path:
+
+- Record the upstream port's settings, then accept tagged and untagged frames, placing
+  untagged ingress in the management network with that network untagged on egress.
+- Use a DHCP lease if the management network serves one. If it has no pool or matching
+  reservation, set the device's configured address on `interface vlan 1` with
+  `ip address <address> <mask>`, and add `ip route 0.0.0.0 0.0.0.0 <gateway>`.
+- Initialize the administrator, then send the host-only inform command and discovery as
+  above. Import the runner's SSH key only if the job must inform through its CLI; a
+  switch already pending can be adopted through the controller without key import.
+
+No management VLAN interface, additional VLANs, uplink trunk, service disabling, clock
+correction or startup save preceded this successful discovery. The inform field was
+empty before setting the host. `Connection Status: Disabled` still appeared while the
+controller listed the device as pending, so that field alone does not establish failure.
+The earlier preconfigured 1.0.16 and 1.0.27 experiments produced no captured informs;
+they do not establish which individual setting prevented discovery. A VLAN 1 address
+alone was not demonstrated as a fix.
+
+Upstream preparation is an operator prerequisite; the role's inform step sends the two
+CLI commands above. Restore the upstream port only after the adopted switch answers with
+its configured management VLAN tagged. If the device does not appear within
 `rejoin_seconds`, the job fails with its current `show controller` output, or the SSH
 failure if that output cannot be read.
 
-**Still unproven on a real switch (#1209).** Adoption, ports and management VLAN fields
-remain covered by fakes until the lab adoption task confirms them.
+**Adoption still blocked on credentials (#1209).** The real controller rejected the
+job's adoption request with error `-39003`: "Failed to adopt the device because the
+username or password is incorrect." The request currently sends only the MAC address;
+the forced administrator login is separate from the controller's login and the runner's
+SSH key. Do not treat pending as adopted. Adoption, ports, management VLAN fields and
+repeat-run behavior remain unproven on a real switch.
 
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
