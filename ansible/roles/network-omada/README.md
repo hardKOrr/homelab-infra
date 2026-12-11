@@ -60,6 +60,15 @@ server; the CLI is already how the runner reaches the switch, so the address is 
 job can see it and check it. The controller's device ports are opened from the switch's network
 by the controller's Deploy.
 
+**Unproven on the lab: the switch's first inform.** The SG2210XMP-M2 (poe-switch) keeps the
+inform URL it is given (`controller inform-url <host>`, shown by `show controller` with
+`?dPort=29810&mPort=0&omadacId=<firmware default>` appended), has a default route through its
+management VLAN, and pings the controller (0% loss), yet sends nothing to UDP 29810 or TCP 29811-29817
+(a capture on the controller VM with no host filter saw no packet from it, also after
+`controller discover`). The CLI reads `?` as help, so the URL cannot be typed with the
+controller's own `omadacId`; the AP's empty `omadacId` adopts fine, so the id is not the cause
+found. The switch adoption code and its management VLAN fields are untested against a real switch.
+
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
 has not adopted, first sets each network the entry uses on the
