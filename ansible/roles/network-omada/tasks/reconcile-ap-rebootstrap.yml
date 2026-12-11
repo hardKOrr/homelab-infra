@@ -31,6 +31,7 @@
     state: directory
     prefix: hli-omada-ap-
   register: _omada_bs_dir
+  changed_when: false
   delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
 
 - name: Omada AP rebootstrap | Set the AP's standalone login
@@ -40,6 +41,7 @@
         src: "{{ item }}"
         dest: "{{ _omada_bs_dir.path }}/{{ item | basename }}"
         mode: "0600"
+      changed_when: false
       loop:
         - "{{ role_path }}/files/omada_ap.py"
         - "{{ role_path }}/files/omada_ap_model.py"
@@ -79,6 +81,7 @@
       ansible.builtin.file:
         path: "{{ _omada_bs_dir.path }}"
         state: absent
+      changed_when: false
       delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
 
 - name: Omada AP rebootstrap | The AP is standalone again
