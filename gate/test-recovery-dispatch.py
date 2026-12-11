@@ -86,6 +86,20 @@ def check_native_restore_storage_scopes():
                                     "app": {"data_path": "/var/lib/mysql"}}},
          "_ra_source_storage_key == _ra_target_storage_key"),
     ]
+    # Lab #1186: explicit empty media mounts raised "No first item, sequence was empty".
+    # Exercise every owned path fallback while retaining the shared-mount cases above.
+    for key in ("config_path", "data_path", "filestore_path"):
+        cases.append(({
+            "_ra_kind": "native", "_ra_source_instance": "app-source",
+            "_ra_target": "app-target",
+            "app_config": {"proxmox": {"guest_type": "lxc"},
+                           "media_storage": {"mounts": []},
+                           "app": {key: "/opt/app-source/state"}},
+            "restore_target_config": {"proxmox": {"guest_type": "lxc"},
+                                      "media_storage": {"mounts": []},
+                                      "app": {key: "/opt/app-target/state"}},
+        }, "_ra_source_storage_key == 'app-source:/opt/app-source/state' and "
+           "_ra_target_storage_key == 'app-target:/opt/app-target/state'"))
     plays = [{"name": f"Check native restore storage scope {index}", "hosts": "localhost",
               "gather_facts": False, "vars": inputs,
               "tasks": [scope_task, identity_task, storage_key_task,
