@@ -105,6 +105,21 @@ def check_native_restore_storage_scopes():
               "tasks": [scope_task, identity_task, storage_key_task,
                         {"ansible.builtin.assert": {"that": [assertion]}}]}
              for index, (inputs, assertion) in enumerate(cases)]
+    # Lab #1186: CLI instance names the source and overrides include_role's instance.
+    # Bazarr must stop the target service and publish only the target's restored key.
+    bazarr = yaml.safe_load((repo / "ansible/roles/bazarr/tasks/restore-guest.yml").read_text())[-1]["vars"]
+    verified = yaml.safe_load((repo / "ansible/roles/bazarr/tasks/restore-verified.yml").read_text())[-1]["vars"]
+    plays.append({"name": "Bazarr new target identity", "hosts": "localhost",
+                  "gather_facts": False,
+                  "vars": {"instance": "bazarr-source", "restore_target": "bazarr-target",
+                           "bazarr_project_dir": "/opt/bazarr-source"},
+                  "tasks": [{"ansible.builtin.set_fact": {
+                      "services": bazarr["recovery_swap_stop_services"],
+                      "project": bazarr["recovery_swap_compose_project"],
+                      "key_item": verified["vault_item_name"]}},
+                      {"ansible.builtin.assert": {"that": [
+                          "services == ['bazarr-target']", "project == '/opt/bazarr-target'",
+                          "key_item == 'homelab-infra/media/bazarr-target'"]}}]})
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "native-restore-storage-scope.yml"
         path.write_text(yaml.safe_dump(plays))

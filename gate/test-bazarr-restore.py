@@ -47,12 +47,13 @@ def run_hook(hook, stage, port, extra_tasks=()):
         if str(task.get("ansible.builtin.include_tasks", "")).endswith("upsert-item.yml"):
             # Vaultwarden is the external boundary; publication must carry the archived key.
             del task["ansible.builtin.include_tasks"]
-            task["ansible.builtin.assert"] = {"that": ["vault_item_fields.api_key == 'fixture-key'"]}
+            task["ansible.builtin.assert"] = {"that": ["vault_item_fields.api_key == 'fixture-key'",
+                "vault_item_name == 'homelab-infra/media/bazarr-target'"]}
     with tempfile.TemporaryDirectory() as directory:
         play = Path(directory) / "play.yml"
         play.write_text(yaml.safe_dump([{
             "hosts": "localhost", "gather_facts": False,
-            "vars": {"instance": "bazarr", "recovery_swap_stage": str(stage),
+            "vars": {"instance": "bazarr-source", "restore_target": "bazarr-target", "recovery_swap_stage": str(stage),
                      "_bazarr_api_key": "fixture-key", "app_config": {"app": {"port": port}}},
             "tasks": tasks + list(extra_tasks),
         }]))
@@ -66,8 +67,8 @@ def check_swap(server):
     [path] = swap["recovery_swap_paths"]
     assert path == {"path": "{{ app_config.app.config_path }}", "owner": "{{ app_config.app.puid }}",
                     "group": "{{ app_config.app.pgid }}", "mode": "0750"}
-    assert swap["recovery_swap_stop_services"] == ["{{ instance }}"]
-    assert swap["recovery_swap_compose_project"] == "{{ bazarr_project_dir }}"
+    assert swap["recovery_swap_stop_services"] == ["{{ restore_target }}"]
+    assert swap["recovery_swap_compose_project"] == "/opt/{{ restore_target }}"
     assert swap["recovery_swap_runtime"] == "{{ app_config.hosting.method }}"
     with tempfile.TemporaryDirectory() as directory:
         stage = Path(directory)
