@@ -6,14 +6,21 @@
 # `bootstrap_from` names (an inventory host with an address on the AP's network, such as a
 # Proxmox node); without it the runner itself tries. The step retries until rejoin_seconds.
 #
+# The same step runs before an apply of an AP whose entry names `bootstrap_from`, so a factory AP
+# that was never set up reaches the runner too; an AP that has the login only has its Layer 3
+# access checked.
+#
 # Inputs: network_device_name, network_device, network_device_login,
-# network_device_rejoin_seconds, _omada_ctl_result (mac). Sets _omada_then: standalone.
+# network_device_rejoin_seconds, and omada_bs_mac, the AP's MAC to reserve ('' for no
+# reservation here). Sets _omada_then: standalone only when it was bootstrap.
 
 - name: Omada AP rebootstrap | Reserve the AP's address
   ansible.builtin.include_tasks: reconcile-ap-reservation.yml
   vars:
-    network_device_mac: "{{ _omada_ctl_result.mac }}"
-  when: network_device.dhcp_reservation | default(true) | bool
+    network_device_mac: "{{ omada_bs_mac }}"
+  when:
+    - omada_bs_mac | default('') | length > 0
+    - network_device.dhcp_reservation | default(true) | bool
 
 - name: Omada AP rebootstrap | Make a scratch directory on the bootstrap host
   ansible.builtin.tempfile:
@@ -49,7 +56,7 @@
       retries: "{{ ((network_device_rejoin_seconds | default(600) | int) / 10) | round(0, 'ceil') | int }}"
       delay: 10
       failed_when: false
-      changed_when: _omada_bs_run.rc == 0
+      changed_when: _omada_bs_run.rc == 0 and (_omada_bs_run.stdout | from_json).status | default('') == 'applied'
       delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
@@ -73,3 +80,4 @@
 - name: Omada AP rebootstrap | The AP is standalone again
   ansible.builtin.set_fact:
     _omada_then: standalone
+  when: _omada_then | default('standalone') == 'bootstrap'

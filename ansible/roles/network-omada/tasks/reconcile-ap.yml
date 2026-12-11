@@ -3,6 +3,7 @@
 # whose mode is `controller`, goes through reconcile-ap-controller.yml first, which manages it
 # on that controller or moves it off it; the AP then runs reconcile-ap-standalone.yml only when
 # it is not under a controller.
+# An AP with `bootstrap_from` and no controller first gets the runner's login (reconcile-ap-rebootstrap.yml).
 # Inputs: those of reconcile-ap-standalone.yml, and network_device_confirm_mode_change and
 # network_device_rejoin_seconds (playbooks/network/devices.yml).
 - name: Omada AP | Start from the standalone route
@@ -18,12 +19,24 @@
     - network_device.mac | default('', true) | length > 0
     - network_device.dhcp_reservation | default(true) | bool
 
+- name: Omada AP | Make sure the runner can log in to an AP that has a bootstrap host
+  ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
+  vars:
+    omada_bs_mac: ""
+  when:
+    - network_device_mode == 'apply'
+    - network_device.bootstrap_from | default('', true) | length > 0
+    - network_device.mode | default('standalone') == 'standalone'
+    - network_device.controller | default('', true) | length == 0  # a controller-managed AP refuses the login
+
 - name: Omada AP | Reconcile an AP through its controller
   ansible.builtin.include_tasks: reconcile-ap-controller.yml
   when: network_device.mode | default('standalone') == 'controller' or network_device.controller | default('', true) | length > 0
 
 - name: Omada AP | Set the login of an AP the controller just forgot
   ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
+  vars:
+    omada_bs_mac: "{{ _omada_ctl_result.mac | default('') }}"
   when: _omada_then | default('standalone') == 'bootstrap'
 
 - name: Omada AP | Reconcile a standalone AP
