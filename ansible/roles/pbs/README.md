@@ -1,6 +1,6 @@
 # Proxmox Backup Server
 
-[`pbs.yml`](../../playbooks/apps/pbs.yml) owns PBS VM provisioning and deployment;
+[`pbs.yml`](../../playbooks/apps/pbs.yml) orchestrates PBS provisioning and deployment;
 [`configure-pbs.yml`](../../tasks/bootstrap/configure-pbs.yml) owns datastore registration,
 retention and PVE backup configuration. **Deploy PBS** remains individually callable.
 The role installs PBS packages and verifies its API token. An optional
@@ -8,7 +8,8 @@ The role installs PBS packages and verifies its API token. An optional
 datastore path. This gives the datastore a storage identity independent of the replaceable
 PBS OS disk.
 
-Role layout: `tasks/main.yml` imports `tasks/main/install.yml` (repositories, datastore
+Role layout: `tasks/provision-native.yml` reuses or creates the VM, and
+`tasks/provision-docker.yml` provisions its stack host. `tasks/main.yml` imports `tasks/main/install.yml` (repositories, datastore
 disks, packages, services, API liveness) and `tasks/token.yml` (token reuse or
 recreation, vault write, ACL, proof), `tasks/encryption-key.yml` (the backup key), then exports the endpoint. `tasks/datastore-disk.yml`
 mounts one declared disk through `tasks/datastore-disk/`: `device.yml`, `stage.yml`,
@@ -58,7 +59,7 @@ replacing one). The guest-side client pin for each Debian suite is in
 
 `hosting.method: docker` with `stack: <name>` runs the community image
 `app.image` ([ayufan/pve-backup-server-dockerfiles](https://github.com/ayufan/pve-backup-server-dockerfiles))
-on that stack's LXC or VM; PBS has no upstream image. `playbooks/apps/pbs.yml` Play 1b
+on that stack's LXC or VM; PBS has no upstream image. `tasks/provision-docker.yml`
 finds or creates the host, `tasks/docker.yml` mounts the optional `datastore_disk` (VM
 only), deploys the Compose project and reuses the native `token.yml`,
 `register-reused-datastore.yml` and `export.yml`. The container has no PAM and ships only `admin@pbs`, so Deploy creates `root@pam` as the

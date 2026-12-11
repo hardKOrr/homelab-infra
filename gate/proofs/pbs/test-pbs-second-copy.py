@@ -44,10 +44,10 @@ assert "second_copy.size" in str(second_declaration["ansible.builtin.assert"]["t
 assert "second_copy.schedule" in str(second_declaration["ansible.builtin.assert"]["that"])
 assert "second_copy.enabled" in str(second_declaration["when"])
 
-second_disk_identity = task(pbs[0]["tasks"], "Resolve the PBS second-copy disk identity")
+provision_tasks = load_yaml("ansible/roles/pbs/tasks/provision-native.yml")
+second_disk_identity = task(provision_tasks, "Resolve the PBS second-copy disk identity")
 assert "datastore_disk.source_vmid" in str(second_disk_identity["ansible.builtin.set_fact"])
 assert "-disk-2" in str(second_disk_identity["ansible.builtin.set_fact"])
-provision_tasks = pbs[0]["tasks"]
 volume_mode = task(provision_tasks, "Resolve whether the PBS second-copy disk is new or retained")
 assert "_pbs_second_copy_volume_exists" in str(volume_mode["ansible.builtin.set_fact"])
 safe_modes = task(provision_tasks, "Select safe modes for the PBS second-copy disk and datastore")

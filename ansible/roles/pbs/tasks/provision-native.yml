@@ -1,0 +1,419 @@
+---
+# PBS native provisioning; included by playbooks/apps/pbs.yml.
+# VM PATH — dedicated VM per instance. Mirrors the native LXC playbooks: an
+# existing `_<instance>` host is reused so re-runs are idempotent (a fresh
+# generate-ip would otherwise allocate a second IP/VMID and clone a duplicate).
+- name: Refresh inventory to get current Proxmox state
+  ansible.builtin.meta: refresh_inventory
+
+- name: Resolve this instance's guest, reusing one Remove kept
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/resolve-instance-guest.yml
+  vars:
+    resolve_guest_instance: "{{ instance }}"
+    # A switch from Docker leaves the instance tag on its stack host.
+    resolve_guest_own_only: true
+
+- name: Check for existing instance host
+  ansible.builtin.set_fact:
+    _existing_hosts: "{{ resolve_guest_hosts }}"
+
+- name: Require a stable retained volume identity for datastore reuse
+  ansible.builtin.assert:
+    that:
+      - app_config.proxmox.vm.datastore_disk is defined
+      - app_config.proxmox.vm.datastore_disk.source_vmid is defined
+      - app_config.proxmox.vm.datastore_disk.source_vmid | string is match('^[1-9][0-9]*$')
+    fail_msg: >-
+      PBS datastore_mode: reuse requires proxmox.vm.datastore_disk with its reserved
+      source_vmid. Refusing to create a guest before the retained volume is identified.
+  when: app_config.app.datastore_mode | default('create') == 'reuse'
+
+- name: Resolve the stable PBS volume identity before provisioning
+  ansible.builtin.set_fact:
+    _pbs_datastore_source_vmid: "{{ app_config.proxmox.vm.datastore_disk.source_vmid }}"
+    _pbs_datastore_volume_id: >-
+      {{ app_config.proxmox.vm.datastore_disk.storage }}:vm-{{ app_config.proxmox.vm.datastore_disk.source_vmid }}-disk-1
+  when: app_config.proxmox.vm.datastore_disk is defined
+
+- name: Resolve the PBS second-copy disk identity
+  ansible.builtin.set_fact:
+    _pbs_second_copy_disk_config:
+      storage: "{{ app_config.second_copy.storage }}"
+      size_gib: "{{ app_config.second_copy.size }}"
+      source_vmid: "{{ app_config.proxmox.vm.datastore_disk.source_vmid }}"
+    _pbs_second_copy_volume_id: >-
+      {{ app_config.second_copy.storage }}:vm-{{ app_config.proxmox.vm.datastore_disk.source_vmid }}-disk-2
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Register the PBS volume preflight node
+  ansible.builtin.import_tasks: ../../../tasks/proxmox/register-nodes.yml
+  when: app_config.proxmox.vm.datastore_disk is defined
+
+- name: Check PBS datastore owner identity against current guests
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - /cluster/resources
+      - --type
+      - vm
+      - --output-format
+      - json
+  delegate_to: "{{ homelabinfra_config.proxmox.node }}"
+  register: _pbs_datastore_owner_guests
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: app_config.proxmox.vm.datastore_disk is defined
+
+- name: Refuse a PBS datastore owner VMID assigned to a guest
+  ansible.builtin.assert:
+    that:
+      - >-
+        _pbs_datastore_source_vmid | int not in
+        (_pbs_datastore_owner_guests.stdout | from_json
+         | map(attribute='vmid') | map('int') | list)
+    fail_msg: >-
+      PBS datastore source_vmid must remain reserved for the volume and must not be
+      assigned to a guest. Proxmox may free disks owned by a guest when it is destroyed.
+      No PBS guest was created or modified.
+  when: app_config.proxmox.vm.datastore_disk is defined
+
+# Resolve without allocating, for both reuse and creation. The same effective
+# network (including default inheritance) must guard a reused running VM too.
+- name: Resolve the network this guest belongs on
+  ansible.builtin.include_tasks: ../../../tasks/network/resolve-network.yml
+  vars:
+    resolve_network_app: "pbs"
+    resolve_network_estate: "{{ app_config.routing.estate | default('', true) }}"
+    resolve_network_requested: "{{ app_config.proxmox.network | default('', true) }}"
+
+- name: Require the selected network declaration
+  ansible.builtin.assert:
+    that: network_selected in (homelabinfra_config.networks | default({}))
+    fail_msg: "config/proxmox.yml declares no network named {{ network_selected }}. Refusing PBS provisioning."
+
+- name: Require a declared bridge after network inheritance
+  ansible.builtin.assert:
+    that: network_effective.bridge | default('', true) | length > 0
+    fail_msg: >-
+      config/proxmox.yml must declare a bridge for network {{ network_selected }},
+      directly or through networks.default.bridge (ansible/vars/contract/proxmox.md).
+      Refusing PBS provisioning before template creation, guest start or deployment.
+
+# A replacement PBS guest can be pinned to a different node from the control node.
+# Resolve placement before checking the retained volume so preflight inspects the node
+# that will receive both the guest and disk. Carry the node into template creation and
+# cloning below so a later memory check cannot select a different node.
+- name: Resolve placement for a new PBS guest with a datastore disk
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/resolve-guest-placement.yml
+  vars:
+    guest_placement_class: floating_vm
+    guest_placement_additional_storage: "{{ app_config.proxmox.vm.datastore_disk.storage | default('') }}"
+    guest_placement_guest_type: qemu
+  when:
+    - app_config.proxmox.vm.datastore_disk is defined
+    - _existing_hosts | length == 0
+
+- name: Resolve the PBS datastore preflight node
+  ansible.builtin.set_fact:
+    _pbs_disk_preflight_node: >-
+      {{ hostvars[_existing_hosts[0]].proxmox_node
+         if _existing_hosts | length > 0 else _guest_placement.node }}
+  when: app_config.proxmox.vm.datastore_disk is defined
+
+- name: Read Proxmox storage available to the PBS node for the second copy
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ _pbs_disk_preflight_node }}/storage"
+      - --output-format
+      - json
+  delegate_to: "{{ _pbs_disk_preflight_node }}"
+  register: _pbs_second_copy_node_storages
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Require second-copy storage to be active on the PBS node
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_pbs_second_copy_node_storages.stdout | from_json)
+        | selectattr('storage', 'equalto', app_config.second_copy.storage)
+        | selectattr('active', 'equalto', 1) | list | length == 1
+    fail_msg: >-
+      PBS second_copy.storage must be active on the PBS VM's Proxmox node and must be
+      a distinct pool from the primary datastore storage. No guest was created or changed.
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Check the retained PBS volume before creating a replacement guest
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ _pbs_disk_preflight_node }}/storage/{{ app_config.proxmox.vm.datastore_disk.storage }}/content"
+      - --content
+      - images
+      - --output-format
+      - json
+  delegate_to: "{{ _pbs_disk_preflight_node }}"
+  register: _pbs_datastore_preflight_content
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: app_config.app.datastore_mode | default('create') == 'reuse'
+
+- name: Refuse provisioning without the exact retained PBS volume
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_pbs_datastore_preflight_content.stdout | from_json)
+        | selectattr('volid', 'equalto', _pbs_datastore_volume_id) | list | length == 1
+    fail_msg: >-
+      PBS reuse volume is absent or ambiguous on {{ _pbs_disk_preflight_node }}. The
+      existing guest remains untouched; restore the exact retained volume before retrying Deploy PBS.
+  when: app_config.app.datastore_mode | default('create') == 'reuse'
+
+- name: Check the retained PBS second-copy volume before creating a replacement guest
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ _pbs_disk_preflight_node }}/storage/{{ app_config.second_copy.storage }}/content"
+      - --content
+      - images
+      - --output-format
+      - json
+  delegate_to: "{{ _pbs_disk_preflight_node }}"
+  register: _pbs_second_copy_preflight_content
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Require a unique retained PBS second-copy volume
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_pbs_second_copy_preflight_content.stdout | from_json)
+        | selectattr('volid', 'equalto', _pbs_second_copy_volume_id) | list | length <= 1
+    fail_msg: >-
+      PBS second-copy volume is ambiguous. Refusing to attach or replace a retained disk.
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Resolve whether the PBS second-copy disk is new or retained
+  ansible.builtin.set_fact:
+    _pbs_second_copy_volume_exists: >-
+      {{ (_pbs_second_copy_preflight_content.stdout | from_json)
+         | selectattr('volid', 'equalto', _pbs_second_copy_volume_id) | list | length == 1 }}
+  changed_when: false
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Select safe modes for the PBS second-copy disk and datastore
+  ansible.builtin.set_fact:
+    _pbs_second_copy_disk_mode: "{{ 'reuse' if _pbs_second_copy_volume_exists | bool else 'create' }}"
+    _pbs_second_copy_mount_mode: "{{ 'attach' if _pbs_second_copy_volume_exists | bool else 'create' }}"
+    _pbs_second_copy_datastore_mode: >-
+      {{ app_config.app.datastore_mode | default('create')
+         if _pbs_second_copy_volume_exists | bool else 'create' }}
+  changed_when: false
+  when: app_config.second_copy.enabled | default(false) | bool
+
+- name: Validate the existing PBS VM network before reuse
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/validate-vm-network.yml
+  vars:
+    validate_vm_host: "{{ _existing_hosts[0] }}"
+    validate_vm_tag: "_{{ instance }}"
+    validate_vm_network:
+      # vm-clone.yml creates virtio net0; vm.net is not a clone model override.
+      model: virtio
+      bridge: "{{ network_effective.bridge }}"
+      vlan: "{{ network_effective.vlan | default(0) }}"
+  when: _existing_hosts | length > 0
+
+- name: Reconcile the existing instance guest's explicit pin
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/migrate-inventory-guest.yml
+  vars:
+    migrate_inventory_host: "{{ _existing_hosts[0] }}"
+    migrate_inventory_pin: >-
+      {{ app_config.get('proxmox', {}).get('vm', {}).get('node', '')
+         or app_config.get('proxmox', {}).get('node', '')
+         or ((_config_proxmox | default({})).get('proxmox', {}).get('vm', {}).get('node', '')) }}
+  when: _existing_hosts | length > 0
+
+- name: Add existing instance host to deploy group
+  ansible.builtin.add_host:
+    name: "{{ _existing_hosts[0] }}"
+    groups: "deploy_{{ instance }}"
+    ansible_host: >-
+      {{ hostvars[_existing_hosts[0]].ansible_host
+         | default(hostvars[_existing_hosts[0]].ansible_default_ipv4.address | default('')) }}
+    ansible_user: "{{ homelabinfra_config.ansible.ssh_user }}"
+    app_config: "{{ app_config }}"
+    pbs_second_copy_disk_mode: "{{ _pbs_second_copy_disk_mode | default('create') }}"
+    pbs_second_copy_mount_mode: "{{ _pbs_second_copy_mount_mode | default('create') }}"
+    pbs_second_copy_datastore_mode: "{{ _pbs_second_copy_datastore_mode | default('create') }}"
+    homelabinfra_infra: "{{ homelabinfra_infra | default({}) }}"
+  when: _existing_hosts | length > 0
+  # Inventory bookkeeping, not a lab change: add_host always reports changed,
+  # which alone keeps a fully converged re-run off changed=0.
+  changed_when: false
+
+# A reused guest is not necessarily a RUNNING guest — this branch skips
+# lxc-create.yml/vm-create.yml, which is where starting lives. See the header of
+# tasks/proxmox/ensure-guest-running.yml for the failure this prevents.
+- name: Ensure the existing instance host is running
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-guest-running.yml
+  vars:
+    ensure_guest_host: "{{ _existing_hosts[0] }}"
+  when: _existing_hosts | length > 0
+
+- name: Filter the existing PBS guest's network
+  ansible.builtin.include_role:
+    name: pbs
+    tasks_from: network-filter
+  vars:
+    pbs_filter_vmid: "{{ hostvars[_existing_hosts[0]].proxmox_vmid }}"
+    pbs_filter_node: "{{ hostvars[_existing_hosts[0]].proxmox_node }}"
+    pbs_filter_type: qemu
+    pbs_filter_address: "{{ hostvars[_existing_hosts[0]].ansible_host | default('') }}"
+  when: _existing_hosts | length > 0
+
+- name: Attach the retained PBS datastore disk to the existing guest
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-pbs-datastore-disk.yml
+  vars:
+    pbs_disk_vmid: "{{ hostvars[_existing_hosts[0]].proxmox_vmid }}"
+    pbs_disk_node: "{{ hostvars[_existing_hosts[0]].proxmox_node }}"
+    pbs_disk_guest_ip: "{{ hostvars[_existing_hosts[0]].ansible_host | default('') }}"
+    pbs_disk_config: "{{ app_config.proxmox.vm.datastore_disk }}"
+    pbs_disk_mode: "{{ app_config.app.datastore_mode | default('create') }}"
+    pbs_disk_index: 1
+    pbs_disk_device: scsi1
+    pbs_disk_serial: homelab-pbs-store
+  when: app_config.proxmox.vm.datastore_disk is defined and _existing_hosts | length > 0
+
+- name: Attach the retained PBS second-copy disk to the existing guest
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-pbs-datastore-disk.yml
+  vars:
+    pbs_disk_vmid: "{{ hostvars[_existing_hosts[0]].proxmox_vmid }}"
+    pbs_disk_node: "{{ hostvars[_existing_hosts[0]].proxmox_node }}"
+    pbs_disk_guest_ip: "{{ hostvars[_existing_hosts[0]].ansible_host | default('') }}"
+    pbs_disk_config: "{{ _pbs_second_copy_disk_config }}"
+    pbs_disk_mode: "{{ _pbs_second_copy_disk_mode }}"
+    pbs_disk_index: 2
+    pbs_disk_device: scsi2
+    pbs_disk_serial: homelab-pbs-copy
+  when:
+    - app_config.second_copy.enabled | default(false) | bool
+    - _existing_hosts | length > 0
+
+- name: Provision new VM
+  when: _existing_hosts | length == 0
+  block:
+    # Stamp the application's tags and effective per-VM overrides before placement so
+    # explicit node or storage pins constrain both the local template and its clone.
+    - name: Set VM identity from app config
+      ansible.builtin.set_fact:
+        homelabinfra_config: >-
+          {{ homelabinfra_config | combine({'proxmox': {'vm':
+               app_config.proxmox.vm | combine({
+                 'name': instance,
+                 'tags': ((app_config.proxmox.vm.tags | default(['_+lab', '_-debian']))
+                           + ['_' ~ instance]) | unique
+               }, recursive=True)
+             }}, recursive=True) }}
+
+    # Built once and reused by every VM app afterwards; a no-op when it exists.
+    - name: Ensure the Debian cloud-init template exists
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-cloud-template.yml
+      vars:
+        proxmox_placement_class: floating_vm
+        proxmox_placement_node: "{{ (_guest_placement | default({})).node | default('') }}"
+        cloud_template_vmid: "{{ app_config.proxmox.cloud_template.vmid | default('', true) }}"
+        cloud_template_name: "{{ app_config.proxmox.cloud_template.name }}"
+        cloud_template_image_url: "{{ app_config.proxmox.cloud_template.image_url }}"
+        cloud_template_storage: "{{ app_config.proxmox.cloud_template.storage }}"
+        cloud_template_bridge: >-
+          {{ network_effective.bridge }}
+
+    - name: Generate IP address
+      ansible.builtin.import_tasks: ../../../tasks/network/generate-ip.yml
+      vars:
+        network_name: "{{ app_config.proxmox.network | default('', true) }}"
+        pool_name: "{{ app_config.proxmox.pool | default('') }}"
+        pool_hint: "{{ app_config.stack | default('') }}"
+        requested_ip_address: "{{ app_config.proxmox.ip_address | default('') }}"
+
+    - name: Set instance IP in config
+      ansible.builtin.set_fact:
+        homelabinfra_config: >-
+          {{ homelabinfra_config | combine({
+            'proxmox': {'vm': {'ip_address': homelabinfra_instance.network.ip_address}}
+          }, recursive=True) }}
+
+    - name: Derive VMID from IP
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/ip-to-vmid.yml
+
+    # A retained disk reserves its source VMID even while the PBS guest is absent.
+    # Resolve an IP-derived collision before cloning so Proxmox cannot create the
+    # replacement at the disk owner's ID.
+    - name: Avoid colliding with the retained PBS datastore VMID
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/avoid-vmid-collision.yml
+      vars:
+        avoid_vmid_requested: "{{ homelabinfra_config.proxmox.vm.vmid }}"
+        avoid_vmid_reserved: "{{ app_config.proxmox.vm.datastore_disk.source_vmid }}"
+        avoid_vmid_source_ip: "{{ homelabinfra_config.proxmox.vm.vmid_source_ip | default('') }}"
+        avoid_vmid_current_ip: "{{ homelabinfra_instance.network.ip_address }}"
+        avoid_vmid_node: "{{ homelabinfra_config.proxmox.node }}"
+      when: app_config.proxmox.vm.datastore_disk is defined
+
+    - name: Resolve the PBS guest network filter
+      ansible.builtin.include_role:
+        name: pbs
+        tasks_from: network-filter-rules
+
+    - name: Clone the VM from the cloud-init template
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/vm-clone.yml
+      vars:
+        vm_clone_guest_firewall: "{{ pbs_network_filter | default({}) }}"
+        proxmox_placement_class: floating_vm
+        proxmox_placement_node: "{{ _guest_placement.node }}"
+
+    # ansible_host here is the PBS VM's own IP — Play 3 reads it as the wiring upstream.
+    - name: Add VM to deploy group
+      # Play 3 reads ansible_host and app_config back from this hostvars handoff.
+      ansible.builtin.add_host:
+        name: "{{ instance }}"
+        groups: "deploy_{{ instance }}"
+        ansible_host: "{{ homelabinfra_instance.vm_ansible_host }}"
+        ansible_user: "{{ homelabinfra_config.ansible.ssh_user }}"
+        app_config: "{{ app_config }}"
+        pbs_second_copy_disk_mode: "{{ _pbs_second_copy_disk_mode | default('create') }}"
+        pbs_second_copy_mount_mode: "{{ _pbs_second_copy_mount_mode | default('create') }}"
+        pbs_second_copy_datastore_mode: "{{ _pbs_second_copy_datastore_mode | default('create') }}"
+        homelabinfra_infra: "{{ homelabinfra_infra | default({}) }}"
+
+    - name: Attach the retained PBS datastore disk to the new guest
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-pbs-datastore-disk.yml
+      vars:
+        pbs_disk_vmid: "{{ homelabinfra_instance.vm.vmid }}"
+        pbs_disk_node: "{{ _guest_placement.node }}"
+        pbs_disk_guest_ip: "{{ homelabinfra_instance.vm_ansible_host | default('') }}"
+        pbs_disk_config: "{{ app_config.proxmox.vm.datastore_disk }}"
+        pbs_disk_mode: "{{ app_config.app.datastore_mode | default('create') }}"
+        pbs_disk_index: 1
+        pbs_disk_device: scsi1
+        pbs_disk_serial: homelab-pbs-store
+      when: app_config.proxmox.vm.datastore_disk is defined
+
+    - name: Attach the retained PBS second-copy disk to the new guest
+      ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-pbs-datastore-disk.yml
+      vars:
+        pbs_disk_vmid: "{{ homelabinfra_instance.vm.vmid }}"
+        pbs_disk_node: "{{ _guest_placement.node }}"
+        pbs_disk_guest_ip: "{{ homelabinfra_instance.vm_ansible_host | default('') }}"
+        pbs_disk_config: "{{ _pbs_second_copy_disk_config }}"
+        pbs_disk_mode: "{{ _pbs_second_copy_disk_mode }}"
+        pbs_disk_index: 2
+        pbs_disk_device: scsi2
+        pbs_disk_serial: homelab-pbs-copy
+      when: app_config.second_copy.enabled | default(false) | bool

@@ -59,6 +59,10 @@ def steps(lines):
 
 
 def test_order():
+    for method in ("native", "docker"):
+        provision = REPO / f"ansible/roles/pbs/tasks/provision-{method}.yml"
+        check(f"PBS {method} provisioning remains available to bootstrap",
+              bool(yaml.safe_load(provision.read_text())))
     header = []
     for line in PLAYBOOK.read_text().splitlines():
         if line == "---":
