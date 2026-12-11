@@ -9,7 +9,8 @@ adopted switch's check lists each difference without a write and apply fixes the
 whose management VLAN other devices use refuses the adoption before any change; a mode
 change to standalone is refused without the option, then forgets the switch and waits for it
 to answer, and fails when it never does; a wrong controller login stops the run; no password
-reaches the output.
+reaches the output. The #1209 malformed switch inform URL and silent discovery failure
+are covered by host-only CLI inputs and the held URL in timeout diagnostics.
 
 Guards against: adopting a switch whose management path the controller would move, and a
 mode change that runs without the operator's confirmation.
@@ -70,7 +71,7 @@ class Lab:
     def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True):
         payload = {"name": "sw-poe-13", "device": device or DEVICE, "networks": NETWORKS,
                    "controller": {"url": self.ctl.url, "name": "omada-controller",
-                                  "inform_url": "192.0.2.50" if inform else ""},
+                                  "inform_url": inform if isinstance(inform, str) else ("192.0.2.50" if inform else "")},
                    "confirm_mode_change": confirm, "rejoin_seconds": rejoin}
         env = {**os.environ, "FAKE_OMADA_STATE": str(self.switch_file), "OMADA_USER": "admin",
                "OMADA_SSH_KEY": KEY, "OMADA_CTL_USER": "homelab-infra",
@@ -123,6 +124,25 @@ sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
 check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==
       next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 30), "port 1 wrong")
+
+# Firmware appends its own query: never pass a URL query, path or port to the CLI.
+for url in ("192.0.2.50?dPort=29810&mPort=0&omadacId=old",
+            "https://192.0.2.50:8043/path?dPort=29810&omadacId=old"):
+    probe = Lab()
+    code, out = probe.run("apply", confirm=True, inform=url)
+    check(code == 0 and "controller inform-url 192.0.2.50" in probe.commands(),
+          f"host-only inform: {code} {out}")
+
+# Lab failure #1209: a switch never appears, so quote what it actually holds.
+probe = Lab()
+probe.ctl.state["hide_pending"] = True
+code, out = probe.run("apply", confirm=True, rejoin=0)
+check(code == 2 and "rejoin_seconds (0)" in out.get("error", "") and
+      "show controller:\nCloud-Based Controller Management : Disabled\n"
+      "Inform URL/IP Address : 192.0.2.50?dPort=29810&mPort=0&omadacId=fakecontrollerid"
+      in out.get("error", ""),
+      f"missing switch diagnostics: {code} {out}")
+check(not probe.ctl.state["adopted"], "timeout adopted a missing switch")
 
 # A second apply sends nothing.
 before = len(lab.ctl.calls)

@@ -154,6 +154,9 @@ def main():
                 os.read(0, 1)
                 say("\r" + " " * 40 + "\r")
                 out = out[5:]
+        elif command == "show controller" and level == "priv":
+            out = ["Cloud-Based Controller Management : Disabled",
+                   "Inform URL/IP Address : " + state.get("inform", "")]
         elif command == "copy running-config startup-config" and level == "priv":
             state["startup"] = json.loads(json.dumps(run))
             state["saved"] = state.get("saved", 0) + 1
@@ -176,7 +179,7 @@ def main():
                               "interval": int(words[-1])}
                 state["changed"] = True
             elif words[:2] == ["controller", "inform-url"] and len(words) == 3:
-                state["inform"] = words[2]
+                state["inform"] = words[2] + "?dPort=29810&mPort=0&omadacId=fakecontrollerid"
             elif words[:3] == ["ip", "route", "0.0.0.0"] and len(words) == 5:
                 run["gateway"] = words[4]
                 state["changed"] = True

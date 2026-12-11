@@ -69,7 +69,25 @@ server; the CLI is already how the runner reaches the switch, so the address is 
 job can see it and check it. The controller's device ports are opened from the switch's network
 by the controller's Deploy.
 
-**Unproven on a real switch (#1209).** The controller-mode code for a switch, its inform URL and its management VLAN fields are covered only by the fakes: the lab's SG2210XMP-M2 never sent an inform to the controller. See #1209.
+**Switch-side inform setting (SG2210XMP-M2, firmware 1.0.16 Build 20251031).**
+Confirmed through the lab switch's CLI: in `configure` mode,
+`controller inform-url <omada-ip>` replaces the held value; `end` and
+`show controller` read it back. The firmware appends
+`?dPort=29810&mPort=0&omadacId=<controller-id>` itself. Passing a query string duplicates
+it, and `?` invokes CLI help. The job therefore strips scheme, port, path and query and
+passes only the host. Cloud-based controller management was disabled during this check;
+it is separate from the local controller's inform setting. The
+[vendor CLI reference](https://static.tp-link.com/upload/manual/2026/202604/20260423/1900002754_Managed%20Switch_Multi-model_CLI.pdf)
+documents `no controller inform-url` to clear it, and says `controller discover` controls
+broadcast discovery, independently of a specified controller's unicast discovery.
+The switch needs a working management interface, gateway and route to the controller
+as described above. No clock or discovery setting beyond the inform host has yet been
+confirmed necessary for local adoption. If the switch does not appear within
+`rejoin_seconds`, the job fails with its current `show controller` output, or the SSH
+failure if that output cannot be read.
+
+**Still unproven on a real switch (#1209).** Adoption, ports and management VLAN fields
+remain covered by fakes until the lab adoption task confirms them.
 
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller

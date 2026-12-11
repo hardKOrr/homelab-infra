@@ -310,7 +310,14 @@ class Run:
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
-            pending = self.wait(f"{self.name} appearing on the controller", self.find)
+            try:
+                pending = self.wait(f"{self.name} appearing on the controller", self.find)
+            except Failed as exc:
+                try:
+                    output = self.omada("controller-status")["controller_output"]
+                except Failed as diagnostic:
+                    output = f"unavailable: {diagnostic}"
+                raise Failed(f"{exc}; show controller:\n{output}") from exc
         self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt", {"mac": pending["mac"]})
         self.wait(f"{self.name} connecting to the controller",
                   lambda: is_connected(self.find()))

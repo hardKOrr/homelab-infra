@@ -4,10 +4,11 @@
 Usage:
   omada.py plan  --state-dir DIR --runner-address IP < device.json
   omada.py apply --state-dir DIR --runner-address IP [--withhold-confirmation] < device.json
-  omada.py reach|inform --state-dir DIR [--inform-url URL] < device.json
+  omada.py reach|inform|controller-status --state-dir DIR [--inform-url URL] < device.json
 
 `reach` only logs in (status reachable | unreachable); `inform` sets the controller's inform
-URL on the switch. Both are driven by omada_ctl.py, which adopts the switch to a controller.
+URL on the switch; `controller-status` reads `show controller` for timeout diagnostics.
+These are driven by omada_ctl.py, which adopts the switch to a controller.
 
 device.json is {"name", "device": network_devices.<name>, "networks": networks:}.
 Both modes log in as OMADA_USER with the private key in OMADA_SSH_KEY (neither is printed)
@@ -39,6 +40,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 import omada_model as model
 
@@ -224,7 +226,8 @@ def run_device(opts, result: dict) -> dict:
     mode = device.get("mode", "standalone")
     if mode not in ("standalone", "controller"):
         raise Refused(f"network_devices.{opts.name}: mode must be standalone or controller")
-    probing = opts.mode in ("reach", "inform")  # driven by omada_ctl.py, whatever the mode
+    # Driven by omada_ctl.py, whatever the configured mode.
+    probing = opts.mode in ("reach", "inform", "controller-status")
     if mode == "controller" and not probing:
         result["status"] = "controller"
         result["notes"].append("mode is controller: the Omada controller owns this switch; "
@@ -264,12 +267,21 @@ def run_device(opts, result: dict) -> dict:
             except DeviceError as exc:
                 result["status"], result["notes"] = "unreachable", [str(exc)]
             return result
+        if opts.mode == "inform":
+            # Firmware appends its own discovery query, and '?' invokes CLI help.
+            host = urlsplit(opts.inform_url if "://" in opts.inform_url
+                            else "//" + opts.inform_url).hostname
+            if not host or not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+                raise Refused("controller inform URL needs an IPv4 address or hostname")
         session = open_session()
         try:
+            if opts.mode == "controller-status":
+                result["controller_output"] = session.send("show controller").strip()
+                return result
             if opts.mode == "inform":
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
-                session.send(f"controller inform-url {opts.inform_url}")
+                session.send(f"controller inform-url {host}")
                 session.send("end")
                 result["status"] = "applied"
                 return result
@@ -305,7 +317,7 @@ def run_device(opts, result: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("mode", choices=["plan", "apply", "reach", "inform"])
+    parser.add_argument("mode", choices=["plan", "apply", "reach", "inform", "controller-status"])
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--runner-address", default="")
     parser.add_argument("--withhold-confirmation", action="store_true")

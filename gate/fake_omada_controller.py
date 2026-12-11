@@ -94,7 +94,7 @@ class FakeController:
             json.dump(data, handle)
 
     def device(self):
-        informed = bool(self.switch().get("inform"))
+        informed = bool(self.switch().get("inform")) and not self.state.get("hide_pending")
         if not (self.state["adopted"] or informed):
             return None
         return {"mac": MAC, "ip": self.address, "name": self.state["switch"]["name"],
