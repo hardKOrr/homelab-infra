@@ -120,6 +120,26 @@ def check_native_restore_storage_scopes():
                       {"ansible.builtin.assert": {"that": [
                           "services == ['bazarr-target']", "project == '/opt/bazarr-target'",
                           "key_item == 'homelab-infra/media/bazarr-target'"]}}]})
+    for app in ("n8n", "odoo"):
+        swap = yaml.safe_load((repo / f"ansible/roles/{app}/tasks/restore-guest.yml").read_text())
+        inputs = next(t["vars"] for t in swap if "recovery_swap_database" in t.get("vars", {}))
+        plays.append({"name": f"{app} target database identity", "hosts": "localhost",
+                      "gather_facts": False,
+                      "vars": {"instance": "source", "restore_target": "target",
+                               "app_config": {"app": {"database": {"name": "target_db"}}}},
+                      "tasks": [{"ansible.builtin.set_fact": {
+                          "database": inputs["recovery_swap_database"],
+                          "project": inputs["recovery_swap_compose_project"]}},
+                          {"ansible.builtin.assert": {"that": [
+                              "database.instance == 'target'", "project == '/opt/target'"]}}]})
+    n8n_dispatch = yaml.safe_load((repo / "ansible/roles/n8n/tasks/restore.yml").read_text())[-1]
+    plays.append({"name": "n8n target runtime directories", "hosts": "localhost",
+                  "gather_facts": False,
+                  "vars": {"instance": "source", "restore_target": "target"},
+                  "tasks": [{"ansible.builtin.set_fact": n8n_dispatch["vars"]},
+                            {"ansible.builtin.assert": {"that": [
+                                "n8n_project_dir == '/opt/target'",
+                                "n8n_native_home == '/var/lib/target'"]}}]})
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "native-restore-storage-scope.yml"
         path.write_text(yaml.safe_dump(plays))

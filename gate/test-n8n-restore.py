@@ -25,6 +25,7 @@ def run(hook, root, **extra):
             for inner in [task, *task.get("block", [])]:
                 inner.pop("no_log", None)
                 if str(inner.get("ansible.builtin.include_tasks", "")).endswith("bitwarden/upsert-item.yml"):
+                    assert inner["vars"]["vault_item_name"] == "homelab-infra/apps/{{ restore_target }}"
                     del inner["ansible.builtin.include_tasks"]
                     inner["ansible.builtin.shell"] = (
                         "echo {{ vault_item_fields | to_json | quote }} >> " + str(log))
@@ -36,7 +37,7 @@ def run(hook, root, **extra):
     log.unlink(missing_ok=True)
     (root / "n8n.env").unlink(missing_ok=True)
     result = run_hook("n8n", hook, {
-        "instance": "n8n-copy", "ansible_managed": "fixture", "n8n_native": False,
+        "instance": "n8n-source", "restore_target": "n8n-copy", "ansible_managed": "fixture", "n8n_native": False,
         "n8n_env_file": str(root / "n8n.env"),
         "restore_source_encryption_key": "source-key",
         "_n8n_restore_target_encryption_key": "target-key",
@@ -63,9 +64,10 @@ def main():
     # The same inputs serve a Docker guest and a native one (the n8n systemd unit).
     assert "app_config.hosting.method" in swap["recovery_swap_runtime"]
     assert swap["recovery_swap_database"] == {
+        "instance": "{{ restore_target }}",
         "config": "{{ app_config.app.database }}", "dump": "database/n8n.dump"}
     assert swap["recovery_swap_stop_services"] == ["n8n"]
-    assert swap["recovery_swap_compose_project"] == "{{ n8n_project_dir }}"
+    assert swap["recovery_swap_compose_project"] == "/opt/{{ restore_target }}"
     assert swap["recovery_swap_health_url"].endswith("/healthz")
 
     with tempfile.TemporaryDirectory() as directory:
