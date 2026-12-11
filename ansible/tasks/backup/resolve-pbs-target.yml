@@ -38,11 +38,13 @@
 - name: k8s pbs | Decide whether this lab has a usable PBS
   ansible.builtin.set_fact:
     k8s_pbs_available: >-
-      {{ (_pbs.host | default('') | length > 0)
+      {{ (_pbs_config.infrastructure.backups.provider | default('pbs') != 'none')
+         and (_pbs.host | default('') | length > 0)
          and (_pbs.datastore | default('') | length > 0)
          and (_pbs.api_token_id | default('') | length > 0)
          and (_pbs.api_token_secret | default('') | length > 0) }}
   vars:
+    _pbs_config: "{{ hostvars['localhost'].homelabinfra_config | default(homelabinfra_config | default({})) }}"
     _pbs: "{{ (homelabinfra_infra | default({})).backups | default({}) }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 

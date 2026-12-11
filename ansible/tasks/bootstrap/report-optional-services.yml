@@ -1,0 +1,14 @@
+---
+# Report this pass's decisions independently of retained service registry entries.
+- name: Report optional service deployment decisions
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.name }}: {{ 'skipped (' ~ item.key ~ '.provider: none)'
+         if homelabinfra_config.infrastructure[item.key].provider | default(item.provider) == 'none'
+         else 'deployed' }}.
+  loop:
+    - {name: Uptime Kuma, key: monitoring, provider: uptime_kuma}
+    - {name: Prometheus + Grafana, key: metrics, provider: prometheus_grafana}
+    - {name: PBS, key: backups, provider: pbs}
+  loop_control:
+    label: "{{ item.key }}"

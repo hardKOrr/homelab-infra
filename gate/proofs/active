@@ -1,1 +1,2 @@
 gate/proofs/shared-app-wiring/test-shared-app-wiring.py
+gate/proofs/optional-bootstrap/test-optional-bootstrap.py

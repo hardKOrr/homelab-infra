@@ -1,0 +1,10 @@
+---
+# Run immediately after loading platform configuration, before recovery dispatch or mutation.
+- name: Report disabled application recovery
+  ansible.builtin.debug:
+    msg: "Application recovery skipped (backups.provider: none). No PBS operation performed."
+  when: homelabinfra_config.infrastructure.backups.provider | default('pbs') == 'none'
+
+- name: End recovery when the backup provider is disabled
+  ansible.builtin.meta: end_play
+  when: homelabinfra_config.infrastructure.backups.provider | default('pbs') == 'none'

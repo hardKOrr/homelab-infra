@@ -42,6 +42,9 @@
     - name: Load platform vars
       ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
 
+    - name: Skip recovery when backups are disabled
+      ansible.builtin.import_tasks: ../../tasks/recovery/skip-disabled-backups.yml
+
     - name: Assert instance name is provided
       ansible.builtin.assert:
         that: instance is defined and instance is valid_instance_name

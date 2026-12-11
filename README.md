@@ -59,9 +59,19 @@ The script builds:
 - Through **Bootstrap Platform**, after Vaultwarden: Proxmox node networking, network
   devices (apply, every managed device), the Proxmox host firewall and the OPNsense base
   rules, in that order, each only when its config enables it and reported as skipped
-  otherwise; then Ntfy, Authentik, Uptime Kuma, Prometheus + Grafana, and PBS. Each
+  otherwise; then the selected platform services. Each
   baseline is also its own job under **Manage / Network**. A failed network device stops
   the run before Ntfy.
+
+Vaultwarden is the one service every lab deploys. In `config/infrastructure.yml`,
+`monitoring.provider: none` skips Uptime Kuma, `metrics.provider: none` skips
+Prometheus + Grafana, and `backups.provider: none` skips PBS and application backup/restore
+operations. Omitted switches retain the existing deployments (`uptime_kuma`,
+`prometheus_grafana`, `pbs`); allowed choices live in
+[`ansible/vars/providers.yml`](ansible/vars/providers.yml). Bootstrap reports each decision.
+Disabling a provider preserves its existing guest and generated record; it does not
+uninstall it. Deploy apps again to remove their managed backup schedules. Existing
+schedules continue until their owning app is redeployed.
 
 Re-running converges without rotating credentials or overwriting saved answers. If the
 Vaultwarden name does not yet resolve to Caddy, create the record and rerun. The script
