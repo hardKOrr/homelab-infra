@@ -9,9 +9,22 @@
   ansible.builtin.set_fact:
     _omada_then: standalone
 
+- name: Omada AP | Keep the DHCP reservation of an AP whose MAC the entry gives
+  ansible.builtin.include_tasks: reconcile-ap-reservation.yml
+  vars:
+    network_device_mac: "{{ network_device.mac }}"
+  when:
+    - network_device_mode == 'apply'
+    - network_device.mac | default('', true) | length > 0
+    - network_device.dhcp_reservation | default(true) | bool
+
 - name: Omada AP | Reconcile an AP through its controller
   ansible.builtin.include_tasks: reconcile-ap-controller.yml
   when: network_device.mode | default('standalone') == 'controller' or network_device.controller | default('', true) | length > 0
+
+- name: Omada AP | Set the login of an AP the controller just forgot
+  ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
+  when: _omada_then | default('standalone') == 'bootstrap'
 
 - name: Omada AP | Reconcile a standalone AP
   ansible.builtin.include_tasks: reconcile-ap-standalone.yml

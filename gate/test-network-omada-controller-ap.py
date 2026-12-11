@@ -7,9 +7,8 @@ changes nothing; apply gives the AP the inform URL, adopts it and sets its name 
 SSID on the VLAN of its mapped network, and a second apply sends nothing; an adopted AP's check
 lists each difference without a write and apply fixes them; an AP another controller holds is
 refused naming that controller; an entry that writes `management` is refused; a mode change to
-standalone is refused without the option, then forgets the AP, waits for it at factory
-defaults, sets the runner's login and returns `then: standalone`, and fails saying the AP is at
-factory defaults when it never answers; no password reaches the output.
+standalone is refused without the option, then forgets the AP, drops its recorded
+certificate and returns `then: bootstrap` with its MAC; no password reaches the output.
 
 Guards against: an AP adopted or moved without the operator's confirmation, and SSIDs on the
 controller that lose their VLAN.
@@ -29,7 +28,7 @@ from repo_root import ROOT  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fake_omada_ap  # noqa: E402
-from fake_omada_controller_ap import FakeApController  # noqa: E402
+from fake_omada_controller_ap import APMAC, FakeApController  # noqa: E402
 
 ENGINE = ROOT / "ansible/roles/network-omada/files/omada_ctl.py"
 failures = []
@@ -169,19 +168,13 @@ check(code == 3 and "confirm_mode_change=true" in out["error"] and any("forget" 
 check(lab.ctl.state["adopted"], "the AP was forgotten without confirmation")
 code, out = lab.run("plan", standalone, confirm=True)
 check(code == 0 and lab.ctl.state["adopted"], f"plan with confirm forgot it: {code} {out}")
+pins = os.path.join(lab.state_dir, "omada-ap-tls")
+with open(pins, "w") as handle:
+    handle.write("hli-ap-wall abc\nhli-other def\n")
 code, out = lab.run("apply", standalone, confirm=True)
-check(code == 0 and out["then"] == "standalone" and not lab.ctl.state["adopted"], f"leave: {code} {out}")
-check(lab.ap["login"].get("md5") and lab.ap["login"]["username"] == LOGIN["username"],
-      f"the runner's login was not set on the AP: {lab.ap['login']}")
-code, out = lab.run("apply", standalone)
-check(code == 0 and out["then"] == "standalone", f"standalone after: {code} {out}")
-lab.stop()
-
-# An AP that never answers again is at factory defaults.
-lab = Lab(stay_down=True)
-lab.run("apply", confirm=True)
-code, out = lab.run("apply", standalone, confirm=True, rejoin=1)
-check(code == 2 and "factory defaults" in out["error"], f"never rejoined: {code} {out}")
+check(code == 0 and out["then"] == "bootstrap" and out["mac"] == APMAC
+      and not lab.ctl.state["adopted"], f"leave: {code} {out}")
+check(open(pins).read() == "hli-other def\n", f"the AP's recorded certificate stayed: {open(pins).read()!r}")
 lab.stop()
 
 # An AP another controller holds is refused, naming it.

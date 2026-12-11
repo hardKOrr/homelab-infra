@@ -2,7 +2,8 @@
 # Check or apply one Omada EAP against its Omada Controller with files/omada_ctl.py (which
 # hands type ap to omada_ctl_ap.py): manage it there when its mode is controller, or forget it
 # there when its mode is standalone and the controller still holds it. Sets _omada_then
-# (standalone: carry on with omada_ap.py; done: the controller manages the AP; none: nothing
+# (standalone: carry on with omada_ap.py; bootstrap: the controller forgot the AP, so
+# reconcile-ap-rebootstrap.yml sets its login first; done: the controller manages the AP; none: nothing
 # more to do in a check).
 #
 # The controller's address, login and the inform URL are as in reconcile-switch-controller.yml.

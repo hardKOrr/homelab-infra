@@ -6,8 +6,9 @@ web interface, omada_ap.py inform), then its name and SSIDs are compared with th
 standalone mode. The AP's management VLAN and address are written by no request: an adoption
 that would move the AP to another management VLAN, or an adopted AP whose address differs from
 its entry, is refused. Mode standalone with the AP still adopted: the controller forgets it, the
-script waits until the AP answers at factory defaults on its address, sets the runner's login
-on it (omada_ap.py bootstrap) and returns `then: standalone` so the caller applies the
+script drops the AP's recorded certificate and returns `then: bootstrap` with the AP's `mac`;
+the caller (tasks/reconcile-ap-rebootstrap.yml) gives the AP its DHCP reservation, sets the
+runner's login on it from a host on the AP's network (omada_ap.py bootstrap) and applies the
 standalone configuration. An AP that a controller named in `other_controllers` holds is refused
 with that controller's name.
 
@@ -39,8 +40,8 @@ def steps_to_controller(name, address, controller):
 
 def steps_to_standalone(name, address, controller):
     return [f"forget {name} on controller {controller} (it resets to factory defaults)",
-            f"wait for {name} to answer at {address} at factory defaults",
-            f"set {name}'s standalone login from its Vaultwarden item",
+            f"give {name} its DHCP reservation for {address} and wait for it to answer",
+            f"set {name}'s standalone login from its Vaultwarden item, from a host on its network",
             "apply its standalone configuration"]
 
 
@@ -256,6 +257,17 @@ def controller_mode(run, device):
     r["status"] = "applied"
 
 
+def forget_pin(state_dir, alias):
+    """Drop the AP's recorded HTTPS certificate: a factory reset makes a new one."""
+    path = os.path.join(state_dir, "omada-ap-tls") if state_dir else ""
+    if not path or not os.path.exists(path):
+        return
+    lines = open(path).read().splitlines()
+    kept = [line for line in lines if line.partition(" ")[0] != alias]
+    if kept != lines:
+        open(path, "w").write("".join(line + "\n" for line in kept))
+
+
 def leave_controller(run, device):
     r, o = run.result, run.opts
     ctl = run.p["controller"].get("name", "controller")
@@ -269,23 +281,7 @@ def leave_controller(run, device):
         r["then"] = "none"
         return
     run.api.call("POST", f"/sites/{run.site}/cmd/devices/{device['mac']}/forget", {})
-    login = {"username": os.environ.get("OMADA_USER", ""),
-             "password": os.environ.get("OMADA_PASSWORD", "")}
-    deadline = time.monotonic() + run.rejoin
-    while True:
-        code, out = ap_script(run, "bootstrap", payload={
-            "name": run.name, "device": {"address": run.device["address"],
-                                         "https_port": run.device.get("https_port")},
-            "login": login}, settle="5")
-        if code == 0:
-            break
-        if code == 3:  # answering, but with a login that is neither factory nor the seed
-            raise run.Refused(out.get("error", "the AP's login is not the factory one"))
-        if time.monotonic() >= deadline:
-            raise run.Failed(
-                f"{run.name} did not answer at {run.device['address']} within rejoin_seconds "
-                f"({run.rejoin}); it is at factory defaults. Set it up again as the role README "
-                "says, then run the job in apply")
-        time.sleep(min(2, max(0.1, deadline - time.monotonic())))
-    r["status"], r["then"] = "applied", "standalone"
-    r["notes"].append(f"{run.name} forgotten on the controller and reachable again")
+    forget_pin(run.opts.state_dir, f"hli-{run.name}")  # the reset AP makes a new certificate
+    r["status"], r["then"], r["mac"] = "applied", "bootstrap", device["mac"]
+    r["notes"].append(f"{run.name} forgotten on the controller; it is at factory defaults and "
+                      "the job sets its standalone login next, from a host on its network")

@@ -27,7 +27,7 @@ RADIO = {"2.4": 0, "5": 1}  # the AP's radioID per band
 PSK_VERSION = {"wpa2": 2, "wpa2-wpa3": 4}  # the AP's psk_version; it has no WPA3-only mode
 SECURITY = ["wpa2-wpa3", "wpa2", "wpa3"]
 KNOWN = {"kind", "type", "mode", "address", "managed", "https_port", "tls_fingerprint", "identity",
-         "controller", "controller_address", "site",
+         "controller", "controller_address", "site", "mac", "bootstrap_from", "dhcp_reservation",
          "ssids"}
 
 

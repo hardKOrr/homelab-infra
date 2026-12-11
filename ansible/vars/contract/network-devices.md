@@ -92,8 +92,8 @@ meaning and defaults; each SSID's VLAN on the controller is its network's `vlan`
 is refused, an adoption that would move the AP to another management VLAN is refused, and
 check lists each difference without a write. The job moves an AP between the modes only with
 `confirm_mode_change=true`; going back to `standalone` has the controller forget the AP, which
-resets it to factory defaults, so its `address` must be a DHCP reservation on its untagged
-network for the job to find it again. The [role README](../../roles/network-omada/README.md#access-points-type-ap)
+resets it to factory defaults. The job then reserves its `address` on the router and sets its login
+from the inventory host `bootstrap_from` names (optional `mac`, `dhcp_reservation: false`). The [role README](../../roles/network-omada/README.md#access-points-type-ap)
 has the steps and what to do at an AP that does not answer.
 
 ## `kind: ruckus`

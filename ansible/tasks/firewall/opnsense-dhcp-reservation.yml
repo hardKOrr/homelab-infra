@@ -1,0 +1,207 @@
+---
+# Give one device a fixed DHCP address on the lab's router (OPNsense Kea DHCPv4), so a device
+# that resets to factory defaults comes back at the address its entry names. Idempotent: a
+# reservation that already holds the address for the MAC is left alone, and Kea reloads only
+# when something changed.
+#
+# The router's Kea service is seeded from config at install (roles/opnsense/README.md) and no
+# other task changes it, so this file is the one place a live reservation is written. It also
+# serves the device's network when Kea does not yet: a subnet with no pool (it answers only
+# reserved clients) and the router interface for that network, taken from
+# infrastructure.firewall.interfaces by CIDR.
+#
+# Inputs: dhcp_reservation_address, dhcp_reservation_mac, dhcp_reservation_name, and
+#   homelabinfra_config (networks, infrastructure.firewall.interfaces),
+#   homelabinfra_infra.firewall.{host,validate_certs}, and the homelab-infra/firewall-admin API
+#   pair (its page-all privilege covers the Kea pages; the firewall account's does not).
+# Sets: dhcp_reservation_changed.
+
+- name: DHCP reservation | Find the device's network and router interface
+  ansible.builtin.set_fact:
+    _dr_net: "{{ _dr_matches | first | default({}) }}"
+    _dr_mac: "{{ dhcp_reservation_mac | string | lower | replace('-', ':') }}"
+    _dr_base: >-
+      {{ (homelabinfra_infra.firewall.host if homelabinfra_infra.firewall.host is search('^https?://')
+          else 'https://' ~ homelabinfra_infra.firewall.host) }}/api/kea
+  vars:
+    _dr_nets: "{{ homelabinfra_config.networks | default({}, true) }}"
+    _dr_ifaces: "{{ (homelabinfra_config.infrastructure.firewall | default({}, true)).interfaces | default([], true) }}"
+    _dr_matches: >-
+      {%- set out = [] -%}
+      {%- for name, net in _dr_nets.items() if net is mapping and net.cidr | default('') is match('^[0-9.]+/[0-9]+$') -%}
+      {%-   if dhcp_reservation_address | ansible.utils.ipaddr(net.cidr) -%}
+      {%-     for entry in _dr_ifaces if entry is mapping and (entry.cidr | string | ansible.utils.ipaddr('net')) == (net.cidr | string | ansible.utils.ipaddr('net')) -%}
+      {%-       set _ = out.append({'name': name, 'cidr': net.cidr | string | ansible.utils.ipaddr('net'),
+                                    'gateway': net.gateway | default(_dr_nets.default.gateway | default(''), true) | string,
+                                    'interface': entry.interface | string}) -%}
+      {%-     endfor -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: DHCP reservation | Stop when no network and router interface hold the address
+  ansible.builtin.fail:
+    msg: >-
+      {{ dhcp_reservation_address }} is in no networks: entry with a cidr that
+      infrastructure.firewall.interfaces also names, so the router interface to serve it is unknown.
+  when: _dr_net | length == 0
+
+- name: DHCP reservation | Require the firewall-admin API credential
+  ansible.builtin.include_tasks: ../bitwarden/required-item.yml
+  vars:
+    vault_required_item: homelab-infra/firewall-admin
+    vault_required_fields: [api_key, api_secret]
+
+- name: DHCP reservation | Read Kea's subnets, reservations and interfaces
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/{{ item.path }}"
+    method: "{{ item.method }}"
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: "{{ {'current': 1, 'rowCount': 1000} if item.method == 'POST' else omit }}"
+    status_code: 200
+  loop:
+    - {path: dhcpv4/get, method: GET}
+    - {path: dhcpv4/search_subnet, method: POST}
+    - {path: dhcpv4/search_reservation, method: POST}
+  register: _dr_read
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Compare with the router
+  ansible.builtin.set_fact:
+    _dr_interfaces_on: >-
+      {{ _dr_read.results[0].json.dhcpv4.general.interfaces | dict2items
+         | selectattr('value.selected', 'equalto', 1) | map(attribute='key') | list }}
+    _dr_subnet: >-
+      {{ _dr_read.results[1].json.rows | selectattr('subnet', 'equalto', _dr_net.cidr) | list | first | default({}) }}
+    _dr_rows: "{{ _dr_read.results[2].json.rows }}"
+
+- name: DHCP reservation | Serve the network
+  when: _dr_subnet | length == 0 or _dr_net.interface not in _dr_interfaces_on
+  block:
+    - name: DHCP reservation | Add the subnet
+      ansible.builtin.uri:
+        url: "{{ _dr_base }}/dhcpv4/add_subnet"
+        method: POST
+        url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+        url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+        force_basic_auth: true
+        validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+        body_format: json
+        body:
+          subnet4:
+            subnet: "{{ _dr_net.cidr }}"
+            pools: ""
+            option_data_autocollect: "0"
+            option_data: {routers: "{{ _dr_net.gateway }}"}
+            description: "homelab-infra reservations on {{ _dr_net.name }}"
+        status_code: 200
+      register: _dr_subnet_add
+      when: _dr_subnet | length == 0
+      failed_when: _dr_subnet_add.json.result | default('') != 'saved'
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: DHCP reservation | Add the interface to Kea
+      ansible.builtin.uri:
+        url: "{{ _dr_base }}/dhcpv4/set"
+        method: POST
+        url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+        url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+        force_basic_auth: true
+        validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+        body_format: json
+        body:
+          dhcpv4:
+            general:
+              enabled: "1"
+              interfaces: "{{ (_dr_interfaces_on + [_dr_net.interface]) | unique | join(',') }}"
+        status_code: 200
+      register: _dr_iface_set
+      when: _dr_net.interface not in _dr_interfaces_on
+      failed_when: _dr_iface_set.json.result | default('') != 'saved'
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Read the subnet's identity again
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/dhcpv4/search_subnet"
+    method: POST
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: {current: 1, rowCount: 1000}
+    status_code: 200
+  register: _dr_subnets
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Work out what to write
+  ansible.builtin.set_fact:
+    _dr_subnet_uuid: >-
+      {{ _dr_subnets.json.rows | selectattr('subnet', 'equalto', _dr_net.cidr) | map(attribute='uuid') | first }}
+    _dr_stale: >-
+      {{ _dr_rows | selectattr('hw_address', 'in', [_dr_mac]) | rejectattr('ip_address', 'equalto', dhcp_reservation_address | string) | list
+         + _dr_rows | selectattr('ip_address', 'equalto', dhcp_reservation_address | string) | rejectattr('hw_address', 'in', [_dr_mac]) | list }}
+    _dr_present: >-
+      {{ (_dr_rows | selectattr('hw_address', 'in', [_dr_mac]) | selectattr('ip_address', 'equalto', dhcp_reservation_address | string) | list) | length > 0 }}
+
+- name: DHCP reservation | Remove a reservation that holds the MAC or the address wrongly
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/dhcpv4/del_reservation/{{ item.uuid }}"
+    method: POST
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: {}
+    status_code: 200
+  loop: "{{ _dr_stale }}"
+  loop_control: {label: "{{ item.uuid }}"}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Add the reservation
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/dhcpv4/add_reservation"
+    method: POST
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body:
+      reservation:
+        subnet: "{{ _dr_subnet_uuid }}"
+        ip_address: "{{ dhcp_reservation_address }}"
+        hw_address: "{{ _dr_mac }}"
+        description: "homelab-infra {{ dhcp_reservation_name }}"
+    status_code: 200
+  register: _dr_add
+  when: not _dr_present
+  failed_when: _dr_add.json.result | default('') != 'saved'
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Reload Kea
+  ansible.builtin.uri:
+    url: "{{ _dr_base }}/service/reconfigure"
+    method: POST
+    url_username: "{{ homelabinfra_vault['firewall-admin'].api_key }}"
+    url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: {}
+    status_code: 200
+  register: _dr_reload
+  when: _dr_subnet | length == 0 or _dr_net.interface not in _dr_interfaces_on or _dr_stale | length > 0 or not _dr_present
+  failed_when: _dr_reload.json.status | default('') | lower not in ['ok', 'done']
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DHCP reservation | Record whether anything changed
+  ansible.builtin.set_fact:
+    dhcp_reservation_changed: "{{ _dr_reload is not skipped }}"

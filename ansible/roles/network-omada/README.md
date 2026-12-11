@@ -154,16 +154,21 @@ refused with that controller's name, changing nothing.
 
 **Moving between modes.** As for a switch, without `confirm_mode_change=true` the job lists the
 steps, changes nothing and fails. To `standalone`, the controller forgets the AP (factory
-defaults), the job waits up to `rejoin_seconds` for it to answer on its `address` (a DHCP
-reservation on its untagged network; the factory AP takes its address by DHCP), sets the
-runner's login from the device's Vaultwarden item (`bootstrap`), and applies the standalone
-config.
+defaults) and the job drops the AP's recorded certificate. A factory AP takes its address by DHCP
+and serves its web interface only to its own network, so the job (`reconcile-ap-rebootstrap.yml`)
+first reserves the AP's `address` for its MAC on the lab's router
+(`tasks/firewall/opnsense-dhcp-reservation.yml`: the router's Kea service is seeded at install and
+this is the only live write to it; it adds a pool-less subnet and the router interface when Kea
+does not serve the network, so only reserved clients are answered), then runs `omada_ap.py
+bootstrap` from the host the entry's `bootstrap_from` names, retrying for `rejoin_seconds`. That
+sets the runner's login from the device's Vaultwarden item and switches on Layer 3 access, so the
+runner reaches the AP afterwards and applies the standalone config. Without `bootstrap_from` the
+runner tries itself, which works only on the AP's own network.
 
 **An AP that does not answer after it leaves the controller:** the job fails and says the AP is
-at factory defaults. At the AP: check it has power and a link on its untagged network, and that
-the DHCP server gives its MAC the reservation for `address` (the lease list shows it); if it
-still does not answer, reset it with its button, then run
-`bootstrap-device.yml -e kind=omada -e type=ap` from the AP's subnet and the job again in apply.
+at factory defaults. Check that it has power and a link on its untagged network, that the router's
+lease list shows the reservation for `address`, and that `bootstrap_from` is on its network; if it
+still does not answer, reset it with its button and run the job again in apply.
 `gate/test-network-omada-controller-ap.py` covers adoption, the difference report and the
 refusals against `gate/fake_omada_controller_ap.py`.
 

@@ -1,0 +1,75 @@
+---
+# After the controller forgot an AP (omada_ctl_ap.py returned then: bootstrap), bring it back to
+# standalone management: give the AP its DHCP reservation, then set the runner's login on it with
+# omada_ap.py bootstrap, which also switches on the Layer 3 access a factory AP lacks. A factory
+# AP answers only on its own network, so the bootstrap runs on the host the entry's
+# `bootstrap_from` names (an inventory host with an address on the AP's network, such as a
+# Proxmox node); without it the runner itself tries. The step retries until rejoin_seconds.
+#
+# Inputs: network_device_name, network_device, network_device_login,
+# network_device_rejoin_seconds, _omada_ctl_result (mac). Sets _omada_then: standalone.
+
+- name: Omada AP rebootstrap | Reserve the AP's address
+  ansible.builtin.include_tasks: reconcile-ap-reservation.yml
+  vars:
+    network_device_mac: "{{ _omada_ctl_result.mac }}"
+  when: network_device.dhcp_reservation | default(true) | bool
+
+- name: Omada AP rebootstrap | Make a scratch directory on the bootstrap host
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: hli-omada-ap-
+  register: _omada_bs_dir
+  delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
+
+- name: Omada AP rebootstrap | Set the AP's standalone login
+  block:
+    - name: Omada AP rebootstrap | Copy the AP script
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ _omada_bs_dir.path }}/{{ item | basename }}"
+        mode: "0600"
+      loop:
+        - "{{ role_path }}/files/omada_ap.py"
+        - "{{ role_path }}/files/omada_ap_model.py"
+        - "{{ role_path }}/files/omada_model.py"
+      delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
+
+    - name: Omada AP rebootstrap | Log in to the AP and set the login
+      ansible.builtin.command:
+        argv: [python3, "{{ _omada_bs_dir.path }}/omada_ap.py", bootstrap, --state-dir, "{{ _omada_bs_dir.path }}/state"]
+        stdin: >-
+          {{ {'name': network_device_name,
+              'device': {'address': network_device.address, 'https_port': network_device.https_port | default(443)},
+              'login': network_device_login} | to_json }}
+      environment:
+        OMADA_AP_SETTLE: "5"
+      register: _omada_bs_run
+      until: _omada_bs_run.rc in [0, 3]
+      retries: "{{ ((network_device_rejoin_seconds | default(600) | int) / 10) | round(0, 'ceil') | int }}"
+      delay: 10
+      failed_when: false
+      changed_when: _omada_bs_run.rc == 0
+      delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Omada AP rebootstrap | Stop when the AP did not take the login
+      ansible.builtin.fail:
+        msg: >-
+          {{ network_device_name }} did not take its standalone login at {{ network_device.address }}
+          within rejoin_seconds ({{ network_device_rejoin_seconds | default(600) }}) from
+          {{ network_device.bootstrap_from | default('the runner', true) }}: it is at factory
+          defaults. {{ (_omada_bs_run.stdout | from_json).error | default(_omada_bs_run.stderr | default('')) if _omada_bs_run.rc in [0, 2, 3] else '' }}
+          Check that the AP has power and its DHCP reservation, and that the bootstrap host is on its
+          network, then run the job again in apply.
+      when: _omada_bs_run.rc != 0
+  always:
+    - name: Omada AP rebootstrap | Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ _omada_bs_dir.path }}"
+        state: absent
+      delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
+
+- name: Omada AP rebootstrap | The AP is standalone again
+  ansible.builtin.set_fact:
+    _omada_then: standalone
