@@ -35,17 +35,37 @@
   delegate_to: "{{ pbs_refresh_guest }}"
   become: true
 
+- name: PBS client settings | Read the current repository
+  ansible.builtin.slurp:
+    src: "{{ pbs_refresh_file }}"
+  delegate_to: "{{ pbs_refresh_guest }}"
+  become: true
+  register: _pbs_refresh_file_content
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: PBS client settings | Rewrite the target, fingerprint and token
   ansible.builtin.lineinfile:
     path: "{{ pbs_refresh_file }}"
     regexp: "{{ item.regexp }}"
     line: "{{ item.line }}"
-    backrefs: true
   delegate_to: "{{ pbs_refresh_guest }}"
   become: true
+  vars:
+    _pbs_refresh_repository_line: >-
+      {{ (_pbs_refresh_file_content.content | b64decode).splitlines()
+         | select('match', '^PBS_REPOSITORY=') | list | last | default('') }}
+    _pbs_refresh_repository_value: >-
+      {{ _pbs_refresh_repository_line.split('=', 1)[-1] | trim | trim("'") | trim('"') }}
+    _pbs_refresh_datastore: "{{ _pbs_refresh_repository_value.rsplit(':', 1)[-1] if ':' in _pbs_refresh_repository_value else '' }}"
+    _pbs_refresh_repository_new: >-
+      {{ (_pbs_refresh.repository_prefix ~ ':' ~ _pbs_refresh_datastore)
+         if _pbs_refresh_datastore is match('^[A-Za-z0-9_][A-Za-z0-9._-]*$')
+         else k8s_pbs_repository }}
   loop:
-    - regexp: "^PBS_REPOSITORY='?(?:.*):([^:']*)'?$"
-      line: "PBS_REPOSITORY='{{ _pbs_refresh.repository_prefix }}:\\1'"
+    - regexp: '^PBS_REPOSITORY='
+      line: >-
+        {{ _pbs_refresh_repository_line if _pbs_refresh_repository_value == _pbs_refresh_repository_new
+           else 'PBS_REPOSITORY=' ~ (_pbs_refresh_repository_new | quote) }}
     - regexp: '^PBS_FINGERPRINT='
       line: "PBS_FINGERPRINT={{ _pbs_refresh.fingerprint | quote }}"
     - regexp: '^PBS_PASSWORD='

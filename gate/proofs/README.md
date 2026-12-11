@@ -56,3 +56,6 @@ The `shared-app-wiring/` proof runs the wiring skip matrix and provider validato
 
 The `optional-bootstrap/` proof exercises default deployments, disabled providers, retained
 records and recovery skips with local Ansible.
+
+The `pbs-datastore/` proof checks datastore preservation, invalid repository repair and
+a second unchanged refresh for Kubernetes and guest files.
