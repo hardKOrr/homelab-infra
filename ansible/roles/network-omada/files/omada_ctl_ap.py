@@ -6,10 +6,10 @@ web interface, omada_ap.py inform), then its name and SSIDs are compared with th
 standalone mode. The AP's management VLAN and address are written by no request: an adoption
 that would move the AP to another management VLAN, or an adopted AP whose address differs from
 its entry, is refused. Mode standalone with the AP still adopted: the controller forgets it, the
-script drops the AP's recorded certificate and returns `then: bootstrap` with the AP's `mac`;
-the caller (tasks/reconcile-ap-rebootstrap.yml) gives the AP its DHCP reservation, sets the
-runner's login on it from a host on the AP's network (omada_ap.py bootstrap) and applies the
-standalone configuration. An AP that a controller named in `other_controllers` holds is refused
+script drops the AP's recorded certificate and returns `then: bootstrap`; the caller
+(tasks/reconcile-ap-rebootstrap.yml) sets the runner's login on it from a host on the AP's network
+(omada_ap.py bootstrap) and applies the standalone configuration. A plan and an apply of that move
+report the AP's `mac` first, so the caller reserves its address before the forget. An AP that a controller named in `other_controllers` holds is refused
 with that controller's name.
 
 The controller API paths below (eaps, setting/wlans, ssids) are those of Omada's web API; the
@@ -272,7 +272,7 @@ def leave_controller(run, device):
     r, o = run.result, run.opts
     ctl = run.p["controller"].get("name", "controller")
     steps = steps_to_standalone(run.name, run.device["address"], ctl)
-    r["changes"], r["status"] = steps, "differs"
+    r["changes"], r["status"], r["mac"] = steps, "differs", device["mac"]
     if not run.confirm:
         raise run.Refused(f"{run.name} is set to mode standalone but controller {ctl} manages it; "
                           "nothing was changed. Run again with confirm_mode_change=true to: "
@@ -290,6 +290,6 @@ def leave_controller(run, device):
                 raise
             time.sleep(5)
     forget_pin(run.opts.state_dir, f"hli-{run.name}")  # the reset AP makes a new certificate
-    r["status"], r["then"], r["mac"] = "applied", "bootstrap", device["mac"]
+    r["status"], r["then"] = "applied", "bootstrap"
     r["notes"].append(f"{run.name} forgotten on the controller; it is at factory defaults and "
                       "the job sets its standalone login next, from a host on its network")

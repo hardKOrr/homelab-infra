@@ -5,7 +5,7 @@
 # it is not under a controller.
 # An AP with `bootstrap_from` gets the runner's login (reconcile-ap-rebootstrap.yml): before the
 # controller step when the entry names no controller, after it when the controller no longer holds
-# the AP, so a run that failed after the forget resumes (its reservation is kept by `mac`).
+# the AP, so a run that failed after the forget resumes (its reservation is made before the forget).
 # Inputs: those of reconcile-ap-standalone.yml, and network_device_confirm_mode_change and
 # network_device_rejoin_seconds (playbooks/network/devices.yml).
 - name: Omada AP | Start from the standalone route
@@ -23,8 +23,6 @@
 
 - name: Omada AP | Make sure the runner can log in to an AP that has a bootstrap host
   ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
-  vars:
-    omada_bs_mac: ""
   when:
     - network_device_mode == 'apply'
     - network_device.bootstrap_from | default('', true) | length > 0
@@ -37,21 +35,16 @@
 
 - name: Omada AP | Set the login of an AP the controller just forgot
   ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
-  vars:
-    omada_bs_mac: "{{ _omada_ctl_result.mac | default('') }}"
   when: _omada_then | default('standalone') == 'bootstrap'
 
 - name: Omada AP | Finish a move to standalone that an earlier run left half done
   ansible.builtin.include_tasks: reconcile-ap-rebootstrap.yml
-  vars:
-    omada_bs_mac: ""
   when:
     - network_device_mode == 'apply'
     - _omada_then | default('standalone') == 'standalone'
     - not _omada_bootstrapped | bool
     - network_device.mode | default('standalone') == 'standalone'
     - network_device.controller | default('', true) | length > 0
-    - network_device.bootstrap_from | default('', true) | length > 0
 
 - name: Omada AP | Reconcile a standalone AP
   ansible.builtin.include_tasks: reconcile-ap-standalone.yml

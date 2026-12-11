@@ -9,6 +9,7 @@ the AP's `controller`, and forgetting it returns the AP to factory defaults (log
 never answering with `stay_down=True`). `.state["group_ssids"]` holds each WLAN group's SSIDs; the Default group has an unmanaged peer's SSID.
 """
 
+import hashlib
 import re
 
 from fake_omada_controller import FakeController
@@ -36,7 +37,9 @@ class FakeApController(FakeController):
         base = "/sites/s1"
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == APMAC:
             login = self.ap.get("login") or {}
-            if (body.get("username"), body.get("password")) != (login.get("username"), login.get("password")):
+            held = login.get("md5") or hashlib.md5(login.get("password", "").encode()).hexdigest().upper()
+            if (body.get("username") != login.get("username")
+                    or hashlib.md5(body.get("password", "").encode()).hexdigest().upper() != held):
                 return -39003, None
             s["adopted"] = True
             self.ap["controller"] = "fake-controller"

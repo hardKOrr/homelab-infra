@@ -1,6 +1,6 @@
 ---
 # After the controller forgot an AP (omada_ctl_ap.py returned then: bootstrap), bring it back to
-# standalone management: give the AP its DHCP reservation, then set the runner's login on it with
+# standalone management: set the runner's login on it with
 # omada_ap.py bootstrap, which also switches on the Layer 3 access a factory AP lacks. A factory
 # AP answers only on its own network, so the bootstrap runs on the host the entry's
 # `bootstrap_from` names (a Proxmox node name from proxmox.nodes with an address on the AP's
@@ -11,16 +11,8 @@
 # access checked.
 #
 # Inputs: network_device_name, network_device, network_device_login,
-# network_device_rejoin_seconds, and omada_bs_mac, the AP's MAC to reserve ('' for no
-# reservation here). Sets _omada_then: standalone only when it was bootstrap.
-
-- name: Omada AP rebootstrap | Reserve the AP's address
-  ansible.builtin.include_tasks: reconcile-ap-reservation.yml
-  vars:
-    network_device_mac: "{{ omada_bs_mac }}"
-  when:
-    - omada_bs_mac | default('') | length > 0
-    - network_device.dhcp_reservation | default(true) | bool
+# network_device_rejoin_seconds. The AP's DHCP reservation is made before the forget
+# (reconcile-ap-controller-run.yml) or by its entry's `mac` (reconcile-ap.yml). Sets _omada_then: standalone only when it was bootstrap.
 
 - name: Omada AP rebootstrap | Make the bootstrap host addressable
   ansible.builtin.include_tasks: ../../../tasks/proxmox/register-nodes.yml

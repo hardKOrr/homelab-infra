@@ -157,18 +157,21 @@ refused with that controller's name, changing nothing.
 **Moving between modes.** As for a switch, without `confirm_mode_change=true` the job lists the
 steps, changes nothing and fails. To `standalone`, the controller forgets the AP (factory
 defaults) and the job drops the AP's recorded certificate. A factory AP takes its address by DHCP
-and serves its web interface only to its own network, so the job (`reconcile-ap-rebootstrap.yml`)
-first reserves the AP's `address` for its MAC on the lab's router
+and serves its web interface only to its own network, so the job first reserves the AP's `address`
+for its MAC (the entry's `mac`, else the one the controller holds, read before the forget, so a
+failed reservation leaves the AP managed) on the lab's router
 (`tasks/firewall/opnsense-dhcp-reservation.yml`: the router's Kea service is seeded at install and
 this is the only live write to it. It writes only what it owns: a reservation described
 `homelab-infra <name>`, a pool-less subnet only when Kea has none for the network, and the
 network's interface in Kea's interface list. A reservation it does not own that holds the MAC or
 the address stops the run, named; Kea disabled stops it too, and it never turns Kea on. A check run
-reports the reservation it would add and writes nothing), then runs `omada_ap.py
+reports the reservation it would add and writes nothing), then (`reconcile-ap-rebootstrap.yml`) runs `omada_ap.py
 bootstrap` from the host the entry's `bootstrap_from` names, retrying for `rejoin_seconds`. That
 sets the runner's login from the device's Vaultwarden item and switches on Layer 3 access, so the
 runner reaches the AP afterwards and applies the standalone config. Without `bootstrap_from` the
-runner tries itself, which works only on the AP's own network.
+runner tries itself, which works only on the AP's own network. A run that failed after the forget
+is finished by the next apply, with or without `bootstrap_from`, because an entry that names its
+controller and finds the AP no longer adopted bootstraps it first (`gate/test-omada-ap-recovery.py`).
 
 **An AP that does not answer after it leaves the controller:** the job fails and says the AP is
 at factory defaults. Check that it has power and a link on its untagged network, that the router's

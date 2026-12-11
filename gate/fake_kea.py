@@ -6,7 +6,7 @@ service/reconfigure, behind Basic auth. `state` holds enabled, interfaces (the r
 interface names, each selected or not), subnets and reservations; `calls` logs every request
 as "METHOD path" and `writes` the ones that change the saved configuration. `active` is
 what the running service holds: the reservations as of the last successful service/reconfigure
-(`reconfigure_failures` makes that many calls fail first).
+(`reconfigure_failures` and `add_reservation_failures` make that many calls fail first).
 """
 
 import base64
@@ -62,6 +62,9 @@ class FakeKea(http.server.BaseHTTPRequestHandler):
                 state["interfaces"][name] = name in general["interfaces"].split(",")
             return self._reply({"result": "saved"})
         if path == "dhcpv4/add_reservation":
+            if state.get("add_reservation_failures", 0) > 0:
+                state["add_reservation_failures"] -= 1
+                return self._reply({"result": "failed"})
             row = {"uuid": f"res-{state['serial']}", **body["reservation"]}
             state["serial"] += 1
             state["reservations"].append(row)
