@@ -33,6 +33,9 @@ hi_events_defaults:
     impossible: {}
 
   recovery:
+    rebase:
+      key: data_path
+      instance: true
     methods: [native]
     native:
       backup_playbook: backup-app.yml

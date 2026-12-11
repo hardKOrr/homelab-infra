@@ -250,13 +250,12 @@ def main():
     assert any(str(task.get("ansible.builtin.include_tasks", "")).endswith("tasks/recovery/restore-swap.yml")
                for task in restore_tasks)
 
-    # Render the production Docker restore arguments in a second play, after the role's
-    # restore-config.yml hook ran as Restore App runs it. A renamed target must receive its
-    # own config path, while an authored custom path survives.
+    # Render production restore arguments after the declared path is rebased.
     def config_hook(app):
-        role = "servarr" if app in ("prowlarr", "sonarr", "radarr", "lidarr") else app
-        return {"ansible.builtin.include_tasks": str(
-            repo / f"ansible/roles/{role}/tasks/restore-config.yml")}
+        task = next(t for t in yaml.safe_load((repo / "ansible/tasks/recovery/restore-app-target.yml").read_text())
+                    if t.get("name") == "Rebase the declared restore path")
+        task["ansible.builtin.include_tasks"] = str(repo / "ansible/tasks/recovery/rebase-target-path.yml")
+        return task
 
     source = load_playbook(repo / "ansible/playbooks/maintenance/restore-app.yml")
     dispatch = next(task for task in next(
@@ -272,8 +271,11 @@ def main():
                     {"hosts": "localhost", "gather_facts": False, "tasks": [
                         {"ansible.builtin.set_fact": {
                             "_ra_app": app, "_ra_source_instance": app,
-                            "_ra_target": app + "-copy",
-                            "restore_target_config": {"app": {"config_path": config_path}}}},
+                            "_ra_target": app + "-copy", "_ra_kind": "docker",
+                            "recovery_destination_resolved": "existing", "_ra_overwrite": False,
+                            "restore_target_config": {"app": {"config_path": config_path},
+                                "recovery": yaml.safe_load((repo / f"ansible/vars/app-defaults/{app}.yml").read_text())[
+                                    app.replace('-', '_') + "_defaults"]["recovery"]}}},
                         config_hook(app)]},
                     {"hosts": "localhost", "gather_facts": False, "tasks": [
                         {"vars": dispatch["vars"], "ansible.builtin.assert": {"that": [
@@ -294,8 +296,11 @@ def main():
                 {"hosts": "localhost", "gather_facts": False, "tasks": [
                     {"ansible.builtin.set_fact": {
                         "_ra_app": "observability", "_ra_source_instance": "observability",
-                        "_ra_target": "observability-copy",
-                        "restore_target_config": {"app": {"data_path": data_path}}}},
+                        "_ra_target": "observability-copy", "_ra_kind": "docker",
+                        "recovery_destination_resolved": "existing", "_ra_overwrite": False,
+                        "restore_target_config": {"app": {"data_path": data_path},
+                            "recovery": yaml.safe_load((repo / "ansible/vars/app-defaults/observability.yml").read_text())[
+                                "observability_defaults"]["recovery"]}}},
                     config_hook("observability")]},
                 {"hosts": "localhost", "gather_facts": False, "tasks": [
                     {"vars": dispatch["vars"], "ansible.builtin.assert": {"that": [

@@ -16,6 +16,8 @@ actual_budget_defaults:
   stack: productivity
 
   recovery:
+    rebase:
+      key: data_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

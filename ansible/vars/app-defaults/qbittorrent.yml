@@ -26,6 +26,8 @@ qbittorrent_defaults:
       image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
 
   recovery:
+    rebase:
+      key: config_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

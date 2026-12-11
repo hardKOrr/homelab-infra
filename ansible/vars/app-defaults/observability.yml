@@ -32,6 +32,9 @@ observability_defaults:
   stack: monitoring
 
   recovery:
+    rebase:
+      key: data_path
+      instance: true
     methods: [native]
     native:
       backup_playbook: backup-app.yml

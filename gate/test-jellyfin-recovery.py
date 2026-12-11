@@ -122,8 +122,8 @@ def test_defaults_and_dispatch():
     restore_inputs = (repo / "ansible/roles/jellyfin/tasks/restore-inputs.yml").read_text()
     assert "restore_source_jellyfin_user:" in restore_inputs
     assert "restore_source_jellyfin_password:" in restore_inputs
-    restore_config = yaml.safe_load((repo / "ansible/roles/jellyfin/tasks/restore-config.yml").read_text())
-    assert restore_config[0]["vars"] == {"restore_rebase_key": "config_path"}
+    assert defaults["recovery"]["rebase"] == {"key": "config_path"}
+
 
 
 def check_backup(fail_upload, db_relative="data/jellyfin.db"):

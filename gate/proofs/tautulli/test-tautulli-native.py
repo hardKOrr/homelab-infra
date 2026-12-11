@@ -60,7 +60,6 @@ assert "tautulli_native" in upload["vars"]["pbs_client_runtime"]
 guest = (role / "tasks/restore-guest.yml").read_text()
 assert "_tautulli_restore_runtime" in guest
 assert "'native'" in (role / "tasks/restore.yml").read_text()
-hook = (role / "tasks/restore-config.yml").read_text()
-assert "tasks/recovery/rebase-target-path.yml" in hook and "restore_rebase_key: config_path" in hook
+assert yaml.safe_load((repo / "ansible/vars/app-defaults/tautulli.yml").read_text())["tautulli_defaults"]["recovery"]["rebase"] == {"key": "config_path"}
 
 print("tautulli native renders its unit and environment and uses the shared backup and restore")

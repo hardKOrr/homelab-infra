@@ -23,6 +23,8 @@ tautulli_defaults:
   # Docker and native archive the config directory through the shared PBS operations
   # (roles/tautulli/tasks/backup.yml, restore-guest.yml).
   recovery:
+    rebase:
+      key: config_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

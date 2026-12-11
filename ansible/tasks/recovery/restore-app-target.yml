@@ -185,9 +185,18 @@
     - recovery_destination_resolved == 'new'
     - _ra_overwrite | bool
 
-# The app_config the next play gives the role's restore task: restore_target_config, or
-# the restore_app_config that roles/<role>/tasks/restore-config.yml sets, usually by
-# rebasing a source-owned path through tasks/recovery/rebase-target-path.yml.
+# Resolve the app_config the next play gives the role's restore task.
+- name: Rebase the declared restore path
+  ansible.builtin.include_tasks: rebase-target-path.yml
+  vars:
+    restore_rebase_key: "{{ restore_target_config.recovery.rebase.key }}"
+    restore_rebase_prefix: "{{ restore_target_config.recovery.rebase.prefix | default('/opt/') }}"
+    restore_rebase_instance: "{{ restore_target_config.recovery.rebase.instance | default(false) }}"
+  when:
+    - restore_target_config.recovery.rebase.key is defined
+    - _ra_kind in ['docker', 'native']
+    - not (recovery_destination_resolved == 'new' and not (_ra_overwrite | bool))
+
 - name: Resolve the role's restore config
   ansible.builtin.include_tasks: "{{ _ra_hooks }}/restore-config.yml"
   when:

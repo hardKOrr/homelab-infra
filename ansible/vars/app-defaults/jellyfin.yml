@@ -27,6 +27,8 @@ jellyfin_defaults:
   # database. Back up the quiesced config directory as one native recovery point;
   # the media library and disposable cache remain outside it.
   recovery:
+    rebase:
+      key: config_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml
