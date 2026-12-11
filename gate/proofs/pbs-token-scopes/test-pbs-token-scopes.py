@@ -364,6 +364,9 @@ def check_failed_proof(root, port):
 
 
 def check_wiring():
+    native = yaml.safe_load((repo / "ansible/roles/pbs/tasks/provision-native.yml").read_text())
+    existing = next(t for t in native if t.get("name") == "Add existing instance host to deploy group")
+    assert existing["ansible.builtin.add_host"]["app_config"] == "{{ app_config }}"
     playbook = yaml.safe_load((repo / "ansible/playbooks/apps/pbs.yml").read_text())
     names = [t.get("name") for t in playbook[4]["tasks"]]
     refresh = names.index("PBS | Refresh the stored PBS client settings of app backups")

@@ -119,10 +119,10 @@ cleanup_manifest = task(
 )
 assert cleanup_manifest["ansible.builtin.file"]["state"] == "absent"
 
-provision_tasks = playbook[0]["tasks"]
+provision_tasks = load_yaml("ansible/roles/pbs/tasks/provision-native.yml")
 provision_pre_tasks = playbook[0]["pre_tasks"]
 pbs_placement = task(provision_tasks, "Resolve placement for a new PBS guest with a datastore disk")
-assert pbs_placement["ansible.builtin.include_tasks"] == "../../tasks/proxmox/resolve-guest-placement.yml"
+assert pbs_placement["ansible.builtin.include_tasks"] == "../../../tasks/proxmox/resolve-guest-placement.yml"
 assert pbs_placement["vars"]["guest_placement_class"] == "floating_vm"
 assert pbs_placement["vars"]["guest_placement_guest_type"] == "qemu"
 assert pbs_placement["vars"]["guest_placement_additional_storage"] == "{{ app_config.proxmox.vm.datastore_disk.storage | default('') }}"

@@ -31,7 +31,7 @@ RESOLVER = ROOT / "ansible/tasks/proxmox/resolve-instance-guest.yml"
 # Steps that provision the instance's own guest. Each selects it with resolve_guest_own_only.
 OWN_GUEST_CALLERS = [
     ROOT / "ansible/roles/_template-native/tasks/provision.yml",
-    ROOT / "ansible/playbooks/apps/pbs.yml",
+    ROOT / "ansible/roles/pbs/tasks/provision-native.yml",
     ROOT / "ansible/tasks/proxmox/provision-app-vm.yml",
 ]
 APP_PLAYBOOKS = ROOT / "ansible/playbooks/apps"

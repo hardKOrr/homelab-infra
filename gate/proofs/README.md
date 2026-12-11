@@ -47,3 +47,5 @@ The `caddy-native/` proof checks Caddy's shared native provisioning include and 
 
 The `restore-rebase/` proof checks migrated path declarations and the lint guards
 against redundant or conflicting restore config hooks.
+
+The `pbs-provisioning/` proof checks that PBS guest provisioning is included from its role.

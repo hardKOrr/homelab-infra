@@ -61,6 +61,10 @@ for name in ("token.yml", "api-wait.yml", "api-call.yml", "register-reused-datas
                 assert "pbs_exec_host" in item.get("delegate_to", ""), (name, item["name"])
 
 playbook = (ROOT / "ansible/playbooks/apps/pbs.yml").read_text()
+for method in ("native", "docker"):
+    provision = yaml.safe_load((ROLE / "tasks" / f"provision-{method}.yml").read_text())
+    assert not any(t.get("ansible.builtin.include_role", {}).get("tasks_from") == "kubernetes"
+                   for t in provision), "guest provisioning leaves the cluster method to its own play"
 assert "tasks_from: kubernetes" in playbook and "tasks/kubernetes/open-app-access.yml" in playbook
 print("PBS Kubernetes method renders as expected.")
 sys.exit(0)

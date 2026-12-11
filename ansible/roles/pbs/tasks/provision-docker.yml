@@ -1,0 +1,54 @@
+---
+# PBS docker provisioning; included by playbooks/apps/pbs.yml.
+- name: Refuse Docker options PBS does not carry before any guest exists
+  ansible.builtin.assert:
+    that:
+      - not (app_config.second_copy.enabled | default(false) | bool)
+      - >-
+        app_config.proxmox.vm.datastore_disk is not defined
+        or _hosting_guest_type == 'vm'
+      - >-
+        app_config.app.datastore_mode | default('create') != 'reuse'
+        or app_config.proxmox.vm.datastore_disk is defined
+    fail_msg: >-
+      PBS on Docker has no second_copy; a retained datastore_disk needs a VM stack
+      (guest_type: vm), and datastore_mode: reuse needs that disk. Refusing before any change.
+
+- name: Find or create the stack host
+  ansible.builtin.import_tasks: ../../../tasks/stack/find-or-create-host.yml
+  vars:
+    stack_name: "{{ app_config.stack }}"
+    stack_estate: "{{ app_config.routing.estate | default('', true) }}"
+    deploy_group: "deploy_{{ instance }}"
+    stack_avoid_vmid_reserved: "{{ (app_config.proxmox.vm.datastore_disk | default({})).source_vmid | default('') }}"
+
+- name: Resolve the stack host's tag and Proxmox identity
+  ansible.builtin.set_fact:
+    _pbs_docker_host: "{{ homelabinfra_instance.stack.hostname }}"
+    _pbs_docker_stack_tag: "_.stack+{{ _stack_id }}"
+
+# A stack host that carries another application is not filtered (roles/pbs/README.md).
+- name: Filter the dedicated stack host's network
+  ansible.builtin.include_role:
+    name: pbs
+    tasks_from: network-filter
+  vars:
+    pbs_filter_vmid: "{{ hostvars[_pbs_docker_host].proxmox_vmid }}"
+    pbs_filter_node: "{{ hostvars[_pbs_docker_host].proxmox_node }}"
+    pbs_filter_type: "{{ 'lxc' if hostvars[_pbs_docker_host].proxmox_vmtype | default('') == 'lxc' else 'qemu' }}"
+    pbs_filter_address: "{{ homelabinfra_instance.stack.ip_address }}"
+    pbs_filter_stack_tags: "{{ hostvars[_pbs_docker_host].proxmox_tags_parsed | default([]) }}"
+
+- name: Attach the retained PBS datastore disk to the stack VM
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/ensure-pbs-datastore-disk.yml
+  vars:
+    pbs_disk_vmid: "{{ hostvars[_pbs_docker_host].proxmox_vmid }}"
+    pbs_disk_node: "{{ hostvars[_pbs_docker_host].proxmox_node }}"
+    pbs_disk_guest_ip: "{{ homelabinfra_instance.stack.ip_address }}"
+    pbs_disk_config: "{{ app_config.proxmox.vm.datastore_disk }}"
+    pbs_disk_mode: "{{ app_config.app.datastore_mode | default('create') }}"
+    pbs_disk_index: 1
+    pbs_disk_device: scsi1
+    pbs_disk_serial: homelab-pbs-store
+    pbs_disk_owner_tags: ["_+lab", "{{ _pbs_docker_stack_tag }}"]
+  when: app_config.proxmox.vm.datastore_disk is defined
