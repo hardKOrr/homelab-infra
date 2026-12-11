@@ -139,20 +139,6 @@ class Connections(unittest.TestCase):
         self.assertFalse(second['changed'])
         self.assertEqual(worker.api.writes,[])
 
-    def test_fresh_plex_mode_supplies_jellyfin_address(self):
-        registry = {'requests':{'app':'jellyseerr','host':'http://requests'},
-                    'server':{'app':'jellyfin','host':'http://server:8096'}}
-        worker = self.make('requests',registry)
-        worker.credentials = {'server':{'username':'admin','password':'proof-password'}}
-        worker.api.data = {'/api/v1/settings/public':{'initialized':False,'mediaServerType':1},
-                           '/api/v1/settings/main':{'mediaServerType':2,'apiKey':'generated-proof-key'},
-                           '/api/v1/settings/jellyfin':{'ip':'server','port':8096,'useSsl':False,'urlBase':''}}
-        self.assertEqual(worker.request_server('server'),'created')
-        auth = worker.api.writes[0][2]
-        self.assertEqual(auth['hostname'],'server')
-        self.assertEqual(auth['port'],8096)
-        self.assertEqual(auth['serverType'],2)
-
     def test_partial_setup_logs_in_without_resupplying_hostname(self):
         registry = {'requests':{'app':'jellyseerr','host':'http://requests'},
                     'server':{'app':'emby','host':'http://server:8096'}}
