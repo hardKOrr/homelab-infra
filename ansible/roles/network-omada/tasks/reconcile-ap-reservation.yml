@@ -1,0 +1,22 @@
+---
+# Ensure an AP's DHCP reservation on the lab's router (tasks/firewall/opnsense-dhcp-reservation.yml),
+# so a factory-reset AP comes back at its entry's `address`. Skipped, with a note, when the lab has
+# no firewall of provider opnsense configured. In check mode nothing is written and the
+# reservation it would add is reported.
+# Inputs: network_device_name, network_device (address), network_device_mode, network_device_mac.
+
+- name: Omada AP reservation | Reserve {{ network_device.address }} for {{ network_device_name }}
+  ansible.builtin.include_tasks: ../../../tasks/firewall/opnsense-dhcp-reservation.yml
+  vars:
+    dhcp_reservation_address: "{{ network_device.address }}"
+    dhcp_reservation_mac: "{{ network_device_mac }}"
+    dhcp_reservation_name: "{{ network_device_name }}"
+    dhcp_reservation_check: "{{ network_device_mode | default('apply') != 'apply' }}"
+  when: (homelabinfra_infra.firewall | default({}, true)).provider | default('') == 'opnsense'
+
+- name: Omada AP reservation | Report what the router's DHCP would change
+  ansible.builtin.debug:
+    msg: "{{ network_device_name }} DHCP reservation, not yet on the router: {{ dhcp_reservation_changes | join('; ') }}"
+  when:
+    - dhcp_reservation_changes | default([]) | length > 0
+    - network_device_mode | default('apply') != 'apply'

@@ -1,0 +1,82 @@
+---
+# The controller step of reconcile-ap-controller.yml: run files/omada_ctl.py for the AP and read
+# its result. Before the move to standalone forgets the AP, the AP's DHCP reservation is made (its
+# MAC is the entry's `mac`, else the one the controller holds for it), so a failed reservation
+# stops the run while the AP is still managed and a retry starts clean. A confirmed check does the
+# same reads and comparison and writes nothing.
+# Inputs: those of reconcile-ap-controller.yml, and the facts it set.
+
+- name: Omada AP controller | Prepare the request and the logins
+  ansible.builtin.set_fact:
+    _omada_ctl_stdin: >-
+      {{ {'name': network_device_name, 'device': network_device,
+          'networks': homelabinfra_config.networks | default({}),
+          'passphrases': network_device_ssid_passphrases,
+          'other_controllers': _omada_others,
+          'controller': {'url': _omada_ctl_url, 'name': network_device.controller,
+                         'site': network_device.site | default('Default', true),
+                         'inform_url': network_device.controller_address | default('', true)},
+          'confirm_mode_change': network_device_confirm_mode_change | default(false) | bool,
+          'rejoin_seconds': network_device_rejoin_seconds | default(600)} | to_json }}
+    _omada_ctl_env:
+      OMADA_CTL_USER: "{{ _omada_ctl_login.admin_user | default('homelab-infra', true) }}"
+      OMADA_CTL_PASSWORD: "{{ _omada_ctl_login.admin_password }}"
+      OMADA_USER: "{{ network_device_login.username }}"
+      OMADA_PASSWORD: "{{ network_device_login.password }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Omada AP controller | Find the MAC of the AP the move to standalone will forget
+  when:
+    - network_device.mode | default('standalone') == 'standalone'
+    - network_device.mac | default('', true) | length == 0
+    - network_device.dhcp_reservation | default(true) | bool
+    - network_device_confirm_mode_change | default(false) | bool
+  block:
+    - name: Omada AP controller | Ask the controller
+      ansible.builtin.command:
+        argv: >-
+          {{ [ansible_playbook_python, role_path ~ '/files/omada_ctl.py', 'plan',
+              '--state-dir', network_device_state_dir] }}
+        stdin: "{{ _omada_ctl_stdin }}"
+      environment: "{{ _omada_ctl_env }}"
+      register: _omada_ctl_probe
+      changed_when: false
+      failed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Omada AP controller | Reserve the AP's address before it is forgotten
+      ansible.builtin.include_tasks: reconcile-ap-reservation.yml
+      vars:
+        network_device_mac: "{{ (_omada_ctl_probe.stdout | from_json).mac }}"
+      when: (_omada_ctl_probe.stdout | from_json).mac | default('') | length > 0
+
+- name: Omada AP controller | {{ network_device_mode | capitalize }} {{ network_device_name }}
+  ansible.builtin.command:
+    argv: >-
+      {{ [ansible_playbook_python, role_path ~ '/files/omada_ctl.py',
+          'apply' if network_device_mode == 'apply' else 'plan',
+          '--state-dir', network_device_state_dir] }}
+    stdin: "{{ _omada_ctl_stdin }}"
+  environment: "{{ _omada_ctl_env }}"
+  register: _omada_ctl_run
+  changed_when: (_omada_ctl_run.stdout | from_json).status | default('') == 'applied'
+  failed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Omada AP controller | Read the result
+  ansible.builtin.set_fact:
+    _omada_ctl_result: "{{ _omada_ctl_run.stdout | from_json }}"
+    _omada_then: "{{ (_omada_ctl_run.stdout | from_json).then | default('none') }}"
+
+- name: Omada AP controller | Report {{ network_device_name }}
+  ansible.builtin.debug:
+    msg: >-
+      {{ {'status': _omada_ctl_result.status | default('failed'),
+          'differences': _omada_ctl_result.changes | default([]),
+          'refused': _omada_ctl_result.refused | default([]),
+          'notes': _omada_ctl_result.notes | default([])} }}
+
+- name: Omada AP controller | Stop on a refusal or failure
+  ansible.builtin.fail:
+    msg: "{{ _omada_ctl_result.error | default('omada_ctl.py exited ' ~ _omada_ctl_run.rc) }}"
+  when: _omada_ctl_run.rc != 0

@@ -1,0 +1,57 @@
+---
+# Check or apply one Omada EAP against its Omada Controller with files/omada_ctl.py (which
+# hands type ap to omada_ctl_ap.py): manage it there when its mode is controller, or forget it
+# there when its mode is standalone and the controller still holds it. Sets _omada_then
+# (standalone: carry on with omada_ap.py; bootstrap: the controller forgot the AP, so
+# reconcile-ap-rebootstrap.yml sets its login first; done: the controller manages the AP; none: nothing
+# more to do in a check).
+#
+# The controller's address, login and the inform URL are as in reconcile-switch-controller.yml.
+# The AP gets the inform URL over its web interface with its own login (network_device_login).
+# Every other controller the config's network devices name is passed with its login so the job
+# can name the one that holds an AP this controller does not.
+- name: Omada AP controller | Load the controller's configuration
+  ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+  vars:
+    load_config_app: omada-controller
+    load_config_instance: "{{ network_device.controller }}"
+    load_config_fact: _omada_ctl_config
+    load_config_instance_required: true
+
+- name: Omada AP controller | Resolve the controller's address and login
+  ansible.builtin.set_fact:
+    _omada_ctl_url: >-
+      https://{{ _omada_ctl_config.routing.subdomain | default(network_device.controller, true) }}.{{ homelabinfra_infra.domain }}
+    _omada_ctl_login: "{{ (homelabinfra_vault | default({})).get('apps', {}).get(network_device.controller, {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Omada AP controller | The controller's login is stored
+  ansible.builtin.assert:
+    that: _omada_ctl_login.admin_password | default('') | length > 0
+    fail_msg: >-
+      Vaultwarden has no admin login at homelab-infra/apps/{{ network_device.controller }}; deploy
+      the controller first (playbooks/apps/deploy.yml).
+
+- name: Omada AP controller | Choose the passphrases
+  ansible.builtin.include_tasks: ../../../tasks/network/ssid-passphrases.yml
+  vars:
+    ssid_passphrase_names: >-
+      {{ (network_device.ssids | default({}, true)).keys() | map('string') | list
+         if network_device.ssids | default({}, true) is mapping else [] }}
+
+- name: Omada AP controller | Find the other controllers
+  ansible.builtin.set_fact:
+    _omada_other_names: >-
+      {{ homelabinfra_config.infrastructure.network_devices | default({}, true) | dict2items
+         | map(attribute='value') | selectattr('controller', 'defined') | map(attribute='controller')
+         | select('string') | reject('equalto', network_device.controller) | unique | list }}
+    _omada_others: []
+
+- name: Omada AP controller | Read each other controller's address and login
+  ansible.builtin.include_tasks: reconcile-ap-other.yml
+  loop: "{{ _omada_other_names }}"
+  loop_control:
+    loop_var: _omada_other
+
+- name: Omada AP controller | Run it
+  ansible.builtin.include_tasks: reconcile-ap-controller-run.yml

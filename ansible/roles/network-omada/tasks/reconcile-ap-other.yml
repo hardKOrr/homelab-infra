@@ -1,0 +1,23 @@
+---
+# One other Omada Controller the config names (_omada_other): add its name, address and login to
+# _omada_others so omada_ctl_ap.py can say which controller holds an AP. A controller with no
+# stored login is left out.
+- name: Omada AP controller | Load {{ _omada_other }}
+  ansible.builtin.include_tasks: ../../../tasks/apps/load-config.yml
+  vars:
+    load_config_app: omada-controller
+    load_config_instance: "{{ _omada_other }}"
+    load_config_fact: _omada_other_config
+    load_config_instance_required: false
+
+- name: Omada AP controller | Add {{ _omada_other }}
+  ansible.builtin.set_fact:
+    _omada_others: >-
+      {{ _omada_others + [{'name': _omada_other,
+           'url': 'https://' ~ (_omada_other_config.routing.subdomain | default(_omada_other, true)) ~ '.' ~ homelabinfra_infra.domain,
+           'user': _omada_other_login.admin_user | default('homelab-infra', true),
+           'password': _omada_other_login.admin_password}] }}
+  vars:
+    _omada_other_login: "{{ (homelabinfra_vault | default({})).get('apps', {}).get(_omada_other, {}) }}"
+  when: _omada_other_login.admin_password | default('') | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

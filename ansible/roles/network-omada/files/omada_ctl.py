@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or apply an Omada switch through its Omada Controller, and move it between modes.
+"""Check or apply an Omada switch or EAP through its Omada Controller, and move it between modes.
 
 Usage: omada_ctl.py plan|apply --state-dir DIR [--runner-address IP] [--ssh SSH] < in.json
 
@@ -22,6 +22,9 @@ mode standalone with a `controller` that has adopted the switch: refused unless
 confirm_mode_change; then, on apply, the controller forgets it and the script waits up to
 rejoin_seconds for the runner to log in to the switch again.
 
+An entry with `type: ap` is handled by omada_ctl_ap.py (the AP's own login is OMADA_USER /
+OMADA_PASSWORD; the input adds "passphrases" and "other_controllers").
+
 The Omada Controller paths used are those of its web API (/<omadacId>/api/v2); see the role
 README for what the lab has confirmed.
 """
@@ -39,6 +42,7 @@ import urllib.error
 import urllib.request
 import http.cookiejar
 
+import omada_ctl_ap as ap
 import omada_model as model
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -87,13 +91,24 @@ class Api:
     def call(self, method, path, body=None):
         status, reply = self.raw(method, self.api + path, body)
         if status != 200 or reply.get("errorCode", -1) != 0:
-            raise Failed(f"{method} {path}: HTTP {status}, errorCode {reply.get('errorCode')}")
+            raise Failed(f"{method} {path}: HTTP {status}, errorCode {reply.get('errorCode')}"
+                         + (f": {reply['msg']}" if reply.get("msg") else ""))
         return reply.get("result")
 
     def rows(self, path):
         result = self.call("GET", path + ("&" if "?" in path else "?")
                            + "currentPage=1&currentPageSize=200")
         return (result or {}).get("data", []) if isinstance(result, dict) else result or []
+
+
+def is_pending(device) -> bool:
+    """A device record in the controller's Pending state: `statusCategory` 2 (`status` 20)."""
+    return (device or {}).get("statusCategory") == 2
+
+
+def is_connected(device) -> bool:
+    """`statusCategory` 1: the controller manages the device and it answers."""
+    return (device or {}).get("statusCategory") == 1
 
 
 def port_number(name: str) -> int:
@@ -132,6 +147,9 @@ def steps_to_standalone(name, address, controller):
 
 
 class Run:
+    Refused, Failed, Api = Refused, Failed, Api
+    is_pending, is_connected = staticmethod(is_pending), staticmethod(is_connected)
+
     def __init__(self, opts, payload):
         self.opts, self.p = opts, payload
         self.name, self.device = payload["name"], payload["device"]
@@ -205,16 +223,11 @@ class Run:
             needed |= set(port["member"]) | ({port["pvid"]} if port["pvid"] else set())
         return sorted(needed - {1})
 
-    def adoption_refusals(self, want, networks, site_setting, others):
+    def adoption_refusals(self, want, networks):
         """Controller settings that would move the switch's management path on adoption."""
         mgmt, refused = want["management"], []
         by_vlan = {n["vlan"]: n for n in networks}
         net = by_vlan.get(mgmt["vlan"])
-        current = by_id(networks).get((site_setting.get("mgmtVlan") or {}).get("networkId"), 1)
-        if current != mgmt["vlan"] and others:
-            refused.append(f"the site's management VLAN is {current} and {others} other "
-                           f"device(s) use it; adopting would move this switch to it from "
-                           f"VLAN {mgmt['vlan']}")
         if net and net.get("gateway") not in (None, "", mgmt["gateway"]):
             refused.append(f"the controller's network for VLAN {mgmt['vlan']} has gateway "
                            f"{net['gateway']}, not {mgmt['gateway']}")
@@ -223,7 +236,7 @@ class Run:
     def controller_mode(self, device, want):
         r, o = self.result, self.opts
         mac = (device or {}).get("mac")
-        adopted = bool(device) and device.get("status") != "Pending"
+        adopted = bool(device) and not is_pending(device)
         networks = self.api.rows(f"/sites/{self.site}/setting/lan/networks")
         if not adopted:
             steps = steps_to_controller(self.name, self.device["address"],
@@ -238,11 +251,7 @@ class Run:
             if not self.p["controller"].get("inform_url"):
                 raise Refused(f"network_devices.{self.name}.controller_address is required to adopt: "
                               "the address the switch reaches the controller on; nothing was changed")
-            others = [d for d in self.api.rows(f"/sites/{self.site}/devices")
-                      if d.get("ip") != str(self.device["address"])
-                      and d.get("status") != "Pending"]
-            setting = self.api.call("GET", f"/sites/{self.site}/setting")
-            r["refused"] = self.adoption_refusals(want, networks, setting, len(others))
+            r["refused"] = self.adoption_refusals(want, networks)
             if r["refused"]:
                 raise Refused("refusing to adopt, nothing was changed: " + "; ".join(r["refused"]))
             if o.mode != "apply":
@@ -298,15 +307,13 @@ class Run:
 
     def adopt(self, want, networks, pending):
         networks = self.ensure_networks(want, networks)
-        mgmt = self.ids(networks).get(want["management"]["vlan"])
-        self.api.call("PATCH", f"/sites/{self.site}/setting", {"mgmtVlan": {"networkId": mgmt}})
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
             pending = self.wait(f"{self.name} appearing on the controller", self.find)
         self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt", {"mac": pending["mac"]})
         self.wait(f"{self.name} connecting to the controller",
-                  lambda: (self.find() or {}).get("status") == "Connected")
+                  lambda: is_connected(self.find()))
         self.result["notes"].append(f"{self.name} adopted by the controller")
 
     def apply_settings(self, mac, want, changes, networks):
@@ -375,7 +382,16 @@ class Run:
             raise Refused(f"network_devices.{self.name}.controller is required in mode controller")
         self.connect()
         device = self.find()
-        adopted = bool(device) and device.get("status") != "Pending"
+        adopted = bool(device) and not is_pending(device)
+        if self.device.get("type") == "ap":
+            if mode == "standalone":
+                if adopted:
+                    ap.leave_controller(self, device)
+                else:
+                    r["then"] = "standalone"
+            else:
+                ap.controller_mode(self, device)
+            return r
         if mode == "standalone":
             if adopted:
                 self.leave_controller(device)
@@ -405,7 +421,8 @@ def main() -> int:
         run.result["error"], code = str(exc), 3
     except (Failed, OSError, ValueError, KeyError) as exc:
         run.result["error"], code = f"{type(exc).__name__}: {exc}", 2
-    for secret in (os.environ.get("OMADA_CTL_PASSWORD"),):
+    for secret in (os.environ.get("OMADA_CTL_PASSWORD"), os.environ.get("OMADA_PASSWORD"),
+                   *(o.get("password") for o in run.p.get("other_controllers") or [])):
         if secret:
             run.result = json.loads(json.dumps(run.result).replace(secret, "***"))
     print(json.dumps(run.result, indent=1, sort_keys=True))

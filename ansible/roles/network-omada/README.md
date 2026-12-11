@@ -69,18 +69,20 @@ server; the CLI is already how the runner reaches the switch, so the address is 
 job can see it and check it. The controller's device ports are opened from the switch's network
 by the controller's Deploy.
 
+**Unproven on a real switch (#1209).** The controller-mode code for a switch, its inform URL and its management VLAN fields are covered only by the fakes: the lab's SG2210XMP-M2 never sent an inform to the controller. See #1209.
+
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
-has not adopted, first sets each network the entry uses and the site's management VLAN on the
+has not adopted, first sets each network the entry uses on the
 controller, then gives the switch the inform URL, has the controller adopt it, and sets the
 ports; each setting is read back. A switch already adopted gets only the differing settings.
 `ntp_client` is a controller site setting and is refused in this mode, and `management` is
 required.
 
-**Guard.** The controller pushes its site settings to a switch it adopts, so before any change
-the job refuses the adoption when the site's management VLAN differs and other devices use it
-(setting it would move them), or when the controller's network for the management VLAN has a
-different gateway. A switch whose controller settings differ on address, VLAN or gateway is
+**Guard.** Omada 6.3 has no site management VLAN: each device's record carries its own (`mvlan*`
+fields), so adoption leaves the management VLAN to the port's native VLAN. Before any change the
+job refuses the adoption when the controller's network for the management VLAN has a different
+gateway. A switch whose controller settings differ on address, VLAN or gateway is
 refused, never changed. Vaultwarden login and repeat runs behave as in standalone mode: a
 second run sends no write.
 
@@ -137,3 +139,65 @@ file's (through `data/forceChpwd.json` on a factory unit, through the account pa
 the AP refuses the password `admin`) and refuses any other login. It also switches on the AP's
 Layer 3 accessibility (`webserver` page, default off): until then the AP answers only its own
 subnet and the runner, on another VLAN, times out. Run it from a machine on the AP's subnet. The gate covers this against `gate/fake_omada_ap.py`.
+
+### An AP under the controller
+
+`mode: controller` routes the AP through `reconcile-ap-controller.yml`, which runs
+`files/omada_ctl.py` (its AP half is `omada_ctl_ap.py`) as for a switch; the passphrases come
+from the same Vaultwarden fields as in standalone mode.
+
+**How the AP learns the controller.** As for the switch, the job gives the AP the
+controller's inform URL, the bare `controller_address`, which the AP's `controllerSetting` page
+takes (`omada_ap.py inform`, using its own login). It does not rely on DHCP option 138 or
+Omada discovery: those need the lab's DHCP server or the AP's L2 segment to be set up for them
+and cannot be checked from config, while the inform URL comes from the entry.
+
+**Check** lists each difference between the controller's name and SSIDs for the AP and the
+entry (the SSID's VLAN is its network's `vlan`) and sends no write; for an AP not yet adopted
+it lists the steps. **Apply** informs, adopts, then sets the name and SSIDs and reads them back.
+Radios are the controller's. The SSIDs live in a WLAN group the job owns for this AP (`homelab-infra <name>`), created and assigned to the AP on apply; a group other APs use, such as Default, is never changed. A second run changes nothing.
+
+**Guards.** The job writes no management VLAN or address: `management` is refused, an AP whose
+record in the controller tags a management VLAN other than that of the network holding its
+`address` (`mvlanSetting` mode 1, else the flat `mvlanEnable`) is refused, and an adopted AP the controller reports at another address is refused. An AP
+that another controller holds (any other `controller` the config's network devices name) is
+refused with that controller's name, changing nothing.
+
+**Moving between modes.** As for a switch, without `confirm_mode_change=true` the job lists the
+steps, changes nothing and fails. To `standalone`, the controller forgets the AP (factory
+defaults) and the job drops the AP's recorded certificate. A factory AP takes its address by DHCP
+and serves its web interface only to its own network, so the job first reserves the AP's `address`
+for its MAC (the entry's `mac`, else the one the controller holds, read before the forget, so a
+failed reservation leaves the AP managed) on the lab's router
+(`tasks/firewall/opnsense-dhcp-reservation.yml`: the router's Kea service is seeded at install and
+this is the only live write to it. It writes only what it owns: a reservation described
+`homelab-infra <name>`, a pool-less subnet only when Kea has none for the network, and the
+network's interface in Kea's interface list. A reservation it does not own that holds the MAC or
+the address stops the run, named; Kea disabled stops it too, and it never turns Kea on. A check run
+reports the reservation it would add and writes nothing), then (`reconcile-ap-rebootstrap.yml`) runs `omada_ap.py
+bootstrap` from the host the entry's `bootstrap_from` names, retrying for `rejoin_seconds`. That
+sets the runner's login from the device's Vaultwarden item and switches on Layer 3 access, so the
+runner reaches the AP afterwards and applies the standalone config. Without `bootstrap_from` the
+runner tries itself, which works only on the AP's own network. A run that failed after the forget
+is finished by the next apply, with or without `bootstrap_from`, because an entry that names its
+controller and finds the AP no longer adopted bootstraps it first (`gate/test-omada-ap-recovery.py`).
+
+**An AP that does not answer after it leaves the controller:** the job fails and says the AP is
+at factory defaults. Check that it has power and a link on its untagged network, that the router's
+lease list shows the reservation for `address`, and that `bootstrap_from` is on its network; if it
+still does not answer, reset it with its button and run the job again in apply.
+`gate/test-network-omada-controller-ap.py` covers adoption, the difference report and the
+refusals against `gate/fake_omada_controller_ap.py`.
+
+**Confirmed on the lab (EAP615-Wall 1.5.4, controller 6.3.0.112).** The AP's `controllerSetting`
+page is read and written with POST (a GET is a 404) and takes `controllerUrl` (host only), `dPort`,
+`mPort` and `omadacId`; the AP then sends discovery to UDP 29810 every ten seconds, and the
+controller lists it with `statusCategory` 2 (`status` 20, site `PENDING-SITE`), connected is
+`statusCategory` 1. The AP reports a controller manages it with `managedMode.json` `errCode` 200.
+Adopting needs the device's own login in the body (`mac`, `username`, `password`). An AP's group is
+`wlanId` on its `eaps` record (read and PATCH). An SSID POST needs `rateLimit`, `macFilterEnable`
+and `wlanScheduleEnable` besides `vlanEnable` and `vlanId`, and the result key is `ssidId`; one SSID
+cannot be read alone, so the job reads the list. A device with `mvlanSetting.mode` 0 has no
+management VLAN of its own. A factory AP refuses web logins from other subnets (Layer 3 access is
+off), so returning an AP to standalone from the runner works only where the runner shares the AP's
+subnet or the AP was bootstrapped before it joined the controller.

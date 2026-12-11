@@ -580,6 +580,10 @@ vaultwarden:
 #     address: "192.0.2.14"
 #     managed: false
 #     # tls_fingerprint: <sha256>   # its certificate; omitted, pinned on first contact
+#     # mac: "aa:bb:cc:00:11:22"    # keeps its DHCP reservation on the router; read from the
+#     #                             # controller when the job moves the AP back to standalone
+#     # bootstrap_from: "pve-node"  # Proxmox node (proxmox.nodes) on the AP's network that sets its login
+#     #                             # after a controller forgets it (a reset AP answers only there)
 #     ssids:                        # passphrases: Vaultwarden fields ssid/<name>, generated
 #       Home: {network: personal}   # the VLAN is the network's vlan
 #       Guests: {network: guests, bands: ["2.4", "5"], security: wpa2, hidden: false}

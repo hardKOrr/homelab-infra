@@ -26,10 +26,10 @@ class FakeController:
         self.stay_down, self.calls = stay_down, []
         self.state = {
             "networks": [{"id": "n1", "name": "Default", "vlan": 1}],
-            "setting": {"mgmtVlan": {"networkId": "n1"}},
+            "setting": {},
             "adopted": False, "others": [],
             "switch": {"name": "TL-SG2210XMP-M2",
-                       "ipSetting": {"vlan": 1, "ip": address, "mask": "255.255.255.0",
+                       "ipSetting": {"vlan": 99, "ip": address, "mask": "255.255.255.0",
                                      "gateway": "192.0.2.1"},
                        "ports": [{"port": n, "nativeNetworkId": "n1", "tagNetworkIds": [],
                                   "untagNetworkIds": [], "poe": 1} for n in range(1, 11)]},
@@ -76,6 +76,9 @@ class FakeController:
             def do_PATCH(self):
                 self.handle_any("PATCH")
 
+            def do_DELETE(self):
+                self.handle_any("DELETE")
+
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -95,7 +98,8 @@ class FakeController:
         if not (self.state["adopted"] or informed):
             return None
         return {"mac": MAC, "ip": self.address, "name": self.state["switch"]["name"],
-                "status": "Connected" if self.state["adopted"] else "Pending"}
+                "statusCategory": 1 if self.state["adopted"] else 2,
+                "status": 1 if self.state["adopted"] else 20}
 
     def route(self, method, path, body):
         s = self.state
@@ -114,7 +118,7 @@ class FakeController:
                 return 0, None
             return 0, s["setting"]
         if path == base + "/devices":
-            devices = [dict(d, status="Connected", ip=d["ip"]) for d in s["others"]]
+            devices = [dict(d, statusCategory=1, status=1, ip=d["ip"]) for d in s["others"]]
             mine = self.device()
             return 0, {"data": devices + ([mine] if mine else [])}
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == MAC:
@@ -131,9 +135,8 @@ class FakeController:
             if method == "PATCH":
                 s["switch"]["name"] = body["name"]
                 return 0, None
-            # The controller pushes its site's management VLAN to an adopted switch.
-            vlan = next(n["vlan"] for n in s["networks"]
-                        if n["id"] == s["setting"]["mgmtVlan"]["networkId"])
+            # A fresh switch has no management VLAN of its own: it keeps the one it has.
+            vlan = s["switch"]["ipSetting"]["vlan"]
             return 0, {**s["switch"], "ipSetting": {**s["switch"]["ipSetting"], "vlan": vlan}}
         match = re.fullmatch(base + f"/switches/{MAC}/ports/(\\d+)", path)
         if match and method == "PATCH":
