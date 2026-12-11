@@ -91,7 +91,8 @@ class Api:
     def call(self, method, path, body=None):
         status, reply = self.raw(method, self.api + path, body)
         if status != 200 or reply.get("errorCode", -1) != 0:
-            raise Failed(f"{method} {path}: HTTP {status}, errorCode {reply.get('errorCode')}")
+            raise Failed(f"{method} {path}: HTTP {status}, errorCode {reply.get('errorCode')}"
+                         + (f": {reply['msg']}" if reply.get("msg") else ""))
         return reply.get("result")
 
     def rows(self, path):
