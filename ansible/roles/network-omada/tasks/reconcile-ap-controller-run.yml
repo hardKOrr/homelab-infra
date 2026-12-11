@@ -2,7 +2,8 @@
 # The controller step of reconcile-ap-controller.yml: run files/omada_ctl.py for the AP and read
 # its result. Before the move to standalone forgets the AP, the AP's DHCP reservation is made (its
 # MAC is the entry's `mac`, else the one the controller holds for it), so a failed reservation
-# stops the run while the AP is still managed and a retry starts clean.
+# stops the run while the AP is still managed and a retry starts clean. A confirmed check does the
+# same reads and comparison and writes nothing.
 # Inputs: those of reconcile-ap-controller.yml, and the facts it set.
 
 - name: Omada AP controller | Prepare the request and the logins
@@ -26,7 +27,6 @@
 
 - name: Omada AP controller | Find the MAC of the AP the move to standalone will forget
   when:
-    - network_device_mode == 'apply'
     - network_device.mode | default('standalone') == 'standalone'
     - network_device.mac | default('', true) | length == 0
     - network_device.dhcp_reservation | default(true) | bool

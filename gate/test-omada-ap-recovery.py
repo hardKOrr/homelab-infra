@@ -7,7 +7,8 @@ giving neither `mac` nor `bootstrap_from`. Only the controller's configuration a
 are replaced by fixed facts. Checks: when the reservation fails the AP is not forgotten and the
 retry completes the whole move; when the bootstrap fails after the forget, the next apply (the
 controller no longer holds the AP) reserves nothing new, sets the login from the runner and applies
-the standalone configuration; a check run of the move reports the reservation and writes nothing.
+the standalone configuration; a check run of the move reads Kea, reports the reservation it would add, and refuses a foreign
+reservation or disabled Kea as the apply would, writing nothing.
 
 Guards against: a forgotten factory AP that no later run can bring back, because the discovered
 MAC was lost or the recovery depended on `bootstrap_from` or `mac`.
@@ -120,10 +121,26 @@ def reserved():
 code, out = run("controller")
 check(code == 0 and ctl.state["adopted"], f"adopt: {code} {out[-1500:]}")
 
-# A check of the move reports the reservation and writes nothing.
+# A check of the move reads Kea, reports the concrete reservation and writes nothing.
 code, out = run("standalone", mode="check")
-check(code == 0 and "DHCP reservation" in out and not kea.writes and not reserved()
-      and ctl.state["adopted"], f"check: {code} {kea.writes} {out[-1500:]}")
+check(code == 0 and "reserve 127.0.0.1 for aa:bb:cc:00:00:31" in out and not kea.writes and not reserved()
+      and "POST dhcpv4/search_reservation" in kea.calls and "POST service/reconfigure" not in kea.calls
+      and ctl.state["adopted"], f"check: {code} {kea.calls} {kea.writes} {out[-1500:]}")
+
+# A reservation that is not ours stops the check as it would the apply.
+kea_state["reservations"].append({"uuid": "foreign", "subnet": "s1", "ip_address": "127.0.0.1",
+                                  "hw_address": "aa:bb:cc:00:00:99", "description": "printer"})
+for mode in ("check", "apply"):
+    code, out = run("standalone", mode=mode)
+    check(code != 0 and "foreign" in out and ctl.state["adopted"] and not kea.writes,
+          f"foreign reservation ({mode}): {code} adopted={ctl.state['adopted']} {kea.writes} {out[-800:]}")
+kea_state["reservations"] = []
+
+# Kea disabled stops the check too.
+kea_state["enabled"] = False
+code, out = run("standalone", mode="check")
+check(code != 0 and "not Kea-managed" in out and not kea.writes, f"Kea disabled: {code} {out[-800:]}")
+kea_state["enabled"] = True
 
 # The reservation fails: the AP is still adopted; the retry completes the whole move.
 kea_state["add_reservation_failures"] = 1
