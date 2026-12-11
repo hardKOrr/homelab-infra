@@ -10,7 +10,10 @@ switch such as the SG2210XMP-M2 that runs standalone. The shared
 The switch holds one SSH key file and its CLI runs no command given on the `ssh` command
 line, so the runner logs in with the key already on the switch (store it, with `username`,
 in the device's Vaultwarden item) and drives one interactive `ssh -tt` session by prompt.
-Host key pinning and the management-path refusal work as for MikroTik. Under a
+Each session ends with `end`, then `exit` from privileged EXEC and `exit` from user EXEC;
+the switch closes SSH without an exit status (OpenSSH reports 255). Closing stdin alone
+can leave its few session slots occupied. A hung banner exchange needs operator recovery,
+not repeated login attempts. Host key pinning and the management-path refusal work as for MikroTik. Under a
 controller (`mode: controller`) the standalone tasks read and change nothing; see
 [Under a controller](#under-a-controller).
 
@@ -71,7 +74,8 @@ by the controller's Deploy.
 
 **Switch-side inform setting (SG2210XMP-M2, firmware 1.0.16 Build 20251031).**
 Confirmed through the lab switch's CLI: in `configure` mode,
-`controller inform-url <omada-ip>` replaces the held value; `end` and
+`controller inform-url <omada-ip>` replaces the held value and `controller discover`
+enables discovery; the job sends both. `end` and
 `show controller` read it back. The firmware appends
 `?dPort=29810&mPort=0&omadacId=<controller-id>` itself. Passing a query string duplicates
 it, and `?` invokes CLI help. The job therefore strips scheme, port, path and query and
@@ -81,8 +85,13 @@ it is separate from the local controller's inform setting. The
 documents `no controller inform-url` to clear it, and says `controller discover` controls
 broadcast discovery, independently of a specified controller's unicast discovery.
 The switch needs a working management interface, gateway and route to the controller
-as described above. No clock or discovery setting beyond the inform host has yet been
-confirmed necessary for local adoption. If the switch does not appear within
+as described above. A lab diagnosis corrected a manual clock from 2006 with `system-time manual
+MM/DD/YYYY-HH:MM:SS` (using the switch's existing timezone), confirmed it with
+`show system-time`, and reapplied both inform commands without saving startup config.
+A subsequent 40-second controller capture still saw no switch traffic, although the
+switch's ping to the controller received four replies and its management gateway and
+default route were present. Neither the clock correction nor discovery enablement has
+therefore been shown sufficient for adoption. If the switch does not appear within
 `rejoin_seconds`, the job fails with its current `show controller` output, or the SSH
 failure if that output cannot be read.
 

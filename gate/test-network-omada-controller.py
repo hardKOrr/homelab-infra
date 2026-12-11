@@ -80,6 +80,8 @@ class Lab:
             [sys.executable, str(ENGINE), mode, "--state-dir", str(self.state_dir),
              "--runner-address", "203.0.113.10", "--ssh", str(FAKE)],
             input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=120)
+        check(not json.loads(self.switch_file.read_text()).get("unclean_disconnects"),
+              f"{mode}: SSH disconnected without exiting the CLI")
         check(PASSWORD not in proc.stdout + proc.stderr and "fake-private-key" not in
               proc.stdout + proc.stderr, f"{mode}: a secret reached the output")
         return proc.returncode, json.loads(proc.stdout)
@@ -120,6 +122,7 @@ check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
 check("mgmtVlan" not in lab.ctl.state["setting"], "a site management VLAN was written")
 check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
 check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
+check("controller discover" in lab.commands(), "discovery was not enabled")
 sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
 check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==

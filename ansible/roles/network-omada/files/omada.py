@@ -78,9 +78,14 @@ class Session:
                                      stderr=subprocess.STDOUT)
         self.buffer, self.lock = "", threading.Lock()
         threading.Thread(target=self._pump, daemon=True).start()
-        if self.wait().rstrip().endswith(">"):
-            self.send("enable")
-        self.send("terminal length 0", check=False)
+        try:
+            if self.wait().rstrip().endswith(">"):
+                self.send("enable")
+            self.send("terminal length 0", check=False)
+        except (DeviceError, Refused):
+            self.proc.kill()
+            self.proc.wait()
+            raise
 
     def _pump(self):
         while True:
@@ -133,10 +138,24 @@ class Session:
 
     def close(self):
         try:
-            self.proc.stdin.close()
-            self.proc.wait(timeout=5)
-        except (OSError, subprocess.TimeoutExpired):
-            self.proc.kill()
+            if self.proc.poll() is None:
+                # EOF alone can leave a real switch's scarce CLI slots occupied.
+                self.timeout = 5
+                self.send("end", check=False)
+                self.send("exit", check=False)  # privileged EXEC -> user EXEC
+                self.proc.stdin.write(b"exit\r")  # user EXEC -> logout (no next prompt)
+                self.proc.stdin.flush()
+                self.proc.wait(timeout=5)
+        except (OSError, DeviceError, subprocess.TimeoutExpired):
+            pass  # A broken connection must not hide the operation's original failure.
+        finally:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+            if self.proc.poll() is None:
+                self.proc.kill()
+            self.proc.wait()
 
 
 def private_write(path: str, text: str) -> None:
@@ -282,6 +301,7 @@ def run_device(opts, result: dict) -> dict:
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
                 session.send(f"controller inform-url {host}")
+                session.send("controller discover")
                 session.send("end")
                 result["status"] = "applied"
                 return result

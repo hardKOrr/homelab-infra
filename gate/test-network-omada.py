@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Check and apply a standalone Omada switch against a fake CLI session.
 
+Lab #1209: EOF without CLI logout could exhaust switch sessions and hang SSH;
+every accepted connection must exit both EXEC levels before transport shutdown.
+
 Checks: check mode reports each difference and changes nothing; apply changes the running
 configuration, confirms a fresh login, reads the switch again and only then saves the
 startup configuration; a lost login leaves the startup configuration unsaved; a withheld
@@ -99,6 +102,8 @@ class Lab:
             [sys.executable, str(ENGINE), mode, "--state-dir", str(self.state_dir),
              "--runner-address", "203.0.113.10", "--ssh", str(FAKE), *extra],
             input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=120)
+        check(not self.state().get("unclean_disconnects"),
+              f"{mode}: SSH disconnected without exiting the CLI")
         check("fake-private-key-material" not in proc.stdout + proc.stderr,
               f"{mode}: the key reached the output")
         return proc.returncode, json.loads(proc.stdout)
@@ -127,6 +132,7 @@ check(expected <= set(result["changes"]), f"plan changes: {result['changes']}")
 check("vlan 30: create" in result["changes"], f"plan misses VLAN 30: {result['changes']}")
 check(not result["refused"], f"plan refused: {result['refused']}")
 check(not config_commands(lab.commands()), f"plan changed the switch: {lab.commands()}")
+check(lab.state().get("logouts") == 1, "plan did not release its switch CLI session")
 check(lab.state().get("saved", 0) == 0, "plan saved the configuration")
 
 # Apply: running first, then a fresh login and a re-read, then the save.
