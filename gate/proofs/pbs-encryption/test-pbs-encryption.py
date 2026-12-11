@@ -385,6 +385,15 @@ elif args[0] == "get" and args[1] == "secret":
         sys.exit(1)
     data = state[name]
     print(data.get("pbs-password", "") + "\n" + data.get("pbs-encryption-key", ""), end="")
+elif args[0] == "get" and args[1] == "cronjob":
+    name = args[args.index("--namespace") + 1] + "/" + args[2]
+    print(state[name]["repository"], end="")
+elif args[0] == "patch" and args[1] == "cronjob":
+    name = args[args.index("--namespace") + 1] + "/" + args[2]
+    patch = json.loads(sys.stdin.read())
+    state[name]["repository"] = patch["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"][0]["value"]
+    json.dump(state, open(state_file, "w"))
+    open(os.path.join(root, "patches.log"), "a").write(name + " repository\n")
 elif args[0] == "patch":
     name = args[args.index("--namespace") + 1] + "/" + args[2]
     patch = json.loads(sys.stdin.read())["data"]
@@ -419,7 +428,7 @@ def refresh_case(root, key, expect_ok=True):
             "pbs_api_token_secret": "new-token-secret",
             "pbs_backup_fingerprint": "AA:BB",
             "pbs_encryption_key": key,
-            "homelabinfra_infra": {"kubernetes": {"nodes": ["node"]}},
+            "homelabinfra_infra": {"kubernetes": {"nodes": ["node"]}, "backups": {"datastore": "default-store"}},
         },
         "tasks": [{"ansible.builtin.include_tasks": str(tasks_dir / "refresh-pbs-client-settings.yml")}],
     }], inventory=str(root / "inventory.yml"), extra=["-e", "ansible_become=false"])
@@ -438,6 +447,10 @@ def check_refresh():
         tasks_dir.mkdir(parents=True)
         for source in (repo / "ansible/tasks/backup").glob("refresh-pbs-client-settings*.yml"):
             shutil.copy(source, tasks_dir / source.name)
+        # Stub the HTTP boundary; keep production target resolution.
+        resolver = yaml.safe_load((repo / "ansible/tasks/backup/resolve-pbs-target.yml").read_text())
+        resolver[1]["block"][0] = {"ansible.builtin.set_fact": {"_k8s_pbs_certs": {"status": 200}}}
+        (tasks_dir / "resolve-pbs-target.yml").write_text(yaml.safe_dump(resolver))
         (tasks_dir / "scripts").mkdir()
         shutil.copy(repo / "ansible/tasks/backup/scripts/pbs-client.sh", tasks_dir / "scripts/pbs-client.sh")
         (root / "ansible/tasks/kubernetes/resolve-cluster.yml").write_text(
@@ -456,15 +469,28 @@ def check_refresh():
             "PBS_REPOSITORY='root@pam!ansible@old.example.invalid:own-store'",
             "PBS_FINGERPRINT='00:11'", "PBS_PASSWORD=old-secret", "PBS_CLIENT_RUNTIME=native"]) + "\n")
         (root / "secrets.json").write_text(json.dumps({
-            "ns1/app-backup": {"pbs-password": b64("old-secret"), "other": "kept"},
+            "ns1/app-backup": {"pbs-password": b64("old-secret"), "other": "kept", "repository": "old@pbs.example.invalid:own-store"},
             "broken/app-backup": {"pbs-password": b64("old-secret")},
         }))
+
+        missing_file = settings_dir / "no-repository.env"
+        missing_file.write_text("PBS_FINGERPRINT=AA:BB\nPBS_PASSWORD=new-token-secret\n")
+        cases = ["own-store", r"\1", "", "bad/store", "-bad", "_valid.2-3"]
+        state = json.loads((root / "secrets.json").read_text())
+        state["missing/app-backup"] = {"pbs-password": b64("old-secret"), "repository": ""}
+        for index, datastore in enumerate(cases):
+            (settings_dir / f"case-{index}.env").write_text(
+                f"PBS_REPOSITORY='old@pbs.example.invalid:{datastore}'\n"
+                "PBS_FINGERPRINT=AA:BB\nPBS_PASSWORD=new-token-secret\n")
+            state[f"case{index}/app-backup"] = {"pbs-password": b64("old-secret"),
+                "repository": f"old@pbs.example.invalid:{datastore}"}
+        (root / "secrets.json").write_text(json.dumps(state))
 
         # Encryption on: the unreachable guest and the unreadable namespace are named, the rest done.
         result = refresh_case(root, KEY, expect_ok=False)
         assert "ghost" in result.stdout and "broken/app-backup" in result.stdout, result.stdout
         text = env_file.read_text()
-        assert "PBS_REPOSITORY='root@pam!ansible@pbs.example.invalid:own-store'" in text, ("the app's datastore is kept", text)
+        assert "PBS_REPOSITORY='root@pam!ansible@pbs.example.invalid:own-store'" in text, ("the app's datastore is kept", text, result.stdout)
         assert "PBS_FINGERPRINT=AA:BB" in text and "PBS_PASSWORD=new-token-secret" in text
         assert f"PBS_ENCRYPTION_KEY_FILE={settings_dir}/gate-app.key" in text and "PBS_CLIENT_RUNTIME=native" in text
         key_file = settings_dir / "gate-app.key"
@@ -476,11 +502,26 @@ def check_refresh():
         assert secrets["ns1/app-backup"]["pbs-encryption-key"] == b64(KEY)
         assert secrets["ns1/app-backup"]["other"] == "kept", "other keys of the Secret stay"
 
+        assert "PBS_REPOSITORY=" not in missing_file.read_text()
+        assert secrets["missing/app-backup"]["repository"] == ""
+        assert "missing/app-backup repository" not in (root / "patches.log").read_text()
+        import shlex
+        for index, datastore in enumerate(cases):
+            expected_store = datastore if datastore in ("own-store", "_valid.2-3") else "default-store"
+            expected = f"root@pam!ansible@pbs.example.invalid:{expected_store}"
+            line = next(line for line in (settings_dir / f"case-{index}.env").read_text().splitlines()
+                        if line.startswith("PBS_REPOSITORY="))
+            assert shlex.split(line.split("=", 1)[1]) == [expected], line
+            assert secrets[f"case{index}/app-backup"]["repository"] == expected
+
         # A second run changes nothing it already has right.
         (root / "patches.log").unlink()
-        before = env_file.read_text()
-        refresh_case(root, KEY, expect_ok=False)
-        assert env_file.read_text() == before
+        before = {p.name: p.read_bytes() for p in settings_dir.iterdir()}
+        secrets_before = (root / "secrets.json").read_bytes()
+        result = refresh_case(root, KEY, expect_ok=False)
+        assert {p.name: p.read_bytes() for p in settings_dir.iterdir()} == before
+        assert (root / "secrets.json").read_bytes() == secrets_before
+        assert "changed=0" in result.stdout, result.stdout
         assert not (root / "patches.log").exists() or "ns1/" not in (root / "patches.log").read_text(), \
             "a Secret that is already current is not patched again"
 
@@ -556,11 +597,12 @@ def check_target_from_app_guest():
         server.shutdown()
 
 
-check_key_creation()
-check_pve_storage_entry()
-check_client_script()
-check_recovery_and_templates()
-check_refresh()
-check_wiring()
-check_target_from_app_guest()
-print("pbs encryption: key creation and reuse, PVE entry, client script, recovery and refresh checks passed")
+if __name__ == "__main__":
+    check_key_creation()
+    check_pve_storage_entry()
+    check_client_script()
+    check_recovery_and_templates()
+    check_refresh()
+    check_wiring()
+    check_target_from_app_guest()
+    print("pbs encryption: key creation and reuse, PVE entry, client script, recovery and refresh checks passed")

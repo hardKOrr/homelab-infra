@@ -21,6 +21,27 @@
 # A setting an app guest or Secret does not hold is never added (the app's own deploy
 # writes it first); a datastore an app chose with backup.datastore is kept.
 
+# configure-pbs records topology; a rotated token secret is still an include input.
+- name: PBS client settings | Use the current client credentials for resolution
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'backups': {
+           'host': pbs_api_host, 'api_token_id': pbs_api_token_id,
+           'api_token_secret': pbs_api_token_secret,
+           'fingerprint': pbs_backup_fingerprint,
+           'encryption_key': pbs_encryption_key | default('', true) | string}}, recursive=True) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: PBS client settings | Resolve the fallback repository
+  ansible.builtin.include_tasks: resolve-pbs-target.yml
+  vars:
+    k8s_pbs_datastore_override: ""
+
+- name: PBS client settings | Require a usable fallback target
+  ansible.builtin.assert:
+    that: k8s_pbs_available | bool
+    fail_msg: The PBS registry must contain a usable target before refreshing client settings.
+
 - name: PBS client settings | Resolve the values every file takes
   ansible.builtin.set_fact:
     _pbs_refresh:

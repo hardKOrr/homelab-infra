@@ -287,7 +287,7 @@ def check_migration_and_kept_grant(root, port):
                       "ansible_ssh_common_args": "-o ConnectTimeout=2 -o BatchMode=yes"}} if refresh_missed else {}}}}}
         (root / "inventory.yml").write_text(yaml.safe_dump(inventory))
         return play(root, [{"hosts": "localhost", "gather_facts": False,
-                            "vars": {"homelabinfra_no_log": True, "homelabinfra_infra": {}} | admin,
+                            "vars": {"homelabinfra_no_log": True, "homelabinfra_infra": {"backups": {"datastore": "homelab"}}} | admin,
                             "tasks": steps}], inventory=str(root / "inventory.yml"))
 
     # A guest the refresh cannot reach: the failure names it and the Admin grant stays.
@@ -395,6 +395,7 @@ def main():
             shutil.copy(repo / "ansible/tasks/bootstrap" / name, root / "ansible/tasks/bootstrap")
         for source in (repo / "ansible/tasks/backup").glob("refresh-pbs-client-settings*.yml"):
             shutil.copy(source, root / "ansible/tasks/backup" / source.name)
+        shutil.copy(repo / "ansible/tasks/backup/resolve-pbs-target.yml", root / "ansible/tasks/backup")
         (root / "ansible/tasks/register-secret.yml").write_text("---\n- ansible.builtin.meta: noop\n")
         (root / "ansible/tasks/bitwarden/upsert-item.yml").write_text(STUB_UPSERT)
         Pbs.root = root
