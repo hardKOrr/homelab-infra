@@ -185,7 +185,7 @@ class Fake:
                 if page == "controllerSetting" and form.get("operation") == "read":
                     return self.send({"success": True, "timeout": False, "data": {
                         "cloudEnable": False, "cloudStatus": 0, "controllerUrl": st["inform"],
-                        "dPort": 29810, "mPort": 0, "omadacId": "c21f969b5f03d33d43e04f8f136e7682"}})
+                        "dPort": 29810, "mPort": 0, "omadacId": "00000000000000000000000000000000"}})
                 if form.get("operation") not in ("write", "insert", "update", "remove"):
                     return self.drop()
                 st["writes"].append(f"{form['operation']} {page}")

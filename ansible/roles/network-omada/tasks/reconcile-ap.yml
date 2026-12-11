@@ -15,7 +15,6 @@
   vars:
     network_device_mac: "{{ network_device.mac }}"
   when:
-    - network_device_mode == 'apply'
     - network_device.mac | default('', true) | length > 0
     - network_device.dhcp_reservation | default(true) | bool
 
