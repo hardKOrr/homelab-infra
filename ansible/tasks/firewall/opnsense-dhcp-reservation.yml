@@ -60,7 +60,7 @@
     url_password: "{{ homelabinfra_vault['firewall-admin'].api_secret }}"
     force_basic_auth: true
     validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
-    body_format: json
+    body_format: "{{ 'json' if item.method == 'POST' else omit }}"
     body: "{{ {'current': 1, 'rowCount': 1000} if item.method == 'POST' else omit }}"
     status_code: 200
   loop:
