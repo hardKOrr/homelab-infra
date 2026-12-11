@@ -123,8 +123,8 @@ assert not any(c.startswith("systemctl") for c in calls) and not state, \
 calls, state, mode = run(STALE, IDLE, flags=("no_state_dir",))
 assert calls == [], "switched to passive without a recovery marker"
 
-boot = (ROOT / "rundeck/bootstrap-rundeck.sh").read_text()
-assert 'git clone -q --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" "$rjr_src"' in boot
+boot = (ROOT / "rundeck/runner-setup.sh").read_text()
+assert 'rjr_files="$SETUP_REPO/ansible/files/runner"' in boot
 assert "/usr/local/sbin/rundeckd-java-restart" in boot and "$REPO_DIR/ansible/files/runner" not in boot
 gm = (ROOT / "ansible/playbooks/maintenance/guest-maintenance.yml").read_text()
 assert "install-rundeckd-java-restart.yml" in gm

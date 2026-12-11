@@ -1,1 +1,2 @@
 gate/proofs/pbs-provisioning/test-orchestration.py
+gate/proofs/runner-setup/test-guest-setup.py

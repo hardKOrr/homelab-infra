@@ -73,7 +73,7 @@ def verify_virtiofs_mount_contract():
     task_source = task_parts.text(VM_HOST_MOUNTS)
     assert "ansible.posix.mount:" in task_source
     assert "ansible.builtin.mount:" not in task_source
-    assert "ansible.posix" in BOOTSTRAP.read_text()
+    assert "ansible.posix" in (REPO / "rundeck/runner-setup.sh").read_text()
 
     tasks = task_parts.inline(VM_HOST_MOUNTS)
     mapping_task = next(
