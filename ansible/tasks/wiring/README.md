@@ -1,5 +1,11 @@
 # Wiring tasks
 
+[`app.yml`](app.yml) runs reverse proxy, SSO, uptime monitoring and DNS, in that
+order, using the recorded providers. Missing providers and `none` skip their step.
+Callers pass the usual `wiring_*` inputs and may set `wiring_skip_reverse_proxy`,
+`wiring_skip_sso`, `wiring_skip_monitoring` or `wiring_skip_dns` to true. SSO also
+respects `wiring_identity_mode: none`.
+
 ## Authentik
 
 [`authentik.yml`](authentik.yml) checks the SSO wiring contract, then imports its phases

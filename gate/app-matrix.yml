@@ -17,10 +17,7 @@ actual-budget:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -38,10 +35,7 @@ actual-budget:
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/kubernetes/apply-manifest.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -64,10 +58,7 @@ actual-budget:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -101,10 +92,7 @@ authentik:
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -126,10 +114,7 @@ authentik:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -161,10 +146,7 @@ bazarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -184,10 +166,7 @@ bazarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -211,10 +190,7 @@ bazarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -253,10 +229,7 @@ bookstack:
     - tasks/backup/pbs-client-script.yml
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -278,10 +251,7 @@ bookstack:
     - tasks/kubernetes/single-container.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -307,10 +277,7 @@ bookstack:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -345,10 +312,7 @@ caddy:
     - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/wiring/rebuild-caddy-routes.yml
     - tasks/notify.yml
@@ -368,10 +332,7 @@ caddy:
     - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/wiring/rebuild-caddy-routes.yml
     - tasks/notify.yml
@@ -393,10 +354,7 @@ caddy:
     - tasks/caddy/admin.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/resolve-estate.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/wiring/rebuild-caddy-routes.yml
     - tasks/notify.yml
@@ -423,10 +381,7 @@ comfyui:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -441,10 +396,7 @@ comfyui:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -465,10 +417,7 @@ comfyui:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -499,10 +448,7 @@ deemix:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -521,10 +467,7 @@ deemix:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -548,10 +491,7 @@ deemix:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -582,10 +522,7 @@ emby:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -606,10 +543,7 @@ emby:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -633,10 +567,7 @@ emby:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -783,10 +714,7 @@ forgejo:
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -808,10 +736,7 @@ forgejo:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -836,10 +761,7 @@ forgejo:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -872,10 +794,7 @@ frigate:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -890,10 +809,7 @@ frigate:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -915,10 +831,7 @@ frigate:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -950,10 +863,7 @@ hi-events:
     - tasks/bitwarden/upsert-item.yml
     - tasks/mail/resolve-mail.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -974,10 +884,7 @@ hi-events:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1002,10 +909,7 @@ hi-events:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/mail/resolve-mail.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1040,10 +944,7 @@ home-assistant:
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/proxy-sources.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1061,10 +962,7 @@ home-assistant:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1090,10 +988,7 @@ home-assistant:
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/proxy-sources.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1121,10 +1016,7 @@ homepage:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1138,10 +1030,7 @@ homepage:
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1161,10 +1050,7 @@ homepage:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1188,10 +1074,7 @@ immich:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1211,10 +1094,7 @@ immich:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1238,10 +1118,7 @@ immich:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1274,10 +1151,7 @@ influxdb:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/database/deploy-record.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1299,10 +1173,7 @@ influxdb:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/database/deploy-record.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1328,10 +1199,7 @@ influxdb:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/database/deploy-record.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1365,10 +1233,7 @@ jellyfin:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1390,10 +1255,7 @@ jellyfin:
     - tasks/kubernetes/single-container.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1417,10 +1279,7 @@ jellyfin:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1451,10 +1310,7 @@ jellyseerr:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1469,10 +1325,7 @@ jellyseerr:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1493,10 +1346,7 @@ jellyseerr:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1526,10 +1376,7 @@ karakeep:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1547,10 +1394,7 @@ karakeep:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1573,10 +1417,7 @@ karakeep:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1663,10 +1504,7 @@ lidarr:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1688,10 +1526,7 @@ lidarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1715,10 +1550,7 @@ lidarr:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1750,10 +1582,7 @@ litellm:
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1774,10 +1603,7 @@ litellm:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1802,10 +1628,7 @@ litellm:
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1835,10 +1658,7 @@ maintainerr:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1853,10 +1673,7 @@ maintainerr:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1877,10 +1694,7 @@ maintainerr:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1997,10 +1811,7 @@ mautic:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2021,10 +1832,7 @@ mautic:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2050,10 +1858,7 @@ mautic:
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/wiring/proxy-sources.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2093,10 +1898,7 @@ mixpost:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2115,10 +1917,7 @@ mixpost:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2142,10 +1941,7 @@ mixpost:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2263,10 +2059,7 @@ n8n:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2286,10 +2079,7 @@ n8n:
     - tasks/kubernetes/single-container.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2313,10 +2103,7 @@ n8n:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2346,10 +2133,7 @@ navidrome:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2367,10 +2151,7 @@ navidrome:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2391,10 +2172,7 @@ navidrome:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2426,10 +2204,7 @@ ntfy:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2448,10 +2223,7 @@ ntfy:
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2475,10 +2247,7 @@ ntfy:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2521,10 +2290,7 @@ observability:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2543,10 +2309,7 @@ observability:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2570,10 +2333,7 @@ observability:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2606,10 +2366,7 @@ odoo:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2630,10 +2387,7 @@ odoo:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2658,10 +2412,7 @@ odoo:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2702,10 +2453,7 @@ ollama:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2721,10 +2469,7 @@ ollama:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2746,10 +2491,7 @@ ollama:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2780,10 +2522,7 @@ omada-controller:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2813,10 +2552,7 @@ open-webui:
     - tasks/stack/compose-deploy.yml
     - tasks/backup/resolve-pbs-target.yml
     - tasks/backup/pbs-client-script.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2836,10 +2572,7 @@ open-webui:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2866,10 +2599,7 @@ open-webui:
     - tasks/backup/pbs-client-install.yml
     - tasks/backup/resolve-pbs-target.yml
     - tasks/backup/pbs-client-script.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/assert-no-degradations.yml
@@ -2908,10 +2638,7 @@ plane:
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
     - tasks/backup/pbs-client-script.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2932,10 +2659,7 @@ plane:
     - tasks/kubernetes/run-job.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -2963,10 +2687,7 @@ plane:
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
     - tasks/backup/pbs-client-script.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3000,10 +2721,7 @@ plex:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3025,10 +2743,7 @@ plex:
     - tasks/kubernetes/single-container.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3053,10 +2768,7 @@ plex:
     - tasks/backup/pbs-client-install.yml
     - tasks/apps/restart.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3167,10 +2879,7 @@ prowlarr:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3192,10 +2901,7 @@ prowlarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3219,10 +2925,7 @@ prowlarr:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3253,10 +2956,7 @@ qbittorrent:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/app-wiring/qbittorrent-clients.yml
     - tasks/assert-no-degradations.yml
@@ -3279,10 +2979,7 @@ qbittorrent:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3306,10 +3003,7 @@ qbittorrent:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/app-wiring/qbittorrent-clients.yml
     - tasks/assert-no-degradations.yml
@@ -3341,10 +3035,7 @@ radarr:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3366,10 +3057,7 @@ radarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3393,10 +3081,7 @@ radarr:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3505,10 +3190,7 @@ sabnzbd:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/app-wiring/sabnzbd-clients.yml
     - tasks/assert-no-degradations.yml
@@ -3531,10 +3213,7 @@ sabnzbd:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3558,10 +3237,7 @@ sabnzbd:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/app-wiring/sabnzbd-clients.yml
     - tasks/assert-no-degradations.yml
@@ -3592,10 +3268,7 @@ searxng:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3612,10 +3285,7 @@ searxng:
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/apply-manifest.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3637,10 +3307,7 @@ searxng:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3664,10 +3331,7 @@ slskd:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3689,10 +3353,7 @@ slskd:
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3716,10 +3377,7 @@ slskd:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3750,10 +3408,7 @@ sonarr:
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3775,10 +3430,7 @@ sonarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3802,10 +3454,7 @@ sonarr:
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3836,10 +3485,7 @@ tautulli:
     - tasks/stack/resolve-existing-host.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3858,10 +3504,7 @@ tautulli:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3885,10 +3528,7 @@ tautulli:
     - tasks/stack/resolve-existing-host.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3978,10 +3618,7 @@ uptime-kuma:
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3996,10 +3633,7 @@ uptime-kuma:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/report-degradation.yml
     - tasks/register-secret.yml
@@ -4007,6 +3641,7 @@ uptime-kuma:
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/uptime-kuma.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     native:
@@ -4032,10 +3667,7 @@ uptime-kuma:
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4067,10 +3699,7 @@ vaultwarden:
     - tasks/vaultwarden/token-sink.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4089,10 +3718,7 @@ vaultwarden:
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4116,10 +3742,7 @@ vaultwarden:
     - tasks/register-secret.yml
     - tasks/vaultwarden/token-sink.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4151,8 +3774,7 @@ wireguard:
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/wiring/app.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     kubernetes:
@@ -4170,8 +3792,7 @@ wireguard:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/wiring/app.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     native:
@@ -4194,8 +3815,7 @@ wireguard:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/wiring/app.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
   backup:
@@ -4229,10 +3849,7 @@ wordpress:
     - tasks/backup/pbs-client-script.yml
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4254,10 +3871,7 @@ wordpress:
     - tasks/bitwarden/upsert-item.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -4286,10 +3900,7 @@ wordpress:
     - tasks/backup/pbs-client-script.yml
     - tasks/database/resolve-app-database.yml
     - tasks/database/install-client.yml
-    - tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml
-    - tasks/wiring/authentik.yml
-    - tasks/wiring/uptime-kuma.yml
-    - tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml
+    - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml

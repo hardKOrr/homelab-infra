@@ -76,16 +76,9 @@
     # Catch provider typos up front — a misspelled provider would otherwise skip
     # its bootstrap step silently (conditional imports below) instead of failing.
     - name: Assert provider choices are recognized
-      ansible.builtin.assert:
-        that:
-          - homelabinfra_config.infrastructure.reverse_proxy.provider | default('none') in ['caddy', 'nginx', 'none']
-          - homelabinfra_config.infrastructure.sso.provider | default('none') in ['authentik', 'none']
-          - homelabinfra_config.infrastructure.notifications.provider | default('none') in ['ntfy', 'gotify', 'discord', 'none']
-          - homelabinfra_config.infrastructure.dns.provider | default('none') in ['pihole', 'adguard', 'opnsense', 'none']
-        fail_msg: >-
-          Unrecognized provider in config/infrastructure.yml. Allowed values —
-          reverse_proxy: caddy|nginx|none, sso: authentik|none,
-          notifications: ntfy|gotify|discord|none, dns: pihole|adguard|opnsense|none.
+      ansible.builtin.include_tasks: ../tasks/validate-providers.yml
+      vars:
+        provider_services: "{{ homelabinfra_config.infrastructure }}"
 
     # Wiring tasks read homelabinfra_infra.domain, so record it before the first
     # app deploy. Idempotent — deep-merge rewrite of the same value.
@@ -215,19 +208,6 @@
   vars:
     instance: "{{ hostvars['localhost'].homelabinfra_config.infrastructure.notifications.instance | default('ntfy') }}"
   when: hostvars['localhost'].homelabinfra_config.infrastructure.notifications.provider | default('none') == 'ntfy'
-
-
-# ── Reverse proxy — Caddy or Nginx per infrastructure.yml ─────────────────────
-# Conditions anchor on localhost's merged config so they evaluate identically on
-# every host the imported plays target. Records `reverse_proxy` itself.
-#
-# The nginx import stays staged: slice 301 shipped the nginx WIRING pair, but no
-# nginx app playbook exists yet. import_playbook is parsed at load time, so
-# importing a missing file would break --syntax-check for this whole playbook.
-# - import_playbook: apps/nginx.yml
-#   vars:
-#     instance: "{{ hostvars['localhost'].homelabinfra_config.infrastructure.reverse_proxy.instance | default('nginx') }}"
-#   when: hostvars['localhost'].homelabinfra_config.infrastructure.reverse_proxy.provider | default('none') == 'nginx'
 
 
 # ── Step 8: Authentik — SSO (optional) ────────────────────────────────────────

@@ -205,39 +205,12 @@
 
   tasks:
     # Skipped: routing.proxy is none — a reverse proxy is not routed through itself.
-    - name: Wire reverse proxy
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.reverse_proxy is defined
-        - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
-        - _caddy_deploy_host.app_config.routing.proxy | default('internal') != 'none'
+    - name: Wire the app services
+      ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
+      vars:
+        wiring_skip_reverse_proxy: "{{ _caddy_deploy_host.app_config.routing.proxy | default('internal') == 'none' }}"
 
-    # Skipped: routing.identity is none — Authentik would break every app's route wiring.
-    - name: Wire SSO
-      ansible.builtin.include_tasks: ../../tasks/wiring/authentik.yml
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.sso is defined
-        - homelabinfra_infra.sso.provider | default('none') == 'authentik'
-        - wiring_identity_mode != 'none'
-
-    - name: Register uptime monitor
-      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.monitoring is defined
-
-    # Every app domain resolves to this host, so its own record is created here too.
-    - name: Wire DNS
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.dns is defined
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
-
-    # This bookkeeping is independent of route replay. Record the fresh guest first so an
-    # aggregated per-app route failure cannot leave Caddy itself unrecorded.
+    # Record the fresh guest before replaying routes so a route failure cannot hide it.
     - name: Record the app on its Proxmox guest
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml
       when: _caddy_deploy_host.app_config.hosting.method | default('native') != 'kubernetes'

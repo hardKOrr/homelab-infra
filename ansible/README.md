@@ -169,7 +169,8 @@ are the live procedures for one instance; moving PBS with its datastore is in
   [servarr](roles/servarr/README.md), [wireguard](roles/wireguard/README.md).
 - `vars/` contains Git-managed defaults (`vars/app-defaults/<app>.yml`) and the
   authoritative configuration [contract](vars/CONTRACT.md), split by config file under
-  `vars/contract/`.
+  `vars/contract/`. `vars/providers.yml` is the implemented provider allowlist used by
+  bootstrap and decommission through `tasks/validate-providers.yml`.
 - `inventory/` and `inventory_plugins/` resolve the managed Proxmox estate into Ansible
   hosts and groups.
 - `scripts/` contains runner entry points and committed helpers used by jobs and tasks.
@@ -193,7 +194,7 @@ workload) still allowlist the roles that carry their own copy until their Deploy
 | Operation | Owner | A role supplies |
 | --- | --- | --- |
 | An app instance's merged `app_config` | `tasks/apps/load-config.yml` | `load_config_app`. See the [loader inputs](tasks/apps/load-config.yml) for instance selection, file requirements and outputs |
-| Proxy, DNS, SSO and monitoring wiring | `tasks/wiring/<provider>.yml`, inverse `tasks/unwiring/` ([README](tasks/wiring/README.md)) | `wiring_app_name`, `wiring_upstream_host`/`_port`/`_scheme`, `wiring_domain`, `wiring_access`, `wiring_identity_mode` |
+| Proxy, DNS, SSO and monitoring wiring | `tasks/wiring/app.yml` sequences provider tasks, inverse `tasks/unwiring/` ([README](tasks/wiring/README.md)) | `wiring_app_name`, `wiring_upstream_host`/`_port`/`_scheme`, `wiring_domain`, `wiring_access`, `wiring_identity_mode` |
 | Register a secret the run obtained (generated, read from an app's files, returned by an API) so run output masks it | [`tasks/register-secret.yml`](tasks/register-secret.yml) | `register_secret_values`, before the first task whose result can hold the value |
 | Caddy admin API request | [`tasks/caddy/admin.yml`](tasks/caddy/admin.yml) | `caddy_admin_path` and optional method, JSON body and expected status |
 | The reverse proxy's source addresses, for trusting `X-Forwarded-Proto` | `tasks/wiring/proxy-sources.yml` | nothing; reads `wiring_proxy_sources` |
