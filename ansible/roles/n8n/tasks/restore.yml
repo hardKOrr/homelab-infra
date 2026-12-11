@@ -5,4 +5,7 @@
 
 - name: n8n restore | Use the Docker or native guest restore path
   ansible.builtin.include_tasks: restore-guest.yml
+  vars:
+    n8n_project_dir: "/opt/{{ restore_target }}"
+    n8n_native_home: "/var/lib/{{ restore_target }}"
   when: restore_target_config.hosting.method | default('docker') in ['docker', 'native']

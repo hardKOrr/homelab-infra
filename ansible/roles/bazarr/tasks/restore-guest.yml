@@ -24,7 +24,7 @@
         owner: "{{ app_config.app.puid }}"
         group: "{{ app_config.app.pgid }}"
         mode: "0750"
-    recovery_swap_stop_services: ["{{ instance }}"]
-    recovery_swap_compose_project: "{{ bazarr_project_dir }}"
+    recovery_swap_stop_services: ["{{ restore_target }}"]
+    recovery_swap_compose_project: "/opt/{{ restore_target }}"
     recovery_swap_staged_hook: "{{ role_path }}/tasks/restore-staged.yml"
     recovery_swap_verified_hook: "{{ role_path }}/tasks/restore-verified.yml"

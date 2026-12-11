@@ -44,3 +44,6 @@ The `local-firewall-rollback/` proof exercises per-member rollback arming and fa
 The `remove-watchtower/` proof runs the permanent Docker removal guard regression for #1181.
 
 The `caddy-native/` proof checks Caddy's shared native provisioning include and network input.
+
+The `restore-rebase/` proof checks migrated path declarations and the lint guards
+against redundant or conflicting restore config hooks.

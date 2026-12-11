@@ -31,7 +31,7 @@ They close stdin and select a local inventory so no live Proxmox inventory is in
 Lint runs `ansible-lint` over `ansible/{playbooks,roles,tasks,vars}`, parses Jinja,
 checks repository links and fixture secrets ([fixtures](fixtures/README.md)), enforces
 GitHub workflow policy and shipped image pins (`check-image-pins.py`), refuses duplicate YAML keys and `no_log` on a check whose
-failure holds no secret (`check-no-log.py`), rejects invalid `proofs/active` entries, and runs `check-structure.py`. That script enforces the structure
+failure holds no secret (`check-no-log.py`), rejects redundant restore path hooks (`check-restore-rebase.py`) and invalid `proofs/active` entries, and runs `check-structure.py`. That script enforces the structure
 rules in [`AGENTS.md`](../AGENTS.md#keeping-the-repository-small) against the exceptions
 recorded in `structure.yml`. An exception may not grow, and one that no longer applies must
 be deleted. `python gate/check-structure.py --update` prints the current values.

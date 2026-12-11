@@ -103,7 +103,8 @@
 # rewrites, an optional restore_source/target_storage_path), restore-provisioned.yml after a
 # new target is provisioned, and restore-config.yml once the target is resolved
 # (restore_app_config, the app_config the role's restore task gets; see
-# tasks/recovery/rebase-target-path.yml). Play 1's phases are tasks/recovery/restore-app-*.yml.
+# tasks/recovery/rebase-target-path.yml). Single-path rebasing uses recovery.rebase in app
+# defaults before restore-config.yml. Play 1's phases are tasks/recovery/restore-app-*.yml.
 
 - name: "Restore App | Restore application data from PBS"
   hosts: localhost

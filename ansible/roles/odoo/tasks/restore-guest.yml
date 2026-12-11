@@ -72,10 +72,11 @@
         group: "{{ odoo_group }}"
         mode: "0750"
     recovery_swap_database:
+      instance: "{{ restore_target }}"
       config: "{{ app_config.app.database }}"
       dump: database/odoo.dump
     recovery_swap_stop_services: ["{{ odoo_native_service if odoo_native | bool else 'odoo' }}"]
-    recovery_swap_compose_project: "{{ odoo_project_dir }}"
+    recovery_swap_compose_project: "/opt/{{ restore_target }}"
     recovery_swap_health_url: "http://localhost:{{ app_config.app.port }}/web/health"
 
 - name: Odoo restore | Explain the read-only plan

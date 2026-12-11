@@ -51,6 +51,7 @@ cd "$repo"
 "$py" gate/check-image-pins.py
 "$py" gate/check-structure.py
 "$py" gate/proofs.py check
+"$py" gate/check-restore-rebase.py
 "$py" gate/check-app-config-reads.py
 "$py" gate/check-no-log.py
 # A duplicate key silently replaces the first block, and the min profile above only warns.

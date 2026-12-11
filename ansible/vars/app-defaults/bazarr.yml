@@ -15,6 +15,8 @@ bazarr_defaults:
     impossible: {}
   stack: media
   recovery:
+    rebase:
+      key: config_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

@@ -35,6 +35,23 @@ mixpost_defaults:
     #   restore_role_task: restore
 ```
 
+An app that only needs one owned path rebased declares it under `recovery.rebase`:
+
+```yaml
+    rebase:
+      key: data_path
+      prefix: /opt/       # optional; default /opt/
+      instance: true     # optional; default false
+```
+
+`key` names the field in `app`; `prefix` selects the root before the source instance
+name. Restore App replaces `<prefix><source>/` with `<prefix><target>/` in that path.
+With `instance: true`, it also replaces a literal `{{ instance }}` with the target name.
+This runs before the role's restore task, only for Docker or native targets, and is
+skipped for destination `new` without `overwrite`. Other config fields stay unchanged.
+An in-place restore retains its path. A role with this declaration must not also have
+`tasks/restore-config.yml`; keep that hook for transformations beyond a single path.
+
 The method axis is `pbs_guest`, `native`, or `project_managed`. The destination axis is
 independent and is always `new` or `existing`; all three methods accept both. A native
 non-Kubernetes application plugs in by naming its product-specific backup/restore

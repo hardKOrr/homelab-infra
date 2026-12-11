@@ -22,10 +22,10 @@ def main():
         "owner": "{{ odoo_owner }}", "group": "{{ odoo_group }}",
         "mode": "0750"}]
     assert swap["recovery_swap_database"] == {
-        "config": "{{ app_config.app.database }}", "dump": "database/odoo.dump"}
+        "instance": "{{ restore_target }}", "config": "{{ app_config.app.database }}", "dump": "database/odoo.dump"}
     assert swap["recovery_swap_runtime"] == "{{ app_config.hosting.method | default('docker') }}"
     assert swap["recovery_swap_stop_services"] == ["{{ odoo_native_service if odoo_native | bool else 'odoo' }}"]
-    assert swap["recovery_swap_compose_project"] == "{{ odoo_project_dir }}"
+    assert swap["recovery_swap_compose_project"] == "/opt/{{ restore_target }}"
     assert swap["recovery_swap_health_url"].endswith("/web/health")
     print("Odoo: restore swap inputs passed")
 

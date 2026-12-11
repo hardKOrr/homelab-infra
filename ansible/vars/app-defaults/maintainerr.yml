@@ -32,6 +32,8 @@ maintainerr_defaults:
     impossible: {}
 
   recovery:
+    rebase:
+      key: data_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

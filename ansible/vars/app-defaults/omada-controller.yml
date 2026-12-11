@@ -26,6 +26,8 @@ omada_controller_defaults:
   stack: network
 
   recovery:
+    rebase:
+      key: data_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

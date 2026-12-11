@@ -56,7 +56,7 @@
          else (
            restore_source_storage_path
            if restore_source_storage_path is defined
-           else ((app_config.get('media_storage', {}).get('mounts', [{}]) | first).get('path', '')
+           else ((app_config.get('media_storage', {}).get('mounts', []) | first | default({})).get('path', '')
                  or (app_config.get('app', {}).get('data_path', '')
                      | replace('{{ instance }}', _ra_source_instance))
                  or app_config.get('app', {}).get('config_path', '')
@@ -69,7 +69,7 @@
          else (
            restore_target_storage_path
            if restore_target_storage_path is defined
-           else ((restore_target_config.get('media_storage', {}).get('mounts', [{}]) | first).get('path', '')
+           else ((restore_target_config.get('media_storage', {}).get('mounts', []) | first | default({})).get('path', '')
                  or (restore_target_config.get('app', {}).get('data_path', '')
                      | replace('{{ instance }}', _ra_target))
                  or restore_target_config.get('app', {}).get('config_path', '')

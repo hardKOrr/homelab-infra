@@ -40,6 +40,8 @@ slskd_defaults:
   # the /app volume; on Docker and native roles/slskd/tasks/backup.yml and restore-guest.yml
   # archive the app directory through the shared PBS operations.
   recovery:
+    rebase:
+      key: config_path
     methods: [native]
     native:
       backup_playbook: backup-app.yml

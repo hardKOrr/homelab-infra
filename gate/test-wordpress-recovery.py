@@ -90,9 +90,8 @@ def check_playbook_contract():
     # the rebased data_path, never from `instance`.
     assert identity["_wordpress_restore_target_backup_id"].endswith("or restore_target }}")
     assert identity["wordpress_project_dir"] == "/opt/{{ restore_target }}"
-    rebase = yaml.safe_load((ROOT / "ansible/roles/wordpress/tasks/restore-config.yml").read_text())[0]
-    assert rebase["ansible.builtin.include_tasks"].endswith("tasks/recovery/rebase-target-path.yml")
-    assert rebase["vars"] == {"restore_rebase_key": "data_path", "restore_rebase_instance": True}
+    defaults = yaml.safe_load((ROOT / "ansible/vars/app-defaults/wordpress.yml").read_text())
+    assert defaults["wordpress_defaults"]["recovery"]["rebase"] == {"key": "data_path", "instance": True}
     assert identity["wordpress_restore_backup_id"] == "{{ restore_backup_id }}", \
         "a point from another WordPress instance"
     assert identity["wordpress_fqdn"] == "{{ restore_target_fqdn | default('') }}"

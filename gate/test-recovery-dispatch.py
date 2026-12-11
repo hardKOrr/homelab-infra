@@ -86,11 +86,60 @@ def check_native_restore_storage_scopes():
                                     "app": {"data_path": "/var/lib/mysql"}}},
          "_ra_source_storage_key == _ra_target_storage_key"),
     ]
+    # Lab #1186: explicit empty media mounts raised "No first item, sequence was empty".
+    # Exercise every owned path fallback while retaining the shared-mount cases above.
+    for key in ("config_path", "data_path", "filestore_path"):
+        cases.append(({
+            "_ra_kind": "native", "_ra_source_instance": "app-source",
+            "_ra_target": "app-target",
+            "app_config": {"proxmox": {"guest_type": "lxc"},
+                           "media_storage": {"mounts": []},
+                           "app": {key: "/opt/app-source/state"}},
+            "restore_target_config": {"proxmox": {"guest_type": "lxc"},
+                                      "media_storage": {"mounts": []},
+                                      "app": {key: "/opt/app-target/state"}},
+        }, "_ra_source_storage_key == 'app-source:/opt/app-source/state' and "
+           "_ra_target_storage_key == 'app-target:/opt/app-target/state'"))
     plays = [{"name": f"Check native restore storage scope {index}", "hosts": "localhost",
               "gather_facts": False, "vars": inputs,
               "tasks": [scope_task, identity_task, storage_key_task,
                         {"ansible.builtin.assert": {"that": [assertion]}}]}
              for index, (inputs, assertion) in enumerate(cases)]
+    # Lab #1186: CLI instance names the source and overrides include_role's instance.
+    # Bazarr must stop the target service and publish only the target's restored key.
+    bazarr = yaml.safe_load((repo / "ansible/roles/bazarr/tasks/restore-guest.yml").read_text())[-1]["vars"]
+    verified = yaml.safe_load((repo / "ansible/roles/bazarr/tasks/restore-verified.yml").read_text())[-1]["vars"]
+    plays.append({"name": "Bazarr new target identity", "hosts": "localhost",
+                  "gather_facts": False,
+                  "vars": {"instance": "bazarr-source", "restore_target": "bazarr-target",
+                           "bazarr_project_dir": "/opt/bazarr-source"},
+                  "tasks": [{"ansible.builtin.set_fact": {
+                      "services": bazarr["recovery_swap_stop_services"],
+                      "project": bazarr["recovery_swap_compose_project"],
+                      "key_item": verified["vault_item_name"]}},
+                      {"ansible.builtin.assert": {"that": [
+                          "services == ['bazarr-target']", "project == '/opt/bazarr-target'",
+                          "key_item == 'homelab-infra/media/bazarr-target'"]}}]})
+    for app in ("n8n", "odoo"):
+        swap = yaml.safe_load((repo / f"ansible/roles/{app}/tasks/restore-guest.yml").read_text())
+        inputs = next(t["vars"] for t in swap if "recovery_swap_database" in t.get("vars", {}))
+        plays.append({"name": f"{app} target database identity", "hosts": "localhost",
+                      "gather_facts": False,
+                      "vars": {"instance": "source", "restore_target": "target",
+                               "app_config": {"app": {"database": {"name": "target_db"}}}},
+                      "tasks": [{"ansible.builtin.set_fact": {
+                          "database": inputs["recovery_swap_database"],
+                          "project": inputs["recovery_swap_compose_project"]}},
+                          {"ansible.builtin.assert": {"that": [
+                              "database.instance == 'target'", "project == '/opt/target'"]}}]})
+    n8n_dispatch = yaml.safe_load((repo / "ansible/roles/n8n/tasks/restore.yml").read_text())[-1]
+    plays.append({"name": "n8n target runtime directories", "hosts": "localhost",
+                  "gather_facts": False,
+                  "vars": {"instance": "source", "restore_target": "target"},
+                  "tasks": [{"ansible.builtin.set_fact": n8n_dispatch["vars"]},
+                            {"ansible.builtin.assert": {"that": [
+                                "n8n_project_dir == '/opt/target'",
+                                "n8n_native_home == '/var/lib/target'"]}}]})
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "native-restore-storage-scope.yml"
         path.write_text(yaml.safe_dump(plays))
@@ -250,13 +299,12 @@ def main():
     assert any(str(task.get("ansible.builtin.include_tasks", "")).endswith("tasks/recovery/restore-swap.yml")
                for task in restore_tasks)
 
-    # Render the production Docker restore arguments in a second play, after the role's
-    # restore-config.yml hook ran as Restore App runs it. A renamed target must receive its
-    # own config path, while an authored custom path survives.
+    # Render production restore arguments after the declared path is rebased.
     def config_hook(app):
-        role = "servarr" if app in ("prowlarr", "sonarr", "radarr", "lidarr") else app
-        return {"ansible.builtin.include_tasks": str(
-            repo / f"ansible/roles/{role}/tasks/restore-config.yml")}
+        task = next(t for t in yaml.safe_load((repo / "ansible/tasks/recovery/restore-app-target.yml").read_text())
+                    if t.get("name") == "Rebase the declared restore path")
+        task["ansible.builtin.include_tasks"] = str(repo / "ansible/tasks/recovery/rebase-target-path.yml")
+        return task
 
     source = load_playbook(repo / "ansible/playbooks/maintenance/restore-app.yml")
     dispatch = next(task for task in next(
@@ -272,8 +320,11 @@ def main():
                     {"hosts": "localhost", "gather_facts": False, "tasks": [
                         {"ansible.builtin.set_fact": {
                             "_ra_app": app, "_ra_source_instance": app,
-                            "_ra_target": app + "-copy",
-                            "restore_target_config": {"app": {"config_path": config_path}}}},
+                            "_ra_target": app + "-copy", "_ra_kind": "docker",
+                            "recovery_destination_resolved": "existing", "_ra_overwrite": False,
+                            "restore_target_config": {"app": {"config_path": config_path},
+                                "recovery": yaml.safe_load((repo / f"ansible/vars/app-defaults/{app}.yml").read_text())[
+                                    app.replace('-', '_') + "_defaults"]["recovery"]}}},
                         config_hook(app)]},
                     {"hosts": "localhost", "gather_facts": False, "tasks": [
                         {"vars": dispatch["vars"], "ansible.builtin.assert": {"that": [
@@ -294,8 +345,11 @@ def main():
                 {"hosts": "localhost", "gather_facts": False, "tasks": [
                     {"ansible.builtin.set_fact": {
                         "_ra_app": "observability", "_ra_source_instance": "observability",
-                        "_ra_target": "observability-copy",
-                        "restore_target_config": {"app": {"data_path": data_path}}}},
+                        "_ra_target": "observability-copy", "_ra_kind": "docker",
+                        "recovery_destination_resolved": "existing", "_ra_overwrite": False,
+                        "restore_target_config": {"app": {"data_path": data_path},
+                            "recovery": yaml.safe_load((repo / "ansible/vars/app-defaults/observability.yml").read_text())[
+                                "observability_defaults"]["recovery"]}}},
                     config_hook("observability")]},
                 {"hosts": "localhost", "gather_facts": False, "tasks": [
                     {"vars": dispatch["vars"], "ansible.builtin.assert": {"that": [

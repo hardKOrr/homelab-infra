@@ -72,7 +72,8 @@ def check_defaults_and_dispatch():
 
     # Backup App and Restore App own WordPress's recovery on every method; the role's
     # backup.yml and restore.yml dispatch by hosting method.
-    assert defaults["recovery"] == {"methods": ["native"], "native": {
+    assert defaults["recovery"] == {"rebase": {"key": "data_path", "instance": True},
+                                    "methods": ["native"], "native": {
         "backup_playbook": "backup-app.yml", "restore_playbook": "restore-app.yml"}}
     restore = tasks("ansible/roles/wordpress/tasks/restore.yml")
     assert [task["ansible.builtin.include_tasks"] for task in restore] == [

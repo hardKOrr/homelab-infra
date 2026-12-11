@@ -79,10 +79,11 @@
         group: "{{ n8n_native_user if n8n_native | bool else 1000 }}"
         mode: "0750"
     recovery_swap_database:
+      instance: "{{ restore_target }}"
       config: "{{ app_config.app.database }}"
       dump: database/n8n.dump
     recovery_swap_stop_services: [n8n]
-    recovery_swap_compose_project: "{{ n8n_project_dir }}"
+    recovery_swap_compose_project: "/opt/{{ restore_target }}"
     recovery_swap_replaced_hook: "{{ role_path }}/tasks/restore-replaced.yml"
     recovery_swap_rollback_hook: "{{ role_path }}/tasks/restore-rollback.yml"
     recovery_swap_health_url: "http://localhost:{{ app_config.app.port }}/healthz"

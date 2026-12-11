@@ -1,6 +1,6 @@
 ---
 # Rebase one source-owned path in the restore target's config onto the target instance,
-# for a role's Restore App restore-config.yml hook. Sets restore_app_config, the
+# from Restore App's recovery.rebase declaration. Sets restore_app_config, the
 # app_config the role's restore task receives (default: restore_target_config unchanged).
 #
 # Inputs:  restore_rebase_key       app.<key> to rebase, e.g. data_path or config_path
