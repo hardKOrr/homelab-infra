@@ -84,6 +84,10 @@
       changed_when: false
       delegate_to: "{{ network_device.bootstrap_from | default('localhost', true) }}"
 
+- name: Omada AP rebootstrap | Note the login was set
+  ansible.builtin.set_fact:
+    _omada_bootstrapped: true
+
 - name: Omada AP rebootstrap | The AP is standalone again
   ansible.builtin.set_fact:
     _omada_then: standalone
