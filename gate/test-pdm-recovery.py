@@ -60,12 +60,12 @@ def main():
     for name in (
         "Wire PDM Proxmox API access",
         "Wire PDM Proxmox host API access",
-        "Wire reverse proxy",
-        "Wire SSO",
-        "Register uptime monitor",
-        "Wire DNS",
+        "Wire the app services",
     ):
         assert name in deploy_names, f"PDM deploy must include {name}"
+    wiring = next(item for item in deploy_tasks if item.get("name") == "Wire the app services")
+    assert wiring["ansible.builtin.include_tasks"] == "../../tasks/wiring/app.yml"
+    assert "pdm_config.routing.proxy" in wiring["vars"]["wiring_skip_reverse_proxy"]
     deploy_vars = deploy["vars"]
     assert deploy_vars["wiring_upstream_scheme"] == "https"
     assert deploy_vars["wiring_upstream_tls_insecure_skip_verify"] is True

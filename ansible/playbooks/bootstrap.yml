@@ -76,16 +76,9 @@
     # Catch provider typos up front — a misspelled provider would otherwise skip
     # its bootstrap step silently (conditional imports below) instead of failing.
     - name: Assert provider choices are recognized
-      ansible.builtin.assert:
-        that:
-          - homelabinfra_config.infrastructure.reverse_proxy.provider | default('none') in ['caddy', 'nginx', 'none']
-          - homelabinfra_config.infrastructure.sso.provider | default('none') in ['authentik', 'none']
-          - homelabinfra_config.infrastructure.notifications.provider | default('none') in ['ntfy', 'gotify', 'discord', 'none']
-          - homelabinfra_config.infrastructure.dns.provider | default('none') in ['pihole', 'adguard', 'opnsense', 'none']
-        fail_msg: >-
-          Unrecognized provider in config/infrastructure.yml. Allowed values —
-          reverse_proxy: caddy|nginx|none, sso: authentik|none,
-          notifications: ntfy|gotify|discord|none, dns: pihole|adguard|opnsense|none.
+      ansible.builtin.include_tasks: ../tasks/validate-providers.yml
+      vars:
+        provider_services: "{{ homelabinfra_config.infrastructure }}"
 
     # Wiring tasks read homelabinfra_infra.domain, so record it before the first
     # app deploy. Idempotent — deep-merge rewrite of the same value.
@@ -217,19 +210,6 @@
   when: hostvars['localhost'].homelabinfra_config.infrastructure.notifications.provider | default('none') == 'ntfy'
 
 
-# ── Reverse proxy — Caddy or Nginx per infrastructure.yml ─────────────────────
-# Conditions anchor on localhost's merged config so they evaluate identically on
-# every host the imported plays target. Records `reverse_proxy` itself.
-#
-# The nginx import stays staged: slice 301 shipped the nginx WIRING pair, but no
-# nginx app playbook exists yet. import_playbook is parsed at load time, so
-# importing a missing file would break --syntax-check for this whole playbook.
-# - import_playbook: apps/nginx.yml
-#   vars:
-#     instance: "{{ hostvars['localhost'].homelabinfra_config.infrastructure.reverse_proxy.instance | default('nginx') }}"
-#   when: hostvars['localhost'].homelabinfra_config.infrastructure.reverse_proxy.provider | default('none') == 'nginx'
-
-
 # ── Step 8: Authentik — SSO (optional) ────────────────────────────────────────
 # Records `sso` itself (API base URL and the bootstrap token the wiring tasks use).
 - import_playbook: apps/authentik.yml
@@ -244,6 +224,7 @@
 - import_playbook: apps/uptime-kuma.yml
   vars:
     instance: uptime-kuma
+  when: hostvars['localhost'].homelabinfra_config.infrastructure.monitoring.provider | default('uptime_kuma') == 'uptime_kuma'
 
 
 # ── Step 10: Prometheus + Grafana — metrics ───────────────────────────────────
@@ -252,6 +233,7 @@
 - import_playbook: apps/observability.yml
   vars:
     instance: observability
+  when: hostvars['localhost'].homelabinfra_config.infrastructure.metrics.provider | default('prometheus_grafana') == 'prometheus_grafana'
 
 
 # ── Step 11: PBS — Proxmox Backup Server (VM) ─────────────────────────────────
@@ -261,6 +243,7 @@
 - import_playbook: apps/pbs.yml
   vars:
     instance: pbs
+  when: hostvars['localhost'].homelabinfra_config.infrastructure.backups.provider | default('pbs') == 'pbs'
 
 
 # ── Wrap-up: report what this pass bootstrapped ───────────────────────────────
@@ -273,6 +256,9 @@
         file: "{{ playbook_dir }}/../../config/.generated/facts.yml"
         name: _bootstrap_facts
       failed_when: false
+
+    - name: Report optional platform services
+      ansible.builtin.import_tasks: ../tasks/bootstrap/report-optional-services.yml
 
     - name: Report bootstrapped services
       ansible.builtin.debug:

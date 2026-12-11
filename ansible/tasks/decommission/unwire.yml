@@ -35,14 +35,9 @@
          if decommission_app.app == 'forgejo-runner' else '' }}
   block:
     - name: Decommission | Require known provider cleanup routes
-      ansible.builtin.assert:
-        that:
-          - homelabinfra_infra.reverse_proxy.provider | default('none') in ['none', 'caddy', 'nginx']
-          - homelabinfra_infra.sso.provider | default('none') in ['none', 'authentik']
-          - homelabinfra_infra.monitoring.provider | default('none') in ['none', 'uptime_kuma']
-          - homelabinfra_infra.dns.provider | default('none') in ['none', 'opnsense', 'pihole']
-          - homelabinfra_infra.firewall.provider | default('none') in ['none', 'opnsense']
-        fail_msg: A declared provider has no supported inverse wiring route; handoff refused.
+      ansible.builtin.include_tasks: ../validate-providers.yml
+      vars:
+        provider_services: "{{ homelabinfra_infra }}"
 
     - name: Decommission | Require provider endpoints without embedded credentials
       ansible.builtin.assert:

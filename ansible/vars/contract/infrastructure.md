@@ -4,20 +4,20 @@
 |---|---|---|
 | `domain` | required | shorthand for a single default estate |
 | `domains` | optional | map of named estates — see [estates](estates.md) |
-| `reverse_proxy.provider` | required | `caddy \| nginx \| none` |
+| `reverse_proxy.provider` | required | See `reverse_proxy` in [provider choices](../providers.yml) |
 | `reverse_proxy.instance` | required unless provider `none` | |
 | `reverse_proxy.internal_cidrs` | required for Caddy internal routes | source CIDRs allowed to reach apps with `routing.access: internal` |
 | `reverse_proxy.dns_challenge.provider` | recommended for Caddy ACME | `cloudflare` enables DNS-01 without public app records or WAN port forwarding; the token is external/Vaultwarden material |
 | `reverse_proxy.dns_challenge.resolvers` | optional | non-empty list for SOA/zone discovery even with propagation_timeout=-1; defaults to the Caddy guest's gathered DNS servers, seeded from its selected network's dns_servers; explicit values must be reachable and return the public zone's SOA |
 | `reverse_proxy.dns_challenge.propagation_timeout` | optional, default `-1` | disables only TXT propagation checking, not SOA discovery or CA validation; a positive timeout requires public TXT visibility and the authoritative-DNS access used by Caddy |
 | `reverse_proxy.dns_challenge.propagation_delay` | optional, default `30s` | settling delay after TXT presentation; not proof of propagation |
-| `sso.provider` | required | `authentik \| none` |
+| `sso.provider` | required | See `sso` in [provider choices](../providers.yml) |
 | `sso.instance` | required if provider `authentik`, else optional | |
-| `notifications.provider` | required | `ntfy \| gotify \| discord \| none` |
+| `notifications.provider` | required | See `notifications` in [provider choices](../providers.yml) |
 | `notifications.instance` | required unless provider `none` | |
 | `notifications.topic` | optional | |
 | `notifications.webhook_url` | optional | |
-| `dns.provider` | required | `pihole \| adguard \| opnsense \| none` |
+| `dns.provider` | required | See `dns` in [provider choices](../providers.yml) |
 | `dns.host` | required for external providers | not in Proxmox inventory |
 | `dns.api_key` | optional | |
 | `dns.instance` | optional | |

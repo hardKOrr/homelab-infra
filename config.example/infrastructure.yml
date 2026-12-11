@@ -81,7 +81,7 @@ domain: "homelab.example.com"
 #     # An estate without `mail:` inherits the global mail identity unchanged.
 
 # ── Reverse Proxy ──────────────────────────────────────────────────────────────
-# provider: caddy | nginx | none
+# Bootstrap provider choices: ansible/vars/providers.yml (reverse_proxy).
 # instance: the Proxmox hostname of your reverse proxy LXC (used for inventory lookup)
 #
 # If you run two proxies (e.g. nginx external, caddy internal), declare both:
@@ -132,9 +132,8 @@ sso:
   instance: authentik
 
 # ── Notifications ──────────────────────────────────────────────────────────────
-# provider: ntfy | gotify | discord | none
-# ntfy/gotify: self-hosted — deploy via bootstrap, instance is Proxmox hostname
-# discord: external — provide webhook_url instead of instance
+# Bootstrap provider choices: ansible/vars/providers.yml (notifications).
+# ntfy is self-hosted; instance is its Proxmox hostname.
 notifications:
   provider: ntfy
   instance: ntfy
@@ -142,8 +141,8 @@ notifications:
   # webhook_url: ""          # for discord/slack (instead of instance)
 
 # ── DNS ────────────────────────────────────────────────────────────────────────
-# provider: pihole | adguard | opnsense | none
-# pihole/adguard: managed by homelab-infra, instance is Proxmox hostname
+# Bootstrap provider choices: ansible/vars/providers.yml (dns).
+# pihole: managed by homelab-infra, instance is Proxmox hostname
 # opnsense: external — provide host IP (OPNsense has a REST API for host overrides)
 # none: no automatic DNS record creation
 dns:
@@ -407,6 +406,15 @@ mail:
 #     start: "03:00"
 #     duration: 120
 
+# ── Optional bootstrap services ───────────────────────────────────────────────
+# Vaultwarden is the one service every lab deploys. Omitting these providers keeps
+# the defaults below; `none` skips deployment and preserves existing guests/records.
+# Allowed choices: ansible/vars/providers.yml. Bootstrap reports each skipped switch.
+monitoring:
+  provider: uptime_kuma
+metrics:
+  provider: prometheus_grafana
+
 # ── Backups ────────────────────────────────────────────────────────────────────
 # PBS is deployed as a VM by bootstrap. Configure the datastore path here.
 # `schedule` configures the PVE backup job; PBS runs it autonomously.
@@ -415,6 +423,9 @@ mail:
 # If `retention` is omitted, Deploy keeps the last 3 snapshots, 7 daily snapshots,
 # and 4 weekly snapshots. Partial retention overrides keep the other defaults.
 backups:
+  # `none` skips PBS and app backup/restore operations. Redeploy apps to remove
+  # their backup schedules; existing schedules keep running until then.
+  provider: pbs
   datastore_path: "/mnt/backup"   # path on the PBS VM where backups are stored
   schedule: "daily"               # daily | weekly | custom cron
   prune_schedule: "03:00"         # PBS calendar event; default daily at 03:00

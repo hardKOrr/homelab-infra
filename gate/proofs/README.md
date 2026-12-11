@@ -51,3 +51,8 @@ against redundant or conflicting restore config hooks.
 The `pbs-provisioning/` proof checks that PBS guest provisioning is included from its role.
 The `runner-setup/` proof exercises the single-file guest launcher with a local Git
 branch, checking the selected head, inherited inputs and cleanup after success and failure.
+
+The `shared-app-wiring/` proof runs the wiring skip matrix and provider validator locally.
+
+The `optional-bootstrap/` proof exercises default deployments, disabled providers, retained
+records and recovery skips with local Ansible.

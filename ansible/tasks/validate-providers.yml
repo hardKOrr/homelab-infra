@@ -1,0 +1,14 @@
+---
+# provider_services is either authored infrastructure or the recorded service registry.
+- name: Load the implemented provider choices
+  ansible.builtin.include_vars: "../vars/providers.yml"
+
+- name: Require implemented provider values
+  ansible.builtin.assert:
+    that:
+      - (provider_services[item.key] | default({})).provider | default('none') in item.value
+    fail_msg: >-
+      Unrecognized {{ item.key }} provider. Allowed values: {{ item.value | join(', ') }}.
+  loop: "{{ homelabinfra_provider_choices | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

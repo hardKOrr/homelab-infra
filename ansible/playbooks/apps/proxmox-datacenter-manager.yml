@@ -70,29 +70,11 @@
       ansible.builtin.include_tasks: ../../tasks/wiring/pdm-proxmox-egress.yml
     - name: Wire PDM Proxmox host API access
       ansible.builtin.include_tasks: ../../tasks/wiring/pdm-proxmox-host-firewall.yml
-    - name: Wire reverse proxy
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.reverse_proxy is defined
-        - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
-        - pdm_config.routing.proxy | default('none') != 'none'
-    - name: Wire SSO
-      ansible.builtin.include_tasks: ../../tasks/wiring/authentik.yml
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.sso is defined
-        - homelabinfra_infra.sso.provider | default('none') == 'authentik'
-        - wiring_identity_mode != 'none'
-    - name: Register uptime monitor
-      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
-      when: homelabinfra_infra.monitoring is defined
-    - name: Wire DNS
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.dns is defined
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
+    - name: Wire the app services
+      ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
+      vars:
+        wiring_skip_reverse_proxy: "{{ pdm_config.routing.proxy | default('none') == 'none' }}"
+
     - ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml
       vars:
         record_guest_name: "{{ instance }}"

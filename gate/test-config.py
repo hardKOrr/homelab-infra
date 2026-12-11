@@ -590,10 +590,8 @@ def configuration_layers_and_estates():
         assert_holds(two_defaults),
         False,
     )
-    caddy_plays = load_tasks("ansible/playbooks/apps/caddy.yml")
-    wire_dns_task = find_play_task(
-        caddy_plays, "Caddy | Record facts and wire", "Wire DNS"
-    )
+    wire_dns_task = next(task for task in load_tasks("ansible/tasks/wiring/app.yml")
+                         if task.get("name") == "Wire DNS")
     wire_dns_when = wire_dns_task["when"]
     UNDEFINED = object()
 

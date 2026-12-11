@@ -280,23 +280,9 @@
       ansible.builtin.meta: end_play
       when: recovery_isolated | default(false) | bool
 
-    - name: Wire the route, sign-in, monitor and DNS name of an app that serves a UI
+    - name: Wire the app services
+      ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
       when: _deploy_routed | bool
-      block:
-        - name: Wire reverse proxy
-          ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
-          when: (homelabinfra_infra.reverse_proxy | default({})).provider | default('none') != 'none'
-        - name: Wire SSO
-          ansible.builtin.include_tasks: ../../tasks/wiring/authentik.yml
-          when:
-            - (homelabinfra_infra.sso | default({})).provider | default('none') == 'authentik'
-            - wiring_identity_mode != 'none'
-        - name: Wire uptime monitoring
-          ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
-          when: (homelabinfra_infra.monitoring | default({})).provider | default('none') != 'none'
-        - name: Wire DNS
-          ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml"
-          when: (homelabinfra_infra.dns | default({})).provider | default('none') != 'none'
 
     - name: Record the app on its stack host, its own guest or every node of its cluster
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml

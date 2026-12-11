@@ -339,39 +339,10 @@
         tasks_from: schedule-backup
       when: _pbs_k8s | bool
 
-    - name: Wire reverse proxy
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.reverse_proxy is defined
-        - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
+    - name: Wire the app services
+      ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
 
-    # Catalog mode for PBS: an Application tile only. PBS has its own login and
-    # API tokens, and forward-auth would also intercept the API that configure-pbs
-    # and the PVE storage backend use.
-    - name: Wire SSO
-      ansible.builtin.include_tasks: ../../tasks/wiring/authentik.yml
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.sso is defined
-        - homelabinfra_infra.sso.provider | default('none') == 'authentik'
-        - wiring_identity_mode != 'none'
-
-    - name: Register uptime monitor
-      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.monitoring is defined
-
-    - name: Wire DNS
-      ansible.builtin.include_tasks: "../../tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml"
-      when:
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.dns is defined
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
-
-    # Bookkeeping, not wiring: stamps this instance onto the Proxmox guest so the UI
-    # shows what each host actually runs. Defaults cover every input - see the task file.
+    # Bookkeeping records the deployed instance on its guest or cluster nodes.
     - name: Record the app on its Proxmox guest or on every cluster node
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml
       vars:

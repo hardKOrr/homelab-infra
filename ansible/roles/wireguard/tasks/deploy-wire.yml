@@ -8,10 +8,6 @@
     wiring_ip: "{{ wiring_upstream_host | trim }}"
     wiring_monitor_type: ping
     wiring_monitor_url: "{{ wiring_upstream_host | trim }}"
-  block:
-    - name: WireGuard | Wire DNS directly to the UDP host
-      ansible.builtin.include_tasks: "../../../tasks/wiring/{{ homelabinfra_infra.dns.provider }}.yml"
-      when: (homelabinfra_infra.dns | default({})).provider | default('none') != 'none'
-    - name: WireGuard | Monitor the UDP host
-      ansible.builtin.include_tasks: ../../../tasks/wiring/uptime-kuma.yml
-      when: (homelabinfra_infra.monitoring | default({})).provider | default('none') != 'none'
+    wiring_skip_reverse_proxy: true
+    wiring_skip_sso: true
+  ansible.builtin.include_tasks: ../../../tasks/wiring/app.yml
