@@ -14,10 +14,8 @@
 #
 # WHAT THIS ROLE DELIBERATELY DOES NOT DO
 #
-# It does not connect itself to Prowlarr. See vars/app-defaults/flaresolverr.yml for why
-# that is a manual Prowlarr-side setting rather than automation this repo runs, and the
-# header of vars/app-defaults/flaresolverr.yml for why the Service is a NodePort, not the Ingress
-# every routed Kubernetes app in this repo uses. It also installs no backup CronJob —
+# Wire Media Stack registers the NodePort in Prowlarr. This role installs no backup
+# CronJob because FlareSolverr is stateless.
 # FlareSolverr keeps no state between requests, so vars/app-defaults/flaresolverr.yml
 # declares no `backup:` block and catalog/applications.yml excludes the Backup and
 # Restore actions rather than offer a job that would always report nothing to do.

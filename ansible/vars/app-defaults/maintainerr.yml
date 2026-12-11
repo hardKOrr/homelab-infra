@@ -16,13 +16,8 @@
 # (`/opt/data`) and needs no external database or cache: there is one PersistentVolume,
 # one Deployment, no StatefulSet, no second Secret for component credentials.
 #
-# WHAT THIS ROW DOES NOT DO YET
-#
-# Maintainerr's own first-run wizard is how it is pointed at a Jellyfin or Plex server and
-# at Sonarr/Radarr — see https://github.com/hardKOrr/homelab-infra/blob/056d836/docs/meta/408-app-catalog/README.md's maintainerr row and this
-# app's own role for why that step is not automated here. The deploy brings up a
-# persisted, backed-up, reverse-proxied, monitored, empty Maintainerr; the operator signs
-# in once to connect it to the rest of the media stack.
+# Wire Media Stack completes setup and connects the selected media server and *arr apps.
+# Set app.media_server to an instance name when more than one media server is deployed.
 
 maintainerr_defaults:
 
@@ -69,6 +64,8 @@ maintainerr_defaults:
     requires_canary: [plex]   # a fresh Plex has no library; its canary makes one
 
   app:
+    media_kind: maintainerr
+    media_server: ""
     # Docker and Kubernetes run the image of the same release the native install builds
     # from source (https://github.com/Maintainerr/Maintainerr, which documents only Docker).
     # The native Node.js is the major its Dockerfile builds on; Yarn is the release the tag
@@ -109,8 +106,7 @@ maintainerr_defaults:
   # Deploy (playbooks/apps/deploy.yml): the first-run step the deploy notification names.
   deploy:
     notify_note: >-
-      Sign in once to connect it to a Jellyfin or Plex server and to Sonarr/Radarr;
-      that first-run step is not automated (see roles/maintainerr/tasks/kubernetes.yml).
+      Run Wire Media Stack to complete setup and connect the media server, Sonarr and Radarr.
 
   # Maintainerr keeps no credential in Vaultwarden, so no method overlays an item.
   vault:

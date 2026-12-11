@@ -147,6 +147,17 @@ are the live procedures for one instance; moving PBS with its datastore is in
    and the execution IDs of any Rundeck checks in the PR. Retest after any change to the
    candidate. The issue can close at merge.
 
+### Media connections
+
+Run **Wire Media Stack** after deploying the media apps. It registers FlareSolverr
+in Prowlarr and completes Jellyseerr and Maintainerr setup, using media-server
+credentials from Vaultwarden. With multiple media servers, set `app.media_server`
+in each request or library manager's instance file to the chosen instance name.
+An ambiguous selection records a degradation and leaves other apps running.
+Jellyseerr uses existing *arr root folders and quality profiles and makes the first
+instance alphabetically the default of each kind. Re-running reconciles connections
+without duplicating them. The API contracts live in `vars/media-wiring.yml`.
+
 ## Areas
 
 - `playbooks/` contains orchestration entry points for deployment, removal, maintenance,

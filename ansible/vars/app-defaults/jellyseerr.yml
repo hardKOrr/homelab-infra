@@ -16,13 +16,8 @@
 # (`/app/config`) and needs no external database or cache: there is one PersistentVolume,
 # one Deployment, no StatefulSet, no second Secret for component credentials.
 #
-# WHAT THIS ROW DOES NOT DO YET
-#
-# Jellyseerr's own first-run wizard is how it is pointed at a Jellyfin or Plex server and
-# at Sonarr/Radarr — see https://github.com/hardKOrr/homelab-infra/blob/056d836/docs/meta/408-app-catalog/README.md's jellyseerr row and this
-# app's own role for why that step is not automated here. The deploy brings up a
-# persisted, backed-up, reverse-proxied, monitored, empty Jellyseerr; the operator signs
-# in once to connect it to the rest of the media stack.
+# Wire Media Stack completes setup and connects the selected media server and *arr apps.
+# Set app.media_server to an instance name when more than one media server is deployed.
 
 jellyseerr_defaults:
 
@@ -63,6 +58,8 @@ jellyseerr_defaults:
       image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
 
   app:
+    media_kind: jellyseerr
+    media_server: ""
     # Docker and Kubernetes run the image of the same Seerr release the native install
     # builds from source (https://github.com/seerr-team/seerr/blob/develop/docs/getting-started/buildfromsource.mdx).
     image: "ghcr.io/seerr-team/seerr:v3.5.1"
@@ -103,10 +100,10 @@ jellyseerr_defaults:
   # Deploy (playbooks/apps/deploy.yml): the first-run step the deploy notification names.
   deploy:
     notify_note: >-
-      Sign in once to connect it to a Jellyfin or Plex server and to Sonarr/Radarr;
-      that first-run step is not automated (see roles/jellyseerr/tasks/kubernetes.yml).
+      Run Wire Media Stack to complete setup and connect the media server, Sonarr and Radarr.
 
-  # Jellyseerr keeps no credential in Vaultwarden, so no method overlays an item.
+  # Wire Media Stack stores the generated API key in the media namespace; deploy
+  # has no app-credential overlay.
   vault:
     methods: []
 

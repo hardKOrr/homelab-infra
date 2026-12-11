@@ -1,0 +1,35 @@
+---
+# One app invocation, with per-connection failure isolation inside the module.
+# The module returns generated credentials only to the hidden persistence tasks.
+- name: Media connections | Reconcile {{ mw_connection_name }}
+  media_connections:
+    name: "{{ mw_connection_name }}"
+    registry: "{{ media_registry }}"
+    wiring: "{{ media_wiring }}"
+    credentials: "{{ homelabinfra_vault.media | default({}) }}"
+  delegate_to: "{{ media_registry[mw_connection_name].delegate | default('localhost') }}"
+  become: "{{ media_registry[mw_connection_name].delegate | default('localhost') != 'localhost' }}"
+  register: _media_connections
+  failed_when: false
+  ignore_unreachable: true
+  no_log: true  # unmaskable: setup responses can contain newly minted API keys and session tokens
+
+- name: Media connections | Register generated credentials for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_shaped: "{{ _media_connections.credentials | default({}) }}"
+
+- name: Media connections | Store and verify generated credentials
+  ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/media/{{ mw_connection_name }}"
+    vault_item_fields: "{{ _media_connections.credentials | default({}) }}"
+    vault_item_secret_fields: [api_key]
+  when: _media_connections.credentials | default({}) | length > 0
+
+- name: Media connections | Collect connection results
+  ansible.builtin.set_fact:
+    media_wire_results: >-
+      {{ media_wire_results | default([]) + (_media_connections.connections
+         | default([{'connection': mw_connection_name, 'state': 'failed',
+                     'detail': 'Media endpoint delegate or API module unavailable'}])) }}

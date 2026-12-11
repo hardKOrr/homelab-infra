@@ -18,12 +18,8 @@
 #   2. Prowlarr still has to reach it from outside the cluster (Prowlarr's own hosting is
 #      Docker, not Kubernetes), so this role exposes the Service on a fixed NodePort
 #      instead — see roles/flaresolverr/tasks/kubernetes.yml for why NodePort was
-#      chosen over the Ingress+MetalLB-VIP path every routed Kubernetes app uses. The
-#      operator points Prowlarr's FlareSolverr indexer-proxy setting at
-#      `http://<any cluster node's address>:{{ app.node_port }}` by hand — that manual step
-#      is the "Prowlarr setting" the catalog row names, and it is not automated here for
-#      the same reason Jellyseerr's own first-run wizard is not: this repo has no live
-#      Prowlarr instance to verify the API contract against.
+#      chosen over the Ingress+MetalLB-VIP path every routed Kubernetes app uses.
+#      Wire Media Stack registers this NodePort as Prowlarr's FlareSolverr proxy.
 #
 # WHY NODE_PORT IS ONE FIXED NUMBER, NOT ONE PER ESTATE
 #
@@ -72,6 +68,7 @@ flaresolverr_defaults:
       image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
 
   app:
+    media_kind: flaresolverr
     service_name: flaresolverr   # native systemd unit — Remove stops it whatever the instance is named
     # Docker and Kubernetes run the same exact upstream release as the native install,
     # FlareSolverr's pre-compiled Linux x64 binary

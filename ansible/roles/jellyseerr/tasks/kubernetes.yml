@@ -13,16 +13,7 @@
 # Idempotent: a converged manifest applies with no change, and this role generates no
 # credential of its own — Jellyseerr has none to hand back to Vaultwarden.
 #
-# WHAT THIS ROLE DELIBERATELY DOES NOT DO
-#
-# It does not complete Jellyseerr's own first-run wizard — connecting it to a Jellyfin or
-# Plex server and to Sonarr/Radarr. That step signs an admin user in against a real media
-# server and mints Jellyseerr's own API key, and doing it unattended here would mean this
-# role guessing at an unverified API contract with no way to prove it against a live
-# instance before it ships. See https://github.com/hardKOrr/homelab-infra/blob/056d836/docs/meta/408-app-catalog/README.md's jellyseerr row. The
-# deploy below brings up a persisted, backed-up, reverse-proxied, monitored, empty
-# Jellyseerr; the operator finishes the connection once, in its own UI, the same as any
-# first-time Jellyseerr install.
+# Wire Media Stack completes first-run setup and connects the media server and *arr apps.
 
 - name: Jellyseerr | Resolve the cluster and its API host
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/resolve-cluster.yml

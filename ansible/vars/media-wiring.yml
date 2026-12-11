@@ -9,10 +9,17 @@
 #
 # Field names and API paths below were read off live *arr instances
 # (Sonarr 4.0.19, Radarr 6.2.1, Lidarr 2.12 plugins, Prowlarr, Bazarr 1.6.0) via
-# each app's /schema endpoint. Re-check the schema endpoint before adding a kind.
+# each app's /schema endpoint. New connections checked on 2026-12-11 against
+# Prowlarr 2.7.0 /api/v1/indexerproxy/schema, Seerr 3.5.1's live
+# /api-docs/swagger-ui-init.js and Maintainerr 3.32.0 /api/settings,
+# /api/settings/{jellyfin,emby,sonarr,radarr}. Seerr's embedded schema omits
+# ip/port/urlBase on Jellyfin settings; its matching settings/auth routes supply
+# those fields. Media-server login fields follow their AuthenticateByName API.
+# Re-check the live contract before adding a kind.
 #
 # Keys per entry:
 #   role                    arr | indexer_manager | download_client | subtitles
+#                           media_server | indexer_proxy | request_manager | library_manager
 #   api                     API version segment (/api/<api>/...) — arr apps only
 #   prowlarr_implementation implementation name Prowlarr uses for this app
 #   category_field          download-client field carrying this app's category
@@ -92,7 +99,180 @@ media_wiring:
       implementation: Slskd
       protocol: slskd
       auth: api_key
-
+    jellyfin:
+      role: media_server
+      request_auth:
+        path: /api/v1/auth/jellyfin
+        server_type: 2
+        credential_fields: [username, password]
+        fields:
+          username: username
+          password: password
+          host: hostname
+          port: port
+          tls: useSsl
+          path: urlBase
+          server_type: serverType
+        settings_path: /api/v1/settings/jellyfin
+        settings_fields:
+          host: ip
+          port: port
+          tls: useSsl
+          path: urlBase
+    emby:
+      role: media_server
+      request_auth:
+        path: /api/v1/auth/jellyfin
+        credential_fields: [username, password]
+        fields: {username: username, password: password, host: hostname, port: port, tls: useSsl, path: urlBase, server_type: serverType}
+        settings_path: /api/v1/settings/jellyfin
+        settings_fields: {host: ip, port: port, tls: useSsl, path: urlBase}
+        server_type: 3
+    plex:
+      role: media_server
+      request_auth:
+        path: /api/v1/auth/plex
+        server_type: 1
+        credential_fields: [token]
+        fields:
+          token: authToken
+        settings_path: /api/v1/settings/plex
+        settings_fields:
+          host: ip
+          port: port
+          tls: useSsl
+    flaresolverr:
+      role: indexer_proxy
+      proxy:
+        path: /api/v1/indexerproxy
+        implementation: FlareSolverr
+        host_field: host
+        tag_path: /api/v1/tag
+        indexer_path: /api/v1/indexer
+        tag_label: homelabinfra-flaresolverr
+    jellyseerr:
+      role: request_manager
+      public_path: /api/v1/settings/public
+      main_path: /api/v1/settings/main
+      initialize_path: /api/v1/settings/initialize
+      arr:
+        sonarr:
+          path: /api/v1/settings/sonarr
+          fields:
+            name: name
+            host: hostname
+            port: port
+            tls: useSsl
+            path: baseUrl
+            key: apiKey
+            root: activeDirectory
+            profile_id: activeProfileId
+            profile_name: activeProfileName
+            default: isDefault
+          defaults:
+            is4k: false
+            enableSeasonFolders: true
+            syncEnabled: true
+            preventSearch: false
+        radarr:
+          path: /api/v1/settings/radarr
+          fields:
+            name: name
+            host: hostname
+            port: port
+            tls: useSsl
+            path: baseUrl
+            key: apiKey
+            root: activeDirectory
+            profile_id: activeProfileId
+            profile_name: activeProfileName
+            default: isDefault
+          defaults:
+            is4k: false
+            minimumAvailability: released
+            syncEnabled: true
+            preventSearch: false
+      unconfigured_type: 4
+      response_fields:
+        initialized: initialized
+        server_type: mediaServerType
+        key: apiKey
+    maintainerr:
+      role: library_manager
+      settings_path: /api/settings
+      servers:
+        jellyfin:
+          read_path: /api/settings/jellyfin
+          write_path: /api/settings/jellyfin
+          test_path: /api/settings/jellyfin/test
+          test_method: POST
+          fields:
+            url: jellyfin_url
+            token: jellyfin_api_key
+            user_id: jellyfin_user_id
+          login:
+            path: /Users/AuthenticateByName
+            headers:
+              Authorization: 'MediaBrowser Client="homelab-infra", Device="media-wiring", DeviceId="homelab-infra-maintainerr", Version="1.0"'
+            fields:
+              username: Username
+              password: Pw
+            response_fields:
+              token: AccessToken
+              user: User
+              user_id: Id
+        emby:
+          read_path: /api/settings/emby
+          write_path: /api/settings/emby
+          test_path: /api/settings/emby/test
+          test_method: POST
+          fields:
+            url: emby_url
+            token: emby_api_key
+            user_id: emby_user_id
+          login:
+            path: /Users/AuthenticateByName
+            headers:
+              Authorization: 'MediaBrowser Client="homelab-infra", Device="media-wiring", DeviceId="homelab-infra-maintainerr", Version="1.0"'
+            fields: {username: Username, password: Pw}
+            response_fields:
+              token: AccessToken
+              user: User
+              user_id: Id
+        plex:
+          read_path: /api/settings
+          write_path: /api/settings
+          method: PATCH
+          token_path: /api/settings/plex/token
+          test_path: /api/settings/test/plex
+          integer_fields: [plex_ssl, plex_manual_mode]
+          fields:
+            host: plex_hostname
+            port: plex_port
+            tls: plex_ssl
+            token: plex_auth_token
+            name: plex_name
+            manual: plex_manual_mode
+      arr:
+        sonarr:
+          path: /api/settings/sonarr
+          fields:
+            name: serverName
+            host: url
+            key: apiKey
+        radarr:
+          path: /api/settings/radarr
+          fields:
+            name: serverName
+            host: url
+            key: apiKey
+      server_type_field: media_server_type
   # Bazarr drives exactly one Sonarr and one Radarr — its settings model has a
   # single connection per app, not a list.
   bazarr_kinds: [sonarr, radarr]
+  arr_sources:
+    root_path: rootfolder
+    profile_path: qualityprofile
+    root_field: path
+    profile_id_field: id
+    profile_name_field: name

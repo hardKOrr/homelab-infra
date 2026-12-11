@@ -29,6 +29,7 @@ emby_defaults:
       restore_playbook: restore-app.yml
   media_storage: {}
   app:
+    media_kind: emby
     service_name: emby-server   # native systemd unit
     image: "lscr.io/linuxserver/emby:4.10.2.0"
     # Native: the same release from its .deb (https://emby.media/linux-server.html).
