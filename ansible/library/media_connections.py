@@ -189,7 +189,14 @@ class Reconciler:
         settings = None
         if self.entry.get('api_key'):
             self.api.headers['X-Api-Key'] = self.entry['api_key']
-            settings = self.api.call(self.spec['main_path'])
+            try:
+                settings = self.api.call(self.spec['main_path'])
+            except ConnectionError as exc:
+                # Recover a stale key through the selected server's credential.
+                if str(exc) not in [f'GET {self.spec["main_path"]}: HTTP {status}'
+                                    for status in (401, 403)]:
+                    raise
+                self.api.headers.pop('X-Api-Key')
         if not settings:
             values = {k:credential[k] for k in auth['credential_fields']}
             if auth.get('server_type'):
@@ -200,7 +207,11 @@ class Reconciler:
             settings = self.api.call(self.spec['main_path'])
         if settings[response_fields['server_type']] != auth['server_type']:
             raise ConnectionError('Configured media server kind differs from app.media_server')
-        self.secrets = {'api_key':settings[response_fields['key']]}
+        key = settings[response_fields['key']]
+        # Ansible redacts known no_log input values in module output. Returning an
+        # unchanged key would persist that redaction marker instead of the key.
+        if key != self.entry.get('api_key'):
+            self.secrets = {'api_key':key}
         path = auth['settings_path']
         current = self.api.call(path)
         endpoint = mapped(address(server['host']), auth['settings_fields'])

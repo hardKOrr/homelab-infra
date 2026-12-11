@@ -137,7 +137,26 @@ class Connections(unittest.TestCase):
         worker.api.writes.clear()
         second = m.Reconciler('requests',registry,WIRING,worker.credentials,worker.factory).run()
         self.assertFalse(second['changed'])
+        self.assertEqual(second['credentials'],{})
         self.assertEqual(worker.api.writes,[])
+
+    def test_request_server_recovers_rejected_key_through_server_login(self):
+        registry = {'requests':{'app':'jellyseerr','host':'http://requests','api_key':'stale-key'},
+                    'server':{'app':'plex','host':'http://server:32400'}}
+        worker = self.make('requests',registry)
+        worker.credentials = {'server':{'token':'server-token'}}
+        worker.api.data = {'/api/v1/settings/public':{'initialized':True,'mediaServerType':1},
+                           '/api/v1/settings/main':{'mediaServerType':1,'apiKey':'current-key'},
+                           '/api/v1/settings/plex':{'ip':'server','port':32400,'useSsl':False}}
+        call = worker.api.call
+        def authenticated(path, method='GET', body=None):
+            if path == '/api/v1/settings/main' and worker.api.headers.get('X-Api-Key') == 'stale-key':
+                raise m.ConnectionError('GET /api/v1/settings/main: HTTP 403')
+            return call(path,method,body)
+        worker.api.call = authenticated
+        self.assertEqual(worker.request_server('server'),'unchanged')
+        self.assertEqual(worker.secrets,{'api_key':'current-key'})
+        self.assertEqual(worker.api.writes[0],('/api/v1/auth/plex','POST',{'authToken':'server-token'}))
 
     def test_request_server_endpoint_repair_omits_read_only_metadata(self):
         registry = {'requests':{'app':'jellyseerr','host':'http://requests','api_key':'proof-key'},
