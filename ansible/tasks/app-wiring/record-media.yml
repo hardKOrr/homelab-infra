@@ -1,0 +1,31 @@
+---
+# Deploy-time topology only. Credentials stay in homelab-infra/media/<instance>.
+# ClusterIP consumers run on a registered cluster delegate; FlareSolverr's NodePort
+# remains reachable by Prowlarr outside Kubernetes.
+- name: Media endpoint | Read the internal Kubernetes service address
+  ansible.builtin.command:
+    argv: [kubectl, get, service, "{{ instance }}", -n, "{{ k8s_namespace }}", -o, 'jsonpath={.spec.clusterIP}']
+  delegate_to: "{{ k8s_api_host }}"
+  become: true
+  register: _media_service
+  changed_when: false
+  when:
+    - app_config.hosting.method == 'kubernetes'
+    - app_config.app.node_port is not defined
+
+- name: Media endpoint | Record the deployed endpoint
+  ansible.builtin.include_tasks: ../bootstrap/write-generated-facts.yml
+  vars:
+    _media_k8s: "{{ app_config.hosting.method == 'kubernetes' }}"
+    _media_nodeport: "{{ app_config.app.node_port is defined }}"
+    _media_host: >-
+      {{ (homelabinfra_infra.kubernetes.nodes[0].ip_address if _media_nodeport | bool
+          else _media_service.stdout) if _media_k8s | bool else wiring_upstream_host }}
+    _media_port: "{{ app_config.app.node_port if _media_k8s | bool and _media_nodeport | bool else app_config.app.port }}"
+    generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+    generated_facts_service: media
+    generated_facts_data: >-
+      {{ {instance: {'app': app_config.app.media_kind,
+                     'host': 'http://' ~ _media_host ~ ':' ~ _media_port,
+                     'config_path': app_config.app.config_path | default(''),
+                     'delegate': k8s_api_host if _media_k8s | bool and not _media_nodeport | bool else 'localhost'}} }}

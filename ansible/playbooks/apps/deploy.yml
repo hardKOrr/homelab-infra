@@ -263,6 +263,10 @@
     wiring_access: "{{ app_config.routing.access | default('internal') }}"
 
   tasks:
+    - name: Record the media endpoint for an enrolled app
+      ansible.builtin.include_tasks: ../../tasks/app-wiring/record-media.yml
+      when: app_config.app.media_kind | default('') | length > 0
+
     - name: Run the role's deploy-record hook
       ansible.builtin.include_role:
         name: "{{ _deploy_role }}"

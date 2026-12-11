@@ -38,9 +38,14 @@
 - name: Media registry | Load the authored instance config
   ansible.builtin.include_tasks: ../apps/load-config.yml
   vars:
-    load_config_app: ''
+    load_config_app: >-
+      {{ (_mw_instance_path | basename | splitext | first)
+         if (_mw_instance_path | basename | splitext | first) in hostvars
+            and (_mw_instance_path | basename | splitext | first) in media_wiring.kinds
+         else '' }}
     load_config_instance: "{{ _mw_instance_path | basename | splitext | first }}"
     load_config_vault_methods: []
+    load_config_defaults_required: false
     load_config_instance_required: true
     load_config_map: _mw_authored_configs
   loop: "{{ query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') | sort }}"
@@ -70,6 +75,7 @@
          | combine({item.key: {'app': item.value.app.media_kind,
                                'host': _mw_host,
                                'config_path': item.value.app.config_path | default(''),
+                               'media_server': item.value.app.media_server | default(''),
                                'api_key': item.value.app.api_key | default('')}
                     | dict2items | rejectattr('value', 'equalto', '') | items2dict}) }}
   vars:
@@ -90,6 +96,18 @@
 - name: Media registry | Merge both sources
   ansible.builtin.set_fact:
     _mw_merged: "{{ _mw_discovered | default({}) | combine(_mw_from_facts, recursive=True) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+# Selection is instance configuration, including for endpoints recorded at deploy.
+- name: Media registry | Apply the authored media server selection
+  ansible.builtin.set_fact:
+    _mw_merged: >-
+      {{ _mw_merged | combine({item.key: _mw_merged[item.key]
+         | combine({'media_server': item.value.app.media_server})}, recursive=True) }}
+  loop: "{{ _mw_authored_configs | dict2items }}"
+  when:
+    - item.key in _mw_merged
+    - item.value.app.media_server is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Partition by completeness

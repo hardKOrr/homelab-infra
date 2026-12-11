@@ -35,11 +35,7 @@ jellyfin_defaults:
       restore_playbook: restore-app.yml
 
   app:
-    # NO media_kind, deliberately. That key enrols an app in the media registry,
-    # and wire-media-stack.yml fails on a registry entry whose kind it cannot
-    # place (W3, 2026-08-10). Jellyfin is neither an indexer, a download client
-    # nor an *arr: nothing in vars/media-wiring.yml wires it, so it stays out of
-    # the registry rather than joining it as an entry that breaks the wiring run.
+    media_kind: jellyfin
     image: "lscr.io/linuxserver/jellyfin:12.4ubu2604-ls61"
     # Native: the same Jellyfin release from the Jellyfin APT repository
     # (https://jellyfin.org/docs/general/installation/linux), with its bundled FFmpeg.

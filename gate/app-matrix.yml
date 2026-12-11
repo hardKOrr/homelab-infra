@@ -145,6 +145,7 @@ bazarr:
     - tasks/stack/compose-deploy.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -166,6 +167,7 @@ bazarr:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -189,6 +191,7 @@ bazarr:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -447,6 +450,7 @@ deemix:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -467,6 +471,7 @@ deemix:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -490,6 +495,7 @@ deemix:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -522,6 +528,7 @@ emby:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/stack/compose-deploy.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -543,6 +550,7 @@ emby:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -567,6 +575,7 @@ emby:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -598,6 +607,7 @@ flaresolverr:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -611,6 +621,7 @@ flaresolverr:
     - tasks/kubernetes/resolve-cluster.yml
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -630,6 +641,7 @@ flaresolverr:
     - tasks/firewall/open-app-access.yml
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -1233,6 +1245,7 @@ jellyfin:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1255,6 +1268,7 @@ jellyfin:
     - tasks/kubernetes/single-container.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1279,6 +1293,7 @@ jellyfin:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1310,6 +1325,7 @@ jellyseerr:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1325,6 +1341,7 @@ jellyseerr:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1346,6 +1363,7 @@ jellyseerr:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1503,6 +1521,7 @@ lidarr:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -1526,6 +1545,7 @@ lidarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1549,6 +1569,7 @@ lidarr:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -1658,6 +1679,7 @@ maintainerr:
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1673,6 +1695,7 @@ maintainerr:
     - tasks/kubernetes/ensure-namespace.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -1694,6 +1717,7 @@ maintainerr:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -2721,6 +2745,7 @@ plex:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -2743,6 +2768,7 @@ plex:
     - tasks/kubernetes/single-container.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -2768,6 +2794,7 @@ plex:
     - tasks/backup/pbs-client-install.yml
     - tasks/apps/restart.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -2878,6 +2905,7 @@ prowlarr:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -2901,6 +2929,7 @@ prowlarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -2924,6 +2953,7 @@ prowlarr:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -2955,6 +2985,7 @@ qbittorrent:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -2979,6 +3010,7 @@ qbittorrent:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3002,6 +3034,7 @@ qbittorrent:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3034,6 +3067,7 @@ radarr:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3057,6 +3091,7 @@ radarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3080,6 +3115,7 @@ radarr:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3189,6 +3225,7 @@ sabnzbd:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3213,6 +3250,7 @@ sabnzbd:
     - tasks/kubernetes/apply-manifest.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3236,6 +3274,7 @@ sabnzbd:
     - tasks/backup/pbs-client-install.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3330,6 +3369,7 @@ slskd:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3353,6 +3393,7 @@ slskd:
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3376,6 +3417,7 @@ slskd:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3407,6 +3449,7 @@ sonarr:
     - tasks/register-secret.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3430,6 +3473,7 @@ sonarr:
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
     - tasks/kubernetes/recovery-backup.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
@@ -3453,6 +3497,7 @@ sonarr:
     - tasks/register-secret.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/app-wiring/record-media.yml
     - tasks/bootstrap/write-generated-facts.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
