@@ -3,8 +3,8 @@
 # standalone management: give the AP its DHCP reservation, then set the runner's login on it with
 # omada_ap.py bootstrap, which also switches on the Layer 3 access a factory AP lacks. A factory
 # AP answers only on its own network, so the bootstrap runs on the host the entry's
-# `bootstrap_from` names (an inventory host with an address on the AP's network, such as a
-# Proxmox node); without it the runner itself tries. The step retries until rejoin_seconds.
+# `bootstrap_from` names (a Proxmox node name from proxmox.nodes with an address on the AP's
+# network); without it the runner itself tries. The step retries until rejoin_seconds.
 #
 # The same step runs before an apply of an AP whose entry names `bootstrap_from`, so a factory AP
 # that was never set up reaches the runner too; an AP that has the login only has its Layer 3
@@ -21,6 +21,10 @@
   when:
     - omada_bs_mac | default('') | length > 0
     - network_device.dhcp_reservation | default(true) | bool
+
+- name: Omada AP rebootstrap | Make the bootstrap host addressable
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/register-nodes.yml
+  when: network_device.bootstrap_from | default('', true) | length > 0
 
 - name: Omada AP rebootstrap | Make a scratch directory on the bootstrap host
   ansible.builtin.tempfile:
