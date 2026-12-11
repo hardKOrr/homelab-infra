@@ -280,7 +280,15 @@ def leave_controller(run, device):
     if o.mode != "apply":
         r["then"] = "none"
         return
-    run.api.call("POST", f"/sites/{run.site}/cmd/devices/{device['mac']}/forget", {})
+    deadline = time.monotonic() + run.rejoin
+    while True:
+        try:
+            run.api.call("POST", f"/sites/{run.site}/cmd/devices/{device['mac']}/forget", {})
+            break
+        except run.Failed as exc:  # -39131: the controller is still provisioning the AP
+            if "-39131" not in str(exc) or time.monotonic() >= deadline:
+                raise
+            time.sleep(5)
     forget_pin(run.opts.state_dir, f"hli-{run.name}")  # the reset AP makes a new certificate
     r["status"], r["then"], r["mac"] = "applied", "bootstrap", device["mac"]
     r["notes"].append(f"{run.name} forgotten on the controller; it is at factory defaults and "
