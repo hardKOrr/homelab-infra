@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression: Loki 3.6.3 returns data:null for a fresh store's labels (#1237)."""
+"""Regression: Loki 3.6.3 omits data for a fresh store's labels (#1237)."""
 from pathlib import Path
 import sys
 import yaml
@@ -16,4 +16,6 @@ for data, expected in [(None, True), ([], True), (['service_name'], True),
     templar = Templar(loader=DataLoader(), variables={'_loki_labels': {'json': {
         'status': 'success', 'data': data}}})
     assert all(templar.template('{{ ' + g + ' }}') for g in guards) == expected
+templar = Templar(loader=DataLoader(), variables={'_loki_labels': {'json': {'status': 'success'}}})
+assert all(templar.template('{{ ' + g + ' }}') for g in guards)
 print('Loki fresh labels response: passed')
