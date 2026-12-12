@@ -16,8 +16,9 @@ with omada.py, and `done` when this script managed the switch through the contro
 mode controller, adopted: the declared networks, identity, port VLANs and PoE are compared
 with the controller's configuration for the switch (plan) and made to match (apply).
 mode controller, not adopted: refused unless confirm_mode_change; then, on apply, the networks
-and management VLAN are set on the controller, the switch is given the controller's inform URL
-over its CLI, the controller adopts it, and the ports are set.
+are set on the controller, the switch is given the controller's inform URL over its CLI, the
+controller adopts it with the site's Default network on VLAN 1, and Default then moves to the
+management VLAN. Ports are set only if the adopted record's management VLAN then matches.
 mode standalone with a `controller` that has adopted the switch: refused unless
 confirm_mode_change; then, on apply, the controller forgets it and the script waits up to
 rejoin_seconds for the runner to log in to the switch again.
@@ -44,6 +45,8 @@ import http.cookiejar
 
 import omada_ctl_ap as ap
 import omada_model as model
+from omada_ctl_device import default_network, management_vlan
+import omada_ctl_ports
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -120,10 +123,13 @@ def controller_state(api, site, mac, networks) -> dict:
     by_id = {n["id"]: n["vlan"] for n in networks}
     sw = api.call("GET", f"/sites/{site}/switches/{mac}")
     ip = sw.get("ipSetting") or {}
-    state = {"identity": sw.get("name"), "ntp": None, "mgmt_vlan": ip.get("vlan"),
-             "address": ip.get("ip"), "mask": ip.get("mask"), "gateway": ip.get("gateway"),
+    state = {"identity": sw.get("name"), "ntp": None, "mgmt_vlan": management_vlan(sw, networks, switch=True),
+             "address": ip.get("configIp", ip.get("ip")),
+             "mask": ip.get("configMask", ip.get("mask")), "gateway": ip.get("gateway"),
              "vlans": set(by_id.values()), "ports": {}}
-    for port in sw.get("ports", []):
+    ports = api.call("GET", f"/sites/{site}/switches/{mac}/ports")
+    state["raw_ports"] = {p["port"]: p for p in ports}
+    for port in ports:
         member = {by_id[i]: "tagged" for i in port.get("tagNetworkIds", []) if i in by_id}
         member.update({by_id[i]: "untagged" for i in port.get("untagNetworkIds", []) if i in by_id})
         native = by_id.get(port.get("nativeNetworkId"), 1)
@@ -218,10 +224,11 @@ class Run:
         return want
 
     def vlans_needed(self, want):
-        needed = {want["management"]["vlan"]}
+        """Networks to create; the site's Default network carries VLAN 1 or the management VLAN."""
+        needed = set()
         for port in want["ports"].values():
             needed |= set(port["member"]) | ({port["pvid"]} if port["pvid"] else set())
-        return sorted(needed - {1})
+        return sorted(needed - {1, want["management"]["vlan"]})
 
     def adoption_refusals(self, want, networks):
         """Controller settings that would move the switch's management path on adoption."""
@@ -231,7 +238,55 @@ class Run:
         if net and net.get("gateway") not in (None, "", mgmt["gateway"]):
             refused.append(f"the controller's network for VLAN {mgmt['vlan']} has gateway "
                            f"{net['gateway']}, not {mgmt['gateway']}")
+        # Site summaries cannot prove that another device's management interface or
+        # port profiles are independent of Default. Fail closed, even when disconnected.
+        others = [d for d in self.api.rows(f"/sites/{self.site}/devices")
+                  if d.get("ip") != str(self.device["address"]) and not is_pending(d)]
+        if others:
+            refused.append("other adopted devices on the site may depend on the Default "
+                           "network; refusing its site-wide VLAN change")
+        default = default_network(networks)
+        if default is None:
+            refused.append("the controller has no Default network to carry the management VLAN")
+        elif net and net is not default:
+            refused.append(f"the controller's network {net.get('name')} holds the management "
+                           f"VLAN {mgmt['vlan']}, which the site's Default network must carry; "
+                           f"remove {net.get('name')} on the controller")
         return refused
+
+    def set_default_vlan(self, vlan):
+        """Give the site's Default network `vlan`; every device's management interface and
+        each port's native VLAN that refer to it move with it in one push per device.
+
+        Adoption needs Default on VLAN 1: a factory switch informs only from its VLAN 1
+        interface, and the controller keeps that interface's static address only when
+        Default's VLAN matches it (otherwise it gives the switch DHCP with fallback
+        192.168.0.1). After adoption Default moves to the management VLAN, which carries
+        the switch's management and its uplink's native VLAN together over the untagged
+        uplink. Moving the management interface alone is refused by 6.3 for a static
+        address in the same subnet (-33555), and changing a port's native VLAN first cuts
+        the switch off.
+        """
+        path = f"/sites/{self.site}/setting/lan/networks"
+        default = default_network(self.api.rows(path))
+        if default["vlan"] == vlan:
+            return
+        body = {k: default[k] for k in (
+            "name", "purpose", "interfaceIds", "vlanType", "application", "isolation",
+            "allLan", "gatewaySubnet", "dhcpSettings") if k in default}
+        for flag in ("igmpSnoopEnable", "fastLeaveEnable", "mldSnoopEnable", "dhcpL2RelayEnable"):
+            body[flag] = bool(default.get(flag, False))
+        # 6.3 requires the IPv6 block with `proto`, and its GET returns the block without it.
+        ipv6 = dict(default.get("lanNetworkIpv6Config") or {"enable": 0})
+        ipv6["proto"] = ipv6.get("proto") or "none"
+        body["lanNetworkIpv6Config"] = ipv6
+        body["vlan"] = vlan
+        self.api.call("PATCH", f"{path}/{default['id']}", body)
+        now = default_network(self.api.rows(path))
+        if not now or now.get("vlan") != vlan:
+            raise Failed(f"the controller's Default network still has VLAN "
+                         f"{(now or {}).get('vlan')} after setting it to {vlan}")
+        self.result["notes"].append(f"the controller's Default network now carries VLAN {vlan}")
 
     def controller_mode(self, device, want):
         r, o = self.result, self.opts
@@ -256,14 +311,18 @@ class Run:
                 raise Refused("refusing to adopt, nothing was changed: " + "; ".join(r["refused"]))
             if o.mode != "apply":
                 return
+            self.set_default_vlan(1)
             self.adopt(want, networks, device)
             adopted_dev = self.find()
             mac = adopted_dev["mac"]
         state = self.read(mac, want)
         found = model.diff(want, state)
-        r["refused"] = [c["describe"] + ": the controller owns the management path"
-                        for c in found if c["section"] == "management"
-                        and state["address"] is not None]
+        r["refused"] = []
+        if state["mgmt_vlan"] != want["management"]["vlan"]:
+            r["refused"].append(f"management VLAN {state['mgmt_vlan']} is not the VLAN of "
+                                f"{self.name}'s address ({want['management']['vlan']})")
+        if state["address"] and state["address"] != self.device["address"]:
+            r["refused"].append("the controller owns a different management address")
         # The same guard as a standalone apply: a port that carries the management VLAN keeps
         # it, tagged as it is, and its PVID. Runs before any write.
         r["refused"] += [m for m in model.guard([c for c in found if c["section"] == "ports"],
@@ -290,6 +349,12 @@ class Run:
                                  self.api.rows(f"/sites/{self.site}/setting/lan/networks"))
         state["ports"] = {n: state["ports"][port_number(n)] for n in want["ports"]
                           if port_number(n) in state["ports"]}
+        for name, desired in want["ports"].items():
+            have = state["ports"].get(name)
+            if have and desired["owns_member"] and desired["pvid"] is None:
+                # An omitted PVID retains the native VLAN; it is always implicitly untagged.
+                if have["pvid"] not in desired["member"]:
+                    have["member"].pop(have["pvid"], None)
         return state
 
     def ids(self, networks):
@@ -305,16 +370,70 @@ class Run:
                                "dhcpL2RelayEnable": False})
         return self.api.rows(f"/sites/{self.site}/setting/lan/networks")
 
+    def adopt_device(self, mac):
+        """A prepared switch or AP holds the device login, separate from the controller login."""
+        self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt",
+                      {"mac": mac, "username": os.environ.get("OMADA_USER", ""),
+                       "password": os.environ.get("OMADA_PASSWORD", "")})
+
     def adopt(self, want, networks, pending):
         networks = self.ensure_networks(want, networks)
         url = self.p["controller"]["inform_url"]
         if not pending:
             self.omada("inform", "--inform-url", url)
-            pending = self.wait(f"{self.name} appearing on the controller", self.find)
-        self.api.call("POST", f"/sites/{self.site}/cmd/devices/adopt", {"mac": pending["mac"]})
+            try:
+                pending = self.wait(f"{self.name} appearing on the controller", self.find)
+            except Failed as exc:
+                try:
+                    output = self.omada("controller-status")["controller_output"]
+                except Failed as diagnostic:
+                    output = f"unavailable: {diagnostic}"
+                raise Failed(f"{exc}; show controller:\n{output}") from exc
+        self.adopt_device(pending["mac"])
         self.wait(f"{self.name} connecting to the controller",
                   lambda: is_connected(self.find()))
+        self.complete_adoption(pending["mac"], want, networks)
         self.result["notes"].append(f"{self.name} adopted by the controller")
+
+    def complete_adoption(self, mac, want, networks):
+        """Move the adopted switch's management to the management VLAN, then set its ports."""
+        vlan = want["management"]["vlan"]
+        self.set_default_vlan(vlan)
+        self.wait(f"{self.name} answering the controller on VLAN {vlan}",
+                  lambda: is_connected(self.find()))
+        state = self.read(mac, want)
+        if state["mgmt_vlan"] != vlan:
+            raise Failed(f"{self.name} adopted, but its management VLAN is {state['mgmt_vlan']}, "
+                         f"not {vlan}. No switch settings or ports were written.")
+        self.management_address(mac, want)
+        changes = [c for c in model.diff(want, state) if c["section"] != "management"]
+        self.apply_settings(mac, want, changes, networks)
+        self.result["status"] = "applied"
+
+    def management_address(self, mac, want):
+        """Give the adopted switch's management interface the entry's static address.
+
+        A switch whose management interface did not already sit on the Default network's VLAN
+        when adopted gets the controller's default addressing, DHCP with fallback
+        192.168.0.1; on a network without DHCP the switch then drops off. Set before ports,
+        while the switch still answers.
+        """
+        mgmt, path = want["management"], f"/sites/{self.site}/switches/{mac}/networks"
+        row = next((n for n in self.api.rows(path) if n.get("mvlan")), None)
+        if row is None:
+            raise Failed(f"the controller lists no management interface for {self.name}")
+        target = {"mode": 0, "ip": mgmt["address"], "netmask": mgmt["mask"],
+                  "gateway": mgmt["gateway"], "fallback": False}
+        ip = row.get("ip") or {}
+        if all(ip.get(k, False if k == "fallback" else None) == v for k, v in target.items()):
+            return
+        self.api.call("PATCH", f"{path}/{row['id']}", {"id": row["id"], "vlan": row["vlan"],
+                                                        "mode": row.get("mode", 0), "mvlan": True,
+                                                        "ip": target})
+        self.result["notes"].append(f"{self.name}'s management interface set to the static "
+                                    f"address {mgmt['address']}")
+        self.wait(f"{self.name} answering the controller at {mgmt['address']}",
+                  lambda: is_connected(self.find()))
 
     def apply_settings(self, mac, want, changes, networks):
         networks = self.ensure_networks(want, networks)
@@ -322,20 +441,23 @@ class Run:
         if any(c["section"] == "identity" for c in changes):
             self.api.call("PATCH", f"/sites/{self.site}/switches/{mac}", {"name": want["identity"]})
         state = controller_state(self.api, self.site, mac, networks)
-        for name, port in sorted(want["ports"].items()):
+        # Native-management ports come last, with the uplink's higher port number last.
+        # Management VLAN has already been verified before these port writes.
+        ordered = sorted(want["ports"].items(),
+                         key=lambda item: (item[1]["pvid"] == want["management"]["vlan"],
+                                           port_number(item[0])))
+        for name, port in ordered:
             have = state["ports"].get(port_number(name))
             if have is None:
                 raise Refused(f"the controller reports no port {name}")
             if not any(c.get("port") == name for c in changes):
                 continue
-            pvid = port["pvid"] if port["pvid"] is not None else have["pvid"]
-            member = dict(port["member"] if port["owns_member"] else have["member"])
-            tagged = [ids[v] for v, k in sorted(member.items()) if k == "tagged"]
-            untagged = [ids[v] for v, k in sorted(member.items()) if k == "untagged" and v != pvid]
-            poe = port["poe"] if port["poe"] is not None else have["poe"]
+            raw = state["raw_ports"][port_number(name)]
+            vlan = omada_ctl_ports.vlan_payload(raw, port, have, ids)
+            profile = omada_ctl_ports.profile_id(self, raw, vlan)
+            payload = omada_ctl_ports.payload(raw, port, have, ids, profile)
             self.api.call("PATCH", f"/sites/{self.site}/switches/{mac}/ports/{port_number(name)}",
-                          {"nativeNetworkId": ids[pvid], "tagNetworkIds": tagged,
-                           "untagNetworkIds": untagged, "poe": 1 if poe else 0})
+                          payload)
 
     # -- mode standalone ----------------------------------------------------------------
     def leave_controller(self, device):

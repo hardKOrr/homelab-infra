@@ -333,7 +333,8 @@ for name in ("prepare.yml", "bootstrap-device.yml"):
 (root / "config").mkdir()
 (root / "config/proxmox.yml").write_text(yaml.safe_dump({"networks": NETWORKS}))
 (root / "config/infrastructure.yml").write_text(yaml.safe_dump({"firewall": {"provider": "none"},
-    "network_devices": {"ap": {**DEVICE, "address": "192.0.2.51"}}}))
+    "network_devices": {"ap": {**DEVICE, "address": "192.0.2.51"},
+                        "switch": {"kind": "omada", "managed": True, "address": "192.0.2.13"}}}))
 seed = root / "config/seed/secrets.json"
 
 
@@ -350,6 +351,10 @@ code, output = play("prepare.yml")
 login = json.loads(seed.read_text())["network-devices"]["ap"] if code == 0 else {}
 check(code == 0 and set(login) == {"username", "password"} and login["username"] == "homelab-infra"
       and len(login["password"]) == 32 and login["password"] not in output, f"AP prepare: {code} {login}")
+switch_login = json.loads(seed.read_text())["network-devices"]["switch"]
+check(switch_login["username"] == "admin" and len(switch_login["password"]) == 32
+      and "ssh_private_key" in switch_login and "backup_password" in switch_login
+      and switch_login["password"] not in output, "switch prepare did not keep both key and administrator credentials")
 before = seed.read_bytes()
 code, output = play("prepare.yml")
 check(code == 0 and seed.read_bytes() == before, "AP prepare rerun changed the seed file")

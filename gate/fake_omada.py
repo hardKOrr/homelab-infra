@@ -128,6 +128,7 @@ def main():
     while True:
         command = readline()
         if command is None:
+            state["unclean_disconnects"] = state.get("unclean_disconnects", 0) + 1
             break
         command = command.strip()
         state["log"].append([conn, command])
@@ -147,6 +148,11 @@ def main():
             level, ctx = "priv", None
         elif command == "exit" and ctx:
             ctx = None
+        elif command == "exit" and level == "priv":
+            level = "user"
+        elif command == "exit" and level == "user":
+            state["logouts"] = state.get("logouts", 0) + 1
+            break
         elif command in ("show running-config", "show startup-config") and level != "user":
             out = render(run if "running" in command else state["startup"])
             if state.get("pager") and len(out) > 5:
@@ -154,6 +160,9 @@ def main():
                 os.read(0, 1)
                 say("\r" + " " * 40 + "\r")
                 out = out[5:]
+        elif command == "show controller" and level == "priv":
+            out = ["Cloud-Based Controller Management : Disabled",
+                   "Inform URL/IP Address : " + state.get("inform", "")]
         elif command == "copy running-config startup-config" and level == "priv":
             state["startup"] = json.loads(json.dumps(run))
             state["saved"] = state.get("saved", 0) + 1
@@ -175,8 +184,10 @@ def main():
                 run["ntp"] = {"timezone": words[2], "servers": words[3:-1],
                               "interval": int(words[-1])}
                 state["changed"] = True
+            elif command == "controller discover":
+                state["discovery"] = True
             elif words[:2] == ["controller", "inform-url"] and len(words) == 3:
-                state["inform"] = words[2]
+                state["inform"] = words[2] + "?dPort=29810&mPort=0&omadacId=fakecontrollerid"
             elif words[:3] == ["ip", "route", "0.0.0.0"] and len(words) == 5:
                 run["gateway"] = words[4]
                 state["changed"] = True

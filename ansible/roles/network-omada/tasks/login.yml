@@ -4,8 +4,13 @@
 # standalone web interface with `username` and `password` from the Vaultwarden item
 # homelab-infra/network-devices/<name>, which playbooks/network/prepare.yml seeds.
 # Output: network_device_login.
+- name: Omada login | Keep a device administrator password
+  ansible.builtin.include_tasks: ../../../tasks/network/device-password-ensure.yml
+
 - name: Omada login | A switch uses the shared SSH key login
   ansible.builtin.include_tasks: ../../../tasks/network/device-login.yml
+  vars:
+    device_key_login_extra: "{{ {'password': _device_admin_login.password} }}"
   when: network_device.type | default('switch', true) == 'switch'
 
 - name: Omada login | An access point uses its web interface login

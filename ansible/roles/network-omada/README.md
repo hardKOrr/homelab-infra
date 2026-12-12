@@ -4,13 +4,16 @@ The `omada` kind of [`network_devices`](../../vars/contract/network-devices.md),
 switch such as the SG2210XMP-M2 that runs standalone. The shared
 [network device job](../../playbooks/network/devices.yml) reaches this kind through
 `tasks/access.yml` (the SSH port), `tasks/reconcile.yml` (check or apply) and
-`tasks/bootstrap.yml` (installs nothing). `files/omada.py` drives the switch's CLI and
+`tasks/bootstrap.yml` (initializes the administrator over HTTPS). `files/omada.py` drives the switch's CLI and
 `files/omada_model.py` turns the entry into commands, differences and the guard below.
 
 The switch holds one SSH key file and its CLI runs no command given on the `ssh` command
 line, so the runner logs in with the key already on the switch (store it, with `username`,
 in the device's Vaultwarden item) and drives one interactive `ssh -tt` session by prompt.
-Host key pinning and the management-path refusal work as for MikroTik. Under a
+Each session ends with `end`, then `exit` from privileged EXEC and `exit` from user EXEC;
+the switch closes SSH without an exit status (OpenSSH reports 255). Closing stdin alone
+can leave its few session slots occupied. A hung banner exchange needs operator recovery,
+not repeated login attempts. Host key pinning and the management-path refusal work as for MikroTik. Under a
 controller (`mode: controller`) the standalone tasks read and change nothing; see
 [Under a controller](#under-a-controller).
 
@@ -45,12 +48,16 @@ may follow the hours), `interface vlan <id>` with `ip address <a> <m>`, and
 reset switch back by hand.
 
 **At factory defaults** the switch answers only untagged VLAN 1, by DHCP or else at
-`192.168.0.1`, with SSH on. The first `admin`/`admin` login demands a new password before
-any command; the repository stores no such password, so keep the one you choose with your
-own records. The CLI takes a public key only from a TFTP server:
+`192.168.0.1`. Initialize its administrator before using SSH; firmware 1.0.27 required
+administrator creation through HTTPS first, and reset SSH connections before it was done.
+Older firmware prompts the first `admin`/`admin` CLI login for a new password. Use the hidden `password` and `username` in the device item (switch default: `admin`).
+Prepare and the device job generate missing credentials once; bootstrap uses that stored
+login over the AP's shared pinned HTTPS transport. Never retain a separate hand-chosen password.
+The CLI takes a public key only from a TFTP server:
 `ip ssh download v2 <file> ip-address <server>` in `configure` mode, for the `admin` user.
-Set the management VLAN interface, gateway and uplink trunk, check that the address
-answers, then `copy running-config startup-config`.
+For standalone setup, set the management VLAN interface, gateway and uplink trunk, check
+that the address answers, then `copy running-config startup-config`. For adoption, use
+the minimal factory preparation below instead; do not apply standalone setup first.
 
 ## Under a controller
 
@@ -69,22 +76,96 @@ server; the CLI is already how the runner reaches the switch, so the address is 
 job can see it and check it. The controller's device ports are opened from the switch's network
 by the controller's Deploy.
 
-**Unproven on a real switch (#1209).** The controller-mode code for a switch, its inform URL and its management VLAN fields are covered only by the fakes: the lab's SG2210XMP-M2 never sent an inform to the controller. See #1209.
+**Switch-side inform setting (SG2210XMP-M2, firmware 1.0.16 Build 20251031).**
+Confirmed through the lab switch's CLI: in `configure` mode,
+`controller inform-url <omada-ip>` replaces the held value and `controller discover`
+enables discovery; the job sends both. `end` and
+`show controller` read it back. The firmware appends
+`?dPort=29810&mPort=0&omadacId=<controller-id>` itself. Passing a query string duplicates
+it, and `?` invokes CLI help. The job therefore strips scheme, port, path and query and
+passes only the host. Cloud-based controller management was disabled during this check;
+it is separate from the local controller's inform setting. The
+[vendor CLI reference](https://static.tp-link.com/upload/manual/2026/202604/20260423/1900002754_Managed%20Switch_Multi-model_CLI.pdf)
+documents `no controller inform-url` to clear it, and says `controller discover` controls
+broadcast discovery, independently of a specified controller's unicast discovery.
+**The uplink carries management untagged.** On both ends of the switch's uplink the
+management network is the native, untagged VLAN: the core port has `pvid: management`,
+`frame-types: admit-all` and management untagged; the Omada uplink has
+`untagged: [management]`, `pvid: management` and the other networks tagged. A factory
+switch, which speaks only untagged VLAN 1, then lands in the management network, and the
+cable stays untagged before and after adoption. Other core trunks stay tagged-only.
 
-**Check** reports each difference between the controller's configuration (networks, name,
-port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
-has not adopted, first sets each network the entry uses on the
-controller, then gives the switch the inform URL, has the controller adopt it, and sets the
-ports; each setting is read back. A switch already adopted gets only the differing settings.
-`ntp_client` is a controller site setting and is refused in this mode, and `management` is
-required.
+**The site's Default network carries management.** A switch's management interface and each
+port's native VLAN refer to the controller's built-in Default network, so changing Default's
+VLAN moves them together in one push and the untagged uplink keeps working. The role never
+creates a separate network for the management VLAN, and refuses an adoption while another
+controller network holds it. Moving the management interface alone does not work on 6.3: a
+static address in the subnet another interface holds is refused (`-33555`), and changing the
+uplink's native VLAN first cuts the switch off.
 
-**Guard.** Omada 6.3 has no site management VLAN: each device's record carries its own (`mvlan*`
-fields), so adoption leaves the management VLAN to the port's native VLAN. Before any change the
-job refuses the adoption when the controller's network for the management VLAN has a different
-gateway. A switch whose controller settings differ on address, VLAN or gateway is
-refused, never changed. Vaultwarden login and repeat runs behave as in standalone mode: a
-second run sends no write.
+**Factory preparation** (SG2210XMP-M2, firmware 1.0.27 Build 20260804), from a host on the
+management network with a temporary address in `192.168.0.0/24`:
+
+- Initialize the administrator over HTTPS with the item's stored login
+  (`playbooks/network/bootstrap-device.yml`, `kind=omada`).
+- Over SSH with that login: `ip route 0.0.0.0 0.0.0.0 <gateway>`, the host-only
+  `controller inform-url` and `controller discover` as above, then on `interface vlan 1`,
+  last because it ends the session, `ip address <address> <mask>`.
+
+The address stays on VLAN 1: the switch sent no informs with its address on the management
+VLAN's own interface, though it reached the controller from there. Within a minute the
+controller lists the switch as pending; `show controller` can still say `Connection Status:
+Disabled`. If a switch does not appear within `rejoin_seconds`, the job fails with its current
+`show controller` output, or the SSH failure if that output cannot be read.
+
+**Apply**, for a switch the controller has not adopted, sets the other networks the entry
+uses, gives the switch the inform URL (skipped when it is already pending), and then:
+
+1. puts Default on VLAN 1, so the controller keeps the switch's static VLAN 1 address at
+   adoption (with Default on another VLAN it gives the switch DHCP with fallback
+   `192.168.0.1`);
+2. adopts it with `mac`, `username` and the item's hidden `password` (without the login the
+   controller answers `-39003`);
+3. moves Default to the management VLAN and waits for the switch to answer the controller;
+4. sets the management interface to the entry's static address if the controller holds
+   anything else;
+5. sets the ports, each read back.
+
+Adoption refuses before writes if any other adopted device is on the site, including
+disconnected devices: summary records cannot prove their management or port profiles
+are independent of Default.
+
+Every device on the site that uses Default moves with steps 1 and 3, each move one push over
+its untagged uplink. **Check** reports each difference between the controller's configuration
+(networks, name, port VLANs and PoE) and the entry, and sends no write. A switch already
+adopted gets only the differing settings. `ntp_client` is a controller site setting and is
+refused in this mode, and `management` is required.
+
+**The management VLAN in the switch record.** `/sites/<site-id>/switches/<switch-mac>` carries
+flat `mvlanNetworkId`, the id of the network its management interface is on; on the real
+switch there was no `mvlanEnable` or `mvlanSetting`. With no management VLAN of its own a
+switch uses Default, so a record whose nested `mvlanSetting.mode` is `0` or whose flat
+`mvlanEnable` is `false` reads as Default's VLAN; those two forms come from the controller's
+classes and are covered by fakes. `/sites/<site-id>/switches/<switch-mac>/networks` lists the
+switch's VLAN interfaces, the management one with `mvlan: true` and its addressing under `ip`
+(`mode` `0` static with `ip`, `netmask` and `gateway`; `1` DHCP with `fallbackIp`). The
+record's `ipSetting` shows `configIp` and `configMask`.
+
+**Ports.** Controller 6.3's port PATCH applies non-VLAN settings but takes VLANs from the
+port's profile. The role keeps one profile per declared port, `homelab-infra-<name>-port<N>`,
+preserves the port's other settings, omits FEC fields the switch rejects (`-39950`) and never
+changes the shared All profile. The model has no port disable; unused lab ports get explicit
+membership and PVID with PoE off.
+
+**Guard.** After adoption, a record whose management VLAN still differs stops the run before
+any switch setting or port write. Every later run refuses, before any write, a record
+management VLAN other than the network holding the entry's `address`, a different
+management address, and a change that would move management on a port that carries it. A
+controller network for the management VLAN with another gateway refuses the adoption.
+
+Confirmed on the lab (SG2210XMP-M2 1.0.27, controller 6.3.0.112): a factory switch prepared
+as above was adopted by the job, moved to the management VLAN, had its ports set, and a second
+apply and a check both reported no change.
 
 **Moving between modes.** When the configured mode differs from how the switch is managed and
 the run lacks `confirm_mode_change=true`, the job lists the steps, changes nothing and fails;
@@ -97,15 +178,13 @@ switch is at factory defaults: bring it back as in
 `gate/test-network-omada-controller.py` covers adoption, the difference report and the
 refusals against a fake controller (`gate/fake_omada_controller.py`).
 
-**Not yet confirmed on a controller** (the lab set checks each): the web API paths and field
-names in `omada_ctl.py` and the switch CLI's `controller inform-url`.
-
 ## Access points (`type: ap`)
 
 A standalone EAP such as the EAP615-Wall. `tasks/reconcile.yml` routes by `type`: `switch`
 (default) to `reconcile-switch.yml`, `ap` to `reconcile-ap.yml`; any other value stops in
 `tasks/access.yml`. `tasks/login.yml` keeps the switch's shared SSH key login and gives an AP its
-`username` and `password` instead.
+`username` and `password` instead. A switch retains that administrator password alongside
+its key so controller adoption can authenticate to the device.
 
 **Interface.** The role drives the AP's standalone web interface over HTTPS (`https_port`,
 default 443; port 80 only redirects) and not its SSH CLI, which stays off. It is the interface

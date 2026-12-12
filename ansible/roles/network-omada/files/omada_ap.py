@@ -98,7 +98,7 @@ class Ap:
             with open(path, "a") as handle:
                 handle.write(f"{self.alias} {fp}\n")
 
-    def _http(self, method: str, path: str, form: dict | None = None) -> tuple[int, dict, str]:
+    def _http(self, method: str, path: str, form: dict | None = None, json_body: bool = False) -> tuple[int, dict, str]:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
@@ -111,11 +111,15 @@ class Ap:
                 headers["Cookie"] = self.cookie
             body = None
             if form is not None:
-                body = urllib.parse.urlencode(form)
-                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                body = json.dumps(form) if json_body else urllib.parse.urlencode(form)
+                headers["Content-Type"] = "application/json" if json_body else "application/x-www-form-urlencoded"
             conn.request(method, path, body=body, headers=headers)
             resp = conn.getresponse()
-            return resp.status, dict(resp.getheaders()), resp.read().decode("utf-8", "replace")
+            response_headers = dict(resp.getheaders())
+            cookie = next((v for k, v in response_headers.items() if k.lower() == "set-cookie"), "")
+            if cookie:
+                self.cookie = cookie.split(";")[0]
+            return resp.status, response_headers, resp.read().decode("utf-8", "replace")
         finally:
             conn.close()
 
@@ -285,6 +289,9 @@ def run(opts, result: dict) -> None:
     ap = Ap(str(device["address"]), int(device.get("https_port") or 443), secrets, alias,
             str(device.get("tls_fingerprint") or ""), opts.state_dir)
     if opts.mode == "bootstrap":
+        if device.get("type") == "switch":
+            from omada_switch_bootstrap import bootstrap as switch_bootstrap
+            return switch_bootstrap(ap, req["login"], result)
         return bootstrap(ap, req["login"], result)
     if opts.mode == "inform":
         return inform(ap, req["inform_url"], result)

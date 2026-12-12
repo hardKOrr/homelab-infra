@@ -50,6 +50,7 @@
   environment:
     OMADA_CTL_USER: "{{ _omada_ctl_login.admin_user | default('homelab-infra', true) }}"
     OMADA_CTL_PASSWORD: "{{ _omada_ctl_login.admin_password }}"
+    OMADA_PASSWORD: "{{ network_device_login.password }}"
     OMADA_USER: "{{ network_device_login.username }}"
     OMADA_SSH_KEY: "{{ network_device_login.ssh_private_key }}"
   register: _omada_ctl_run

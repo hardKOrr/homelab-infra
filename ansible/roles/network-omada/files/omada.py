@@ -4,10 +4,11 @@
 Usage:
   omada.py plan  --state-dir DIR --runner-address IP < device.json
   omada.py apply --state-dir DIR --runner-address IP [--withhold-confirmation] < device.json
-  omada.py reach|inform --state-dir DIR [--inform-url URL] < device.json
+  omada.py reach|inform|controller-status --state-dir DIR [--inform-url URL] < device.json
 
 `reach` only logs in (status reachable | unreachable); `inform` sets the controller's inform
-URL on the switch. Both are driven by omada_ctl.py, which adopts the switch to a controller.
+URL on the switch; `controller-status` reads `show controller` for timeout diagnostics.
+These are driven by omada_ctl.py, which adopts the switch to a controller.
 
 device.json is {"name", "device": network_devices.<name>, "networks": networks:}.
 Both modes log in as OMADA_USER with the private key in OMADA_SSH_KEY (neither is printed)
@@ -39,6 +40,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 import omada_model as model
 
@@ -76,9 +78,14 @@ class Session:
                                      stderr=subprocess.STDOUT)
         self.buffer, self.lock = "", threading.Lock()
         threading.Thread(target=self._pump, daemon=True).start()
-        if self.wait().rstrip().endswith(">"):
-            self.send("enable")
-        self.send("terminal length 0", check=False)
+        try:
+            if self.wait().rstrip().endswith(">"):
+                self.send("enable")
+            self.send("terminal length 0", check=False)
+        except (DeviceError, Refused):
+            self.proc.kill()
+            self.proc.wait()
+            raise
 
     def _pump(self):
         while True:
@@ -131,10 +138,24 @@ class Session:
 
     def close(self):
         try:
-            self.proc.stdin.close()
-            self.proc.wait(timeout=5)
-        except (OSError, subprocess.TimeoutExpired):
-            self.proc.kill()
+            if self.proc.poll() is None:
+                # EOF alone can leave a real switch's scarce CLI slots occupied.
+                self.timeout = 5
+                self.send("end", check=False)
+                self.send("exit", check=False)  # privileged EXEC -> user EXEC
+                self.proc.stdin.write(b"exit\r")  # user EXEC -> logout (no next prompt)
+                self.proc.stdin.flush()
+                self.proc.wait(timeout=5)
+        except (OSError, DeviceError, subprocess.TimeoutExpired):
+            pass  # A broken connection must not hide the operation's original failure.
+        finally:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+            if self.proc.poll() is None:
+                self.proc.kill()
+            self.proc.wait()
 
 
 def private_write(path: str, text: str) -> None:
@@ -224,7 +245,8 @@ def run_device(opts, result: dict) -> dict:
     mode = device.get("mode", "standalone")
     if mode not in ("standalone", "controller"):
         raise Refused(f"network_devices.{opts.name}: mode must be standalone or controller")
-    probing = opts.mode in ("reach", "inform")  # driven by omada_ctl.py, whatever the mode
+    # Driven by omada_ctl.py, whatever the configured mode.
+    probing = opts.mode in ("reach", "inform", "controller-status")
     if mode == "controller" and not probing:
         result["status"] = "controller"
         result["notes"].append("mode is controller: the Omada controller owns this switch; "
@@ -264,12 +286,22 @@ def run_device(opts, result: dict) -> dict:
             except DeviceError as exc:
                 result["status"], result["notes"] = "unreachable", [str(exc)]
             return result
+        if opts.mode == "inform":
+            # Firmware appends its own discovery query, and '?' invokes CLI help.
+            host = urlsplit(opts.inform_url if "://" in opts.inform_url
+                            else "//" + opts.inform_url).hostname
+            if not host or not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+                raise Refused("controller inform URL needs an IPv4 address or hostname")
         session = open_session()
         try:
+            if opts.mode == "controller-status":
+                result["controller_output"] = session.send("show controller").strip()
+                return result
             if opts.mode == "inform":
                 # Point the switch at its controller; the controller then lists it as pending.
                 session.send("configure")
-                session.send(f"controller inform-url {opts.inform_url}")
+                session.send(f"controller inform-url {host}")
+                session.send("controller discover")
                 session.send("end")
                 result["status"] = "applied"
                 return result
@@ -305,7 +337,7 @@ def run_device(opts, result: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("mode", choices=["plan", "apply", "reach", "inform"])
+    parser.add_argument("mode", choices=["plan", "apply", "reach", "inform", "controller-status"])
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--runner-address", default="")
     parser.add_argument("--withhold-confirmation", action="store_true")

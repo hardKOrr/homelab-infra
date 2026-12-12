@@ -177,9 +177,9 @@
           {%- set have = stored.get(name, {}) if stored.get(name) is mapping else {} -%}
           {%- set entry = dict(keys.get(name, {})) -%}
           {%- if have.username | default('', true) | length == 0 -%}
-          {%- set _ = entry.update({'username': 'homelab-infra'}) -%}
+          {%- set _ = entry.update({'username': 'admin' if name in _prep_devices and homelabinfra_config.infrastructure.network_devices[name].kind == 'omada' else 'homelab-infra'}) -%}
           {%- endif -%}
-          {%- if name in _prep_aps and have.password | default('', true) | length == 0 -%}
+          {%- if homelabinfra_config.infrastructure.network_devices[name].kind == 'omada' and have.password | default('', true) | length == 0 -%}
           {%- set _ = entry.update({'password': lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits'])}) -%}
           {%- endif -%}
           {%- if name not in _prep_aps and have.backup_password | default('', true) | length == 0 -%}
