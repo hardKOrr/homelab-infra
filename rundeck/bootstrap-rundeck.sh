@@ -401,7 +401,7 @@ ask_secret() {
 # dns.api_key, and a configured provider that cannot act is a failure by contract, not a
 # no-op. So the credential is asked for at the same moment as the provider.
 #
-# Pi-hole and AdGuard authenticate with one value; OPNsense uses an API key/secret pair
+# Pi-hole authenticates with one value; OPNsense uses an API key/secret pair
 # as HTTP basic-auth username and password.
 ask_dns_credential() {
   case "$LAB_DNS" in
@@ -411,9 +411,6 @@ ask_dns_credential() {
       ;;
     pihole)
       ask_secret LAB_DNS_API_KEY "Pi-hole web/app password"
-      ;;
-    adguard)
-      ask_secret LAB_DNS_API_KEY "AdGuard Home API password"
       ;;
   esac
 }
@@ -1303,8 +1300,8 @@ else
     ask_secret CLOUDFLARE_API_TOKEN "Cloudflare API token (Zone Read + DNS Edit for the lab zone)"
   fi
   ask LAB_SSO           "SSO (authentik | none)"                              "authentik"
-  ask LAB_NOTIFICATIONS "Notifications (ntfy | gotify | discord | none)"      "ntfy"
-  ask LAB_DNS           "DNS provider (pihole | adguard | opnsense | none)"   "none"
+  ask LAB_NOTIFICATIONS "Notifications (ntfy | none)"      "ntfy"
+  ask LAB_DNS           "DNS provider (pihole | opnsense | none)"   "none"
   if [ "$LAB_DNS" != "none" ]; then
     ask LAB_DNS_HOST    "DNS provider address (it is usually not a guest we created)" "$CT_GW"
     ask_dns_credential
