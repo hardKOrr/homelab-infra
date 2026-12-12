@@ -179,11 +179,13 @@ def controller():
         (root / 'password.yml').write_text(yaml.safe_dump([{'name': 'Check broker delegation inputs',
             'ansible.builtin.assert': {'that': [
                 "_mqtt_guest == 'owned-broker'", "_mqtt_broker_config.app.data_path == '/srv/mqtt-state'",
-                "mqtt_login_state == 'present'", "_mqtt_password | length > 0"]}}]))
+                "mqtt_login_state == 'present'", "_mqtt_password | length > 0",
+                "hostvars[_mqtt_guest].ansible_user == homelabinfra_config.ansible.ssh_user"]}}]))
         variables = dict(instance='frigate-one', app_config={'app': {'mqtt': {'instance': 'broker-one'}},
             'firewall': {'egress': [{'name': 'existing', 'port': 443, 'destination': '192.0.2.90'}]}},
             homelabinfra_proxmox_inventory_complete=True,
-            homelabinfra_config={}, homelabinfra_vault={'apps': {'frigate-one': {'camera_credentials': '{}'}}},
+            homelabinfra_config={'ansible': {'ssh_user': 'broker-operator'}},
+            homelabinfra_vault={'apps': {'frigate-one': {'camera_credentials': '{}'}}},
             homelabinfra_infra={'apps': {'broker-one': {'provider': 'mosquitto', 'host': '192.0.2.20', 'port': 1884}}},
             _luv_vars_file=str(ROOT / 'ansible/vars/main.yml'), _luv_config_dir=directory,
             homelabinfra_no_log=False)

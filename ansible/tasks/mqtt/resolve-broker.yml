@@ -75,3 +75,12 @@
     - name: MQTT | Keep the broker guest for delegation
       ansible.builtin.set_fact:
         _mqtt_guest: "{{ tag_group_hosts[0] }}"
+
+    # Consumer wiring precedes provisioning, so no hosting task has registered the
+    # broker's SSH user yet. Use the platform identity rather than the controller user.
+    - name: MQTT | Register the broker connection for delegation
+      ansible.builtin.add_host:
+        name: "{{ _mqtt_guest }}"
+        ansible_host: "{{ _mqtt_endpoint.host }}"
+        ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
+      changed_when: false
