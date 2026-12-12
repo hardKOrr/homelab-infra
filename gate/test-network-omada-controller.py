@@ -118,13 +118,31 @@ missing = Lab()
 code, out = missing.run("apply", confirm=True, device_password="")
 check(code != 0 and not missing.ctl.state["adopted"], "adopt accepted a missing device login")
 
-# Apply adopts: networks and management first, then the inform URL, adoption, ports.
-lab = Lab()
+# Controller 6.3 accepts the services PUT without changing the real management VLAN.
+probe = Lab()
+base = "/sites/s1/switches/AA-BB-CC-00-00-13"
+check(probe.ctl.route("PUT", base + "/config/services", {"mvlanNetworkId": "unused"})[0] == 0,
+      "fake did not accept management write")
+check(probe.ctl.state["switch"]["mvlanNetworkId"] == "n1", "fake changed management VLAN")
+probe.ctl.calls.clear()
+code, out = probe.run("apply", confirm=True)
+check(code != 0 and probe.ctl.state["adopted"] and "management VLAN remains unchanged (1)" in
+      out.get("error", ""), f"unsafe initial migration: {code} {out}")
+check(not any(m != "GET" and ("/switches/" in p or "/port-profiles" in p)
+              for m, p, _ in probe.ctl.calls), "initial mismatch wrote switch settings or ports")
+
+# Successful adoption requires management already matching; migration is not simulated.
+def matching_management(lab):
+    lab.ctl.state["networks"].append({"id": "n99", "name": "management", "vlan": 99})
+    lab.ctl.state["switch"]["mvlanNetworkId"] = "n99"
+    return lab
+
+lab = matching_management(Lab())
 code, out = lab.run("apply", confirm=True)
 check(code == 0 and out["status"] == "applied", f"apply: {code} {out}")
 paths = [(m, p) for m, p, _ in lab.ctl.calls]
 first_adopt = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
-check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 3,
+check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 2,
       f"networks and management were not set before adoption: {paths}")
 check("mgmtVlan" not in lab.ctl.state["setting"], "a site management VLAN was written")
 check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
@@ -143,14 +161,12 @@ check(len(profiles) == len(DEVICE["ports"]) and len({p["name"] for p in profiles
       "declared ports share a mutable profile")
 check(all(sw["ports"][n - 1]["flowControlEnable"] for n in (1, 2, 9)),
       "port writes discarded unrelated settings")
-management_write = paths.index(("PUT", "/sites/s1/switches/AA-BB-CC-00-00-13/config/services"))
-uplink_write = paths.index(("PATCH", "/sites/s1/switches/AA-BB-CC-00-00-13/ports/9"))
-check(first_adopt < uplink_write < management_write, "native uplink was not applied before management")
+check(not any("/config/services" in p for _, p in paths), "sent unproven management write")
 
 # Firmware appends its own query: never pass a URL query, path or port to the CLI.
 for url in ("192.0.2.50?dPort=29810&mPort=0&omadacId=old",
             "https://192.0.2.50:8043/path?dPort=29810&omadacId=old"):
-    probe = Lab()
+    probe = matching_management(Lab())
     code, out = probe.run("apply", confirm=True, inform=url)
     check(code == 0 and "controller inform-url 192.0.2.50" in probe.commands(),
           f"host-only inform: {code} {out}")
@@ -186,7 +202,7 @@ check(code == 0 and out["status"] == "applied" and lab.ctl.state["switch"]["port
 # refuses both check and apply before writing, even with mode-change confirmation.
 for record in ({"mvlanNetworkId": "n1"}, {"mvlanSetting": {"mode": 0}},
                {"mvlanEnable": False}, {"mvlanSetting": {"mode": 1, "bridgeVlan": 30}}):
-    drift = Lab()
+    drift = matching_management(Lab())
     drift.run("apply", confirm=True)
     drift.ctl.state["switch"].update(record)
     before = len(drift.ctl.calls)
@@ -197,7 +213,7 @@ for record in ({"mvlanNetworkId": "n1"}, {"mvlanSetting": {"mode": 0}},
 
 # Settings that would cut the management VLAN off a port that carries it are refused
 # before any PATCH.
-lab = Lab()
+lab = matching_management(Lab())
 lab.run("apply", confirm=True)
 mgmt_id = next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99)
 cases = {

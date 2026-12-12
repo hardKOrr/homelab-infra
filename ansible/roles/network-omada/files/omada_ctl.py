@@ -16,8 +16,8 @@ with omada.py, and `done` when this script managed the switch through the contro
 mode controller, adopted: the declared networks, identity, port VLANs and PoE are compared
 with the controller's configuration for the switch (plan) and made to match (apply).
 mode controller, not adopted: refused unless confirm_mode_change; then, on apply, the networks
-and management VLAN are set on the controller, the switch is given the controller's inform URL
-over its CLI, the controller adopts it, and the ports are set.
+are set on the controller, the switch is given the controller's inform URL
+over its CLI, and the controller adopts it. Ports are set only if its management VLAN matches.
 mode standalone with a `controller` that has adopted the switch: refused unless
 confirm_mode_change; then, on apply, the controller forgets it and the script waits up to
 rejoin_seconds for the runner to log in to the switch again.
@@ -345,20 +345,15 @@ class Run:
         self.result["notes"].append(f"{self.name} adopted by the controller")
 
     def complete_adoption(self, mac, want, networks):
-        """Only the adoption transition may move management from the factory native VLAN.
-
-        Apply configured ports first, including the uplink's native management membership,
-        before changing the switch's own management VLAN and waiting for reconnection.
-        Later controller runs take the management refusal path before any write.
-        """
+        """Leave an adopted switch's management path intact until migration is proven."""
         state = self.read(mac, want)
+        vlan = want["management"]["vlan"]
+        if state["mgmt_vlan"] != vlan:
+            raise Failed(f"{self.name} adopted, but management VLAN remains unchanged "
+                         f"({state['mgmt_vlan']}); expected {vlan}. No switch settings or ports "
+                         "were written: automatic management VLAN migration is not proven.")
         changes = [c for c in model.diff(want, state) if c["section"] != "management"]
         self.apply_settings(mac, want, changes, networks)
-        vlan = want["management"]["vlan"]
-        self.api.call("PUT", f"/sites/{self.site}/switches/{mac}/config/services",
-                      {"mvlanNetworkId": self.ids(networks)[vlan]})
-        self.wait(f"{self.name} reconnecting on management VLAN {vlan}",
-                  lambda: is_connected(self.find()) and self.read(mac, want)["mgmt_vlan"] == vlan)
         self.result["status"] = "applied"
 
     def apply_settings(self, mac, want, changes, networks):
@@ -368,7 +363,7 @@ class Run:
             self.api.call("PATCH", f"/sites/{self.site}/switches/{mac}", {"name": want["identity"]})
         state = controller_state(self.api, self.site, mac, networks)
         # Native-management ports come last, with the uplink's higher port number last.
-        # Adoption changes the device VLAN immediately after these port writes.
+        # Management VLAN has already been verified before these port writes.
         ordered = sorted(want["ports"].items(),
                          key=lambda item: (item[1]["pvid"] == want["management"]["vlan"],
                                            port_number(item[0])))

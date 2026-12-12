@@ -153,7 +153,7 @@ class FakeController:
             self.set_switch(inform=None, unreachable=self.stay_down)
             return 0, None
         if path == f"{base}/switches/{MAC}/config/services" and method == "PUT":
-            s["switch"].update(body)
+            # Observed on 6.3: accepted services PUT does not change management VLAN.
             return 0, None
         if path == f"{base}/switches/{MAC}":
             if not s["adopted"]:

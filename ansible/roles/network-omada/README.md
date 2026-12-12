@@ -147,14 +147,16 @@ proof remain incomplete; do not treat API acceptance as successful provisioning.
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
 has not adopted, first sets each network the entry uses on the
-controller, then gives the switch the inform URL, has the controller adopt it, and sets the
-ports; each setting is read back. A switch already adopted gets only the differing settings.
+controller, then gives the switch the inform URL and has the controller adopt it. It sets
+ports only when the adopted record already has the expected management VLAN; each setting
+is read back. A mismatch leaves the management VLAN and ports unchanged and reports failure. A switch already adopted gets only the differing settings.
 `ntp_client` is a controller site setting and is refused in this mode, and `management` is
 required.
 
 **Guard.** Omada 6.3 stores management VLAN on each device, not at site level.
-The initial adoption path configures ports before requesting the device's management
-VLAN and waiting for reconnection. Every later run refuses a device-record VLAN that
+After adoption, a mismatching device management VLAN stops the run before any switch
+settings or port writes. Automatic migration is disabled until a working controller request
+is proven; the accepted services PUT did not change the real record. Every later run refuses a device-record VLAN that
 differs from the network containing its configured address, before any write. A changed
 management address or management-port membership is also refused. The real record
 exposes `ipSetting.configIp` and `configMask`; it does not expose a gateway there.
