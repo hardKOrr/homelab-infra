@@ -144,6 +144,7 @@ class FakeController:
                 return -1, None
             if not self.ignore_default_vlan:
                 network["vlan"] = body["vlan"]
+            network["lanNetworkIpv6Config"] = {"enable": 0}  # read back without its `proto`
             return 0, None
         profiles = base + "/setting/lan/profiles"
         if path == profiles:

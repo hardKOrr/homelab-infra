@@ -263,8 +263,10 @@ class Run:
             "allLan", "gatewaySubnet", "dhcpSettings") if k in default}
         for flag in ("igmpSnoopEnable", "fastLeaveEnable", "mldSnoopEnable", "dhcpL2RelayEnable"):
             body[flag] = bool(default.get(flag, False))
-        body["lanNetworkIpv6Config"] = (default.get("lanNetworkIpv6Config")
-                                        or {"proto": "none", "enable": 0})
+        # 6.3 requires the IPv6 block with `proto`, and its GET returns the block without it.
+        ipv6 = dict(default.get("lanNetworkIpv6Config") or {"enable": 0})
+        ipv6["proto"] = ipv6.get("proto") or "none"
+        body["lanNetworkIpv6Config"] = ipv6
         body["vlan"] = vlan
         self.api.call("PATCH", f"/sites/{self.site}/setting/lan/networks/{default['id']}", body)
         now = default_network(self.api.rows(f"/sites/{self.site}/setting/lan/networks"))

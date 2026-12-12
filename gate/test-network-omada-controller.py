@@ -134,6 +134,12 @@ check(paths.index(("PATCH", "/sites/s1/setting/lan/networks/n1"))
 check(not any("/config/services" in p or p.endswith("/networks/n1") and "/switches/" in p
               for _, p in paths), f"sent a management migration write: {paths}")
 
+# A Default network already written once reads back its IPv6 block without `proto`.
+again = Lab()
+again.ctl.state["networks"][0]["lanNetworkIpv6Config"] = {"enable": 0}
+code, out = again.run("apply", confirm=True)
+check(code == 0 and again.ctl.state["networks"][0]["vlan"] == 99, f"stored IPv6 block: {code} {out}")
+
 # A Default network PATCH that does not take stops before adoption.
 stuck = Lab(ignore_default_vlan=True)
 code, out = stuck.run("apply", confirm=True)
