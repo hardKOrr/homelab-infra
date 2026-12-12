@@ -21,7 +21,7 @@
     - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'
 
 - name: Wire DNS
-  ansible.builtin.include_tasks: "{{ homelabinfra_infra.dns.provider }}.yml"
+  ansible.builtin.include_tasks: "../../..//ansible/tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/wire.yml"
   when:
     - not (wiring_skip_dns | default(false) | bool)
     - ((homelabinfra_infra | default({})).dns | default({})).provider | default('none') != 'none'

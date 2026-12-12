@@ -70,36 +70,10 @@
     _cw_text: "{{ _cw_caddy.json | default({}) | to_json }}"
   when: _cw_proxy == 'caddy'
 
-- name: Count wiring | Search the OPNsense host overrides
-  ansible.builtin.uri:
-    url: >-
-      {{ (homelabinfra_infra.dns.host if homelabinfra_infra.dns.host is search('^https?://')
-          else 'https://' ~ homelabinfra_infra.dns.host) }}/api/unbound/settings/searchHostOverride
-    method: POST
-    url_username: "{{ homelabinfra_infra.dns.api_key | default('') }}"
-    url_password: "{{ homelabinfra_infra.dns.api_secret | default('') }}"
-    force_basic_auth: true
-    validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
-    body_format: json
-    body: "{{ {'current': 1, 'rowCount': 1000, 'searchPhrase': wiring_domain.split('.')[0]} }}"
-    status_code: [200]
-    timeout: 20
-  register: _cw_opn
-  failed_when: false
-  changed_when: false
+- name: Count wiring | Count DNS through provider
+  ansible.builtin.include_tasks: "../..//ansible/tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/count.yml"
+  when: _cw_dns != 'none'
   no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: _cw_dns == 'opnsense'
-
-- name: Count wiring | Count OPNsense host overrides
-  ansible.builtin.set_fact:
-    _cw_counts: >-
-      {{ _cw_counts | combine({'dns':
-           ((_cw_opn.json.rows | default([]))
-            | selectattr('hostname', 'equalto', wiring_domain.split('.')[0])
-            | selectattr('domain', 'equalto', wiring_domain.split('.')[1:] | join('.'))
-            | list | length)
-           if _cw_opn.status | default(0) == 200 else -1}) }}
-  when: _cw_dns == 'opnsense'
 
 - name: Count wiring | Open an Uptime Kuma session
   ansible.builtin.include_tasks: ../kuma/open-session.yml

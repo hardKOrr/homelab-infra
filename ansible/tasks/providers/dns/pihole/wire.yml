@@ -1,0 +1,181 @@
+---
+- name: Wire Pi-hole | Create DNS record
+  when: homelabinfra_infra.dns.provider | default('none') == 'pihole'
+  vars:
+    _ph_base: >-
+      {{ homelabinfra_infra.dns.host
+         if homelabinfra_infra.dns.host is search('^https?://')
+         else 'http://' ~ homelabinfra_infra.dns.host }}
+    _ph_proxy_ip: >-
+      {{ homelabinfra_infra.reverse_proxy.host | default('', true)
+         | regex_replace('^https?://', '') | regex_replace(':.*$', '') }}
+    _ph_ip: >-
+      {{ wiring_ip | default(_ph_proxy_ip, true)
+         | default(wiring_upstream_host | default(''), true) }}
+    _ph_validate: "{{ homelabinfra_infra.dns.validate_certs | default(false) }}"
+  block:
+    - name: Wire Pi-hole | Assert wiring contract vars
+      ansible.builtin.assert:
+        that:
+          - wiring_domain is defined and wiring_domain | length > 0
+          - _ph_ip | length > 0
+          - homelabinfra_infra.dns.api_key | default('') | length > 0
+        fail_msg: >-
+          wiring/pihole.yml needs wiring_domain, a record target (wiring_ip, a configured
+          reverse proxy, or wiring_upstream_host), and dns.api_key (the Pi-hole app
+          password) in config/.generated/facts.yml.
+
+    - name: Wire Pi-hole | Open API session
+      ansible.builtin.uri:
+        url: "{{ _ph_base }}/api/auth"
+        method: POST
+        validate_certs: "{{ _ph_validate | bool }}"
+        body_format: json
+        body: >-
+          {{ {'password': homelabinfra_infra.dns.api_key} }}
+        status_code: [200, 401, 404]
+      register: _ph_auth
+      changed_when: false
+      no_log: true
+
+    - name: Wire Pi-hole | Register the new secret for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ _ph_auth.json.session.sid | default('') }}"
+
+    - name: Wire Pi-hole | Assert a v6 session was granted
+      ansible.builtin.assert:
+        that:
+          - _ph_auth.status != 404
+          - _ph_auth.status == 200
+        fail_msg: >-
+          {{ 'Pi-hole v6+ required: ' ~ _ph_base ~ '/api/auth returned 404 (v5 has no REST API).'
+             if _ph_auth.status == 404
+             else 'Pi-hole rejected dns.api_key (status ' ~ _ph_auth.status ~ ').' }}
+
+    - name: Wire Pi-hole | Manage the record on the open session
+      vars:
+        _ph_headers:
+          X-FTL-SID: "{{ _ph_auth.json.session.sid }}"
+          Accept: "application/json"
+        _ph_entry: "{{ _ph_ip }} {{ wiring_domain }}"
+        _ph_previous_domains: >-
+          {{ (wiring_previous_domains_by_app | default({}))
+             .get(wiring_app_name | default(''), [])
+             if homelabinfra_infra.get('reverse_proxy', {}).get('provider', 'none') == 'caddy'
+             else [] }}
+      block:
+        - name: Wire Pi-hole | Read current custom DNS records
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/config/dns/hosts"
+            method: GET
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: 200
+          register: _ph_hosts
+          changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+        - name: Wire Pi-hole | Select stale records for this FQDN
+          ansible.builtin.set_fact:
+            _ph_stale: >-
+              {{ (_ph_hosts.json.config.dns.hosts | default([]))
+                 | select('search', '\\s' ~ (wiring_domain | regex_escape) ~ '$')
+                 | reject('equalto', _ph_entry) | list }}
+            _ph_present: >-
+              {{ _ph_entry in (_ph_hosts.json.config.dns.hosts | default([])) }}
+
+        # A Pi-hole host entry has no owner field. Delete the previous route hostnames
+        # only when they point to this same DNS target; other custom records are opaque
+        # operator data and remain untouched.
+        - name: Wire Pi-hole | Select prior route hostnames
+          ansible.builtin.set_fact:
+            _ph_prior_domains: >-
+              {{ _ph_previous_domains | reject('equalto', wiring_domain) | list }}
+            _ph_prior_entries: >-
+              {{ (_ph_previous_domains | reject('equalto', wiring_domain) | list)
+                 | map('regex_replace', '^', _ph_ip ~ ' ') | list }}
+
+        - name: Wire Pi-hole | Select the prior route record
+          ansible.builtin.set_fact:
+            _ph_prior_records: >-
+              {{ (_ph_hosts.json.config.dns.hosts | default([]))
+                 | select('in', _ph_prior_entries) | list }}
+
+        - name: Wire Pi-hole | Add DNS record
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/config/dns/hosts/{{ _ph_entry | urlencode }}"
+            method: PUT
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: [200, 201]
+          when: not (_ph_present | bool)
+          changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+        # Publish the wanted entry before removing stale same-name entries or the
+        # previous route hostname, so a failed add never removes the last working name.
+        - name: Wire Pi-hole | Delete stale records for this FQDN
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/config/dns/hosts/{{ item | urlencode }}"
+            method: DELETE
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: [200, 204, 404]
+          loop: "{{ _ph_stale }}"
+          changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+        - name: Wire Pi-hole | Delete the prior route record
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/config/dns/hosts/{{ item | urlencode }}"
+            method: DELETE
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: [200, 204, 404]
+          loop: "{{ _ph_prior_records }}"
+          changed_when: true
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+        - name: Wire Pi-hole | Verify record is present
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/config/dns/hosts"
+            method: GET
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: 200
+          register: _ph_verify
+          changed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+        - name: Wire Pi-hole | Assert record is present
+          ansible.builtin.assert:
+            that:
+              - _ph_entry in (_ph_verify.json.config.dns.hosts | default([]))
+              - >-
+                (_ph_verify.json.config.dns.hosts | default([])
+                 | select('search', '\\s' ~ (wiring_domain | regex_escape) ~ '$')
+                 | list | length) == 1
+            fail_msg: "Pi-hole has no custom DNS record '{{ _ph_entry }}' after wiring."
+
+        - name: Wire Pi-hole | Assert previous route records are gone
+          ansible.builtin.assert:
+            that: >-
+              (_ph_verify.json.config.dns.hosts | default([])
+               | select('search', '\\s' ~ (item | regex_escape) ~ '$')
+               | list | length) == 0
+            fail_msg: >-
+              Pi-hole still has a custom DNS entry for this application's previous Caddy
+              hostname. An entry with a different target was left untouched.
+          loop: "{{ _ph_prior_domains }}"
+      always:
+        - name: Wire Pi-hole | Close API session
+          ansible.builtin.uri:
+            url: "{{ _ph_base }}/api/auth"
+            method: DELETE
+            headers: "{{ _ph_headers }}"
+            validate_certs: "{{ _ph_validate | bool }}"
+            status_code: [200, 204, 401]
+          changed_when: false
+          failed_when: false
+          no_log: "{{ homelabinfra_no_log | default(true) }}"

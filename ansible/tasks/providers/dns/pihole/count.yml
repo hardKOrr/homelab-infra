@@ -1,0 +1,21 @@
+---
+- name: Count wiring | Count Pi-hole DNS records
+  ansible.builtin.uri:
+    url: "{{ _ph_base }}/api/config/dns/hosts"
+    method: GET
+    headers: "{{ _ph_headers }}"
+    validate_certs: "{{ _ph_validate | bool }}"
+    status_code: 200
+  register: _ph_hosts
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _cw_dns == 'pihole'
+
+- name: Count wiring | Count Pi-hole DNS records for this app
+  ansible.builtin.set_fact:
+    _cw_counts: >-
+      {{ _cw_counts | combine({'dns':
+           ((_ph_hosts.json.config.dns.hosts | default([]))
+            | select('search', '\\s' ~ (wiring_domain | regex_escape) ~ '$')
+            | list | length)
+           if _ph_hosts.status | default(0) == 200 else -1}) }}
+  when: _cw_dns == 'pihole'

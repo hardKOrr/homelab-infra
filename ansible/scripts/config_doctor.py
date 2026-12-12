@@ -497,7 +497,7 @@ else:
         need(infra, "infrastructure.yml", "notifications.instance")
 
     provider = enum(infra, "infrastructure.yml", "dns.provider",
-                    ["pihole", "adguard", "opnsense", "none"])
+                    ["none", "opnsense", "pihole"])
     if provider and provider != "none":
         # An in-lab DNS guest is named by instance and resolved from inventory; an
         # external one (the common case -- OPNsense on the router) needs an address.
