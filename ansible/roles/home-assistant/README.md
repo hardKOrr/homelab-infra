@@ -15,6 +15,14 @@ next deploy but does not detach a Proxmox assignment already on the VM. Keep the
 configured until Remove App can run its ownership-checked detach, or use the guarded USB
 detach procedure through a separately authorized operation.
 
+## MQTT broker
+
+Set `app.mqtt.instance` to a deployed Mosquitto instance. Deploy creates the MQTT
+integration through Home Assistant's config flow using the same owner login described
+below, on every hosting method. An existing MQTT integration is left unchanged, including
+its broker and credentials. [MQTT consumers](../../tasks/mqtt/README.md) describes login
+storage, firewall access and removal.
+
 ## Network coordinator
 
 `app.coordinator: network` (default `usb`, which changes nothing) points Home Assistant at an

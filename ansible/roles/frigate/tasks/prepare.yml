@@ -9,7 +9,7 @@
   ansible.builtin.set_fact:
     _frigate_camera_credentials: >-
       {{ (_frigate_vault_item.camera_credentials | default('{}')) | from_json }}
-    _frigate_mqtt_password: "{{ _frigate_vault_item.mqtt_password | default('') }}"
+    _frigate_mqtt_password: "{{ app_config.app.mqtt.password if app_config.app.mqtt.instance | default('') | length > 0 else _frigate_vault_item.mqtt_password | default('') }}"
   no_log: true  # registered after: camera_credentials is one JSON string, so the extracted usernames and passwords are unknown to masking until the task after this one registers them
 
 - name: Frigate | Register the camera and MQTT credentials for masking

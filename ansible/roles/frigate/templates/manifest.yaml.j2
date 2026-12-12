@@ -11,12 +11,12 @@
 {% endset %}
 ---
 apiVersion: v1
-kind: ConfigMap
+kind: {{ 'Secret' if app_config.app.mqtt.instance | default('') | length > 0 else 'ConfigMap' }}
 metadata:
   name: {{ instance }}-seed
   labels:
 {{ labels }}
-data:
+{{ 'stringData' if app_config.app.mqtt.instance | default('') | length > 0 else 'data' }}:
   config.yml: |
 {{ _frigate_seed_config | indent(4, true) }}
 ---
@@ -71,7 +71,7 @@ spec:
           command:
             - sh
             - -c
-            - test -f /config/config.yml || cp /seed/config.yml /config/config.yml
+            - umask 077; test -f /config/config.yml || cp /seed/config.yml /config/config.yml
           volumeMounts:
             - name: config
               mountPath: /config
@@ -124,8 +124,13 @@ spec:
           persistentVolumeClaim:
             claimName: {{ instance }}-media
         - name: seed
+{% if app_config.app.mqtt.instance | default('') | length > 0 %}
+          secret:
+            secretName: {{ instance }}-seed
+{% else %}
           configMap:
             name: {{ instance }}-seed
+{% endif %}
         - name: shm
           emptyDir:
             medium: Memory

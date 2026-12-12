@@ -75,4 +75,4 @@
 
 - name: Home Assistant | Set up the network coordinator's integrations
   ansible.builtin.include_tasks: coordinator.yml
-  when: app_config.app.coordinator | default('usb') == 'network'
+  when: app_config.app.coordinator | default('usb') == 'network' or (app_config.app.mqtt | default({})).instance | default('') | length > 0

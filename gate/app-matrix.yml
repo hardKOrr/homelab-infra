@@ -1978,6 +1978,32 @@ mixpost:
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-restore.yml
     native: [tasks/recovery/restore-swap.yml]
+mosquitto:
+  method: docker
+  supported: [docker-lxc, docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/bootstrap/write-generated-facts.yml
+    - tasks/wiring/uptime-kuma.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]
 mysql:
   method: native
   supported: [docker-lxc, docker-vm, kubernetes, native-lxc, native-vm]

@@ -1,0 +1,15 @@
+---
+# Exercise the broker's retained data and password configuration through its shipped CLI.
+- name: Mosquitto drill | Check retained message and consumer password
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv:
+      - sh
+      - -s
+      - --
+      - "{{ drill_canary_action }}"
+      - "{{ drill_canary_id }}"
+      - "{{ 'true' if drill_final | default(false) | bool else 'false' }}"
+    drill_exec_stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/drill-canary.sh') }}"
+    drill_exec_changes: "{{ drill_canary_action == 'create' or drill_final | default(false) | bool }}"
+    drill_exec_secret: true

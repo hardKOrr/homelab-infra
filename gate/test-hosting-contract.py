@@ -52,6 +52,7 @@ EXTRA_IMPLEMENTED = {
     "lidarr": {"docker-lxc"},
     "mautic": {"docker-lxc"},
     "mixpost": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
+    "mosquitto": {"docker-lxc"},
     "n8n": {"docker-lxc"},
     "navidrome": {"docker-lxc"},
     "observability": {"docker-lxc"},

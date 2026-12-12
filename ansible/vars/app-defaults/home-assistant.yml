@@ -71,6 +71,8 @@ home_assistant_defaults:
     # Border Router integration. A network coordinator attaches no USB device, so
     # usb_mapping must stay empty. Thread also gives Home Assistant an interface on the
     # coordinator's network at coordinator_interface_address (docker and native only).
+    mqtt:
+      instance: ""
     coordinator: usb
     coordinator_device: ""
     coordinator_interface_address: ""

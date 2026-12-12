@@ -736,6 +736,10 @@ for path in app_files:
 
     app_config = data.get("app")
     if isinstance(app_config, dict):
+        mqtt = app_config.get("mqtt", {})
+        if isinstance(mqtt, dict) and mqtt.get("instance") and mqtt.get("host"):
+            report("ERROR", where, "app.mqtt.instance",
+                   "cannot be combined with app.mqtt.host -- choose a named broker or a manual host")
         gpu_device = app_config.get("gpu_device")
         if gpu_device not in (None, ""):
             if not isinstance(gpu_device, str) or not gpu_device.strip():

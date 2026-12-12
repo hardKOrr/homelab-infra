@@ -6,6 +6,10 @@ device-free instance. CPU mode requires empty `gpu_device`, `igpu_render_node`,
 `coral_usb_mapping` and `hwaccel_args` values; the playbook does not inspect or bind device
 paths in that mode. Camera endpoints and MQTT remain optional.
 
+Set `app.mqtt.instance` to a deployed Mosquitto instance to seed its registered host and
+port with a consumer login from Vaultwarden. Login lifecycle and manual broker selection:
+[MQTT consumers](../../tasks/mqtt/README.md).
+
 The web host port is `app.port`; RTSP and WebRTC host ports derive from it (+1 and +2)
 unless `rtsp_port` and `webrtc_port` are explicitly set. Give a second instance a distinct
 `app.port` because the Frigate stack host is shared by instances. Instances with cameras
@@ -38,7 +42,7 @@ directory back and starts it.
 ## Native
 
 Choose `hosting.method: native` and `proxmox.guest_type: lxc` or `vm`; Frigate then runs on a
-guest of its own, CPU-only: Deploy refuses a Coral, GPU, camera, MQTT user or
+guest of its own, CPU-only: Deploy refuses a Coral, GPU, camera, manual MQTT user or
 `recordings_path` for this method. `app.native_version` pins the upstream source release
 (the image tag carries the same version) and `app.native_sha256` its archive; the other
 prebuilt pieces (Python 3.11 for upstream's TFLite wheel, Node.js for the web build,
@@ -55,7 +59,7 @@ backup and restore operations.
 ## Kubernetes
 
 With `hosting.method: kubernetes` Frigate runs CPU-only in the app's namespace: no camera
-credentials, Coral, GPU or MQTT user (Deploy refuses them). `config_storage` and
+credentials, Coral, GPU or manual MQTT user (Deploy refuses them). Named MQTT brokers work on all methods; their seed is a Kubernetes Secret. `config_storage` and
 `media_storage` size two default-StorageClass claims; only the config claim (`config.yml`
 and `frigate.db`) is in the `data` recovery archive, backed up by the shared CronJob and
 restored by the shared Job. `config.yml` is seeded once and then belongs to Frigate.

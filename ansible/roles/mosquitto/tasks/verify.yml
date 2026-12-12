@@ -1,0 +1,23 @@
+---
+# mosquitto_pub returns 5 for CONNACK "not authorised"; a network failure is not success.
+- name: Mosquitto | Probe the running broker without credentials
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - "{{ instance }}"
+      - mosquitto_pub
+      - -h
+      - 127.0.0.1
+      - -p
+      - "1883"
+      - -t
+      - homelab-infra/probe
+      - -m
+      - anonymous-probe
+  register: _mosquitto_anonymous
+  changed_when: false
+  failed_when: _mosquitto_anonymous.rc != 5
+  until: _mosquitto_anonymous.rc == 5
+  retries: 15
+  delay: 2

@@ -4,6 +4,7 @@
 #
 # Inputs:
 #   k8s_manifest        — the rendered YAML, as a string
+#   k8s_manifest_sensitive — hide encoded credentials in kubectl diff/apply results
 #   k8s_namespace       — from ensure-namespace.yml
 #   k8s_api_host        — from resolve-cluster.yml
 #   k8s_wait_for        — optional list of `kind/name` to wait on (default: none)
@@ -60,6 +61,7 @@
     stdin: "{{ k8s_manifest }}"
   delegate_to: "{{ k8s_api_host }}"
   become: true
+  no_log: "{{ k8s_manifest_sensitive | default(false) | bool and homelabinfra_no_log | default(true) | bool }}"
   register: _k8s_diff
   until: >-
     _k8s_diff.rc in [0, 1]
@@ -84,6 +86,7 @@
     stdin: "{{ k8s_manifest }}"
   delegate_to: "{{ k8s_api_host }}"
   become: true
+  no_log: "{{ k8s_manifest_sensitive | default(false) | bool and homelabinfra_no_log | default(true) | bool }}"
   register: _k8s_apply
   changed_when: _k8s_diff.rc == 1
 

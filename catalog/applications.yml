@@ -534,6 +534,15 @@ applications:
     # Recordings live on an external retention-sized mount; its dedicated GPU VM owns
     # the iGPU and Coral, so this is not a shared media-stack tenant.
 
+  mosquitto:
+    name: Mosquitto
+    summary: MQTT broker with authenticated clients and persistent messages.
+    deploy_uuid: 925f767b-f95e-428d-a43b-c7ce23db18c7
+    root: Applications
+    category: Home Automation
+    type: Messaging
+    scope: estate
+
   home-assistant:
     name: Home Assistant
     summary: home automation on its own VM; name the Zigbee coordinator's dedicated USB mapping in the instance config first.

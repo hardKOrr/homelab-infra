@@ -1,0 +1,13 @@
+# Managed by homelab-infra.
+services:
+  {{ app_config.app.service_name }}:
+    image: "{{ app_config.app.image }}"
+    container_name: "{{ instance }}"
+    user: "1883:1883"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - "/opt/{{ instance }}/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"
+      - "{{ app_config.app.data_path }}:/mosquitto/data"
+    ports:
+      - "{{ app_config.app.port }}:1883"

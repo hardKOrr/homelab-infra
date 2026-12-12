@@ -225,6 +225,12 @@ def main():
         wanted["zha"] = ("zha", dict(ZHA_FIELDS, path=req["zha_path"]))
     if req.get("otbr_url"):
         wanted["otbr"] = ("otbr", {"url": req["otbr_url"]})
+    if req.get("mqtt", {}).get("instance"):
+        mqtt = req["mqtt"]
+        wanted["mqtt"] = ("mqtt", {"broker": mqtt["host"], "port": mqtt["port"],
+                                   "username": mqtt["username"], "password": mqtt["password"],
+                                   "protocol": "3.1.1", "other_settings": {"transport": "tcp",
+                                   "set_client_cert": False, "set_ca_cert": "off"}})
     for domain, fields in wanted.values():
         options = False
         have = [e for e in entries() if e["domain"] == domain]
@@ -232,6 +238,8 @@ def main():
             out["notes"].append("zha restored from its stored backup")
             options = True
             done = run_flow(base, token, have[0]["entry_id"], fields, out["notes"], options=True)
+        elif have and domain == "mqtt":
+            continue  # An existing MQTT integration belongs to the operator, in every state.
         elif have and have[0]["state"] == "not_loaded":
             call(base + "/api/config/config_entries/entry/%s/reload" % have[0]["entry_id"], {}, token)
             continue

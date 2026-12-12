@@ -67,7 +67,9 @@
         _cw_wired: >-
           {{ (app_config.drill | default({})).wiring
              | default(['route', 'dns', 'monitor', 'sso']
-                       if _cw_routing.proxy | default('internal') != 'none' else [], true) }}
+                       if _cw_routing.proxy | default('internal') != 'none'
+                       else ['monitor'] if _cw_routing.monitor_type | default('') == 'port'
+                       else [], true) }}
         _cw_identity: "{{ _cw_routing.identity | default('catalog') }}"
       vars:
         _cw_routing: "{{ app_config.routing | default({}) }}"

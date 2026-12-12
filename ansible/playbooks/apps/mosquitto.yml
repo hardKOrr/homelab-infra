@@ -1,0 +1,5 @@
+---
+- name: Deploy Mosquitto
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: mosquitto

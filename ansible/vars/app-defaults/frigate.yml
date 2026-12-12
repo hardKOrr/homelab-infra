@@ -81,6 +81,7 @@ frigate_defaults:
     # are the hidden camera_credentials JSON field in Vaultwarden.
     cameras: {}
     mqtt:
+      instance: ""
       host: ""
       port: 1883
       username: ""

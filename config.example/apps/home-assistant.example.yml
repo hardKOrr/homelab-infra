@@ -6,6 +6,9 @@
 # Vaultwarden field homelab-infra/apps/<instance>/integration_credentials instead.
 
 app:
+  # Optional named broker; Deploy creates MQTT through Home Assistant's config flow.
+  # mqtt:
+  #   instance: mosquitto
   image: ghcr.io/home-assistant/home-assistant:stable
   port: 8123
   usb_mapping: ""

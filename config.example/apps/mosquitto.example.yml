@@ -1,0 +1,8 @@
+---
+# MQTT is published directly on the stack host; there is no web route or SSO tile.
+# Each broker on the same stack needs a different host port.
+# stack: services
+# app:
+#   port: 1883
+#   data_path: /opt/<instance>/data  # passwords and persistent broker state; backed up together
+# Consumers name this instance through app.mqtt.instance in their own configuration.

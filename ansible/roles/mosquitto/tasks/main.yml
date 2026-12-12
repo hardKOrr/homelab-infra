@@ -1,0 +1,19 @@
+---
+- name: Mosquitto | Deploy the broker
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "/opt/{{ instance }}"
+    compose_dirs:
+      - {path: "{{ app_config.app.data_path }}", owner: "1883", group: "1883"}
+    compose_files:
+      - {src: mosquitto.conf.j2, dest: "/opt/{{ instance }}/mosquitto.conf", mode: "0644"}
+      # Never replace logins created by consumer wiring or recovered from backup.
+      - src: passwd.j2
+        dest: "{{ app_config.app.data_path }}/passwd"
+        owner: "1883"
+        group: "1883"
+        mode: "0600"
+        force: false
+
+- name: Mosquitto | Verify anonymous clients are refused
+  ansible.builtin.include_tasks: verify.yml
