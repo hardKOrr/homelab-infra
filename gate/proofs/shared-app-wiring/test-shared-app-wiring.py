@@ -33,9 +33,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for file in ('app.yml',):
         shutil.copy(ROOT / 'ansible/tasks/wiring' / file, directory / 'tasks' / file)
     for provider, service in [('caddy', 'reverse_proxy'), ('authentik', 'sso'),
-                              ('uptime-kuma', 'monitoring'), ('pihole', 'dns')]:
+                              ('uptime-kuma', 'monitoring')]:
         (directory / 'tasks' / f'{provider}.yml').write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
+    dns_provider = directory / 'providers' / 'dns' / 'pihole'
+    dns_provider.mkdir(parents=True)
+    (dns_provider / 'wire.yml').write_text(yaml.safe_dump([
+        {'ansible.builtin.set_fact': {'seen': '{{ seen + ["dns"] }}'}}]))
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))
     order = list(services)

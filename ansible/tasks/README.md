@@ -23,6 +23,7 @@ role must use for each common operation.
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
+| [`providers/`](providers/README.md) | Per-slot provider implementations: each provider's wire, unwire, count and account steps |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |

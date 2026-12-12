@@ -272,7 +272,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            opn_task = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/opnsense.yml")}]
+            opn_task = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/opnsense/wire.yml")}]
             first = run_play(root, "opnsense-rename", opn_vars, opn_task)
             rows = server.opnsense_overrides
             owned = [record for record in rows.values()
@@ -295,7 +295,7 @@ def main():
             other = {"enabled": "1", "hostname": "shared", "domain": "example.test",
                      "rr": "A", "server": "192.0.2.30", "description": "homelab-infra: other-app"}
             server.opnsense_overrides["other-app"] = deepcopy(other)
-            unwire = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/unwiring/opnsense.yml")}]
+            unwire = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/opnsense/unwire.yml")}]
             run_play(root, "opnsense-unwire-foreign",
                      {**opn_vars, "wiring_domain": "shared.example.test"}, unwire)
             check("OPNsense Remove keeps another instance's record at the same name",
@@ -307,7 +307,7 @@ def main():
 
             pihole_tasks = [
                 {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/caddy.yml")},
-                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/pihole.yml")},
+                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/pihole/wire.yml")},
             ]
             pihole_first = run_play(root, "pihole-rename", pihole_vars, pihole_tasks)
             check("Pi-hole removes the old Caddy route hostname",

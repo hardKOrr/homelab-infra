@@ -1,0 +1,5 @@
+---
+- name: OPNsense DNS account | Reconcile the owned API identity
+  ansible.builtin.include_tasks: ../../../wiring/opnsense-account.yml
+  vars:
+    _opn_account_service: dns
