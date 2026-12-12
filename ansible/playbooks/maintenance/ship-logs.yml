@@ -21,6 +21,13 @@
     homelabinfra_config: "{{ hostvars['localhost'].homelabinfra_config }}"
     homelabinfra_infra: "{{ hostvars['localhost'].homelabinfra_infra }}"
     alloy_remove_unregistered: true
+  pre_tasks:
+    - name: Require the platform registry load before touching collectors
+      ansible.builtin.assert:
+        that:
+          - hostvars['localhost'].homelabinfra_infra is defined
+          - hostvars['localhost'].homelabinfra_config is defined
+        fail_msg: Include localhost in --limit so Ship Logs can load the registry before reconciling collectors.
   tasks:
     - name: Apply shared guest log collector
       ansible.builtin.include_tasks: ../../tasks/bootstrap/configure-alloy.yml

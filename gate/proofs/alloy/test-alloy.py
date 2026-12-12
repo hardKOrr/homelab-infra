@@ -166,6 +166,15 @@ class ActionModule(ActionBase):
         assert any(a['module'] == 'systemd' and a['args']['state'] == 'started' for a in actions)
         assert 'guest-reachable' in result.stdout
         print('PASS Ship Logs finishes reachable guests and fails naming unreachable guests')
+        calls.write_text('')
+        result = subprocess.run([str(ANSIBLE), '-i', str(d / 'inventory.yml'), str(d / 'play.yml'),
+                                 '--limit', 'lab_managed'], env=env, text=True,
+                                capture_output=True, timeout=90)
+        assert result.returncode != 0
+        assert 'Include localhost in --limit' in result.stdout
+        assert calls.read_text() == ''
+        print('PASS omitted localhost refuses collector mutation before loading registry')
+
 
 
 if __name__ == '__main__':

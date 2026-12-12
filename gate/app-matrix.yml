@@ -2413,6 +2413,7 @@ observability:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-install.yml
+    - tasks/bootstrap/grafana-repository.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/wiring/app.yml
