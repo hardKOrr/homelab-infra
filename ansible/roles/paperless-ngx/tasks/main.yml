@@ -23,7 +23,7 @@
     state: directory
     owner: "{{ app_config.media_storage.owner.uid }}"
     group: "{{ app_config.media_storage.owner.gid }}"
-    mode: "0750"
+    mode: "{{ '0755' if item == '' else '0750' }}"
   # The mount root also needs the declared owner: restore swaps its contents as it.
   loop: ['', consume, media, data, export]
 

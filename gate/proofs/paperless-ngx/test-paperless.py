@@ -44,6 +44,8 @@ assert len(compose['services']['paperless']['volumes']) == 4
 directories = next(t for t in load('main.yml') if 'ansible.builtin.file' in t)
 assert directories['loop'] == ['', 'consume', 'media', 'data', 'export']
 assert directories['ansible.builtin.file']['owner'] == '{{ app_config.media_storage.owner.uid }}'
+assert render(directories['ansible.builtin.file']['mode'], {'item': ''}) == '0755'
+assert render(directories['ansible.builtin.file']['mode'], {'item': 'media'}) == '0750'
 backup = next(t for t in load('backup.yml') if 'block' in t)['block'][0]['vars']
 assert backup['pbs_client_stop_services'] == ['paperless']
 assert [a['name'] for a in backup['pbs_client_archives']] == ['database.pxar', 'media.pxar']
