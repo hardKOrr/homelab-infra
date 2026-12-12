@@ -19,14 +19,6 @@
       ((homelabinfra_infra | default({})).get('backups', {}).get('host', '')
        | length) > 0
 
-- name: Observability native | Install the repository prerequisites
-  ansible.builtin.apt:
-    name: [ca-certificates, gpg]
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-    lock_timeout: 300
-
 # Dedicated Prometheus identity: guest bootstrap already runs node_exporter as the
 # distribution's prometheus user; never change that active account's uid or home.
 # Created before the package so Grafana's data tree has a fixed owner a restore can assign.
@@ -52,41 +44,8 @@
     - {name: grafana, id: "{{ observability_grafana_uid }}", home: /usr/share/grafana}
     - {name: observability-prometheus, id: "{{ observability_prometheus_uid }}", home: /var/lib/prometheus}
 
-- name: Observability native | Create the APT keyring directory
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-- name: Observability native | Download the Grafana repository signing key
-  ansible.builtin.get_url:
-    url: https://apt.grafana.com/gpg.key
-    dest: /etc/apt/keyrings/grafana.key
-    mode: "0644"
-
-- name: Observability native | Read the signing-key fingerprint
-  ansible.builtin.command:
-    argv: [gpg, --show-keys, --with-colons, /etc/apt/keyrings/grafana.key]
-  register: _observability_grafana_key
-  changed_when: false
-
-- name: Observability native | Assert the Grafana repository signing key
-  ansible.builtin.assert:
-    that: >-
-      _observability_grafana_key.stdout is search("^fpr:::::::::B53AE77BADB630A683046005963FA27710458545:", multiline=True)
-    fail_msg: Grafana repository key fingerprint did not match the upstream-published key.
-
-- name: Observability native | Install the Grafana repository signing key
-  ansible.builtin.command:
-    argv: [gpg, --dearmor, --yes, --output, /etc/apt/keyrings/grafana.gpg, /etc/apt/keyrings/grafana.key]
-    creates: /etc/apt/keyrings/grafana.gpg
-
-- name: Observability native | Configure the Grafana APT repository
-  ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main"
-    filename: grafana
-    state: present
-    update_cache: true
+- name: Observability native | Configure shared Grafana repository
+  ansible.builtin.include_tasks: ../../../tasks/bootstrap/grafana-repository.yml
 
 - name: Observability native | Install the pinned Grafana package
   ansible.builtin.apt:

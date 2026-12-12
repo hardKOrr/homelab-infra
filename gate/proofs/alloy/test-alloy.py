@@ -72,6 +72,18 @@ def fresh_docker_guests():
         print(f'PASS fresh Docker detection before socket exists: {playbook}')
 
 
+def shared_repository():
+    shared = yaml.safe_load((TASK.parent / 'grafana-repository.yml').read_text())
+    prereq = next(i for i, t in enumerate(shared) if 'gpg' in t.get('ansible.builtin.apt', {}).get('name', []))
+    repository = next(i for i, t in enumerate(shared) if 'ansible.builtin.apt_repository' in t)
+    assert prereq < repository
+    assert shared[0]['ansible.builtin.file']['path'].endswith('/homelab-grafana.list')
+    for path in (TASK, ROOT / 'ansible/roles/observability/tasks/native-install.yml'):
+        assert 'grafana-repository.yml' in path.read_text()
+        assert 'ansible.builtin.apt_repository:' not in path.read_text()
+    print('PASS minimal guests install GPG before shared source; Grafana and Alloy share Signed-By')
+
+
 def convergence():
     with tempfile.TemporaryDirectory() as directory:
         d = Path(directory)
@@ -87,18 +99,23 @@ class ActionModule(ActionBase):
             f.write(json.dumps({'module': self._task.action, 'args': a}) + '\\n')
         if task_vars.get('inventory_hostname') == 'guest-unreachable' and self._task.action == 'file':
             return {'unreachable': True, 'msg': 'fixture: guest SSH unavailable'}
+        if self._task.action == 'command': return {'changed': False, 'stdout': 'fpr:::::::::B53AE77BADB630A683046005963FA27710458545:'}
         r = {'changed': os.environ.get('ALLOY_CHANGED') == '1'}
         if self._task.action.endswith('stat'): r.update(changed=False, stat={'exists': True})
         if self._task.action.endswith('service_facts'): r.update(changed=False, ansible_facts={'services': {'alloy.service': {}}})
         return r
 '''
-        modules = ('file', 'get_url', 'apt_repository', 'apt', 'stat', 'template', 'copy', 'systemd', 'service_facts')
+        modules = ('file', 'get_url', 'apt_repository', 'apt', 'stat', 'template', 'copy', 'systemd', 'service_facts', 'command')
         for module in modules:
             (plugins / (module + '.py')).write_text(plugin)
         # Short names select test action plugins; task semantics remain unchanged.
         source = TASK.read_text()
+        shared = (TASK.parent / 'grafana-repository.yml').read_text()
+        source = source.replace('      ansible.builtin.include_tasks: grafana-repository.yml', '      ansible.builtin.include_tasks: ' + str(d / 'grafana-repository.yml'))
         for module in modules:
+            shared = shared.replace('ansible.builtin.' + module + ':', module + ':')
             source = source.replace('ansible.builtin.' + module + ':', module + ':')
+        (d / 'grafana-repository.yml').write_text(shared)
         (d / 'tasks.yml').write_text(source)
         for case in ('absent-bootstrap', 'unchanged', 'install', 'remove'):
             calls = d / 'calls.jsonl'
@@ -152,6 +169,7 @@ class ActionModule(ActionBase):
 
 
 if __name__ == '__main__':
+    shared_repository()
     render_cases()
     fresh_docker_guests()
     convergence()

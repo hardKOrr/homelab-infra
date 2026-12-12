@@ -16,31 +16,15 @@
           - _alloy_logs.push_url is match('^https?://')
         fail_msg: The logs registry must name a Loki push_url.
 
-    - name: Alloy | Create apt key directory
-      ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        mode: "0755"
-
-    - name: Alloy | Install Grafana signing key
-      ansible.builtin.get_url:
-        url: https://apt.grafana.com/gpg-full.key
-        dest: /etc/apt/keyrings/homelab-grafana.asc
-        mode: "0644"
-
-    - name: Alloy | Configure Grafana Debian repository
-      ansible.builtin.apt_repository:
-        repo: deb [signed-by=/etc/apt/keyrings/homelab-grafana.asc] https://apt.grafana.com stable main
-        filename: homelab-grafana
-        update_cache: false
-      register: _alloy_repo
+    - name: Alloy | Configure shared Grafana repository
+      ansible.builtin.include_tasks: grafana-repository.yml
 
     - name: Alloy | Install pinned package
       ansible.builtin.apt:
         name: "alloy={{ homelabinfra_config.alloy_version }}"
         state: present
         update_cache: true
-        cache_valid_time: "{{ 0 if _alloy_repo.changed else 3600 }}"
+        cache_valid_time: 3600
         lock_timeout: 120
         allow_downgrade: true
       register: _alloy_package

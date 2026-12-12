@@ -1,0 +1,62 @@
+---
+# Shared Grafana/Alloy APT source. Keep one signing-key path for both packages.
+- name: Grafana repository | Remove the former Alloy source definition
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/homelab-grafana.list
+    state: absent
+  register: _grafana_old_repo
+
+- name: Grafana repository | Install the repository prerequisites
+  ansible.builtin.apt:
+    name: [ca-certificates, gpg]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Grafana repository | Create the APT keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Grafana repository | Download the Grafana repository signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.key
+    mode: "0644"
+
+- name: Grafana repository | Read the signing-key fingerprint
+  ansible.builtin.command:
+    argv: [gpg, --show-keys, --with-colons, /etc/apt/keyrings/grafana.key]
+  register: _grafana_repository_key
+  changed_when: false
+
+- name: Grafana repository | Assert the Grafana repository signing key
+  ansible.builtin.assert:
+    that: >-
+      _grafana_repository_key.stdout is search("^fpr:::::::::B53AE77BADB630A683046005963FA27710458545:", multiline=True)
+    fail_msg: Grafana repository key fingerprint did not match the upstream-published key.
+
+- name: Grafana repository | Install the Grafana repository signing key
+  ansible.builtin.command:
+    argv: [gpg, --dearmor, --yes, --output, /etc/apt/keyrings/grafana.gpg, /etc/apt/keyrings/grafana.key]
+    creates: /etc/apt/keyrings/grafana.gpg
+
+- name: Grafana repository | Configure the Grafana APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main"
+    filename: grafana
+    state: present
+    update_cache: false
+  register: _grafana_repo
+
+- name: Grafana repository | Refresh changed package sources
+  ansible.builtin.apt:
+    update_cache: true
+    lock_timeout: 120
+  when: _grafana_repo.changed or _grafana_old_repo.changed
+  register: _grafana_refresh
+  retries: 5
+  delay: 20
+  until: _grafana_refresh is not failed
