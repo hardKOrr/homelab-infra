@@ -88,79 +88,80 @@ it is separate from the local controller's inform setting. The
 [vendor CLI reference](https://static.tp-link.com/upload/manual/2026/202604/20260423/1900002754_Managed%20Switch_Multi-model_CLI.pdf)
 documents `no controller inform-url` to clear it, and says `controller discover` controls
 broadcast discovery, independently of a specified controller's unicast discovery.
-**Factory preparation confirmed on SG2210XMP-M2, firmware 1.0.27 Build 20260804.**
-A fresh reset followed by minimal preparation produced discovery broadcasts and routed
-UDP 29810 informs; the controller listed the switch as pending. For this path:
+**The uplink carries management untagged.** On both ends of the switch's uplink the
+management network is the native, untagged VLAN: the core port has `pvid: management`,
+`frame-types: admit-all` and management untagged; the Omada uplink has
+`untagged: [management]`, `pvid: management` and the other networks tagged. A factory
+switch, which speaks only untagged VLAN 1, then lands in the management network, and the
+cable stays untagged before and after adoption. Other core trunks stay tagged-only.
 
-- Record the upstream port's settings, then accept tagged and untagged frames, placing
-  untagged ingress in the management network with that network untagged on egress.
-- Use a DHCP lease if the management network serves one. If it has no pool or matching
-  reservation, set the device's configured address on `interface vlan 1` with
-  `ip address <address> <mask>`, and add `ip route 0.0.0.0 0.0.0.0 <gateway>`.
-- Initialize the administrator, then send the host-only inform command and discovery as
-  above. Import the runner's SSH key only if the job must inform through its CLI; a
-  switch already pending can be adopted through the controller without key import.
+**The site's Default network carries management.** A switch's management interface and each
+port's native VLAN refer to the controller's built-in Default network, so changing Default's
+VLAN moves them together in one push and the untagged uplink keeps working. The role never
+creates a separate network for the management VLAN, and refuses an adoption while another
+controller network holds it. Moving the management interface alone does not work on 6.3: a
+static address in the subnet another interface holds is refused (`-33555`), and changing the
+uplink's native VLAN first cuts the switch off.
 
-No management VLAN interface, additional VLANs, uplink trunk, service disabling, clock
-correction or startup save preceded this successful discovery. The inform field was
-empty before setting the host. `Connection Status: Disabled` still appeared while the
-controller listed the device as pending, so that field alone does not establish failure.
-The earlier preconfigured 1.0.16 and 1.0.27 experiments produced no captured informs;
-they do not establish which individual setting prevented discovery. A VLAN 1 address
-alone was not demonstrated as a fix.
+**Factory preparation** (SG2210XMP-M2, firmware 1.0.27 Build 20260804), from a host on the
+management network with a temporary address in `192.168.0.0/24`:
 
-Keep the management network native and untagged on both ends of the switch uplink,
-including after adoption. Configure its core port with `pvid: management`,
-`frame-types: admit-all` and management VLAN untagged egress; the Omada uplink has
-`untagged: [management]`, `pvid: management`, and other networks tagged. This also lets a
-factory switch reach the controller without a preconfigured trunk. Other core trunks
-remain tagged-only. Apply these entries through the respective device jobs.
-The role's inform step sends the two CLI commands above. If the device does not appear within
-`rejoin_seconds`, the job fails with its current `show controller` output, or the SSH
-failure if that output cannot be read.
+- Initialize the administrator over HTTPS with the item's stored login
+  (`playbooks/network/bootstrap-device.yml`, `kind=omada`).
+- Over SSH with that login: `ip route 0.0.0.0 0.0.0.0 <gateway>`, the host-only
+  `controller inform-url` and `controller discover` as above, then on `interface vlan 1`,
+  last because it ends the session, `ip address <address> <mask>`.
 
-**Adoption confirmed; management transition incomplete.** On firmware 1.0.27 Build
-20260804 and controller 6.3.0.112, adoption succeeded when the request carried `mac`,
-`username` and the item's hidden `password`. A MAC-only request had failed with
-`-39003`. The stored password was verified through SSH before adoption.
+The address stays on VLAN 1: the switch sent no informs with its address on the management
+VLAN's own interface, though it reached the controller from there. Within a minute the
+controller lists the switch as pending; `show controller` can still say `Connection Status:
+Disabled`. If a switch does not appear within `rejoin_seconds`, the job fails with its current
+`show controller` output, or the SSH failure if that output cannot be read.
 
-The real switch record at `/sites/<site-id>/switches/<switch-mac>` exposes flat
-`mvlanNetworkId`; neither `mvlanEnable` nor `mvlanSetting` was present. Initially it
-references the Default network (VLAN 1), meaning no separate management VLAN. Its
-`networks` endpoint independently reports `mvlan: true` on that VLAN's interface.
-The shared decoder also accepts nested `mvlanSetting` (`mode: 0` disabled, `mode: 1`
-enabled) and older flat `mvlanEnable: false`; those disabled forms were covered by
-fakes, not observed on this switch.
+**Apply**, for a switch the controller has not adopted, sets the other networks the entry
+uses, gives the switch the inform URL (skipped when it is already pending), and then:
 
-Controller 6.3 port PATCH applies non-VLAN settings but follows the assigned profile
-for VLANs. The role keeps one profile per declared device port, preserving other
-settings and leaving shared profiles untouched. The controller accepted and read back
-a scoped profile change on unused port 4. Ports without a configured PVID retain
-their native VLAN. The model does not expose port disable; unused lab ports instead
-use explicit VLAN 1 membership/PVID with PoE off.
+1. puts Default on VLAN 1, so the controller keeps the switch's static VLAN 1 address at
+   adoption (with Default on another VLAN it gives the switch DHCP with fallback
+   `192.168.0.1`);
+2. adopts it with `mac`, `username` and the item's hidden `password` (without the login the
+   controller answers `-39003`);
+3. moves Default to the management VLAN and waits for the switch to answer the controller;
+4. sets the management interface to the entry's static address if the controller holds
+   anything else;
+5. sets the ports, each read back.
 
-The first management transition timed out: the uplink profile read back native management,
-but the device record retained VLAN 1 despite accepting its management write. The switch
-stopped answering in both upstream egress states. Recovery and the second-run/check-mode
-proof remain incomplete; do not treat API acceptance as successful provisioning.
+Every device on the site that uses Default moves with steps 1 and 3, each move one push over
+its untagged uplink. **Check** reports each difference between the controller's configuration
+(networks, name, port VLANs and PoE) and the entry, and sends no write. A switch already
+adopted gets only the differing settings. `ntp_client` is a controller site setting and is
+refused in this mode, and `management` is required.
 
-**Check** reports each difference between the controller's configuration (networks, name,
-port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
-has not adopted, first sets each network the entry uses on the
-controller, then gives the switch the inform URL and has the controller adopt it. It sets
-ports only when the adopted record already has the expected management VLAN; each setting
-is read back. A mismatch leaves the management VLAN and ports unchanged and reports failure. A switch already adopted gets only the differing settings.
-`ntp_client` is a controller site setting and is refused in this mode, and `management` is
-required.
+**The management VLAN in the switch record.** `/sites/<site-id>/switches/<switch-mac>` carries
+flat `mvlanNetworkId`, the id of the network its management interface is on; on the real
+switch there was no `mvlanEnable` or `mvlanSetting`. With no management VLAN of its own a
+switch uses Default, so a record whose nested `mvlanSetting.mode` is `0` or whose flat
+`mvlanEnable` is `false` reads as Default's VLAN; those two forms come from the controller's
+classes and are covered by fakes. `/sites/<site-id>/switches/<switch-mac>/networks` lists the
+switch's VLAN interfaces, the management one with `mvlan: true` and its addressing under `ip`
+(`mode` `0` static with `ip`, `netmask` and `gateway`; `1` DHCP with `fallbackIp`). The
+record's `ipSetting` shows `configIp` and `configMask`.
 
-**Guard.** Omada 6.3 stores management VLAN on each device, not at site level.
-After adoption, a mismatching device management VLAN stops the run before any switch
-settings or port writes. Automatic migration is disabled until a working controller request
-is proven; the accepted services PUT did not change the real record. Every later run refuses a device-record VLAN that
-differs from the network containing its configured address, before any write. A changed
-management address or management-port membership is also refused. The real record
-exposes `ipSetting.configIp` and `configMask`; it does not expose a gateway there.
-The controller network's gateway is checked before adoption when supplied.
+**Ports.** Controller 6.3's port PATCH applies non-VLAN settings but takes VLANs from the
+port's profile. The role keeps one profile per declared port, `homelab-infra-<name>-port<N>`,
+preserves the port's other settings, omits FEC fields the switch rejects (`-39950`) and never
+changes the shared All profile. The model has no port disable; unused lab ports get explicit
+membership and PVID with PoE off.
+
+**Guard.** After adoption, a record whose management VLAN still differs stops the run before
+any switch setting or port write. Every later run refuses, before any write, a record
+management VLAN other than the network holding the entry's `address`, a different
+management address, and a change that would move management on a port that carries it. A
+controller network for the management VLAN with another gateway refuses the adoption.
+
+Confirmed on the lab (SG2210XMP-M2 1.0.27, controller 6.3.0.112): a factory switch prepared
+as above was adopted by the job, moved to the management VLAN, had its ports set, and a second
+apply and a check both reported no change.
 
 **Moving between modes.** When the configured mode differs from how the switch is managed and
 the run lacks `confirm_mode_change=true`, the job lists the steps, changes nothing and fails;
@@ -172,9 +173,6 @@ switch is at factory defaults: bring it back as in
 [The network first](../../../README.md#the-network-first), then run the job in `apply`.
 `gate/test-network-omada-controller.py` covers adoption, the difference report and the
 refusals against a fake controller (`gate/fake_omada_controller.py`).
-
-**Still unconfirmed on the real switch:** completed management VLAN migration, all
-configured ports converging, and unchanged second apply/check runs.
 
 ## Access points (`type: ap`)
 
