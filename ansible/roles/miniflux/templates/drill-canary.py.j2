@@ -1,0 +1,66 @@
+# Invoked by tasks/drill-canary.yml on the runner; credentials travel only on stdin.
+import base64
+import json
+import pathlib
+import urllib.request
+
+base = {{ (drill_app_url ~ '/v1') | to_json }}
+username = {{ homelabinfra_vault.apps[instance].admin_user | to_json }}
+password = {{ homelabinfra_vault.apps[instance].admin_password | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ (drill_final | default(false) | bool) | to_json }}
+name = {{ ('p2-canary-miniflux-' ~ drill_canary_id) | to_json }}
+snapshot = pathlib.Path('/tmp/' + name + '.json')
+feed_url = 'https://github.com/miniflux/v2/releases.atom'
+headers = {{ drill_app_headers | to_json }}
+headers.update({'Authorization': 'Basic ' + base64.b64encode(
+    (username + ':' + password).encode()).decode(), 'Content-Type': 'application/json'})
+
+
+def api(path, method='GET', data=None):
+    request = urllib.request.Request(base + path, headers=headers, method=method,
+                                    data=json.dumps(data).encode() if data is not None else None)
+    with urllib.request.urlopen(request, timeout=120) as response:
+        body = response.read()
+        return json.loads(body) if body else None
+
+
+me = api('/me')
+categories = [c for c in api('/categories') if c['title'] == name]
+if action == 'fresh':
+    assert not categories, 'Canary category survived Remove'
+    assert not [f for f in api('/feeds') if f['feed_url'] == feed_url], 'Subscription survived Remove'
+    assert me['entries_per_page'] != 37, 'Preference survived Remove'
+    print('Fresh instance: both API canaries absent')
+else:
+    if action == 'create':
+        assert not categories, 'Canary already exists; refusing to replace expected state'
+        category = api('/categories', 'POST', {'title': name})
+        feed = api('/feeds', 'POST', {'feed_url': feed_url, 'category_id': category['id']})
+        feed_id = feed['feed_id']
+        entries = api('/feeds/%s/entries?limit=1' % feed_id)['entries']
+        assert entries, 'Public feed fetched no entries'
+        entry = entries[0]
+        assert not entry['starred'], 'New feed entry unexpectedly starred'
+        api('/entries/%s/bookmark' % entry['id'], 'PUT')
+        api('/users/%s' % me['id'], 'PUT', {'entries_per_page': 37})
+    feeds = [f for f in api('/feeds') if f['category']['title'] == name]
+    assert len(feeds) == 1, 'Expected exactly one canary subscription'
+    feed = feeds[0]
+    entries = api('/feeds/%s/entries?starred=true&limit=100' % feed['id'])['entries']
+    assert len(entries) == 1, 'Expected exactly one starred entry'
+    entry = entries[0]
+    state = {'feed': {k: feed[k] for k in ('id', 'feed_url', 'site_url', 'title', 'category')},
+             'entry': {k: entry[k] for k in ('id', 'hash', 'title', 'url', 'content', 'starred')},
+             'entries_per_page': api('/me')['entries_per_page']}
+    assert state['entries_per_page'] == 37, 'Preference not retained'
+    if action == 'create':
+        snapshot.write_text(json.dumps(state, sort_keys=True))
+        snapshot.chmod(0o600)
+    assert state == json.loads(snapshot.read_text()), 'Restored canaries differ from recorded state'
+    print('Public feed fetched entries; subscription, starred entry and preference match exactly')
+    if final:
+        api('/feeds/%s' % feed['id'], 'DELETE')
+        api('/categories/%s' % feed['category']['id'], 'DELETE')
+        api('/users/%s' % me['id'], 'PUT', {'entries_per_page': 100})
+        snapshot.unlink()
