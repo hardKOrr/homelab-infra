@@ -1,0 +1,54 @@
+---
+# Before provisioning the consumer: retain its hidden MQTT password, create its named
+# broker login, then pass the endpoint and login to every hosting method through app_config.
+- name: MQTT | Refuse conflicting broker selectors
+  ansible.builtin.assert:
+    that: app_config.app.mqtt.host | default('') | length == 0
+    fail_msg: "Choose app.mqtt.instance or app.mqtt.host, not both."
+
+- name: MQTT | Resolve the broker
+  ansible.builtin.include_tasks: resolve-broker.yml
+
+- name: MQTT | Resolve the consumer's stored login
+  ansible.builtin.set_fact:
+    _mqtt_item: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: MQTT | Keep or generate the consumer password
+  ansible.builtin.set_fact:
+    _mqtt_password: >-
+      {{ _mqtt_item.mqtt_password | default('', true)
+         or lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}
+  no_log: true  # registered after: the generated password is unknown to masking until the next task
+
+- name: MQTT | Register the password for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: ["{{ _mqtt_password }}"]
+
+# Persist before touching the broker, so a failed Deploy never loses a created login.
+- name: MQTT | Store the consumer login
+  ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields:
+      mqtt_username: "{{ instance }}"
+      mqtt_password: "{{ _mqtt_password }}"
+    vault_item_secret_fields: [mqtt_password]
+  when: _mqtt_item.mqtt_password | default('') | length == 0 or _mqtt_item.mqtt_username | default('') != instance
+
+- name: MQTT | Add the login without changing an existing hash
+  ansible.builtin.include_tasks: password-file.yml
+  vars:
+    mqtt_login_state: present
+
+- name: MQTT | Pass the connection and firewall egress to the consumer
+  ansible.builtin.set_fact:
+    app_config: >-
+      {{ app_config | combine({'app': {'mqtt': {'host': _mqtt_endpoint.host,
+          'port': _mqtt_endpoint.port | int, 'username': instance, 'password': _mqtt_password}},
+          'firewall': {'egress': (app_config.firewall.egress | default([])) +
+            [{'name': 'mqtt', 'protocol': 'TCP', 'port': _mqtt_endpoint.port | int,
+              'destination': _mqtt_endpoint.host}]}}, recursive=True) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

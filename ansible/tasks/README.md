@@ -20,6 +20,7 @@ role must use for each common operation.
 | `hosting/` | Hosting-method validation against an app's declared support |
 | `kubernetes/` | Cluster workloads and recovery Jobs ([README](kubernetes/README.md)) |
 | `kuma/` | Uptime Kuma socket.io session and calls |
+| [`mqtt/`](mqtt/README.md) | Named Mosquitto endpoint resolution, consumer logins and password-file reconciliation (`mqtt/scripts/`) |
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |

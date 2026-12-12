@@ -92,6 +92,10 @@
         tasks_from: deploy-prepare
       when: (playbook_dir ~ '/../../roles/' ~ _deploy_role ~ '/tasks/deploy-prepare.yml') is file
 
+    - name: Connect the app to its named MQTT broker
+      ansible.builtin.include_tasks: ../../tasks/mqtt/deploy-consumer.yml
+      when: (app_config.app.mqtt | default({})).instance | default('') | length > 0
+
     - name: Provision the app's database on its registered backend
       ansible.builtin.include_tasks: ../../tasks/database/deploy-consumer.yml
       when:

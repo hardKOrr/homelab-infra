@@ -52,9 +52,11 @@
                 'deployment/' ~ instance, '--', 'python3', '-c', _ha_setup_script]) }}
     stdin: >-
       {{ {'username': _ha_login.username, 'password': _ha_login.password,
-          'zha_path': 'socket://' ~ app_config.app.coordinator_address ~ ':' ~ app_config.app.coordinator_serial_port,
+          'zha_path': ('socket://' ~ app_config.app.coordinator_address ~ ':' ~ app_config.app.coordinator_serial_port
+                       if app_config.app.coordinator | default('usb') == 'network' else ''),
+          'mqtt': (app_config.app.mqtt | default({})),
           'otbr_url': ('http://' ~ app_config.app.coordinator_address ~ ':' ~ app_config.app.coordinator_otbr_port
-                       if app_config.app.coordinator_thread | bool else '')} | to_json }}
+                       if app_config.app.coordinator_thread | default(false) | bool else '')} | to_json }}
   vars:
     _ha_setup_script: "{{ lookup('ansible.builtin.file', 'coordinator-setup.py') }}"
   delegate_to: "{{ k8s_api_host if app_config.hosting.method == 'kubernetes' else inventory_hostname }}"

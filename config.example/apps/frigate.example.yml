@@ -44,9 +44,13 @@ app:
         height: 1080
         fps: 5
   mqtt:
-    host: mqtt.example.test
-    port: 1883
-    username: frigate
+    # Deploy this Mosquitto instance first; Deploy generates and retains our login.
+    instance: mosquitto
+    # For an external broker instead, omit instance and set host, port and username.
+    # Keep its mqtt_password in the consumer's Vaultwarden item.
+    # host: mqtt.example.test
+    # port: 1883
+    # username: frigate
 
 routing:
   identity: catalog
