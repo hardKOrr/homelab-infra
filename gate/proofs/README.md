@@ -79,3 +79,6 @@ and Grafana API convergence across both deployment orders and removal.
 
 The `alloy/` proof renders each guest source profile and exercises collector install,
 unchanged reruns, provider absence and maintenance removal with mocked OS actions.
+
+The `paperless-ngx/` proof exercises retained admin credentials, the required document
+mount, runtime templates and shared recovery inputs.

@@ -1,0 +1,21 @@
+# Deploy postgresql-paperless and redis-paperless first. This app owns a new document
+# directory; never point it at an existing library. See ansible/playbooks/apps/README.md.
+app:
+  database:
+    instance: postgresql-paperless
+  redis:
+    instance: redis-paperless
+  ocr_language: eng
+media_storage:
+  mounts:
+    - host: /srv/documents/paperless
+      path: /mnt/documents/paperless
+  owner:
+    user: homelab-infra
+    uid: 1313
+    gid: 1313
+# consume/, media/, data/ and export/ live below that mount. NFS consumption is polled.
+# Admin credentials and Django's secret key are generated once and retained in Vaultwarden.
+# Backup stops the worker and web service, dumps PostgreSQL and archives this whole mount.
+# Restore uses the shared database/media swap; Redis is a broker, not the recovery source.
+# Upstream settings: https://docs.paperless-ngx.com/configuration/

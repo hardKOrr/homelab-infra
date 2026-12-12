@@ -39,6 +39,7 @@ EXTRA_IMPLEMENTED = {
     "hi-events": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "home-assistant": {"docker-lxc"},
     "immich": {"docker-lxc"},
+    "paperless-ngx": {"docker-lxc"},
     "litellm": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "homepage": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "jellyfin": {"docker-lxc"},

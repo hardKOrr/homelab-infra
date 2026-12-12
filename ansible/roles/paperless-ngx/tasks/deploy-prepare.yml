@@ -1,0 +1,31 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). Paperless-ngx needs its
+# one declared durable media mount; the mount is attached to
+# the stack host on that host's own node only.
+- name: Paperless-ngx | Require exactly one new durable media mount
+  ansible.builtin.assert:
+    that:
+      - app_config.media_storage.mounts is sequence
+      - app_config.media_storage.mounts | length == 1
+      - app_config.media_storage.mounts[0].host | default('') is match('^/')
+      - app_config.media_storage.mounts[0].path | default('') is match('^/')
+      - app_config.media_storage.owner.user | default('') is match('^[a-z_][a-z0-9_-]*$')
+      - app_config.media_storage.owner.uid | default(0) | int > 0
+      - app_config.media_storage.owner.gid | default(0) | int > 0
+    fail_msg: >-
+      Paperless-ngx needs exactly one explicitly declared media_storage.mounts entry for
+      documents, data and consume directories plus media_storage.owner. The platform will attach that
+      existing host directory and will not adopt global media storage.
+    quiet: true
+
+- name: Paperless-ngx | Name the document store mount for the stack host
+  ansible.builtin.set_fact:
+    deploy_host_mounts: "{{ app_config.media_storage.mounts }}"
+    deploy_host_mounts_owner: "{{ app_config.media_storage.owner }}"
+    deploy_host_mounts_own_node: true
+
+- name: Paperless-ngx | Resolve the PBS target
+  ansible.builtin.include_tasks: ../../../tasks/backup/resolve-pbs-target.yml
+  vars:
+    k8s_pbs_datastore_override: "{{ app_config.backup.datastore | default('', true) }}"
+  when: app_config.backup.enabled | default(false) | bool

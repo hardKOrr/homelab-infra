@@ -1,0 +1,51 @@
+---
+paperless_ngx_defaults:
+  hosting:
+    method: docker
+    supported: [docker-lxc, docker-vm]
+    # No technical impossibility is known; other forms are outside this issue.
+    impossible: {}
+  stack: productivity
+  vault:
+    methods: []
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  app:
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.20.15
+    port: 8000
+    ocr_language: eng
+    database:
+      provider: postgresql
+      instance: postgresql-paperless
+      version: "16"
+      name: paperless
+      role: paperless
+    redis:
+      provider: redis
+      instance: redis-paperless
+  firewall:
+    methods: [docker]
+    egress:
+      - {name: postgresql, protocol: TCP, backend: database}
+      - {name: redis, protocol: TCP, backend: redis}
+  media_storage:
+    mounts: []
+    owner: {user: homelab-infra, uid: 1313, gid: 1313}
+  routing:
+    subdomain: paperless
+    proxy: internal
+    monitor_path: /accounts/login/
+    access: internal
+    identity: catalog
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 2

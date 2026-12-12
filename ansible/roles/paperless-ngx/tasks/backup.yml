@@ -1,0 +1,91 @@
+---
+# Application-consistent Paperless-ngx backup.
+#
+# The PBS guest snapshot cannot contain a Proxmox bind mount, so this task quiesces the
+# Compose project and archives the named PostgreSQL database and Paperless-ngx media together.
+# Redis holds disposable broker state; the durable mount includes media, data and consume.
+- name: Paperless-ngx backup | Require one declared durable media mount
+  ansible.builtin.assert:
+    that:
+      - app_config.media_storage.mounts is sequence
+      - app_config.media_storage.mounts | length == 1
+      - app_config.media_storage.mounts[0].path | default('') is match('^/')
+    fail_msg: >-
+      Paperless-ngx backup requires exactly one explicitly declared media_storage.mounts entry; refusing to use an implicit or global document library.
+
+- name: Paperless-ngx backup | Resolve the named PostgreSQL backend and credential
+  ansible.builtin.set_fact:
+    _paperless_backup_database_backend: >-
+      {{ (homelabinfra_infra.databases | default({})).get(app_config.app.database.instance, {}) }}
+    _paperless_backup_database_password: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).database_password
+         | default(app_config.app.database_password | default(''), true) }}
+    _paperless_backup_database_user: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).database_user
+         | default(app_config.app.database.role | default(''), true) }}
+    _paperless_backup_media_path: "{{ (app_config.media_storage.mounts | first).path }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Paperless-ngx backup | Assert the application backup contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - _paperless_backup_database_backend.provider | default('') == 'postgresql'
+      - _paperless_backup_database_backend.host | default('') | length > 0
+      - _paperless_backup_database_backend.port | default(0) | int > 0
+      - app_config.app.database.name | default('') | length > 0
+      - _paperless_backup_database_user | length > 0
+      - _paperless_backup_database_password | length > 0
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      Paperless-ngx's application-consistent backup needs its named PostgreSQL backend, its
+      Vaultwarden credential, and a configured PBS target.
+
+- name: Paperless-ngx backup | Check the durable media directory
+  ansible.builtin.stat:
+    path: "{{ _paperless_backup_media_path }}"
+  register: _paperless_backup_media_stat
+  changed_when: false
+
+- name: Paperless-ngx backup | Require the durable media directory
+  ansible.builtin.assert:
+    that:
+      - _paperless_backup_media_stat.stat.exists
+      - _paperless_backup_media_stat.stat.isdir
+    fail_msg: >-
+      Paperless-ngx media path {{ _paperless_backup_media_path }} is missing; refusing to create an
+      application backup that would omit documents and application data.
+
+# The dump directory is outside /tmp, which the client's tmpfs replaces.
+- name: Paperless-ngx backup | Allocate private scratch space
+  ansible.builtin.tempfile:
+    state: directory
+    path: /var/tmp
+    prefix: paperless-backup-
+  register: _paperless_backup_scratch
+  changed_when: true
+
+- name: Paperless-ngx backup | Archive the database and media to PBS
+  block:
+    - name: Paperless-ngx backup | Stop Paperless-ngx, dump its database and push both archives
+      ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+      vars:
+        pbs_client_runtime: "{{ app_config.hosting.method | default('docker') }}"
+        pbs_client_compose_project: "{{ paperless_project_dir }}"
+        pbs_client_stop_services: [paperless]
+        pbs_client_quiesced_hook: "{{ role_path }}/tasks/backup-quiesced.yml"
+        pbs_client_archives:
+          - name: database.pxar
+            path: "{{ _paperless_backup_scratch.path }}"
+          - name: media.pxar
+            path: "{{ _paperless_backup_media_path }}"
+
+    - name: Paperless-ngx backup | Mark the application backup complete
+      ansible.builtin.set_fact:
+        _application_backup_complete: true
+  always:
+    - name: Paperless-ngx backup | Remove private scratch space
+      ansible.builtin.file:
+        path: "{{ _paperless_backup_scratch.path }}"
+        state: absent

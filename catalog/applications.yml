@@ -616,3 +616,12 @@ applications:
     scope: estate
     # ComfyUI owns a GPU-class Docker VM with an exact PCI resource mapping and a large
     # application-consistent model/config archive.
+
+  paperless-ngx:
+    name: Paperless-ngx
+    summary: document scanning, OCR and filing; deploy named PostgreSQL and Redis backends first.
+    deploy_uuid: 5515c7d9-73d9-48c4-b6a9-fabd6f308ec8
+    root: Applications
+    category: Content & Publishing
+    type: Document Management
+    scope: estate

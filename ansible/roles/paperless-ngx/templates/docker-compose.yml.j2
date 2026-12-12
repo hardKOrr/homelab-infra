@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+services:
+  paperless:
+    image: "{{ app_config.app.image }}"
+    env_file: ["{{ paperless_env_file }}"]
+    ports:
+      - "{{ app_config.app.port }}:8000"
+    volumes:
+{% for directory in ['consume', 'media', 'data', 'export'] %}
+      - "{{ _paperless_media_path }}/{{ directory }}:/usr/src/paperless/{{ directory }}"
+{% endfor %}
+    restart: unless-stopped

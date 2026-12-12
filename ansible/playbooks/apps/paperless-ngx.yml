@@ -1,0 +1,5 @@
+---
+- name: Deploy Paperless-ngx
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: paperless-ngx

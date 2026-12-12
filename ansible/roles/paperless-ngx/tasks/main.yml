@@ -1,0 +1,45 @@
+---
+- name: Paperless-ngx | Resolve the durable document path
+  ansible.builtin.set_fact:
+    _paperless_media_path: "{{ (app_config.media_storage.mounts | first).path }}"
+
+- name: Paperless-ngx | Check the attached document mount
+  ansible.builtin.stat:
+    path: "{{ _paperless_media_path }}"
+  register: _paperless_mount
+
+- name: Paperless-ngx | Require the attached document mount
+  ansible.builtin.assert:
+    that:
+      - _paperless_mount.stat.isdir | default(false)
+    fail_msg: "The declared media_storage.mounts directory must be attached before deploying Paperless-ngx."
+
+- name: Paperless-ngx | Resolve backend and admin credentials
+  ansible.builtin.include_tasks: credentials.yml
+
+- name: Paperless-ngx | Create durable document directories
+  ansible.builtin.file:
+    path: "{{ _paperless_media_path }}/{{ item }}"
+    state: directory
+    owner: "{{ app_config.media_storage.owner.uid }}"
+    group: "{{ app_config.media_storage.owner.gid }}"
+    mode: "0750"
+  loop: [consume, media, data, export]
+
+- name: Paperless-ngx | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ paperless_project_dir }}"
+    compose_files:
+      - src: paperless.env.j2
+        dest: "{{ paperless_env_file }}"
+        mode: "0600"
+    compose_secrets:
+      - "{{ app_config.app.database_password }}"
+      - "{{ _paperless_redis_password }}"
+      - "{{ _paperless_admin_password }}"
+      - "{{ _paperless_secret_key }}"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/api/"
+      status: [200, 401, 403]
+      retries: 60
