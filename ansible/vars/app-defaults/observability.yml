@@ -4,7 +4,7 @@
 # Users override specific values in config/apps/observability.yml.
 # This file is git-managed — git pull may update these defaults.
 #
-# One app, not two: Grafana's only datasource is Prometheus, nobody runs one
+# One app, not two: Grafana's default datasource is Prometheus, nobody runs one
 # without the other, and splitting them would mean two deploy jobs to stand up a
 # single capability. Decision recorded in https://github.com/hardKOrr/homelab-infra/blob/056d836/docs/meta/done/405-app-grafana/notes.md.
 

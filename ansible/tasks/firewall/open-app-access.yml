@@ -74,7 +74,8 @@
       {{ ns.v if ns.v is string or ns.v is number else '' }}
       {%- endmacro -%}
       {%- set out = [] -%}
-      {%- for e in (wiring_firewall | default({})).egress | default([]) -%}
+      {%- for e in ((wiring_firewall | default({})).egress | default([]))
+                   + (firewall_extra_egress | default([])) -%}
       {%-   set rule = e | dict2items
                  | rejectattr('key', 'in', ['backend', 'upstream', 'destination_from', 'port_from',
                                             'source_port_from', 'sequence_before_base'])
@@ -189,7 +190,6 @@
             | map('rejectattr', 'key', 'in', ['backend_instance', 'upstream_instance', 'source_port_key',
                                            'destination_key', 'port_key'])
             | map('items2dict') | list)
-           + (firewall_extra_egress | default([]))
            + ([{'name': 'smtp', 'protocol': 'TCP', 'port': wiring_mail.port | string}]
               if (_fw_sends_mail | bool)
                  and (wiring_mail.enabled | default(false) | bool) else [])}) }}

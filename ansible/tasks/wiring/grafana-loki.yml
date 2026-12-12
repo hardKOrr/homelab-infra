@@ -1,0 +1,104 @@
+---
+# Reconcile a named Loki source through Grafana's API, from localhost.
+# Inputs: grafana_loki_name, grafana_loki_url (present), grafana_loki_state
+# (present|absent, default present). The metrics registry carries Vaultwarden's
+# overlaid admin login. API provisioning keeps sources removable through this API.
+- name: Grafana Loki | Reconcile when Grafana is registered
+  when: (homelabinfra_infra.metrics | default({})).provider | default('') == 'prometheus_grafana'
+  vars:
+    _gl_metrics: "{{ homelabinfra_infra.metrics }}"
+    _gl_state: "{{ grafana_loki_state | default('present') }}"
+    _gl_base: "{{ _gl_metrics.host | regex_replace('/$', '') }}"
+  block:
+    - name: Grafana Loki | Validate the integration inputs
+      ansible.builtin.assert:
+        that:
+          - _gl_state in ['present', 'absent']
+          - grafana_loki_name | default('') | length > 0
+          - _gl_state == 'absent' or grafana_loki_url | default('') is match('^https?://')
+          - _gl_metrics.host | default('') is match('^https?://')
+          - _gl_metrics.admin_user | default('') | length > 0
+          - _gl_metrics.admin_password | default('') | length > 0
+        fail_msg: Grafana wiring needs the metrics endpoint and its Vaultwarden admin login.
+
+    - name: Grafana Loki | Register the admin password for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: ["{{ _gl_metrics.admin_password }}"]
+
+    - name: Grafana Loki | Read the data sources
+      ansible.builtin.uri:
+        url: "{{ _gl_base }}/api/datasources"
+        url_username: "{{ _gl_metrics.admin_user }}"
+        url_password: "{{ _gl_metrics.admin_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: _gl_sources
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Grafana Loki | Find the named source
+      ansible.builtin.set_fact:
+        _gl_matches: "{{ _gl_sources.json | selectattr('name', 'equalto', grafana_loki_name) | list }}"
+
+    - name: Grafana Loki | Refuse a duplicate name or a different source type
+      ansible.builtin.assert:
+        that:
+          - _gl_matches | length <= 1
+          - _gl_matches | length == 0 or _gl_matches[0].type == 'loki'
+        fail_msg: The Grafana source name is duplicated or belongs to another source type.
+
+    - name: Grafana Loki | Create the source
+      ansible.builtin.uri:
+        url: "{{ _gl_base }}/api/datasources"
+        method: POST
+        url_username: "{{ _gl_metrics.admin_user }}"
+        url_password: "{{ _gl_metrics.admin_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          uid: "loki-{{ (grafana_loki_name | hash('sha1'))[:24] }}"
+          name: "{{ grafana_loki_name }}"
+          type: loki
+          access: proxy
+          url: "{{ grafana_loki_url }}"
+          isDefault: false
+        status_code: 200
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _gl_state == 'present' and _gl_matches | length == 0
+
+    - name: Grafana Loki | Correct a drifted source
+      ansible.builtin.uri:
+        url: "{{ _gl_base }}/api/datasources/uid/{{ _gl_matches[0].uid | urlencode }}"
+        method: PUT
+        url_username: "{{ _gl_metrics.admin_user }}"
+        url_password: "{{ _gl_metrics.admin_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          uid: "{{ _gl_matches[0].uid }}"
+          name: "{{ grafana_loki_name }}"
+          type: loki
+          access: proxy
+          url: "{{ grafana_loki_url }}"
+          isDefault: false
+        status_code: 200
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when:
+        - _gl_state == 'present'
+        - _gl_matches | length == 1
+        - _gl_matches[0].url != grafana_loki_url or _gl_matches[0].access != 'proxy'
+
+    - name: Grafana Loki | Delete the source
+      ansible.builtin.uri:
+        url: "{{ _gl_base }}/api/datasources/uid/{{ _gl_matches[0].uid | urlencode }}"
+        method: DELETE
+        url_username: "{{ _gl_metrics.admin_user }}"
+        url_password: "{{ _gl_metrics.admin_password }}"
+        force_basic_auth: true
+        status_code: 200
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _gl_state == 'absent' and _gl_matches | length == 1

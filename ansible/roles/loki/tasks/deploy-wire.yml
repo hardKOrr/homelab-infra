@@ -1,0 +1,6 @@
+---
+- name: Loki | Connect Grafana to the log store
+  ansible.builtin.include_tasks: ../../../tasks/wiring/grafana-loki.yml
+  vars:
+    grafana_loki_name: "{{ instance }}"
+    grafana_loki_url: "http://{{ wiring_upstream_host }}:{{ app_config.app.port }}"

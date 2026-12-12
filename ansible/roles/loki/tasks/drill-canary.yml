@@ -1,0 +1,60 @@
+---
+# Two exact log records in a drill-only stream. Keep the records until retention
+# expires: enabling Loki's delete API solely for drill cleanup would change policy.
+- name: Loki drill canary | Require this instance's registered push endpoint
+  ansible.builtin.assert:
+    that:
+      - homelabinfra_infra.logs.provider == 'loki'
+      - homelabinfra_infra.logs.instance == instance
+      - homelabinfra_infra.logs.push_url == homelabinfra_infra.logs.host ~ '/loki/api/v1/push'
+
+- name: Loki drill canary | Define the exact records
+  ansible.builtin.set_fact:
+    _loki_drill_label: "p2-canary-loki-{{ drill_canary_id }}"
+    _loki_drill_values:
+      - ["{{ drill_canary_epoch }}000000000", "{{ drill_canary_id }} first log line"]
+      - ["{{ drill_canary_epoch }}000000001", "{{ drill_canary_id }} second log line"]
+
+- name: Loki drill canary | Push both records through the registry
+  ansible.builtin.uri:
+    url: "{{ homelabinfra_infra.logs.push_url }}"
+    method: POST
+    body_format: json
+    body:
+      streams:
+        - stream: {homelabinfra_drill: "{{ _loki_drill_label }}"}
+          values: "{{ _loki_drill_values }}"
+    status_code: 204
+  changed_when: true
+  when: drill_canary_action == 'create'
+
+- name: Loki drill canary | Query only this drill's stream
+  ansible.builtin.uri:
+    url: >-
+      {{ homelabinfra_infra.logs.host }}/loki/api/v1/query_range?{{
+        {'query': '{homelabinfra_drill="' ~ _loki_drill_label ~ '"}',
+         'start': (drill_canary_epoch | string) ~ '000000000',
+         'end': ((drill_canary_epoch | int + 1) | string) ~ '000000000',
+         'direction': 'forward', 'limit': '10'} | urlencode }}
+  register: _loki_drill_query
+  changed_when: false
+  until: >-
+    _loki_drill_query.json.status | default('') == 'success'
+    and (drill_canary_action == 'fresh'
+         or (_loki_drill_query.json.data.result | default([]) | length == 1
+             and _loki_drill_query.json.data.result[0]['values'] == _loki_drill_values))
+  retries: 15
+  delay: 2
+
+- name: Loki drill canary | Require absence on a fresh instance
+  ansible.builtin.assert:
+    that: _loki_drill_query.json.data.result == []
+  when: drill_canary_action == 'fresh'
+
+- name: Loki drill canary | Require both exact restored records
+  ansible.builtin.assert:
+    that:
+      - _loki_drill_query.json.data.result | length == 1
+      - _loki_drill_query.json.data.result[0].stream.homelabinfra_drill == _loki_drill_label
+      - _loki_drill_query.json.data.result[0]['values'] == _loki_drill_values
+  when: drill_canary_action in ['create', 'verify']

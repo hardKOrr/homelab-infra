@@ -1,0 +1,21 @@
+---
+- name: Loki | Validate retention
+  ansible.builtin.assert:
+    that:
+      - app_config.app.retention_days | int >= 1
+      - app_config.app.retention_days | string == app_config.app.retention_days | int | string
+    fail_msg: Loki retention_days must be a positive whole number of days.
+
+- name: Loki | Deploy the log store
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "/opt/{{ instance }}"
+    compose_dirs:
+      - {path: "{{ app_config.app.data_path }}", owner: "10001", group: "10001"}
+    compose_files:
+      - {src: loki.yml.j2, dest: "/opt/{{ instance }}/loki.yml", mode: "0644"}
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/ready"
+
+- name: Loki | Verify the query API
+  ansible.builtin.include_tasks: verify.yml

@@ -1,0 +1,44 @@
+---
+loki_defaults:
+  hosting:
+    method: docker
+    supported: [docker-lxc, docker-vm]
+    # No technically impossible form: native and Kubernetes need separate implementations.
+    impossible: {}
+  stack: monitoring
+  proxmox:
+    cores: 2
+    memory: 1024
+    disk_volume: {size: 16}
+  app:
+    image: docker.io/grafana/loki:3.6.3
+    port: 3100
+    service_name: loki
+    data_path: "/opt/{{ instance }}/data"
+    retention_days: 14
+  routing:
+    proxy: none
+    identity: none
+    monitor_type: http
+    monitor_path: /ready
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 5
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

@@ -1,0 +1,17 @@
+---
+# An empty result is valid for a new store; a frontend or readiness page is not.
+- name: Loki | Query the initialized log store
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/loki/api/v1/labels"
+    return_content: true
+  register: _loki_labels
+  until: _loki_labels.json.status | default('') == 'success'
+  retries: 15
+  delay: 2
+  changed_when: false
+
+- name: Loki | Require a Loki query response
+  ansible.builtin.assert:
+    that:
+      - _loki_labels.json.status == 'success'
+      - _loki_labels.json.data is sequence

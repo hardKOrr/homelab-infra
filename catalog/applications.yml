@@ -296,6 +296,14 @@ applications:
     category: Monitoring and Notifications
     scope: lab                          # one notification hub for the whole lab
 
+  loki:
+    name: Loki
+    summary: Lab log storage; Grafana reads the registered log endpoint.
+    deploy_uuid: 68944807-0e8b-49cd-8694-0cc6b82728f9
+    root: Platform
+    category: Monitoring and Notifications
+    scope: lab                          # one log store serves every estate
+
   observability:
     name: Observability
     summary: Prometheus and Grafana.

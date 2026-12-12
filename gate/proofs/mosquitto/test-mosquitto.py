@@ -20,6 +20,14 @@ def read(path):
     return yaml.safe_load((ROOT / path).read_text())
 
 
+def render_monitor_type(monitor, kind):
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+    return Templar(loader=DataLoader(), variables={
+        'app_config': {'routing': {'monitor_type': kind}}
+    }).template(monitor['vars']['wiring_monitor_type'])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--docker', action='store_true', help='Run an isolated broker using Docker')
@@ -46,7 +54,7 @@ def main():
     from ansible.template import Templar
     deploy = read('ansible/playbooks/apps/deploy.yml')
     monitor = next(t for play in deploy for t in play.get('tasks', [])
-                   if t.get('name') == 'Monitor an unrouted TCP service')
+                   if t.get('name') == 'Monitor an unrouted service')
     for routed, kind, provider, expected in [
         (False, 'port', 'uptime-kuma', True), (True, 'port', 'uptime-kuma', False),
         (False, '', 'uptime-kuma', False), (False, 'port', 'none', False),
@@ -55,7 +63,7 @@ def main():
             '_deploy_routed': routed, 'app_config': {'routing': {'monitor_type': kind}},
             'homelabinfra_infra': {'monitoring': {'provider': provider}}})
         assert all(templar.template('{{ ' + guard + ' }}') for guard in monitor['when']) == expected
-    assert monitor['vars']['wiring_monitor_type'] == 'port'
+    assert render_monitor_type(monitor, 'port') == 'port'
     wiring = read('ansible/playbooks/maintenance/check-wiring.yml')
     decide = next(t for play in wiring for t in play['tasks']
                   if t.get('name') == 'Decide what Deploy wires')

@@ -6,7 +6,7 @@
 # Called from Play 2 of playbooks/apps/observability.yml. Target: the
 # monitoring host.
 #
-# ONE APP, NOT TWO — Grafana's only datasource is Prometheus and neither is useful
+# ONE APP, NOT TWO — Grafana's default datasource is Prometheus and neither is useful
 # alone, so they deploy together under a single instance name and a single job in
 # Rundeck. Decision record: https://github.com/hardKOrr/homelab-infra/blob/056d836/docs/meta/done/405-app-grafana/notes.md.
 #
