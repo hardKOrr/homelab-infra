@@ -68,6 +68,7 @@ def contracts():
     prepare = prep_tasks[-1]
     variables['homelabinfra_config'] = {'networks': {
         'apps': {'gateway': '192.0.2.1'}, 'nodes': {'gateway': '198.51.100.1'}}}
+    variables['_loki_networks'] = variables['homelabinfra_config']['networks']
     rules = render(prepare['ansible.builtin.set_fact']['firewall_extra_egress'], variables)
     assert {r['interface_host'] for r in rules} == {'192.0.2.1', '198.51.100.1'}
     assert all(r['to_guest'] and r['port'] == '3100' for r in rules)
