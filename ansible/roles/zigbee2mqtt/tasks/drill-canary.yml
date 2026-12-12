@@ -1,0 +1,27 @@
+---
+# Reference stays on the runner, outside the removed guest and its recovery archive.
+- name: Zigbee2MQTT drill | Exercise frontend state and fingerprint the radio identity
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv:
+      - node
+      - -e
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/drill-canary.js') }}"
+      - "{{ drill_canary_action }}"
+      - "{{ drill_canary_id }}"
+    drill_exec_changes: "{{ drill_canary_action == 'create' }}"
+
+- name: Zigbee2MQTT drill | Record the recovery point identity outside the guest
+  ansible.builtin.copy:
+    content: "{{ (drill_exec_result.stdout_lines | last | from_json).identity }}"
+    dest: "/tmp/zigbee2mqtt-{{ instance }}-{{ drill_canary_id }}.identity"
+    mode: "0600"
+  when: drill_canary_action == 'create'
+
+- name: Zigbee2MQTT drill | Compare restored network key and PAN ID to the recovery point
+  ansible.builtin.assert:
+    that: >-
+      (drill_exec_result.stdout_lines | last | from_json).identity ==
+      lookup('ansible.builtin.file', '/tmp/zigbee2mqtt-' ~ instance ~ '-' ~ drill_canary_id ~ '.identity')
+    fail_msg: Restored Zigbee network key or PAN ID differs from the recorded recovery point.
+  when: drill_canary_action == 'verify'

@@ -16,3 +16,10 @@ The frontend uses the shared forward-auth route.
 The app generates its network key and PAN identity in its data directory. Backup stops
 the container and archives that whole directory; restore uses the shared swap operation.
 Never replace the generated configuration during a repeat deployment.
+
+`tasks/drill-canary.yml` uses the frontend WebSocket API to create a named group and
+set `advanced.last_seen`. The hook checks both on repeat and restored deployments,
+requires both absent on the fresh instance, and compares a hash of the coordinator
+backup's network key and PAN ID with the reference kept outside the guest. It never
+prints those private values. `browser/smoke.js` checks the rendered frontend and its
+online bridge state. Return radio ownership to Home Assistant after a lab drill.
