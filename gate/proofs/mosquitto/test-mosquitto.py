@@ -56,6 +56,18 @@ def main():
             'homelabinfra_infra': {'monitoring': {'provider': provider}}})
         assert all(templar.template('{{ ' + guard + ' }}') for guard in monitor['when']) == expected
     assert monitor['vars']['wiring_monitor_type'] == 'port'
+    wiring = read('ansible/playbooks/maintenance/check-wiring.yml')
+    decide = next(t for play in wiring for t in play['tasks']
+                  if t.get('name') == 'Decide what Deploy wires')
+    for routing, declared, expected in [
+        ({'proxy': 'none', 'monitor_type': 'port'}, {}, ['monitor']),
+        ({'proxy': 'none'}, {}, []),
+        ({'proxy': 'internal'}, {}, ['route', 'dns', 'monitor', 'sso']),
+        ({'proxy': 'none', 'monitor_type': 'port'}, {'wiring': ['dns']}, ['dns']),
+    ]:
+        templar = Templar(loader=DataLoader(), variables={
+            'app_config': {'drill': declared}, '_cw_routing': routing})
+        assert templar.template(decide['ansible.builtin.set_fact']['_cw_wired']) == expected
     with tempfile.TemporaryDirectory() as tmp:
         variables = {'instance': 'mqtt-proof', 'app_config': {'app': {
             **defaults['app'], 'port': 2883, 'data_path': tmp + '/data'}}}
@@ -86,11 +98,23 @@ def main():
                     'for n in 1 2 3 4 5; do mosquitto_pub -h 127.0.0.1 -t proof -m denied; '
                     'r=$?; [ "$r" = 5 ] && exit 0; done; exit 1', check=False)
                 assert result.returncode == 0, result.stderr
+                script = (role / 'files/drill-canary.sh').read_text()
+                def canary(action, final='false', check=True):
+                    return subprocess.run(['docker', 'exec', '-i', name, 'sh', '-s', '--',
+                                           action, 'proof-recovery', final], input=script,
+                                          text=True, capture_output=True, check=check)
+                canary('fresh')
+                canary('create')
+                docker('restart', name)
+                canary('verify')
+                canary('verify', 'true')
+                canary('fresh')
+                assert canary('verify', check=False).returncode != 0
             finally:
                 docker('rm', '-f', name, check=False)
                 docker('volume', 'rm', name, check=False)
     print('Mosquitto: render, preserved password seed, recovery inputs PASS' +
-          ('; real broker anonymous refusal PASS' if args.docker else ''))
+          ('; real broker anonymous refusal and recovery canaries PASS' if args.docker else ''))
 
 
 if __name__ == '__main__':
