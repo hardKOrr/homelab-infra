@@ -1,0 +1,19 @@
+- id: 130bbc5e-d685-52c9-8ba5-1026c7b596df
+  uuid: 130bbc5e-d685-52c9-8ba5-1026c7b596df
+  name: Ship Logs
+  group: Manage/Lab/Maintenance
+  description: Reconcile Alloy log shipping on every lab_managed guest; remove it when logs is unregistered.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/maintenance/ship-logs.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          exec lab-run playbooks/maintenance/ship-logs.yml

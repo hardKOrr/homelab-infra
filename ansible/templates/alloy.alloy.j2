@@ -1,0 +1,55 @@
+// Guest-local sources; no inbound log receiver or public listener.
+loki.write "lab" {
+  endpoint {
+    url = {{ _alloy_logs.push_url | to_json }}
+  }
+}
+
+loki.source.journal "guest" {
+  labels = {host = {{ inventory_hostname | to_json }}, source = "journal"}
+  forward_to = [loki.write.lab.receiver]
+}
+
+{% if _alloy_docker | bool %}
+discovery.docker "guest" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "docker" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "/(.*)"
+    target_label = "container"
+  }
+}
+
+loki.source.docker "guest" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.docker.guest.targets
+  labels = {host = {{ inventory_hostname | to_json }}, source = "docker"}
+  relabel_rules = discovery.relabel.docker.rules
+  forward_to = [loki.write.lab.receiver]
+}
+{% endif %}
+
+local.file_match "pods" {
+  path_targets = [{__path__ = "/var/log/pods/*/*/*.log", host = {{ inventory_hostname | to_json }}, source = "kubernetes"}]
+}
+
+loki.source.file "pods" {
+  targets = local.file_match.pods.targets
+  forward_to = [loki.process.pods.receiver]
+}
+
+loki.process "pods" {
+  stage.cri {}
+  stage.regex {
+    source = "filename"
+    expression = "/var/log/pods/(?P<namespace>[^_]+)_(?P<pod>[^_]+)_[^/]+/(?P<container>[^/]+)/[^/]+[.]log$"
+  }
+  stage.labels {
+    values = {namespace = "", pod = "", container = ""}
+  }
+  forward_to = [loki.write.lab.receiver]
+}

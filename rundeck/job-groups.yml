@@ -25,6 +25,7 @@ jobs:
   reimport-jobs.yaml: Setup/Automation
   repair-orphan-stack-tag.yaml: Manage/Lab/Maintenance
   restore-guest.yaml: Recover/Guests
+  ship-logs.yaml: Manage/Lab/Maintenance
   store-secret.yaml: Manage/Configuration/Secrets
   troubleshoot-plex-client.yaml: Operate/Troubleshooting
   vaultwarden-cutover.yaml: Setup/Credentials

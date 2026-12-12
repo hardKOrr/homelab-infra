@@ -1,4 +1,5 @@
 homelabinfra_defaults:
+  alloy_version: "1.22.1-1"
   infrastructure:
     # Watchtower on Docker stack hosts. containrrr/watchtower is archived (last release
     # 1.7.1) and fails against Docker 29, so the maintained fork is the default.

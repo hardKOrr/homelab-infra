@@ -60,6 +60,21 @@ Status reports `stale` after such a failure, restart Caddy on the proxy guest to
 Read [`../../../rundeck/README.md`](../../../rundeck/README.md) for the supported job
 projection. Read playbook headers for exact inputs and effects.
 
+## Guest log shipping
+
+`ship-logs.yml` powers **Ship Logs** under **Manage / Lab / Maintenance**. It applies
+`tasks/bootstrap/configure-alloy.yml` to `lab_managed`, using the same collector as
+new guest bootstrap. With no `logs` registry entry, this maintenance action stops,
+disables and purges Alloy, including its local read positions. Unreachable guests
+remain failures in the Ansible recap while other guests finish.
+
+The pinned `alloy_version` default selects Grafana's Debian package. Alloy sends
+journal entries, Docker output where a socket exists (or Deploy is preparing Docker),
+and discovered `/var/log/pods` files to the registered Loki `push_url`. Pod discovery
+works before k3s or its workloads exist. The service runs as root to read pod files
+and the Docker socket; its diagnostic listener binds loopback. Grafana remains the
+SSO-protected read path. Removing the collector does not delete logs in Loki.
+
 ## Disruption schedules
 
 `maintenance.schedule` is the single automated-disruption policy. Its schema and

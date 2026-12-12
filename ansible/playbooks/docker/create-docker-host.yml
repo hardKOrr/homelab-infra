@@ -106,6 +106,8 @@
   tasks:
     - name: Bootstrap guest
       ansible.builtin.import_tasks: ../../tasks/guest-bootstrap.yml
+      vars:
+        alloy_docker_expected: true
       when: not (ansible_local.homelab_bootstrapped.bootstrapped | default(false) | bool)
 
     # The update task owns both the optional Ntfy hook and the always-on needrestart

@@ -1,0 +1,26 @@
+---
+# Reconcile the guest bootstrap collector across owned guests. Ansible continues
+# other hosts on connection failure and exits nonzero with their names in its recap.
+- name: Ship Logs | Load platform registry
+  hosts: localhost
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+    - name: Refresh managed guest inventory
+      ansible.builtin.meta: refresh_inventory
+
+- name: Ship Logs | Reconcile owned guests
+  hosts: lab_managed
+  become: true
+  gather_facts: false
+  vars:
+    ansible_user: "{{ hostvars['localhost'].homelabinfra_config.ansible.ssh_user | default('root') }}"
+    homelabinfra_config: "{{ hostvars['localhost'].homelabinfra_config }}"
+    homelabinfra_infra: "{{ hostvars['localhost'].homelabinfra_infra }}"
+    alloy_remove_unregistered: true
+  tasks:
+    - name: Apply shared guest log collector
+      ansible.builtin.include_tasks: ../../tasks/bootstrap/configure-alloy.yml

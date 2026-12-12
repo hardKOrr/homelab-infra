@@ -191,6 +191,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   `test_plugins/` holds Jinja tests such as `iso_appliance`.
 - `files/` contains controller-side helper programs installed or called by tasks, grouped
   as `files/decommission/`, `files/pbs/`, `files/proxmox/`, `files/recovery/`, and `files/runner/`.
+- `templates/alloy.alloy.j2` defines the guest collector used by bootstrap and Ship Logs.
 - `templates/kubernetes/` holds the shared Kubernetes recovery CronJob and Job and the
   single-container workload.
 

@@ -1,0 +1,130 @@
+---
+# Shared by guest bootstrap and Ship Logs. Reads homelabinfra_infra.logs and the
+# pinned homelabinfra_config.alloy_version. Bootstrap may set alloy_docker_expected
+# before Docker is installed. File discovery also picks up pods created later.
+- name: Alloy | Resolve log provider
+  ansible.builtin.set_fact:
+    _alloy_logs: "{{ (homelabinfra_infra | default({})).logs | default({}) }}"
+
+- name: Alloy | Configure registered log shipping
+  when: _alloy_logs | length > 0
+  block:
+    - name: Alloy | Validate the Loki endpoint
+      ansible.builtin.assert:
+        that:
+          - _alloy_logs.provider == 'loki'
+          - _alloy_logs.push_url is match('^https?://')
+        fail_msg: The logs registry must name a Loki push_url.
+
+    - name: Alloy | Create apt key directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Alloy | Install Grafana signing key
+      ansible.builtin.get_url:
+        url: https://apt.grafana.com/gpg-full.key
+        dest: /etc/apt/keyrings/homelab-grafana.asc
+        mode: "0644"
+
+    - name: Alloy | Configure Grafana Debian repository
+      ansible.builtin.apt_repository:
+        repo: deb [signed-by=/etc/apt/keyrings/homelab-grafana.asc] https://apt.grafana.com stable main
+        filename: homelab-grafana
+        update_cache: false
+      register: _alloy_repo
+
+    - name: Alloy | Install pinned package
+      ansible.builtin.apt:
+        name: "alloy={{ homelabinfra_config.alloy_version }}"
+        state: present
+        update_cache: true
+        cache_valid_time: "{{ 0 if _alloy_repo.changed else 3600 }}"
+        lock_timeout: 120
+        allow_downgrade: true
+      register: _alloy_package
+      retries: 5
+      delay: 20
+      until: _alloy_package is not failed
+
+    - name: Alloy | Detect Docker socket
+      ansible.builtin.stat:
+        path: /var/run/docker.sock
+      register: _alloy_socket
+
+    - name: Alloy | Render configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/alloy.alloy.j2"
+        dest: /etc/alloy/config.alloy
+        owner: root
+        group: alloy
+        mode: "0640"
+        validate: /usr/bin/alloy validate %s
+      vars:
+        _alloy_docker: "{{ alloy_docker_expected | default(false) | bool or _alloy_socket.stat.exists }}"
+      register: _alloy_config
+
+    # Pod directories are root-owned; the Docker socket also grants root-equivalent
+    # access. Keep Alloy's diagnostic HTTP server on loopback (the package default).
+    - name: Alloy | Create service override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/alloy.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Alloy | Grant access to guest log sources
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/alloy.service.d/homelab-logs.conf
+        mode: "0644"
+        content: |
+          [Service]
+          User=root
+          Group=root
+          ExecStart=
+          ExecStart=/usr/bin/alloy run --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+      register: _alloy_service
+
+    - name: Alloy | Enable and start the collector
+      ansible.builtin.systemd:
+        name: alloy
+        enabled: true
+        daemon_reload: "{{ _alloy_service.changed }}"
+        state: "{{ 'restarted' if (_alloy_config.changed or _alloy_service.changed or _alloy_package.changed) else 'started' }}"
+
+- name: Alloy | Remove unregistered shipping on maintenance runs
+  when:
+    - _alloy_logs | length == 0
+    - alloy_remove_unregistered | default(false) | bool
+  block:
+    - name: Alloy | Read installed services
+      ansible.builtin.service_facts:
+
+    - name: Alloy | Stop and disable collector
+      ansible.builtin.systemd:
+        name: alloy
+        state: stopped
+        enabled: false
+      when: "'alloy.service' in ansible_facts.services"
+
+    - name: Alloy | Purge collector package
+      ansible.builtin.apt:
+        name: alloy
+        state: absent
+        purge: true
+        lock_timeout: 120
+      register: _alloy_remove
+      retries: 5
+      delay: 20
+      until: _alloy_remove is not failed
+
+    - name: Alloy | Remove owned configuration and state
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/alloy
+        - /var/lib/alloy
+        - /etc/systemd/system/alloy.service.d/homelab-logs.conf
+        - /etc/apt/sources.list.d/homelab-grafana.list
+        - /etc/apt/keyrings/homelab-grafana.asc

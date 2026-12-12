@@ -111,6 +111,9 @@
 # its tasks are idempotent copy/file operations, so it is safe every run and
 # self-heals any guest whose deploy predates a provider change.
 
+- name: Configure guest log shipping
+  ansible.builtin.include_tasks: bootstrap/configure-alloy.yml
+
 - name: Write bootstrap marker
   ansible.builtin.copy:
     dest: /etc/ansible/facts.d/homelab_bootstrapped.fact

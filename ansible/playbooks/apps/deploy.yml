@@ -193,6 +193,8 @@
   tasks:
     - name: Bootstrap the guest
       ansible.builtin.import_tasks: ../../tasks/guest-bootstrap.yml
+      vars:
+        alloy_docker_expected: "{{ hostvars['localhost'].app_config.hosting.method == 'docker' }}"
       when: not (ansible_local.homelab_bootstrapped.bootstrapped | default(false) | bool)
 
     - name: Configure OS update notifications

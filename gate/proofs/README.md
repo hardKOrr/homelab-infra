@@ -76,3 +76,6 @@ coordinator failures.
 
 The `loki/` proof checks log-store retention, network scoping, shared recovery inputs,
 and Grafana API convergence across both deployment orders and removal.
+
+The `alloy/` proof renders each guest source profile and exercises collector install,
+unchanged reruns, provider absence and maintenance removal with mocked OS actions.
