@@ -10,7 +10,8 @@ networks, site setting, devices, the switch's ports. It is linked to the fake sw
 adopted switch no longer takes the runner's key), and forgetting it makes it answer again
 (never, with `stay_down=True`: it stays at factory defaults). The switch's management network
 is the Default network, whose VLAN a PATCH changes (`ignore_default_vlan=True` accepts the
-PATCH and keeps the VLAN). `.calls` logs every non-GET request.
+PATCH and keeps the VLAN). Adoption keeps the switch's static address only while Default is
+VLAN 1 (never, with `import_address=False`). `.calls` logs every non-GET request.
 """
 
 import copy
@@ -25,10 +26,10 @@ MAC = "AA-BB-CC-00-00-13"
 
 class FakeController:
     def __init__(self, switch_file, address="192.0.2.13", password="pw", stay_down=False,
-                 ignore_default_vlan=False):
+                 ignore_default_vlan=False, import_address=True):
         self.switch_file, self.address, self.password = switch_file, address, password
         self.stay_down, self.calls = stay_down, []
-        self.ignore_default_vlan = ignore_default_vlan
+        self.ignore_default_vlan, self.import_address = ignore_default_vlan, import_address
         self.state = {
             # The built-in Default network as 6.3 returns it (no IPv6 block in the GET).
             "networks": [{"id": "n1", "name": "Default", "vlan": 1, "purpose": "interface",
@@ -177,6 +178,11 @@ class FakeController:
                 return -39003, None
             s["adopted"] = True
             self.set_switch(unreachable=True)
+            # 6.3 keeps the switch's static VLAN 1 address only while Default is VLAN 1.
+            if self.import_address and s["networks"][0]["vlan"] == 1:
+                s["interfaces"][0]["ip"] = {"mode": 0, "ip": self.address,
+                                            "netmask": "255.255.255.0", "gateway": "192.0.2.1",
+                                            "fallback": False}
             return 0, None
         if path == f"{base}/cmd/devices/{MAC}/forget":
             s["adopted"] = False

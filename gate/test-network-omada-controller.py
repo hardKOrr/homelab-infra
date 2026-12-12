@@ -3,10 +3,11 @@
 
 Checks: a controller-mode switch that is not adopted is refused without confirm_mode_change
 (the steps are listed, nothing is sent); check mode with the option reports the steps and
-changes nothing; apply gives the site's Default network the management VLAN and sets the
-other networks, gives the switch the inform URL, adopts it and sets the ports, and a second
-apply sends nothing; a Default network that keeps its VLAN, or another network holding the
-management VLAN, stops before adoption; an
+changes nothing; apply sets the networks, gives the switch the inform URL, adopts it with
+the site's Default network on VLAN 1, moves Default to the management VLAN, gives the
+management interface its static address and sets the ports, and a second apply sends
+nothing; a Default network that keeps its VLAN stops before any switch write, and another
+network holding the management VLAN refuses the adoption; an
 adopted switch's check lists each difference without a write and apply fixes them; a site
 whose management VLAN other devices use refuses the adoption before any change; a mode
 change to standalone is refused without the option, then forgets the switch and waits for it
@@ -120,25 +121,36 @@ missing = Lab()
 code, out = missing.run("apply", confirm=True, device_password="")
 check(code != 0 and not missing.ctl.state["adopted"], "adopt accepted a missing device login")
 
-# Lab #1209: 6.3 refuses to move a switch's management interface to a static address in the
-# same subnet, and a port's native VLAN changed first cuts the switch off. The site's Default
-# network is given the management VLAN before adoption, so the adoption push moves both.
+# Lab #1209: a factory switch informs only from VLAN 1, 6.3 keeps its static address only
+# while Default is VLAN 1, refuses to move its management interface to a static address in
+# the same subnet, and a port's native VLAN changed first cuts the switch off. So adoption
+# runs with Default on VLAN 1, and Default then moves to the management VLAN, carrying the
+# management interface and the uplink's native VLAN together.
+SWITCH = "/sites/s1/switches/AA-BB-CC-00-00-13"
 fresh = Lab()
+fresh.ctl.state["networks"][0]["vlan"] = 99  # another switch already moved Default
 code, out = fresh.run("apply", confirm=True)
 paths = [(m, p) for m, p, _ in fresh.ctl.calls]
-default = fresh.ctl.state["networks"][0]
-check(code == 0 and out["status"] == "applied" and default["vlan"] == 99,
-      f"Default network not given the management VLAN: {code} {out}")
-check(paths.index(("PATCH", "/sites/s1/setting/lan/networks/n1"))
-      < paths.index(("POST", "/sites/s1/cmd/devices/adopt")), f"Default set after adoption: {paths}")
-check(not any("/config/services" in p for _, p in paths), f"sent a services write: {paths}")
-# The adopted management interface had the controller's DHCP default: it is made static
-# with the entry's address before any port write.
-iface = fresh.ctl.state["interfaces"][0]["ip"]
-check(iface == {"mode": 0, "ip": "192.0.2.13", "netmask": "255.255.255.0",
-                "gateway": "192.0.2.1", "fallback": False}, f"management address: {iface}")
+default_writes = [i for i, mp in enumerate(paths) if mp == ("PATCH", "/sites/s1/setting/lan/networks/n1")]
+adopt_at = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
 first_port = next(i for i, (m, p) in enumerate(paths) if "/ports/" in p)
-check(paths.index(("PATCH", "/sites/s1/switches/AA-BB-CC-00-00-13/networks/if1")) < first_port,
+check(code == 0 and out["status"] == "applied" and fresh.ctl.state["networks"][0]["vlan"] == 99,
+      f"Default not back on the management VLAN: {code} {out}")
+check(len(default_writes) == 2 and default_writes[0] < adopt_at < default_writes[1] < first_port,
+      f"Default not on VLAN 1 for adoption, then management before ports: {paths}")
+check(not any("/config/services" in p or p.startswith(SWITCH + "/networks") for _, p in paths),
+      f"sent a management interface write after an imported address: {paths}")
+
+# Without the imported address the adopted switch gets DHCP with fallback 192.168.0.1; its
+# management interface is made static with the entry's address before any port write.
+dhcp = Lab(import_address=False)
+code, out = dhcp.run("apply", confirm=True)
+paths = [(m, p) for m, p, _ in dhcp.ctl.calls]
+iface = dhcp.ctl.state["interfaces"][0]["ip"]
+check(code == 0 and iface == {"mode": 0, "ip": "192.0.2.13", "netmask": "255.255.255.0",
+                              "gateway": "192.0.2.1", "fallback": False}, f"address: {iface}")
+check(paths.index(("PATCH", SWITCH + "/networks/if1"))
+      < next(i for i, (m, p) in enumerate(paths) if "/ports/" in p),
       f"management address set after ports: {paths}")
 
 # A Default network already written once reads back its IPv6 block without `proto`.
@@ -147,11 +159,12 @@ again.ctl.state["networks"][0]["lanNetworkIpv6Config"] = {"enable": 0}
 code, out = again.run("apply", confirm=True)
 check(code == 0 and again.ctl.state["networks"][0]["vlan"] == 99, f"stored IPv6 block: {code} {out}")
 
-# A Default network PATCH that does not take stops before adoption.
+# A Default network PATCH that does not take stops before any switch setting or port.
 stuck = Lab(ignore_default_vlan=True)
 code, out = stuck.run("apply", confirm=True)
-check(code == 2 and "still has VLAN 1" in out.get("error", "") and not stuck.ctl.state["adopted"],
-      f"unchanged Default network: {code} {out}")
+check(code == 2 and "still has VLAN 1" in out.get("error", ""), f"unchanged Default: {code} {out}")
+check(not any(m != "GET" and SWITCH in p for m, p, _ in stuck.ctl.calls),
+      "an unchanged Default network was followed by switch writes")
 
 # Another network already holding the management VLAN refuses the adoption unchanged.
 held = Lab()
@@ -167,7 +180,7 @@ other.ctl.state["switch"]["mvlanNetworkId"] = "n5"
 code, out = other.run("apply", confirm=True)
 check(code == 2 and other.ctl.state["adopted"] and "management VLAN is 5" in out.get("error", ""),
       f"adopted mismatch: {code} {out}")
-check(not any(m != "GET" and "/switches/" in p for m, p, _ in other.ctl.calls),
+check(not any(m != "GET" and SWITCH in p for m, p, _ in other.ctl.calls),
       "an adopted mismatch wrote switch settings or ports")
 
 # A switch already adopted with management on the Default network, as on the lab.

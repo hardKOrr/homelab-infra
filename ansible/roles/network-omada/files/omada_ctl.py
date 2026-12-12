@@ -15,10 +15,10 @@ with omada.py, and `done` when this script managed the switch through the contro
 
 mode controller, adopted: the declared networks, identity, port VLANs and PoE are compared
 with the controller's configuration for the switch (plan) and made to match (apply).
-mode controller, not adopted: refused unless confirm_mode_change; then, on apply, the site's
-Default network is given the management VLAN and the other networks are set on the controller,
-the switch is given the controller's inform URL over its CLI, and the controller adopts it.
-Ports are set only if the adopted record's management VLAN matches.
+mode controller, not adopted: refused unless confirm_mode_change; then, on apply, the networks
+are set on the controller, the switch is given the controller's inform URL over its CLI, the
+controller adopts it with the site's Default network on VLAN 1, and Default then moves to the
+management VLAN. Ports are set only if the adopted record's management VLAN then matches.
 mode standalone with a `controller` that has adopted the switch: refused unless
 confirm_mode_change; then, on apply, the controller forgets it and the script waits up to
 rejoin_seconds for the runner to log in to the switch again.
@@ -224,10 +224,11 @@ class Run:
         return want
 
     def vlans_needed(self, want):
-        needed = {want["management"]["vlan"]}
+        """Networks to create; the site's Default network carries VLAN 1 or the management VLAN."""
+        needed = set()
         for port in want["ports"].values():
             needed |= set(port["member"]) | ({port["pvid"]} if port["pvid"] else set())
-        return sorted(needed - {1})
+        return sorted(needed - {1, want["management"]["vlan"]})
 
     def adoption_refusals(self, want, networks):
         """Controller settings that would move the switch's management path on adoption."""
@@ -246,16 +247,21 @@ class Run:
                            f"remove {net.get('name')} on the controller")
         return refused
 
-    def set_management_default(self, want, networks):
-        """Make the site's Default network the management VLAN before adoption.
+    def set_default_vlan(self, vlan):
+        """Give the site's Default network `vlan`; every device's management interface and
+        each port's native VLAN that refer to it move with it in one push per device.
 
-        A switch's management interface and its ports' native VLAN refer to the Default
-        network, so the adoption push moves them together and the untagged uplink keeps
-        working. Moving the management interface afterwards is refused by 6.3 for a static
+        Adoption needs Default on VLAN 1: a factory switch informs only from its VLAN 1
+        interface, and the controller keeps that interface's static address only when
+        Default's VLAN matches it (otherwise it gives the switch DHCP with fallback
+        192.168.0.1). After adoption Default moves to the management VLAN, which carries
+        the switch's management and its uplink's native VLAN together over the untagged
+        uplink. Moving the management interface alone is refused by 6.3 for a static
         address in the same subnet (-33555), and changing a port's native VLAN first cuts
         the switch off.
         """
-        vlan, default = want["management"]["vlan"], default_network(networks)
+        path = f"/sites/{self.site}/setting/lan/networks"
+        default = default_network(self.api.rows(path))
         if default["vlan"] == vlan:
             return
         body = {k: default[k] for k in (
@@ -268,8 +274,8 @@ class Run:
         ipv6["proto"] = ipv6.get("proto") or "none"
         body["lanNetworkIpv6Config"] = ipv6
         body["vlan"] = vlan
-        self.api.call("PATCH", f"/sites/{self.site}/setting/lan/networks/{default['id']}", body)
-        now = default_network(self.api.rows(f"/sites/{self.site}/setting/lan/networks"))
+        self.api.call("PATCH", f"{path}/{default['id']}", body)
+        now = default_network(self.api.rows(path))
         if not now or now.get("vlan") != vlan:
             raise Failed(f"the controller's Default network still has VLAN "
                          f"{(now or {}).get('vlan')} after setting it to {vlan}")
@@ -298,7 +304,7 @@ class Run:
                 raise Refused("refusing to adopt, nothing was changed: " + "; ".join(r["refused"]))
             if o.mode != "apply":
                 return
-            self.set_management_default(want, networks)
+            self.set_default_vlan(1)
             self.adopt(want, networks, device)
             adopted_dev = self.find()
             mac = adopted_dev["mac"]
@@ -383,9 +389,12 @@ class Run:
         self.result["notes"].append(f"{self.name} adopted by the controller")
 
     def complete_adoption(self, mac, want, networks):
-        """Set the ports of a switch the adoption push put on the management VLAN."""
-        state = self.read(mac, want)
+        """Move the adopted switch's management to the management VLAN, then set its ports."""
         vlan = want["management"]["vlan"]
+        self.set_default_vlan(vlan)
+        self.wait(f"{self.name} answering the controller on VLAN {vlan}",
+                  lambda: is_connected(self.find()))
+        state = self.read(mac, want)
         if state["mgmt_vlan"] != vlan:
             raise Failed(f"{self.name} adopted, but its management VLAN is {state['mgmt_vlan']}, "
                          f"not {vlan}. No switch settings or ports were written.")
