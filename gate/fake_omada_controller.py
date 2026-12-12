@@ -8,7 +8,9 @@ networks, site setting, devices, the switch's ports. It is linked to the fake sw
 (gate/fake_omada.py) through that switch's state file: the switch is listed as Pending once
 `controller inform-url` ran on it, adoption makes every runner login to it time out (an
 adopted switch no longer takes the runner's key), and forgetting it makes it answer again
-(never, with `stay_down=True`: it stays at factory defaults). `.calls` logs every non-GET request.
+(never, with `stay_down=True`: it stays at factory defaults). The switch's management network
+is the Default network, whose VLAN a PATCH changes (`ignore_default_vlan=True` accepts the
+PATCH and keeps the VLAN). `.calls` logs every non-GET request.
 """
 
 import copy
@@ -22,11 +24,18 @@ MAC = "AA-BB-CC-00-00-13"
 
 
 class FakeController:
-    def __init__(self, switch_file, address="192.0.2.13", password="pw", stay_down=False):
+    def __init__(self, switch_file, address="192.0.2.13", password="pw", stay_down=False,
+                 ignore_default_vlan=False):
         self.switch_file, self.address, self.password = switch_file, address, password
         self.stay_down, self.calls = stay_down, []
+        self.ignore_default_vlan = ignore_default_vlan
         self.state = {
-            "networks": [{"id": "n1", "name": "Default", "vlan": 1}],
+            # The built-in Default network as 6.3 returns it (no IPv6 block in the GET).
+            "networks": [{"id": "n1", "name": "Default", "vlan": 1, "purpose": "interface",
+                          "interfaceIds": [], "vlanType": 0, "application": 0,
+                          "isolation": False, "allLan": True, "igmpSnoopEnable": False,
+                          "gatewaySubnet": "192.168.0.1/24", "dhcpSettings": {"enable": True},
+                          "origName": "Default", "resource": 0}],
             "setting": {},
             "profiles": [{"id": "all", "name": "All", "vlanConfigEnable": False}],
             "adopted": False, "others": [],
@@ -121,6 +130,21 @@ class FakeController:
                                       "vlan": body["vlan"]})
                 return 0, None
             return 0, {"data": s["networks"]}
+        match = re.fullmatch(base + "/setting/lan/networks/(\\w+)", path)
+        if match and method == "PATCH":
+            # The rejections controller 6.3.0.112 gave for an incomplete Default network body.
+            network = next(n for n in s["networks"] if n["id"] == match[1])
+            if body.get("igmpSnoopEnable") is None:
+                return -1001, None
+            if body.get("purpose") == "interface" and not body.get("gatewaySubnet"):
+                return -35930, None
+            if not (body.get("lanNetworkIpv6Config") or {}).get("proto"):
+                return -1001, None
+            if any(n["vlan"] == body.get("vlan") and n is not network for n in s["networks"]):
+                return -1, None
+            if not self.ignore_default_vlan:
+                network["vlan"] = body["vlan"]
+            return 0, None
         profiles = base + "/setting/lan/profiles"
         if path == profiles:
             if method == "POST":

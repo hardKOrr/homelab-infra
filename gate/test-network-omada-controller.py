@@ -3,8 +3,10 @@
 
 Checks: a controller-mode switch that is not adopted is refused without confirm_mode_change
 (the steps are listed, nothing is sent); check mode with the option reports the steps and
-changes nothing; apply sets the networks and management VLAN on the controller, gives the
-switch the inform URL, adopts it and sets the ports, and a second apply sends nothing; an
+changes nothing; apply gives the site's Default network the management VLAN and sets the
+other networks, gives the switch the inform URL, adopts it and sets the ports, and a second
+apply sends nothing; a Default network that keeps its VLAN, or another network holding the
+management VLAN, stops before adoption; an
 adopted switch's check lists each difference without a write and apply fixes them; a site
 whose management VLAN other devices use refuses the adoption before any change; a mode
 change to standalone is refused without the option, then forgets the switch and waits for it
@@ -118,23 +120,46 @@ missing = Lab()
 code, out = missing.run("apply", confirm=True, device_password="")
 check(code != 0 and not missing.ctl.state["adopted"], "adopt accepted a missing device login")
 
-# Controller 6.3 accepts the services PUT without changing the real management VLAN.
-probe = Lab()
-base = "/sites/s1/switches/AA-BB-CC-00-00-13"
-check(probe.ctl.route("PUT", base + "/config/services", {"mvlanNetworkId": "unused"})[0] == 0,
-      "fake did not accept management write")
-check(probe.ctl.state["switch"]["mvlanNetworkId"] == "n1", "fake changed management VLAN")
-probe.ctl.calls.clear()
-code, out = probe.run("apply", confirm=True)
-check(code != 0 and probe.ctl.state["adopted"] and "management VLAN remains unchanged (1)" in
-      out.get("error", ""), f"unsafe initial migration: {code} {out}")
-check(not any(m != "GET" and ("/switches/" in p or "/port-profiles" in p)
-              for m, p, _ in probe.ctl.calls), "initial mismatch wrote switch settings or ports")
+# Lab #1209: 6.3 refuses to move a switch's management interface to a static address in the
+# same subnet, and a port's native VLAN changed first cuts the switch off. The site's Default
+# network is given the management VLAN before adoption, so the adoption push moves both.
+fresh = Lab()
+code, out = fresh.run("apply", confirm=True)
+paths = [(m, p) for m, p, _ in fresh.ctl.calls]
+default = fresh.ctl.state["networks"][0]
+check(code == 0 and out["status"] == "applied" and default["vlan"] == 99,
+      f"Default network not given the management VLAN: {code} {out}")
+check(paths.index(("PATCH", "/sites/s1/setting/lan/networks/n1"))
+      < paths.index(("POST", "/sites/s1/cmd/devices/adopt")), f"Default set after adoption: {paths}")
+check(not any("/config/services" in p or p.endswith("/networks/n1") and "/switches/" in p
+              for _, p in paths), f"sent a management migration write: {paths}")
 
-# Successful adoption requires management already matching; migration is not simulated.
+# A Default network PATCH that does not take stops before adoption.
+stuck = Lab(ignore_default_vlan=True)
+code, out = stuck.run("apply", confirm=True)
+check(code == 2 and "still has VLAN 1" in out.get("error", "") and not stuck.ctl.state["adopted"],
+      f"unchanged Default network: {code} {out}")
+
+# Another network already holding the management VLAN refuses the adoption unchanged.
+held = Lab()
+held.ctl.state["networks"].append({"id": "n99", "name": "homelab-vlan-99", "vlan": 99})
+code, out = held.run("apply", confirm=True)
+check(code == 3 and any("Default network must carry" in m for m in out["refused"])
+      and not held.ctl.calls and not held.commands(), f"held management VLAN: {code} {out}")
+
+# An adopted record that still differs writes no switch settings or ports.
+other = Lab()
+other.ctl.state["networks"].append({"id": "n5", "name": "other", "vlan": 5})
+other.ctl.state["switch"]["mvlanNetworkId"] = "n5"
+code, out = other.run("apply", confirm=True)
+check(code == 2 and other.ctl.state["adopted"] and "management VLAN is 5" in out.get("error", ""),
+      f"adopted mismatch: {code} {out}")
+check(not any(m != "GET" and "/switches/" in p for m, p, _ in other.ctl.calls),
+      "an adopted mismatch wrote switch settings or ports")
+
+# A switch already adopted with management on the Default network, as on the lab.
 def matching_management(lab):
-    lab.ctl.state["networks"].append({"id": "n99", "name": "management", "vlan": 99})
-    lab.ctl.state["switch"]["mvlanNetworkId"] = "n99"
+    lab.ctl.state["networks"][0]["vlan"] = 99
     return lab
 
 lab = matching_management(Lab())
@@ -145,7 +170,7 @@ first_adopt = paths.index(("POST", "/sites/s1/cmd/devices/adopt"))
 check(all("/setting" in p for _, p in paths[:first_adopt]) and first_adopt >= 2,
       f"networks and management were not set before adoption: {paths}")
 check("mgmtVlan" not in lab.ctl.state["setting"], "a site management VLAN was written")
-check({n["vlan"] for n in lab.ctl.state["networks"]} == {1, 99, 30, 20}, "networks missing")
+check({n["vlan"] for n in lab.ctl.state["networks"]} == {99, 30, 20}, "networks missing")
 check("controller inform-url 192.0.2.50" in lab.commands(), "no inform URL given")
 check("controller discover" in lab.commands(), "discovery was not enabled")
 sw = lab.ctl.state["switch"]
@@ -198,18 +223,25 @@ code, out = lab.run("apply")
 check(code == 0 and out["status"] == "applied" and lab.ctl.state["switch"]["ports"][1]["poe"] == 0,
       f"apply on adopted: {code} {out}")
 
-# The switch record, not ipSetting.vlan or a site setting, owns management. Later drift
-# refuses both check and apply before writing, even with mode-change confirmation.
-for record in ({"mvlanNetworkId": "n1"}, {"mvlanSetting": {"mode": 0}},
-               {"mvlanEnable": False}, {"mvlanSetting": {"mode": 1, "bridgeVlan": 30}}):
+# The switch record, not ipSetting.vlan or a site setting, owns management; with no
+# management VLAN of its own a switch uses the Default network. Later drift refuses both
+# check and apply before writing, even with mode-change confirmation.
+for record, drifted in (({"mvlanNetworkId": "n1"}, False), ({"mvlanSetting": {"mode": 0}}, False),
+                        ({"mvlanEnable": False}, False), ({"mvlanNetworkId": "iot"}, True),
+                        ({"mvlanSetting": {"mode": 1, "bridgeVlan": 30}}, True)):
     drift = matching_management(Lab())
     drift.run("apply", confirm=True)
+    if record.get("mvlanNetworkId") == "iot":
+        record = {"mvlanNetworkId": next(n["id"] for n in drift.ctl.state["networks"] if n["vlan"] == 30)}
     drift.ctl.state["switch"].update(record)
     before = len(drift.ctl.calls)
     for mode in ("plan", "apply"):
         code, out = drift.run(mode, confirm=True)
-        check(code == 3 and "management VLAN" in out.get("error", "")
-              and len(drift.ctl.calls) == before, f"management drift wrote: {code} {out}")
+        if drifted:
+            check(code == 3 and "management VLAN" in out.get("error", "")
+                  and len(drift.ctl.calls) == before, f"management drift wrote: {code} {out}")
+        else:
+            check(code == 0 and out["status"] == "unchanged", f"{record} misread: {code} {out}")
 
 # Settings that would cut the management VLAN off a port that carries it are refused
 # before any PATCH.

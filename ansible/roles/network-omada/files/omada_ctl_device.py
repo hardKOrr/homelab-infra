@@ -1,6 +1,11 @@
 """Management VLAN decoding shared by Omada switch and AP controller records."""
 
 
+def default_network(networks):
+    """The controller's built-in Default network: what a device uses with no management VLAN."""
+    return next((n for n in networks if n.get("name") == "Default"), None)
+
+
 def management_vlan(record, networks, switch=False):
     setting = record.get("mvlanSetting") or {}
     if setting:
@@ -10,7 +15,10 @@ def management_vlan(record, networks, switch=False):
     else:
         enabled = switch and bool(record.get("mvlanNetworkId") or record.get("mvlanBridgeVlan"))
     if not enabled:
-        return 1 if switch else None
+        if not switch:
+            return None
+        default = default_network(networks)
+        return int(default.get("vlan") or 1) if default else 1
     net_id = setting.get("lanNetworkId") if setting else record.get("mvlanNetworkId")
     for network in networks:
         if network.get("id") == net_id:
