@@ -16,6 +16,7 @@ loki_defaults:
     service_name: loki
     data_path: "/opt/{{ instance }}/data"
     retention_days: 14
+    push_networks: []  # empty means every declared network; otherwise named guest networks
   routing:
     proxy: none
     identity: none

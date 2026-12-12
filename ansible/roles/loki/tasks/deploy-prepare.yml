@@ -7,13 +7,23 @@
       - homelabinfra_config.networks | default({}) | length > 0
     fail_msg: Loki needs declared guest networks to scope the push-port firewall rules.
 
+- name: Loki | Require named push networks to exist
+  ansible.builtin.assert:
+    that:
+      - app_config.app.push_networks | default([]) is sequence
+      - app_config.app.push_networks | default([]) is not string
+      - app_config.app.push_networks | default([]) | difference(homelabinfra_config.networks.keys() | list) | length == 0
+
 - name: Loki | Resolve guest network inheritance
   ansible.builtin.set_fact:
     _loki_networks: >-
       {%- set networks = {} -%}
       {%- for name, net in homelabinfra_config.networks.items() -%}
+      {%-   if not app_config.app.push_networks | default([])
+                 or name in app_config.app.push_networks -%}
       {%-   set _ = networks.update({name: homelabinfra_config.networks.default
                   | default({}) | combine(net, recursive=True)}) -%}
+      {%-   endif -%}
       {%- endfor -%}
       {{ networks }}
 

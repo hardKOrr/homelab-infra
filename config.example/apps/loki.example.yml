@@ -5,4 +5,6 @@
 # app:
 #   port: 3100               # use a distinct port for another instance on the same host
 #   retention_days: 14       # whole days, at least one; compactor deletes expired chunks
+#   push_networks: []        # all declared networks; or names of the served guest/node networks
+#                            # each selected network needs a firewall.interfaces mapping
 #   data_path: /opt/<instance>/data  # all persistent Loki state, archived together

@@ -18,6 +18,7 @@ variables = {'homelabinfra_config': {'networks': {
     'default': {'gateway': '192.0.2.1', 'cidr': '192.0.2.0/24'},
     'estate': {'ip_offset': 132},
     'nodes': {'gateway': '198.51.100.1', 'cidr': '198.51.100.0/24'}}}}
+variables['app_config'] = {'app': {'port': 3100, 'push_networks': []}}
 resolved = Templar(loader=DataLoader(), variables=variables).template(resolve)
 assert resolved['estate']['gateway'] == '192.0.2.1'
 assert resolved['estate']['cidr'] == '192.0.2.0/24'
@@ -28,4 +29,8 @@ rules = Templar(loader=DataLoader(), variables=variables).template(
 assert len(rules) == 3
 assert {r['interface_host'] for r in rules} == {'192.0.2.1', '198.51.100.1'}
 assert all(r['to_guest'] and r['port'] == '3100' and r['sequence_before_base'] for r in rules)
+variables['app_config']['app']['push_networks'] = ['estate', 'nodes']
+selected = Templar(loader=DataLoader(), variables=variables).template(resolve)
+assert set(selected) == {'estate', 'nodes'}
+assert selected['estate']['gateway'] == '192.0.2.1'
 print('Loki network inheritance: passed')
