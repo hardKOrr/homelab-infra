@@ -41,6 +41,9 @@ assert 'PAPERLESS_URL=https://paperless.example.com' in env
 compose = yaml.safe_load(render((ROLE / 'templates/docker-compose.yml.j2').read_text(), context))
 assert list(compose['services']) == ['paperless']
 assert len(compose['services']['paperless']['volumes']) == 4
+directories = next(t for t in load('main.yml') if 'ansible.builtin.file' in t)
+assert directories['loop'] == ['', 'consume', 'media', 'data', 'export']
+assert directories['ansible.builtin.file']['owner'] == '{{ app_config.media_storage.owner.uid }}'
 backup = next(t for t in load('backup.yml') if 'block' in t)['block'][0]['vars']
 assert backup['pbs_client_stop_services'] == ['paperless']
 assert [a['name'] for a in backup['pbs_client_archives']] == ['database.pxar', 'media.pxar']

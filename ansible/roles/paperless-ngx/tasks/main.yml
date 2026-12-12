@@ -24,7 +24,8 @@
     owner: "{{ app_config.media_storage.owner.uid }}"
     group: "{{ app_config.media_storage.owner.gid }}"
     mode: "0750"
-  loop: [consume, media, data, export]
+  # The mount root also needs the declared owner: restore swaps its contents as it.
+  loop: ['', consume, media, data, export]
 
 - name: Paperless-ngx | Deploy the Compose project
   ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
