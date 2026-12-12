@@ -1,0 +1,48 @@
+---
+miniflux_defaults:
+  hosting:
+    method: docker
+    supported: [docker-lxc, docker-vm]
+    # Native packages and Kubernetes are possible, but outside this implementation.
+    impossible: {}
+  stack: productivity
+  proxmox:
+    cores: 1
+    memory: 512
+    disk_volume: {size: 8}
+  app:
+    image: docker.io/miniflux/miniflux:2.3.6
+    port: 8080
+    service_name: miniflux
+    database:
+      provider: postgresql
+      instance: postgresql-miniflux
+      version: "16"
+      name: miniflux
+      role: miniflux
+  firewall:
+    egress:
+      - name: postgresql
+        protocol: TCP
+        backend: database
+  routing:
+    subdomain: miniflux
+    proxy: internal
+    access: internal
+    identity: catalog
+    monitor_path: /healthcheck
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timezone: "{{ homelabinfra_config.timezone | default('UTC') }}"
+    timeout_seconds: 3600
+    scratch_size: 1

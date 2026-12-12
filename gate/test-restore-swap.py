@@ -452,6 +452,24 @@ def main():
         assert tree(live / "app/data") == {"db.sqlite": "restored db", "new": "restored new"}
         assert leftovers(root) == [] and not list(live.glob(".gate-app-restore-*"))
 
+        # Database-only applications still verify ownership, stop, dump and roll back.
+        for extra in ({}, {"fail_hook": "verified"}, {"fail_database": "gate.dump"}):
+            reset(root)
+            before = tree(live)
+            result = run(root, [], recovery_swap_database=database, **extra)
+            expect(result, not extra, "database-only swap")
+            assert tree(live) == before
+            assert (root / "database").read_text() == (
+                "live database\n" if extra else "archived database\n")
+            assert lines(root, "services.log")[-1] == "start app,worker"
+        reset(root)
+        expect(run(root, []), False, "empty restore refused")
+        assert not lines(root, "services.log")
+        reset(root)
+        expect(run(root, [], recovery_swap_database=database, fail_guard=True),
+               False, "database-only ownership refusal")
+        assert not lines(root, "services.log")
+
         # A failure before the archived dump loads leaves the database alone.
         reset(root)
         expect(run(root, [data], recovery_swap_database=database, fail_hook="stopped"),

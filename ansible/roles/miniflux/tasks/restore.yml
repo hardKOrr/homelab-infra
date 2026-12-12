@@ -1,0 +1,74 @@
+---
+- name: Miniflux restore | Resolve the target's database identity
+  ansible.builtin.set_fact:
+    _miniflux_restore_database_backend: >-
+      {{ (homelabinfra_infra.databases | default({})).get(
+           app_config.app.database.instance | default(''), {}) }}
+    _miniflux_restore_source_backend: >-
+      {{ (homelabinfra_infra.databases | default({})).get(
+           (restore_source_database | default({})).get('instance', ''), {}) }}
+
+- name: Miniflux restore | Assert the restore contract
+  ansible.builtin.assert:
+    that:
+      - restore_target is defined and restore_target | length > 0
+      - restore_overwrite is defined
+      - (restore_snapshot | default('') | length > 0) or not (restore_overwrite | bool)
+      - _miniflux_restore_database_backend.provider | default('') == 'postgresql'
+      - _miniflux_restore_database_backend.host | default('') | length > 0
+      - app_config.app.database.name is match('^[A-Za-z_][A-Za-z0-9_]*$')
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      Miniflux restore needs a target, its named PostgreSQL backend and a snapshot when
+      overwrite=true.
+
+- name: Miniflux restore | Require a separate target database for a new destination
+  ansible.builtin.assert:
+    that:
+      - restore_source_database is mapping
+      - restore_source_database.name | default('') | length > 0
+      - _miniflux_restore_source_backend.host | default('') | length > 0
+      - >-
+        not (
+          restore_source_database.name == app_config.app.database.name
+          and _miniflux_restore_source_backend.host == _miniflux_restore_database_backend.host
+          and (_miniflux_restore_source_backend.port | int) == (_miniflux_restore_database_backend.port | int)
+        )
+    fail_msg: >-
+      A new Miniflux restore must use a target database name or PostgreSQL backend distinct
+      from the source. Never let an isolated instance overwrite the source's database.
+  when: restore_destination == 'new'
+
+- name: Miniflux restore | Resolve source and target logins
+  ansible.builtin.set_fact:
+    _miniflux_restore_source_login: >-
+      {{ (homelabinfra_vault.apps | default({})).get(restore_source_instance, {}) }}
+    _miniflux_restore_target_login: >-
+      {{ (homelabinfra_vault.apps | default({})).get(restore_target, {}) }}
+    _miniflux_restore_login_replaced: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Miniflux restore | Require both retained admin logins
+  ansible.builtin.assert:
+    that:
+      - _miniflux_restore_source_login.admin_user | default('') | length > 0
+      - _miniflux_restore_source_login.admin_password | default('') | length > 0
+      - _miniflux_restore_target_login.admin_user | default('') | length > 0
+      - _miniflux_restore_target_login.admin_password | default('') | length > 0
+    fail_msg: Miniflux recovery needs the source and target admin logins in Vaultwarden.
+
+- name: Miniflux restore | Restore the database through the shared swap
+  ansible.builtin.include_tasks: ../../../tasks/recovery/restore-swap.yml
+  vars:
+    recovery_swap_runtime: docker
+    recovery_swap_archives: [database.pxar]
+    recovery_swap_paths: []
+    recovery_swap_database:
+      instance: "{{ restore_target }}"
+      config: "{{ app_config.app.database }}"
+      dump: database/miniflux.dump
+    recovery_swap_stop_services: [miniflux]
+    recovery_swap_compose_project: "/opt/{{ restore_target }}"
+    recovery_swap_health_url: "http://localhost:{{ app_config.app.port }}/healthcheck"
+    recovery_swap_replaced_hook: "{{ role_path }}/tasks/restore-replaced.yml"
+    recovery_swap_rollback_hook: "{{ role_path }}/tasks/restore-rollback.yml"

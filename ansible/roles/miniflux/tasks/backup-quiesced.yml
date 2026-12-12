@@ -1,0 +1,17 @@
+---
+- name: Miniflux backup | Dump the named PostgreSQL database
+  ansible.builtin.include_tasks: ../../../tasks/database/dump.yml
+  vars:
+    database_client_runtime: docker
+    database_app_instance: "{{ instance }}"
+    database_app_config: "{{ app_config.app.database }}"
+    database_dump_file: "{{ _miniflux_backup_scratch.path }}/miniflux.dump"
+
+- name: Miniflux backup | Inspect the dump
+  ansible.builtin.stat:
+    path: "{{ _miniflux_backup_scratch.path }}/miniflux.dump"
+  register: _miniflux_backup_dump
+
+- name: Miniflux backup | Refuse an empty dump
+  ansible.builtin.assert:
+    that: _miniflux_backup_dump.stat.size | default(0) | int > 0

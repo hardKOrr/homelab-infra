@@ -25,7 +25,8 @@
 #                                runtime unless recovery_swap_pbs_runtime is set
 #   recovery_swap_archives       archive names, e.g. [data.pxar]; each is extracted into
 #                                <staging>/<name without extension>
-#   recovery_swap_paths          the live directories to replace, each:
+#   recovery_swap_paths          the live directories to replace (empty only for a
+#                                database-only application), each:
 #     path     absolute directory the application reads
 #     source   directory inside staging to install there; default the first archive's
 #              directory (`data` for data.pxar); may go deeper, such as `data/config`
@@ -110,7 +111,7 @@
       - _swap_pbs_runtime in ['docker', 'native']
       - _swap_archives | length > 0
       - _swap_archives | select('match', '^[A-Za-z0-9][A-Za-z0-9_.-]*\.pxar$') | list | length == _swap_archives | length
-      - recovery_swap_paths | default([]) | length > 0
+      - (recovery_swap_paths | default([]) | length > 0) or (_swap_database | length > 0)
       - recovery_swap_paths | map(attribute='path', default='') | map('string') | select('match', '^/[^/]') | list | length == recovery_swap_paths | length
       - recovery_swap_paths | selectattr('owner', 'undefined') | list | length == 0
       - recovery_swap_paths | selectattr('group', 'undefined') | list | length == 0

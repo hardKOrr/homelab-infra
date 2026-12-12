@@ -634,3 +634,12 @@ applications:
     category: Content & Publishing
     type: Document Management
     scope: estate
+
+  miniflux:
+    name: Miniflux
+    summary: feed reader on a named PostgreSQL backend (postgresql-miniflux by default).
+    deploy_uuid: cc1aaa60-66cf-4f6d-a124-06340e1773ed
+    root: Applications
+    category: Search & Discovery
+    type: Feed Readers
+    scope: estate

@@ -1,0 +1,25 @@
+---
+# Keep the stored login and startup configuration aligned with the database being loaded.
+- name: Miniflux restore | Store the matching login
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ restore_target }}"
+    vault_item_merge: true
+    vault_item_fields:
+      admin_user: "{{ miniflux_restore_login.admin_user }}"
+      admin_password: "{{ miniflux_restore_login.admin_password }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Miniflux restore | Render startup with the matching login
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "/opt/{{ restore_target }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    _miniflux_admin_user: "{{ miniflux_restore_login.admin_user }}"
+    _miniflux_admin_password: "{{ miniflux_restore_login.admin_password }}"
+    miniflux_fqdn: "{{ app_config.routing.subdomain | default(restore_target, true) }}.{{ homelabinfra_infra.domain }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

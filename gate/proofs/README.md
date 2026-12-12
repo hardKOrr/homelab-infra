@@ -86,3 +86,5 @@ changed PDF bytes, OCR text, tag settings and missing search results after recov
 
 The `audiobookshelf/` proof checks read-only media mounts, setup decisions, library reuse
 and data-only recovery inputs.
+
+The `miniflux/` proof checks retained admin logins, Compose escaping and database-only recovery inputs.

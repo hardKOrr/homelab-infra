@@ -1,0 +1,38 @@
+---
+# All durable application state lives on the named PostgreSQL backend.
+- name: Miniflux backup | Require application-consistent recovery
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | bool
+      - app_config.backup.application_consistent | bool
+      - app_config.app.database.provider == 'postgresql'
+      - homelabinfra_infra.backups is defined
+
+- name: Miniflux backup | Allocate private dump space
+  ansible.builtin.tempfile:
+    state: directory
+    path: /var/tmp
+    prefix: miniflux-backup-
+  register: _miniflux_backup_scratch
+
+- name: Miniflux backup | Capture the stopped application's database
+  block:
+    - name: Miniflux backup | Quiesce, dump and archive
+      ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+      vars:
+        pbs_client_runtime: docker
+        pbs_client_compose_project: "/opt/{{ instance }}"
+        pbs_client_stop_services: [miniflux]
+        pbs_client_quiesced_hook: "{{ role_path }}/tasks/backup-quiesced.yml"
+        pbs_client_archives:
+          - name: database.pxar
+            path: "{{ _miniflux_backup_scratch.path }}"
+
+    - name: Miniflux backup | Mark the recovery point complete
+      ansible.builtin.set_fact:
+        _application_backup_complete: true
+  always:
+    - name: Miniflux backup | Remove private dump space
+      ansible.builtin.file:
+        path: "{{ _miniflux_backup_scratch.path }}"
+        state: absent

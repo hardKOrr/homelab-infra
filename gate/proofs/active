@@ -1,2 +1,1 @@
-gate/proofs/audiobookshelf/test-audiobookshelf.py
-gate/proofs/audiobookshelf/test-drill-canary.py
+gate/proofs/miniflux/test-miniflux.py

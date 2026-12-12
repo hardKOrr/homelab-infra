@@ -1,0 +1,16 @@
+---
+- name: Miniflux | Resolve retained admin credentials
+  ansible.builtin.include_tasks: credentials.yml
+
+- name: Miniflux | Deploy the feed reader
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "/opt/{{ instance }}"
+    compose_file_mode: "0600"
+    compose_secrets:
+      - "{{ _miniflux_admin_password }}"
+      - "{{ app_config.app.database_password }}"
+      - "{{ app_config.app.database_password | urlencode | replace('/', '%2F') }}"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/healthcheck"
+      retries: 60

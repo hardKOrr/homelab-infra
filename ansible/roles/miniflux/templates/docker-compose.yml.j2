@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+services:
+  miniflux:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-miniflux"
+    restart: unless-stopped
+    ports:
+      - "{{ app_config.app.port }}:8080"
+    environment:
+      DATABASE_URL: {{ ('postgres://' ~ (app_config.app.database_user | urlencode | replace('/', '%2F')) ~ ':' ~ (app_config.app.database_password | urlencode | replace('/', '%2F')) ~ '@' ~ app_config.app.database_host ~ ':' ~ app_config.app.database_port ~ '/' ~ (app_config.app.database.name | urlencode) ~ '?sslmode=disable') | replace('$', '$$') | to_json }}
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
+      ADMIN_USERNAME: {{ _miniflux_admin_user | replace('$', '$$') | to_json }}
+      ADMIN_PASSWORD: {{ _miniflux_admin_password | replace('$', '$$') | to_json }}
+      BASE_URL: {{ ('https://' ~ miniflux_fqdn ~ '/') | to_json }}
+    healthcheck:
+      test: ["CMD", "/usr/bin/miniflux", "-healthcheck", "auto"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 30s

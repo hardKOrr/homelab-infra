@@ -1,0 +1,17 @@
+---
+# Deploy this named PostgreSQL backend before Miniflux. Each instance needs its own
+# database name and role. Admin credentials are generated and retained in Vaultwarden.
+app:
+  database:
+    instance: postgresql-miniflux
+    version: "16"
+    name: miniflux
+    role: miniflux
+routing:
+  access: internal
+# Recovery captures the database (feeds, entries, users and preferences). Runtime
+# configuration is rebuilt from this file; credentials remain in Vaultwarden.
+backup:
+  enabled: true
+  application_consistent: true
+  schedule: "0 3 * * *"

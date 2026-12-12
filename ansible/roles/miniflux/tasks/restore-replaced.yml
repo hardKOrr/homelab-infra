@@ -1,0 +1,9 @@
+---
+- name: Miniflux restore | Track the login replacement before writing
+  ansible.builtin.set_fact:
+    _miniflux_restore_login_replaced: true
+
+- name: Miniflux restore | Apply the source admin login
+  ansible.builtin.include_tasks: restore-login.yml
+  vars:
+    miniflux_restore_login: "{{ _miniflux_restore_source_login }}"

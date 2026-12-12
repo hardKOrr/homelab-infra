@@ -1,0 +1,6 @@
+---
+- name: Miniflux restore | Put back the target admin login
+  ansible.builtin.include_tasks: restore-login.yml
+  vars:
+    miniflux_restore_login: "{{ _miniflux_restore_target_login }}"
+  when: _miniflux_restore_login_replaced | default(false) | bool

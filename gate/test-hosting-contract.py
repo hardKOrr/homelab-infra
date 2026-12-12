@@ -56,6 +56,7 @@ EXTRA_IMPLEMENTED = {
     "mautic": {"docker-lxc"},
     "mixpost": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "mosquitto": {"docker-lxc"},
+    "miniflux": {"docker-lxc"},
     "n8n": {"docker-lxc"},
     "navidrome": {"docker-lxc"},
     "observability": {"docker-lxc"},
