@@ -60,7 +60,7 @@ socket.onmessage = async ({ data }) => {
     clearTimeout(deadline);
     socket.close();
   } catch (error) {
-    console.error('Zigbee2MQTT canary failed:', error.message);
+    console.error('Zigbee2MQTT canary failed; check frontend state and the private coordinator backup.');
     process.exit(1);
   }
 };

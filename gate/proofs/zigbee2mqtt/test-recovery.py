@@ -32,7 +32,7 @@ class WebSocket {
  }
  close() { assert.ok(output.identity); assert.equal(retained['bridge/groups'].length, action === 'fresh' ? 0 : 1); }
 }
-const backup = {network_key:{key:'private-key'},pan_id: fault === 'changed-pan' ? 'abcd' : '1234'};
+const backup = {network_key:{key:fault === 'changed-key' ? 'another-private-key' : 'private-key'},pan_id: fault === 'changed-pan' ? 'abcd' : '1234'};
 vm.runInNewContext(fs.readFileSync(source,'utf8'), {
  require: name => name === 'fs' ? {readFileSync:() => JSON.stringify(backup)} : require(name),
  process:{argv:['node',action,'proof'],exit:code => process.exit(code)},
@@ -51,5 +51,6 @@ for action in ('fresh', 'verify'):
     assert result.stdout == reference.stdout
 for fault in ('missing-group', 'missing-setting', 'offline'):
     assert run('verify', fault).returncode != 0, fault
-assert run('verify', 'changed-pan').stdout != reference.stdout
-print('Zigbee2MQTT recovery: create, fresh, verify, lost canaries, offline radio and changed PAN PASS')
+for fault in ('changed-pan', 'changed-key'):
+    assert run('verify', fault).stdout != reference.stdout
+print('Zigbee2MQTT recovery: create, fresh, verify, lost canaries, offline radio and changed network key/PAN PASS')
