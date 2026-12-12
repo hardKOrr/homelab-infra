@@ -13,7 +13,8 @@
       ansible.builtin.meta: refresh_inventory
 
 - name: Ship Logs | Reconcile owned guests
-  hosts: lab_managed
+  # The runner is platform control infrastructure, outside guest log shipping.
+  hosts: lab_managed:!lab_app_rundeck
   become: true
   gather_facts: false
   vars:

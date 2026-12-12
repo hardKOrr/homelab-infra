@@ -166,6 +166,7 @@ class ActionModule(ActionBase):
         assert any(a['module'] == 'systemd' and a['args']['state'] == 'started' for a in actions)
         assert 'guest-reachable' in result.stdout
         print('PASS Ship Logs finishes reachable guests and fails naming unreachable guests')
+        assert plays[1]['hosts'] == 'lab_managed:!lab_app_rundeck'
         calls.write_text('')
         result = subprocess.run([str(ANSIBLE), '-i', str(d / 'inventory.yml'), str(d / 'play.yml'),
                                  '--limit', 'lab_managed'], env=env, text=True,
