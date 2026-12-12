@@ -14,4 +14,8 @@
   ansible.builtin.assert:
     that:
       - _loki_labels.json.status == 'success'
-      - _loki_labels.json.data is sequence
+      - >-
+        _loki_labels.json.data is none
+        or (_loki_labels.json.data is sequence
+            and _loki_labels.json.data is not string
+            and _loki_labels.json.data is not mapping)

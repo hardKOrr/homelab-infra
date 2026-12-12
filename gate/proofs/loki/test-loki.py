@@ -62,6 +62,11 @@ def contracts():
         trial = copy.deepcopy(app)
         trial['app']['retention_days'] = value
         assert all(render('{{ ' + g + ' }}', {'app_config': trial}) for g in guards) == expected
+    verify = read('ansible/roles/loki/tasks/verify.yml')[-1]['ansible.builtin.assert']['that']
+    for data, expected in [(None, True), ([], True), (['service_name'], True),
+                           ('frontend', False), ({'bad': 'response'}, False), (3, False)]:
+        assert all(render('{{ ' + g + ' }}', {'_loki_labels': {'json':
+            {'status': 'success', 'data': data}}}) for g in verify) == expected
     prep_tasks = read('ansible/roles/loki/tasks/deploy-prepare.yml')
     networks_guard = prep_tasks[0]['ansible.builtin.assert']['that'][0]
     assert not render('{{ ' + networks_guard + ' }}', {'homelabinfra_config': {}})
