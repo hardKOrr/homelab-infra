@@ -291,6 +291,23 @@ for name, (edit, word) in cases.items():
         check(code == 3 and any(word in m for m in out["refused"]), f"{name} {mode}: {code} {out}")
     check(len(lab.ctl.calls) == before, f"{name}: a write was sent before the refusal")
 
+# Default changes are site-wide: another adopted AP/switch can depend on it through
+# management or a port profile. Summary records cannot prove independence, so refuse
+# even without dependency fields, before controller mutations or switch commands.
+for kind in ("ap", "switch"):
+    for default_vlan in (1, 99):
+        peer = Lab()
+        peer.ctl.state["networks"][0]["vlan"] = default_vlan
+        peer.ctl.state["others"] = [{"mac": "AA-BB-CC-00-00-99", "ip": "192.0.2.99",
+                                     "type": kind, "mvlanNetworkId": "n1",
+                                     "statusCategory": 0 if kind == "switch" else 1}]
+        for mode in ("plan", "apply"):
+            code, out = peer.run(mode, confirm=True)
+            check(code == 3 and any("other adopted devices" in m for m in out["refused"]),
+                  f"shared Default {kind} VLAN {default_vlan} {mode}: {code} {out}")
+            check(not peer.ctl.calls and not peer.commands(),
+                  "shared Default refusal wrote controller or switch state")
+
 # A controller network for the management VLAN with another gateway refuses the adoption.
 lab = Lab()
 lab.ctl.state["networks"].append({"id": "n99", "name": "mgmt", "vlan": 99, "gateway": "192.0.2.254"})

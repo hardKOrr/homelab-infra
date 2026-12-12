@@ -238,6 +238,13 @@ class Run:
         if net and net.get("gateway") not in (None, "", mgmt["gateway"]):
             refused.append(f"the controller's network for VLAN {mgmt['vlan']} has gateway "
                            f"{net['gateway']}, not {mgmt['gateway']}")
+        # Site summaries cannot prove that another device's management interface or
+        # port profiles are independent of Default. Fail closed, even when disconnected.
+        others = [d for d in self.api.rows(f"/sites/{self.site}/devices")
+                  if d.get("ip") != str(self.device["address"]) and not is_pending(d)]
+        if others:
+            refused.append("other adopted devices on the site may depend on the Default "
+                           "network; refusing its site-wide VLAN change")
         default = default_network(networks)
         if default is None:
             refused.append("the controller has no Default network to carry the management VLAN")

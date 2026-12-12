@@ -131,6 +131,10 @@ uses, gives the switch the inform URL (skipped when it is already pending), and 
    anything else;
 5. sets the ports, each read back.
 
+Adoption refuses before writes if any other adopted device is on the site, including
+disconnected devices: summary records cannot prove their management or port profiles
+are independent of Default.
+
 Every device on the site that uses Default moves with steps 1 and 3, each move one push over
 its untagged uplink. **Check** reports each difference between the controller's configuration
 (networks, name, port VLANs and PoE) and the entry, and sends no write. A switch already

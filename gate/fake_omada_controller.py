@@ -170,7 +170,7 @@ class FakeController:
                 return 0, None
             return 0, s["setting"]
         if path == base + "/devices":
-            devices = [dict(d, statusCategory=1, status=1, ip=d["ip"]) for d in s["others"]]
+            devices = [dict({"statusCategory": 1, "status": 1}, **d) for d in s["others"]]
             mine = self.device()
             return 0, {"data": devices + ([mine] if mine else [])}
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == MAC:
