@@ -1,0 +1,12 @@
+---
+# Image-only PDF and a tag, written/read through the API; no direct database writes.
+- name: Paperless drill | Upload, search and verify the PDF and tag
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/drill-canary.py') }}"]
+    drill_exec_stdin: >-
+      {{ {'action': drill_canary_action, 'id': drill_canary_id,
+          'final': drill_final | default(false) | bool} | to_json }}
+    drill_exec_container: "{{ instance }}-paperless-1"
+    drill_exec_changes: "{{ drill_canary_action == 'create' or drill_final | default(false) | bool }}"
+    drill_exec_secret: true

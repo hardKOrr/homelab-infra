@@ -81,4 +81,5 @@ The `alloy/` proof renders each guest source profile and exercises collector ins
 unchanged reruns, provider absence and maintenance removal with mocked OS actions.
 
 The `paperless-ngx/` proof exercises retained admin credentials, the required document
-mount, runtime templates and shared recovery inputs.
+mount, runtime templates and shared recovery inputs. Its API canary proof rejects
+changed PDF bytes, OCR text, tag settings and missing search results after recovery.
