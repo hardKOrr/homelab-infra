@@ -62,3 +62,15 @@ for login in ({'admin_user': 'source-owner', 'admin_password': 'source-secret'},
 assert load('restore-replaced.yml')[-1]['vars']['miniflux_restore_login'] == '{{ _miniflux_restore_source_login }}'
 assert load('restore-rollback.yml')[0]['vars']['miniflux_restore_login'] == '{{ _miniflux_restore_target_login }}'
 print('Miniflux credentials, runtime and recovery inputs: PASS')
+
+# Execute the rendered setup: JSON boolean literals are invalid Python names.
+for final in (False, True):
+    context.update(drill_app_url='http://fixture', drill_app_headers={},
+                   drill_canary_action='verify', drill_canary_id='fixture', drill_final=final)
+    script = render((ROLE / 'templates/drill-canary.py.j2').read_text(), context)
+    compile(script, '<miniflux-canary>', 'exec')
+    setup = {}
+    exec(script.split("me = api('/me')")[0], setup)
+    assert setup['final'] is final
+    assert setup['username'] == 'retained-owner'
+print('Miniflux rendered API canary setup: PASS')
