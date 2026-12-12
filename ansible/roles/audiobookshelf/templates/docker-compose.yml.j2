@@ -1,0 +1,17 @@
+# Managed by homelab-infra. Only application state is writable.
+services:
+  {{ instance }}:
+    image: "{{ app_config.app.image }}"
+    container_name: "{{ instance }}"
+    restart: unless-stopped
+    user: "{{ app_config.app.puid }}:{{ app_config.app.pgid }}"
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    environment:
+      TZ: "{{ homelabinfra_config.timezone | default('UTC') }}"
+    volumes:
+      - "{{ app_config.app.data_path }}/config:/config"
+      - "{{ app_config.app.data_path }}/metadata:/metadata"
+      - "{{ _audiobookshelf_audiobooks_path }}:/audiobooks:ro"
+    ports:
+      - "{{ app_config.app.port }}:{{ app_config.app.container_port }}"

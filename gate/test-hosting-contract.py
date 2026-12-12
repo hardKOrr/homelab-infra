@@ -26,6 +26,7 @@ METHODS = {"docker", "kubernetes", "native"}
 # policy; its apt/systemd role supports that instance override as well as the LXC default.
 EXTRA_IMPLEMENTED = {
     "actual-budget": {"docker-lxc"},
+    "audiobookshelf": {"docker-lxc"},
     "authentik": {"docker-lxc"},
     "bazarr": {"docker-lxc"},
     "bookstack": {"docker-lxc"},

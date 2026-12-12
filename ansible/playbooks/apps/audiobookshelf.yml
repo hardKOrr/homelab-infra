@@ -1,0 +1,5 @@
+---
+- name: Deploy audiobookshelf
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: audiobookshelf

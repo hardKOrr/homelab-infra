@@ -1,0 +1,62 @@
+---
+# Shared by the Docker and Kubernetes adapters. The container always sees the
+# same existing library path, even though each backend supplies that mount.
+- name: Resolve Audiobookshelf storage paths
+  ansible.builtin.set_fact:
+    _audiobookshelf_mounts: "{{ (app_config.media_storage | default({})).mounts | default([], true) }}"
+    _audiobookshelf_library_root: >-
+      {{ ((app_config.media_storage | default({})).library | default('', true))
+         | regex_replace('/+$', '') }}
+    _audiobookshelf_library_subpath: "{{ app_config.app.library_subpath | default('audiobooks', true) }}"
+    _audiobookshelf_uid: "{{ app_config.app.puid | default(1313) | int }}"
+    _audiobookshelf_gid: "{{ app_config.app.pgid | default(1313) | int }}"
+
+- name: Resolve Audiobookshelf audiobooks path
+  ansible.builtin.set_fact:
+    _audiobookshelf_audiobooks_path: "{{ _audiobookshelf_library_root }}/{{ _audiobookshelf_library_subpath }}"
+
+- name: Assert Audiobookshelf has a safe, non-empty audiobooks subpath
+  ansible.builtin.assert:
+    that:
+      - _audiobookshelf_library_root | length > 0
+      - _audiobookshelf_library_subpath | length > 0
+      - _audiobookshelf_library_subpath is not match('^/')
+      - _audiobookshelf_library_subpath is not match('.*/$')
+      - _audiobookshelf_library_subpath is not search('(^|/)\.\.?(/|$)')
+    fail_msg: >-
+      Audiobookshelf requires media_storage.library and a relative library_subpath without
+      dot-directory traversal; the audiobooks mount is not created or inferred.
+
+- name: Assert Audiobookshelf storage owner matches its container user
+  ansible.builtin.assert:
+    that:
+      - ((app_config.media_storage | default({})).owner.uid | default(-1) | int) == (_audiobookshelf_uid | int)
+      - ((app_config.media_storage | default({})).owner.gid | default(-1) | int) == (_audiobookshelf_gid | int)
+    fail_msg: >-
+      Audiobookshelf runs as {{ _audiobookshelf_uid }}:{{ _audiobookshelf_gid }}, which must match
+      media_storage.owner.uid/gid so it can read the existing audiobooks library.
+
+- name: Initialize the Audiobookshelf library's declared mount
+  ansible.builtin.set_fact:
+    _audiobookshelf_library_mount: {}
+  changed_when: false
+
+- name: Find the declared media mount containing the Audiobookshelf library
+  ansible.builtin.set_fact:
+    _audiobookshelf_library_mount: "{{ item }}"
+  loop: "{{ _audiobookshelf_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: >-
+    _audiobookshelf_audiobooks_path == item.path.rstrip('/')
+    or _audiobookshelf_audiobooks_path.startswith(item.path.rstrip('/') ~ '/')
+  changed_when: false
+
+- name: Assert Audiobookshelf audiobooks path is inside a declared media mount
+  ansible.builtin.assert:
+    that:
+      - _audiobookshelf_library_mount.path is defined
+      - _audiobookshelf_library_mount.path is match('^/')
+    fail_msg: >-
+      Audiobookshelf audiobooks path {{ _audiobookshelf_audiobooks_path }} is not under a declared
+      media_storage.mounts path. Refusing to expose an arbitrary host directory.

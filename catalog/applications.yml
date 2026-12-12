@@ -156,6 +156,15 @@ applications:
     scope: estate
     # Emby owns its admin login and native /config recovery; shared media is external.
 
+  audiobookshelf:
+    name: Audiobookshelf
+    summary: audiobook and podcast server; Deploy creates the root login and read-only book library.
+    deploy_uuid: 1d162177-e8e9-4e0c-83b1-4dcf82637933
+    root: Applications
+    category: Media & Entertainment
+    type: Media Servers
+    scope: estate
+
   navidrome:
     name: Navidrome
     summary: music server over the read-only music library; create its first administrator in its own setup screen.

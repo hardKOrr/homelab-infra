@@ -1,0 +1,53 @@
+---
+- name: Audiobookshelf backup | Assert data stays inside its named project
+  ansible.builtin.assert:
+    that:
+      - app_config.app.data_path | default('') | length > 0
+      - app_config.app.data_path.startswith(audiobookshelf_project_dir.rstrip('/') ~ '/')
+      - app_config.app.data_path is not search('(^|/)\.\.?(/|$)')
+    fail_msg: >-
+      Audiobookshelf backup refuses a data path outside {{ audiobookshelf_project_dir }};
+      application recovery must not archive the external audiobooks library.
+
+# Audiobookshelf stores its SQLite database, users, playlists and generated state in
+# config and metadata directories. Quiescing the Compose service makes the data path
+# one application-consistent recovery unit. The audiobooks bind is external and is not
+# included in the archive.
+- name: Audiobookshelf backup | Assert the recovery contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      Audiobookshelf needs its application-consistent backup contract and a configured PBS
+      before an on-demand backup can run.
+
+- name: Audiobookshelf backup | Verify the data directory exists
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}"
+  register: _audiobookshelf_backup_data
+  changed_when: false
+
+- name: Audiobookshelf backup | Refuse an incomplete recovery point
+  ansible.builtin.assert:
+    that:
+      - _audiobookshelf_backup_data.stat.exists
+      - _audiobookshelf_backup_data.stat.isdir
+    fail_msg: >-
+      Audiobookshelf data path {{ app_config.app.data_path }} is missing; refusing to
+      create a backup without application state.
+
+- name: Audiobookshelf backup | Quiesce Audiobookshelf and archive its data directory to PBS
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+  vars:
+    pbs_client_runtime: docker
+    pbs_client_compose_project: "{{ audiobookshelf_project_dir }}"
+    pbs_client_stop_services: ["{{ instance }}"]
+    pbs_client_archives:
+      - name: data.pxar
+        path: "{{ app_config.app.data_path }}"
+
+- name: Audiobookshelf backup | Mark the backup complete
+  ansible.builtin.set_fact:
+    _application_backup_complete: true

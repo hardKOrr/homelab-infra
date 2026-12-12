@@ -1,2 +1,1 @@
-gate/proofs/paperless-ngx/test-paperless.py
-gate/proofs/paperless-ngx/test-canary.py
+gate/proofs/audiobookshelf/test-audiobookshelf.py

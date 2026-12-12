@@ -1,0 +1,79 @@
+---
+# Audiobookshelf is a standalone audiobooks server, not a Servarr registry member. It
+# reads the existing media storage and owns only its application data directory.
+
+- name: Resolve and validate Audiobookshelf's media library
+  ansible.builtin.import_tasks: resolve-library.yml
+
+- name: Verify the declared media mounts are present on the stack host
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  register: _audiobookshelf_mount_checks
+  loop: "{{ _audiobookshelf_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Assert every declared media mount is present
+  ansible.builtin.assert:
+    that: item.stat.exists and item.stat.isdir
+    fail_msg: >-
+      {{ item.item.path }} is not present on this stack host. The declared media
+      mount must be attached before Audiobookshelf can read its audiobooks subpath.
+  loop: "{{ _audiobookshelf_mount_checks.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Assert Audiobookshelf data stays inside its named project
+  ansible.builtin.assert:
+    that:
+      - app_config.app.data_path | default('') | length > 0
+      - app_config.app.data_path.startswith(audiobookshelf_project_dir.rstrip('/') ~ '/')
+      - app_config.app.data_path is not search('(^|/)\.\.?(/|$)')
+      - _audiobookshelf_audiobooks_path != audiobookshelf_project_dir
+      - not _audiobookshelf_audiobooks_path.startswith(audiobookshelf_project_dir.rstrip('/') ~ '/')
+    fail_msg: >-
+      Audiobookshelf data must be below {{ audiobookshelf_project_dir }} and its audiobooks path
+      must remain external to that project. This protects the audiobooks library from
+      explicit delete-data removal.
+
+- name: Verify the Audiobookshelf audiobooks path exists
+  ansible.builtin.stat:
+    path: "{{ _audiobookshelf_audiobooks_path }}"
+  register: _audiobookshelf_audiobooks_stat
+  changed_when: false
+
+- name: Assert the Audiobookshelf audiobooks path is an existing directory
+  ansible.builtin.assert:
+    that: _audiobookshelf_audiobooks_stat.stat.exists and _audiobookshelf_audiobooks_stat.stat.isdir
+    fail_msg: >-
+      Audiobookshelf audiobooks path {{ _audiobookshelf_audiobooks_path }} is not present on the media
+      stack host. Create or mount the approved library subpath, then rerun; this
+      role never creates or writes the audiobooks library.
+
+- name: Create Audiobookshelf project and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ _audiobookshelf_uid }}"
+    group: "{{ _audiobookshelf_gid }}"
+    mode: "0750"
+  loop:
+    - "{{ audiobookshelf_project_dir }}"
+    - "{{ app_config.app.data_path }}"
+
+# The shared Compose deploy recreates the container when the Compose file changed, in the
+# same up that creates it, so a new install is never restarted mid first boot.
+- name: Deploy Audiobookshelf on Docker
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ audiobookshelf_project_dir }}"
+    compose_owner: "{{ _audiobookshelf_uid }}"
+    compose_group: "{{ _audiobookshelf_gid }}"
+    compose_dirs:
+      - "{{ app_config.app.data_path }}/config"
+      - "{{ app_config.app.data_path }}/metadata"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/ping"
+
+- name: Initialize Audiobookshelf and ensure its book library
+  ansible.builtin.import_tasks: initialize.yml

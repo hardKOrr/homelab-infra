@@ -1,0 +1,101 @@
+---
+- name: Audiobookshelf | Read initialization status
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/status"
+  register: _abs_status
+  changed_when: false
+
+- name: Audiobookshelf | Validate the status response
+  ansible.builtin.assert:
+    that: _abs_status.json.isInit is boolean
+
+- name: Audiobookshelf | Resolve retained root credentials
+  ansible.builtin.set_fact:
+    _abs_user: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_user | default('root', true) }}"
+    _abs_password: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password | default('', true) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Audiobookshelf | Refuse to replace an existing root login
+  ansible.builtin.assert:
+    that: not _abs_status.json.isInit or _abs_password | length > 0
+    fail_msg: Initialized Audiobookshelf needs its retained admin_password in Vaultwarden.
+
+- name: Audiobookshelf | Generate the first root password
+  ansible.builtin.set_fact:
+    _abs_password: "{{ lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits') }}"
+  when: _abs_password | length == 0
+  no_log: true  # registered after: a newly generated password is not yet known to masking
+
+- name: Audiobookshelf | Register root password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: ["{{ _abs_password }}"]
+
+- name: Audiobookshelf | Retain root credentials before initialization
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: audiobookshelf
+      instance: "{{ instance }}"
+      admin_user: "{{ _abs_user }}"
+      admin_password: "{{ _abs_password }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Audiobookshelf | Initialize the root user
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/init"
+    method: POST
+    body_format: json
+    body:
+      newRoot:
+        username: "{{ _abs_user }}"
+        password: "{{ _abs_password }}"
+  when: not _abs_status.json.isInit
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Audiobookshelf | Authenticate the retained root login
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/login"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ _abs_user }}"
+      password: "{{ _abs_password }}"
+  register: _abs_login
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Audiobookshelf | Read libraries as the root user
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/api/libraries"
+    headers:
+      Authorization: "Bearer {{ _abs_login.json.user.accessToken }}"
+  register: _abs_libraries
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Audiobookshelf | Find libraries on the mounted path
+  ansible.builtin.set_fact:
+    _abs_matching_libraries: >-
+      {{ _abs_libraries.json.libraries | selectattr('folders', 'defined')
+         | map(attribute='folders') | flatten | selectattr('fullPath', 'equalto', '/audiobooks') | list }}
+
+- name: Audiobookshelf | Create the book library when its mounted path is absent
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/api/libraries"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ _abs_login.json.user.accessToken }}"
+    body_format: json
+    body:
+      name: Audiobooks
+      folders: [{fullPath: /audiobooks}]
+      mediaType: book
+      icon: audiobooks
+  when: _abs_matching_libraries | length == 0
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

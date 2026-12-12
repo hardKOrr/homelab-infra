@@ -1,0 +1,2 @@
+---
+audiobookshelf_project_dir: "/opt/{{ instance }}"

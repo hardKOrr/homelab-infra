@@ -1,0 +1,57 @@
+---
+# Default configuration for Audiobookshelf — the media stack's audiobooks player.
+# Audiobookshelf reads one library subpath from the existing media storage. Its data
+# directory is application-owned; the audiobooks library remains operator-owned and
+# is never written by this role.
+audiobookshelf_defaults:
+  # infrastructure.yml's media_storage, merged in as app_config.media_storage.
+  platform_layers: [media_storage]
+  hosting:
+    method: docker
+    supported: [docker-vm, docker-lxc]
+    impossible: {}
+  stack: media
+  media_storage: {}
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+    rebase:
+      key: data_path
+  app:
+    image: "ghcr.io/advplyr/audiobookshelf:2.38.0"
+    port: 13378
+    container_port: 80
+    data_path: "/opt/{{ instance }}/data"
+    # This is deliberately a subpath, not the media-storage mount root. The
+    # role maps only media_storage.library/<library_subpath> into /audiobooks:ro.
+    library_subpath: audiobooks
+    # Audiobookshelf's image uses the Compose user directive, not PUID/PGID
+    # environment variables. These ids must match media_storage.owner so the
+    # unprivileged stack host can read the existing library.
+    puid: 1313
+    pgid: 1313
+  routing:
+    subdomain: audiobookshelf
+    proxy: internal
+    access: internal
+    # Audiobookshelf clients authenticate against Audiobookshelf itself. Authentik is a
+    # catalog tile only; forward_auth would break mobile clients.
+    identity: catalog
+    monitor_path: /ping # Audiobookshelf's unauthenticated liveness endpoint
+  # PBS archives only the quiesced application data directory. The external
+  # audiobooks library is not part of this recovery unit and is never deleted by
+  # the app's backup or restore tasks.
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

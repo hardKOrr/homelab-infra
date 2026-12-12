@@ -1,0 +1,5 @@
+---
+- name: Audiobookshelf | Attach the declared media storage to the stack host
+  ansible.builtin.set_fact:
+    deploy_host_mounts: "{{ (app_config.media_storage | default({})).mounts | default([], true) }}"
+    deploy_host_mounts_owner: "{{ (app_config.media_storage | default({})).owner | default({}) }}"

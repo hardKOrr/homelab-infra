@@ -1,0 +1,9 @@
+---
+# Copy to config/apps/audiobookshelf.yml. Deploy stores the root login in Vaultwarden.
+stack: media
+# app:
+#   library_subpath: audiobooks  # existing relative directory under media_storage.library
+#   port: 13378                 # change for another instance on the same stack
+#   puid: 1313                  # must match media_storage.owner.uid
+#   pgid: 1313                  # must match media_storage.owner.gid
+# Configuration and metadata use app.data_path; the library is always read-only.
