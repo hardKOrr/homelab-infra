@@ -132,6 +132,8 @@
     # ── Guest Bootstrap (runs once — skipped if already bootstrapped) ──────────
     - name: Bootstrap guest
       ansible.builtin.import_tasks: ../../tasks/guest-bootstrap.yml
+      vars:
+        alloy_docker_expected: "{{ app_config.hosting.method | default('native') == 'docker' }}"
       when: not (ansible_local.homelab_bootstrapped.bootstrapped | default(false) | bool)
 
     # Unconditional, unlike the guest bootstrap above: its Ntfy notify hook depends

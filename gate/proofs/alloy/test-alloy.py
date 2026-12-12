@@ -48,6 +48,30 @@ def render_cases():
         print(f'PASS isolated {kind} configuration')
 
 
+
+def fresh_docker_guests():
+    tasks = yaml.safe_load(TASK.read_text())
+    configured = next(t for t in tasks if t['name'] == 'Alloy | Configure registered log shipping')
+    template_task = next(t for t in configured['block'] if 'ansible.builtin.template' in t)
+    for playbook in ('apps/deploy', 'apps/caddy', 'apps/pbs', 'docker/create-docker-host'):
+        plays = yaml.safe_load((ROOT / f'ansible/playbooks/{playbook}.yml').read_text())
+        bootstrap = next(t for p in plays for t in p.get('tasks', [])
+                         if t.get('ansible.builtin.import_tasks') == '../../tasks/guest-bootstrap.yml')
+        for method in ('docker', 'native'):
+            app = {'hosting': {'method': method}}
+            variables = {'app_config': app, 'hostvars': {'localhost': {'app_config': app}},
+                         '_alloy_socket': {'stat': {'exists': False}}}
+            templar = Templar(loader=DataLoader(), variables=variables)
+            variables.update(templar.template(bootstrap.get('vars', {})))
+            enabled = Templar(loader=DataLoader(), variables=variables).template(template_task['vars']['_alloy_docker'])
+            expected = method == 'docker' or playbook == 'docker/create-docker-host'
+            assert enabled == expected, (playbook, method, enabled)
+            variables.update({'_alloy_docker': enabled, '_alloy_logs': LOGS, 'inventory_hostname': 'new-guest'})
+            rendered = Templar(loader=DataLoader(), variables=variables).template(TEMPLATE.read_text())
+            assert ('loki.source.docker "guest"' in rendered) == expected, (playbook, method)
+        print(f'PASS fresh Docker detection before socket exists: {playbook}')
+
+
 def convergence():
     with tempfile.TemporaryDirectory() as directory:
         d = Path(directory)
@@ -129,4 +153,5 @@ class ActionModule(ActionBase):
 
 if __name__ == '__main__':
     render_cases()
+    fresh_docker_guests()
     convergence()
