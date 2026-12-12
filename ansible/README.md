@@ -168,7 +168,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   (`roles/<app>/`; the exceptions are `role_aliases` in
   [`gate/structure.yml`](../gate/structure.yml)). The `_template-*` roles are the starting
   points for new applications. Roles with a README: [authentik](roles/authentik/README.md),
-  [bazarr](roles/bazarr/README.md), [caddy](roles/caddy/README.md),
+  [audiobookshelf](roles/audiobookshelf/README.md), [bazarr](roles/bazarr/README.md), [caddy](roles/caddy/README.md),
   [comfyui](roles/comfyui/README.md), [deemix](roles/deemix/README.md),
   [forgejo](roles/forgejo/README.md), [forgejo-runner](roles/forgejo-runner/README.md), [frigate](roles/frigate/README.md),
   [home-assistant](roles/home-assistant/README.md), [influxdb](roles/influxdb/README.md), [mariadb](roles/mariadb/README.md), [mysql](roles/mysql/README.md),

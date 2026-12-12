@@ -83,3 +83,6 @@ unchanged reruns, provider absence and maintenance removal with mocked OS action
 The `paperless-ngx/` proof exercises retained admin credentials, the required document
 mount, runtime templates and shared recovery inputs. Its API canary proof rejects
 changed PDF bytes, OCR text, tag settings and missing search results after recovery.
+
+The `audiobookshelf/` proof checks read-only media mounts, setup decisions, library reuse
+and data-only recovery inputs.
