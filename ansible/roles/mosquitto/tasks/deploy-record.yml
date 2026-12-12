@@ -1,0 +1,10 @@
+---
+- name: Mosquitto | Record the named MQTT endpoint
+  ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+  vars:
+    generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+    generated_facts_service: apps
+    generated_facts_data: >-
+      {{ {instance: {'provider': 'mosquitto', 'instance': instance,
+                    'host': wiring_upstream_host, 'port': app_config.app.port | int}} }}
+  when: not (recovery_isolated | default(false) | bool)

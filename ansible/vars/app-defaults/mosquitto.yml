@@ -1,0 +1,42 @@
+---
+mosquitto_defaults:
+  hosting:
+    method: docker
+    supported: [docker-lxc, docker-vm]
+    # Other methods are technically possible, but have no implementation here.
+    impossible: {}
+  stack: services
+  proxmox:
+    cores: 1
+    memory: 512
+    disk_volume: {size: 8}
+  app:
+    image: eclipse-mosquitto:2.0.22
+    port: 1883
+    service_name: mosquitto
+    data_path: "/opt/{{ instance }}/data"
+  routing:
+    proxy: none
+    identity: none
+    monitor_type: port
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 2
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

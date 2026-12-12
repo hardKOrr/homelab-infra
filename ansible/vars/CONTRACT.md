@@ -211,7 +211,8 @@ their `database` configuration; generated facts contain topology only.
 | `client_hosts` | MySQL/MariaDB only: account-host patterns allowed for provisioned application roles; never use `%` |
 
 **`apps` — named application endpoints.** This optional registry is for app-to-app
-dependencies, not platform wiring. Forgejo publishes its HTTP endpoint and direct Git
+dependencies, not platform wiring. Mosquitto records its broker address as `host` and its
+MQTT listener as `port`, with `provider: mosquitto`, keyed by instance name. Forgejo publishes its HTTP endpoint and direct Git
 SSH port here; Forgejo Runner resolves the named Forgejo instance from this map before
 deploying. It contains topology only — no registration token, admin token, password,
 or other credential-shaped field. Removing an app prunes only its exact key and never

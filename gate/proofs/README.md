@@ -63,3 +63,6 @@ a second unchanged refresh for Kubernetes and guest files.
 
 The `shared-credentials/` proof renders credential reuse and masking across hosting methods,
 Immich's guest-only media field and Mautic's Kubernetes mail validation order.
+
+The `mosquitto/` proof renders the broker configuration and recovery inputs; its
+`--docker` option checks anonymous refusal with the shipped image in an isolated container.

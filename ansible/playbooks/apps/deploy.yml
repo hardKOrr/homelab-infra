@@ -288,6 +288,18 @@
       ansible.builtin.include_tasks: ../../tasks/wiring/app.yml
       when: _deploy_routed | bool
 
+    # A direct TCP service can request monitoring without publishing a web endpoint.
+    - name: Monitor an unrouted TCP service
+      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
+      vars:
+        wiring_monitor_type: port
+        wiring_monitor_url: "{{ wiring_upstream_host }}"
+        wiring_monitor_port: "{{ app_config.app.port }}"
+      when:
+        - not (_deploy_routed | bool)
+        - app_config.routing.monitor_type | default('') == 'port'
+        - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'
+
     - name: Record the app on its stack host, its own guest or every node of its cluster
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml
       vars:
