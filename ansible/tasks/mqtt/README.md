@@ -19,6 +19,8 @@ settings or revoke a previous broker's login: remove the consumer before switchi
 brokers, then update its application settings or deliberately reseed its config.
 
 `remove-consumer.yml` deletes only the login named after the consumer, retaining its
-Vaultwarden password for redeployment. A directory lock in `scripts/password-file.py`
+Vaultwarden password for redeployment. If the broker registry entry or its owned guest
+is absent, Remove reports that it skipped revocation and continues. A present but
+mismatched broker or a failed password-file operation still stops removal. A directory lock in `scripts/password-file.py`
 serializes membership checks and edits. This helper requires the registered broker's
 owned guest and current config; it never creates or replaces a missing password file.

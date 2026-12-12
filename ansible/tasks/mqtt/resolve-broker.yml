@@ -1,9 +1,11 @@
 ---
 # Controller-side named broker resolution for Deploy and Remove. Resolves the current
 # registry endpoint, owned guest and broker config without replacing the consumer config.
-# Inputs: instance, app_config.app.mqtt.instance. Results: _mqtt_* facts.
+# Inputs: instance, app_config.app.mqtt.instance; mqtt_broker_allow_absent (Remove only).
+# Results: _mqtt_guest is empty when an optional broker has no registry row or guest.
 - name: MQTT | Resolve the named broker
   ansible.builtin.set_fact:
+    _mqtt_guest: ""
     _mqtt_instance: "{{ app_config.app.mqtt.instance }}"
     _mqtt_endpoint: "{{ (homelabinfra_infra.apps | default({})).get(app_config.app.mqtt.instance, {}) }}"
 
@@ -19,30 +21,57 @@
     fail_msg: >-
       Mosquitto instance {{ _mqtt_instance }} has no valid registry endpoint.
       Run Deploy App with app=mosquitto and instance={{ _mqtt_instance }} first.
-
-- name: MQTT | Load the broker's current config
-  ansible.builtin.include_tasks: ../apps/load-config.yml
-  vars:
-    load_config_app: mosquitto
-    load_config_instance: "{{ _mqtt_instance }}"
-    load_config_fact: _mqtt_broker_config
-    load_config_vault_methods: []
+  when: _mqtt_endpoint | length > 0 or not (mqtt_broker_allow_absent | default(false) | bool)
 
 - name: MQTT | Find the broker's owned guest
   ansible.builtin.include_tasks: ../proxmox/tag-group.yml
   vars:
     tag_group_tag: "_{{ _mqtt_instance }}"
+  when: _mqtt_endpoint | length > 0
 
-- name: MQTT | Require one matching owned broker guest
-  ansible.builtin.assert:
-    that:
-      - tag_group_hosts | length == 1
-      - _mqtt_broker_config.hosting.method == 'docker'
-      - hostvars[tag_group_hosts[0]].ansible_host == _mqtt_endpoint.host
-    fail_msg: >-
-      Mosquitto instance {{ _mqtt_instance }} needs one owned Docker guest matching its
-      registry endpoint. Run Deploy App with app=mosquitto and instance={{ _mqtt_instance }}.
-
-- name: MQTT | Keep the broker guest for delegation
+- name: MQTT | Determine whether the optional broker is absent
   ansible.builtin.set_fact:
-    _mqtt_guest: "{{ tag_group_hosts[0] }}"
+    _mqtt_broker_absent: >-
+      {{ _mqtt_endpoint | length == 0 or tag_group_hosts | default([]) | length == 0 }}
+
+- name: MQTT | Skip login deletion for an absent broker
+  ansible.builtin.debug:
+    msg: >-
+      Skipping MQTT login deletion for {{ instance }}: broker {{ _mqtt_instance }}
+      has no registry endpoint or no owned guest.
+  when:
+    - mqtt_broker_allow_absent | default(false) | bool
+    - _mqtt_broker_absent | bool
+
+- name: MQTT | Require the broker guest for Deploy
+  ansible.builtin.assert:
+    that: not (_mqtt_broker_absent | bool)
+    fail_msg: >-
+      Mosquitto instance {{ _mqtt_instance }} has no owned Docker guest.
+      Run Deploy App with app=mosquitto and instance={{ _mqtt_instance }} first.
+  when: not (mqtt_broker_allow_absent | default(false) | bool)
+
+- name: MQTT | Resolve and validate the present broker
+  when: not (_mqtt_broker_absent | bool)
+  block:
+    - name: MQTT | Load the broker's current config
+      ansible.builtin.include_tasks: ../apps/load-config.yml
+      vars:
+        load_config_app: mosquitto
+        load_config_instance: "{{ _mqtt_instance }}"
+        load_config_fact: _mqtt_broker_config
+        load_config_vault_methods: []
+
+    - name: MQTT | Require one matching owned broker guest
+      ansible.builtin.assert:
+        that:
+          - tag_group_hosts | length == 1
+          - _mqtt_broker_config.hosting.method == 'docker'
+          - hostvars[tag_group_hosts[0]].ansible_host == _mqtt_endpoint.host
+        fail_msg: >-
+          Mosquitto instance {{ _mqtt_instance }} needs one owned Docker guest matching its
+          registry endpoint. Run Deploy App with app=mosquitto and instance={{ _mqtt_instance }}.
+
+    - name: MQTT | Keep the broker guest for delegation
+      ansible.builtin.set_fact:
+        _mqtt_guest: "{{ tag_group_hosts[0] }}"

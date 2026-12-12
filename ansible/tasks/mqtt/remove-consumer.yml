@@ -3,8 +3,11 @@
 # Retain Vaultwarden's password so redeploying a removed consumer restores the same login.
 - name: MQTT | Resolve the consumer's broker
   ansible.builtin.include_tasks: resolve-broker.yml
+  vars:
+    mqtt_broker_allow_absent: true
 
 - name: MQTT | Remove only this consumer login
   ansible.builtin.include_tasks: password-file.yml
   vars:
     mqtt_login_state: absent
+  when: _mqtt_guest | length > 0

@@ -221,6 +221,49 @@ def controller():
         ]:
             result = run(extra)
             assert result.returncode != 0 and message in result.stdout, result.stdout[-3000:]
+        remove = yaml.safe_load((ROOT / 'ansible/tasks/mqtt/remove-consumer.yml').read_text())
+        for task in remove:
+            include = task.get('ansible.builtin.include_tasks', '')
+            task['ansible.builtin.include_tasks'] = str(
+                ROOT / 'ansible/tasks/mqtt/resolve-broker.yml' if include == 'resolve-broker.yml'
+                else root / 'remove-password.yml')
+        (root / 'remove.yml').write_text(yaml.safe_dump(remove))
+        (root / 'remove-password.yml').write_text(yaml.safe_dump([
+            {'name': 'Simulate failed password helper', 'ansible.builtin.fail': {'msg': 'password helper failed'},
+             'when': 'test_helper_fail | default(false) | bool'},
+            {'name': 'Check removal inputs', 'ansible.builtin.assert': {'that': [
+                "mqtt_login_state == 'absent'", "_mqtt_guest == 'owned-broker'"]}},
+            {'name': 'Count password helper calls', 'ansible.builtin.set_fact': {
+                'removal_calls': '{{ removal_calls | int + 1 }}'}}]))
+        variables.update(removal_calls=0, _mqtt_guest='stale-target')
+        removal_tasks = [
+            {'name': 'Remove MQTT login', 'ansible.builtin.include_tasks': str(root / 'remove.yml')},
+            {'name': 'Repeat MQTT removal', 'ansible.builtin.include_tasks': str(root / 'remove.yml')},
+            {'name': 'Verify removal calls', 'ansible.builtin.assert': {
+                'that': ['removal_calls | int == expected_removal_calls | int']}}]
+        play.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False,
+                                        'vars': variables, 'tasks': removal_tasks}]))
+        result = run({'expected_removal_calls': 2})
+        assert result.returncode == 0, result.stdout[-4000:]
+        for extra, message in [
+            ({'homelabinfra_infra': {'apps': {'broker-one': {
+                'provider': 'mosquitto', 'host': '192.0.2.99', 'port': 1884}}}}, 'matching its'),
+            ({'homelabinfra_infra': {'apps': {'broker-one': {'provider': 'redis'}}}}, 'Run Deploy App'),
+            ({'test_helper_fail': True}, 'password helper failed'),
+        ]:
+            result = run(extra)
+            assert result.returncode != 0 and message in result.stdout, result.stdout[-4000:]
+        # Missing registry skips even with a surviving guest; no prior delegation leaks.
+        result = run({'homelabinfra_infra': {'apps': {}}, 'expected_removal_calls': 0})
+        assert result.returncode == 0 and 'Skipping MQTT login deletion' in result.stdout, result.stdout[-4000:]
+        # A destroyed guest must skip before attempting to load a removed/broken config.
+        inventory.write_text('all:\n  hosts:\n    localhost:\n      ansible_connection: local\n')
+        (root / 'apps/broker-one.yml').write_text('app: [broken config')
+        result = run({'expected_removal_calls': 0})
+        assert result.returncode == 0 and 'Skipping MQTT login deletion' in result.stdout, result.stdout[-4000:]
+        result = run({'homelabinfra_infra': {'apps': {}}, 'expected_removal_calls': 0})
+        assert result.returncode == 0 and 'Skipping MQTT login deletion' in result.stdout, result.stdout[-4000:]
+    print('MQTT removal: absent registry/guest skipped; present mismatch and helper failures remain fatal PASS')
     print('MQTT controller: generate/reuse, merged Vault item, endpoint, egress and missing/conflicting brokers PASS')
 
 
