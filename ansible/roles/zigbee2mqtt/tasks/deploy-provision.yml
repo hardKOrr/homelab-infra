@@ -1,0 +1,24 @@
+---
+- name: Zigbee2MQTT | Provision its Docker VM with device placement
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/provision-app-vm.yml
+  vars:
+    app_vm_display: Zigbee2MQTT
+    app_vm_network_app: zigbee2mqtt
+    app_vm_gpu: false
+    app_vm_placement_devices: >-
+      {{ (homelabinfra_config.proxmox.devices | default({}) | dict2items
+          | selectattr('value.identifiers', 'defined')
+          | selectattr('value.identifiers', 'contains', app_config.app.usb_mapping)
+          | map(attribute='key') | list) if app_config.app.coordinator == 'usb' else [] }}
+
+- name: Zigbee2MQTT | Attach the named USB mapping
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/attach-usb-passthrough.yml
+  vars:
+    usb_passthrough_guest: "{{ groups['deploy_' ~ instance][0] }}"
+    usb_passthrough_device:
+      mapping: "{{ app_config.app.usb_mapping }}"
+  when: app_config.app.coordinator == 'usb'
+
+- name: Zigbee2MQTT | Mark its guest provisioned
+  ansible.builtin.set_fact:
+    deploy_guest_provided: true

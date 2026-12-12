@@ -1,0 +1,6 @@
+---
+# The shared Deploy orchestrates the Zigbee2MQTT role.
+- name: Deploy zigbee2mqtt
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: zigbee2mqtt

@@ -1,0 +1,63 @@
+---
+# Other backends are technically possible; only Docker on an owned VM is implemented.
+zigbee2mqtt_defaults:
+  hosting:
+    method: docker
+    supported:
+    - docker-vm
+    impossible: {}
+  stack: ''
+  proxmox:
+    vm:
+      cores: 1
+      memory: 1024
+      disk_size: 16
+      agent: 1
+      onboot: true
+      description: Zigbee2MQTT, created by homelab-infra
+      tags:
+      - _+lab
+      - _-debian
+    cores: 2
+    memory: 4096
+    disk_volume:
+      size: 32
+    cloud_template:
+      name: debian-12-cloud
+      image_url: https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2
+  app:
+    image: ghcr.io/koenkk/zigbee2mqtt:2.14.4
+    port: 8080
+    service_name: zigbee2mqtt
+    data_path: /opt/{{ instance }}/data
+    coordinator: network
+    coordinator_device: ''
+    usb_mapping: ''
+    usb_device_path: /dev/ttyUSB0
+    adapter: zstack
+    mqtt:
+      instance: ''
+  routing:
+    identity: forward_auth
+  recovery:
+    rebase:
+      key: data_path
+    methods:
+    - native
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: 0 3 * * *
+    retention_days: 14
+    datastore: ''
+    backup_id: ''
+    timeout_seconds: 3600
+    scratch_size: 2
+    client:
+      key_url: https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg
+      repository: http://download.proxmox.com/debian/pbs-client
+      suite: bookworm
+      component: main

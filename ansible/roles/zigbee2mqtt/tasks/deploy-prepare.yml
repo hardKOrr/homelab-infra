@@ -1,0 +1,42 @@
+---
+- name: Zigbee2MQTT | Check exclusive coordinator ownership
+  ansible.builtin.include_tasks: ../../../tasks/apps/coordinator-ownership.yml
+
+- name: Zigbee2MQTT | Validate the connection contract
+  ansible.builtin.assert:
+    that:
+      - app_config.app.coordinator in ['network', 'usb']
+      - app_config.app.mqtt.instance | length > 0
+      - app_config.app.adapter in ['zstack', 'ember', 'deconz', 'zigate', 'zboss']
+      - app_config.stack | default('', true) | length == 0
+      - app_config.app.coordinator != 'usb' or (app_config.app.usb_mapping | length > 0 and app_config.app.usb_device_path is match('^/dev/'))
+    fail_msg: >-
+      Zigbee2MQTT needs a named app.mqtt.instance, an explicit serial adapter and its own
+      Docker VM. Choose a network coordinator or a USB mapping with its guest device path.
+
+- name: Zigbee2MQTT | Resolve the SLZB Zigbee endpoint
+  when: app_config.app.coordinator == 'network'
+  vars:
+    _z2m_coord: "{{ (homelabinfra_config.infrastructure.network_devices | default({})).get(app_config.app.coordinator_device, {}) }}"
+  block:
+    - name: Zigbee2MQTT | Validate the network coordinator
+      ansible.builtin.assert:
+        that:
+          - _z2m_coord.kind | default('') == 'slzb'
+          - _z2m_coord.address | default('') | ansible.utils.ipv4
+          - _z2m_coord.serial_port | default(6638) | int > 0
+          - _z2m_coord.serial_port | default(6638) | int <= 65535
+          - app_config.app.usb_mapping | length == 0
+        fail_msg: Network mode needs a named SLZB network_devices entry and no USB mapping.
+    - name: Zigbee2MQTT | Record serial endpoint and firewall access
+      ansible.builtin.set_fact:
+        app_config: >-
+          {{ app_config | combine({'app': {'serial_port': 'tcp://' ~ _z2m_coord.address ~ ':' ~ (_z2m_coord.serial_port | default(6638) | string)},
+             'firewall': {'egress': (app_config.firewall.egress | default([])) +
+               [{'name': 'zigbee-coordinator', 'protocol': 'TCP', 'destination': _z2m_coord.address,
+                 'port': _z2m_coord.serial_port | default(6638) | int, 'sequence_before_base': true}]}}, recursive=True) }}
+
+- name: Zigbee2MQTT | Record the USB serial path
+  ansible.builtin.set_fact:
+    app_config: "{{ app_config | combine({'app': {'serial_port': app_config.app.usb_device_path}}, recursive=True) }}"
+  when: app_config.app.coordinator == 'usb'

@@ -68,3 +68,8 @@ The `mosquitto/` proof renders the broker configuration and recovery inputs; its
 `--docker` option checks anonymous refusal with the shipped image in an isolated container.
 Its consumer proof checks named-broker resolution, credential reuse, login add/keep/remove
 and Home Assistant config flows; `--docker` verifies real broker authentication and revocation.
+
+The `zigbee2mqtt/` proof runs the shared radio-ownership refusal in both directions
+and renders the bridge runtime and persistent recovery inputs. Its recovery proof runs
+the frontend canary against a simulated WebSocket, including missing state and offline
+coordinator failures.

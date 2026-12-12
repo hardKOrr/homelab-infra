@@ -3,6 +3,9 @@
 # guest and Zigbee coordinator contract. A USB coordinator uses a Proxmox USB resource
 # mapping, never a raw vendor:product pair; an empty mapping disables passthrough. A network
 # coordinator is resolved by resolve-coordinator.yml and attaches no USB device.
+- name: Home Assistant | Check exclusive coordinator ownership
+  ansible.builtin.include_tasks: ../../../tasks/apps/coordinator-ownership.yml
+
 - name: Home Assistant | Resolve the coordinator
   ansible.builtin.include_tasks: resolve-coordinator.yml
 
