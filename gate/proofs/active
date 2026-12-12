@@ -1,1 +1,1 @@
-gate/proofs/pbs-datastore/test-refresh.py
+gate/proofs/shared-credentials/test-credential-reuse.py

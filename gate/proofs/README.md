@@ -49,6 +49,7 @@ The `restore-rebase/` proof checks migrated path declarations and the lint guard
 against redundant or conflicting restore config hooks.
 
 The `pbs-provisioning/` proof checks that PBS guest provisioning is included from its role.
+
 The `runner-setup/` proof exercises the single-file guest launcher with a local Git
 branch, checking the selected head, inherited inputs and cleanup after success and failure.
 
@@ -59,3 +60,6 @@ records and recovery skips with local Ansible.
 
 The `pbs-datastore/` proof checks datastore preservation, invalid repository repair and
 a second unchanged refresh for Kubernetes and guest files.
+
+The `shared-credentials/` proof renders credential reuse and masking across hosting methods,
+Immich's guest-only media field and Mautic's Kubernetes mail validation order.

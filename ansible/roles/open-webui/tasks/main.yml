@@ -24,35 +24,8 @@
     group: "{{ open_webui_owner }}"
     mode: "0750"
 
-- name: Open WebUI | Generate or reuse the application secret
-  ansible.builtin.set_fact:
-    _open_webui_secret_key: >-
-      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).secret_key
-         | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
-    _open_webui_litellm_api_key: >-
-      {{ (homelabinfra_vault.apps | default({})).get(open_webui_litellm_instance, {}).api_key
-         | default((homelabinfra_vault.apps | default({})).get(open_webui_litellm_instance, {}).master_key
-                   | default((homelabinfra_vault.apps | default({})).get(open_webui_litellm_instance, {}).proxy_key
-                             | default('', true), true), true) }}
-  no_log: true  # registered after: the secret is generated here, so masking does not know it until the task after this one registers it
-
-- name: Register the new secret for masking
-  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-  vars:
-    register_secret_values: >-
-      {{ [_open_webui_secret_key, _open_webui_litellm_api_key] }}
-
-- name: Open WebUI | Store the application secret in Vaultwarden
-  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
-  vars:
-    vault_item_name: "homelab-infra/apps/{{ instance }}"
-    vault_item_merge: true
-    vault_item_fields:
-      provider: open-webui
-      instance: "{{ instance }}"
-      secret_key: "{{ _open_webui_secret_key }}"
-    vault_item_secret_fields: [secret_key]
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: Open WebUI | Resolve shared credentials
+  ansible.builtin.include_tasks: credentials.yml
 
 - name: Open WebUI | Render the native environment file
   ansible.builtin.template:
