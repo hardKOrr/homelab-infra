@@ -410,11 +410,11 @@ else:
                                "must be a mapping (provider, host)")
                     else:
                         estate_provider = estate_dns.get("provider")
-                        if estate_provider not in (None, "", "pihole", "adguard",
+                        if estate_provider not in (None, "", "pihole",
                                                    "opnsense", "none"):
                             report("ERROR", "infrastructure.yml",
                                    "domains.%s.dns.provider" % name,
-                                   "%r is not one of pihole, adguard, opnsense, none"
+                                   "%r is not one of pihole, opnsense, none"
                                    % estate_provider)
                         elif estate_provider not in (None, "", "none") \
                                 and not estate_dns.get("instance") \
@@ -492,12 +492,12 @@ else:
         need(infra, "infrastructure.yml", "sso.instance")
 
     provider = enum(infra, "infrastructure.yml", "notifications.provider",
-                    ["ntfy", "gotify", "discord", "none"])
+                    ["ntfy", "none"])
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "notifications.instance")
 
     provider = enum(infra, "infrastructure.yml", "dns.provider",
-                    ["pihole", "adguard", "opnsense", "none"])
+                    ["pihole", "opnsense", "none"])
     if provider and provider != "none":
         # An in-lab DNS guest is named by instance and resolved from inventory; an
         # external one (the common case -- OPNsense on the router) needs an address.

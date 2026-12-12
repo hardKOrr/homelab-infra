@@ -16,7 +16,6 @@
 | `notifications.provider` | required | See `notifications` in [provider choices](../providers.yml) |
 | `notifications.instance` | required unless provider `none` | |
 | `notifications.topic` | optional | |
-| `notifications.webhook_url` | optional | |
 | `dns.provider` | required | See `dns` in [provider choices](../providers.yml) |
 | `dns.host` | required for external providers | not in Proxmox inventory |
 | `dns.api_key` | optional | |

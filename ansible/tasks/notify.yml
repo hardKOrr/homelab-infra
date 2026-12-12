@@ -11,7 +11,7 @@
 #   notify_priority: optional — min | low | default | high | max (default: 'default')
 #
 # Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
-#   notifications.provider  — ntfy | gotify | discord | none
+#   notifications.provider  — ntfy | none
 #   notifications.host      — full base URL including scheme
 #   notifications.topic     — topic to publish to (default: homelab)
 #   notifications.token     — optional publish token; Ntfy ships closed since slice
@@ -20,8 +20,6 @@
 #
 # Silent no-op when the provider is not ntfy or the registry has no notifications
 # key — a lab that chose `none`, or a pre-bootstrap run, must not fail here.
-# Only ntfy is implemented; gotify and
-# discord are declared providers with no publisher yet.
 #
 # The enabled check comes FIRST and the input assert is gated on it, because callers
 # build notify_message from homelabinfra_infra — "deployed at {{ ... .domain }}" is the

@@ -1,7 +1,7 @@
 ---
 # Implemented platform providers: bootstrap deployment and consumer wiring support.
 homelabinfra_provider_choices:
-  reverse_proxy: [none, caddy]
+  reverse_proxy: [none, caddy, nginx]
   sso: [none, authentik]
   notifications: [none, ntfy]
   dns: [none, pihole, opnsense]
