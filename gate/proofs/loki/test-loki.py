@@ -223,6 +223,68 @@ def api_lifecycle():
         thread.join()
 
 
+class LokiCanary(Grafana):
+    records = []
+
+    def do_POST(self):
+        assert self.path == '/loki/api/v1/push'
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        assert len(body['streams']) == 1
+        self.records[:] = body['streams']
+        self.send_response(204)
+        self.end_headers()
+
+    def do_GET(self):
+        from urllib.parse import urlparse, parse_qs
+        request = urlparse(self.path)
+        assert request.path == '/loki/api/v1/query_range'
+        query = parse_qs(request.query)
+        assert query['query'] == ['{homelabinfra_drill="p2-canary-loki-fixture"}']
+        self.reply(200, {'status': 'success', 'data': {'result': self.records}})
+
+
+def canary_lifecycle():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), LokiCanary)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = f'http://127.0.0.1:{server.server_port}'
+            def run(action, success=True):
+                variables = dict(instance='loki', drill_canary_action=action,
+                                 drill_canary_id='fixture', drill_canary_epoch=1800000000,
+                                 homelabinfra_infra={'logs': dict(provider='loki', instance='loki',
+                                     host=base, push_url=base + '/loki/api/v1/push')})
+                tasks = read('ansible/roles/loki/tasks/drill-canary.yml')
+                # No need to wait for indexing in a synchronous API fixture.
+                for task in tasks:
+                    if 'retries' in task:
+                        task['retries'] = 0
+                play = Path(tmp) / 'play.yml'
+                play.write_text(yaml.safe_dump([dict(hosts='localhost', gather_facts=False,
+                                                    vars=variables, tasks=tasks)]))
+                result = subprocess.run([str(ANSIBLE), '-i', 'localhost,', '-c', 'local', str(play)],
+                                        capture_output=True, text=True)
+                assert (result.returncode == 0) == success, result.stdout + result.stderr
+            LokiCanary.records.clear()
+            run('fresh')
+            run('create')
+            saved = copy.deepcopy(LokiCanary.records)
+            run('verify')
+            run('fresh', success=False)
+            LokiCanary.records.clear()
+            run('fresh')
+            run('verify', success=False)
+            LokiCanary.records[:] = saved
+            run('verify')
+            LokiCanary.records[0]['values'][1][1] = 'wrong recovery point'
+            run('verify', success=False)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
 def docker_config():
     """Ask the shipped Loki binary to validate the rendered configuration."""
     app = render(read('ansible/vars/app-defaults/loki.yml')['loki_defaults'], {'instance': 'loki'})
@@ -245,6 +307,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     contracts()
     api_lifecycle()
+    canary_lifecycle()
     if args.docker:
         docker_config()
     print('Loki: runtime, retention, scoped firewall, recovery and both Grafana deployment orders passed')
