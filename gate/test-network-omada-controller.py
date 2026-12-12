@@ -131,8 +131,15 @@ check(code == 0 and out["status"] == "applied" and default["vlan"] == 99,
       f"Default network not given the management VLAN: {code} {out}")
 check(paths.index(("PATCH", "/sites/s1/setting/lan/networks/n1"))
       < paths.index(("POST", "/sites/s1/cmd/devices/adopt")), f"Default set after adoption: {paths}")
-check(not any("/config/services" in p or p.endswith("/networks/n1") and "/switches/" in p
-              for _, p in paths), f"sent a management migration write: {paths}")
+check(not any("/config/services" in p for _, p in paths), f"sent a services write: {paths}")
+# The adopted management interface had the controller's DHCP default: it is made static
+# with the entry's address before any port write.
+iface = fresh.ctl.state["interfaces"][0]["ip"]
+check(iface == {"mode": 0, "ip": "192.0.2.13", "netmask": "255.255.255.0",
+                "gateway": "192.0.2.1", "fallback": False}, f"management address: {iface}")
+first_port = next(i for i, (m, p) in enumerate(paths) if "/ports/" in p)
+check(paths.index(("PATCH", "/sites/s1/switches/AA-BB-CC-00-00-13/networks/if1")) < first_port,
+      f"management address set after ports: {paths}")
 
 # A Default network already written once reads back its IPv6 block without `proto`.
 again = Lab()

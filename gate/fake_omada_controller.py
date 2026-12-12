@@ -39,6 +39,11 @@ class FakeController:
             "setting": {},
             "profiles": [{"id": "all", "name": "All", "vlanConfigEnable": False}],
             "adopted": False, "others": [],
+            # The switch's VLAN interfaces as 6.3 lists them after adoption: the management one
+            # on the Default network with the controller's default addressing.
+            "interfaces": [{"id": "if1", "vlan": 1, "mvlan": True,
+                            "ip": {"mode": 1, "fallback": True, "fallbackIp": "192.168.0.1",
+                                   "fallbackMask": "255.255.255.0"}}],
             "switch": {"name": "TL-SG2210XMP-M2",
                        "mvlanNetworkId": "n1",
                        "ipSetting": {"vlan": 99, "ip": address, "mask": "255.255.255.0",
@@ -189,6 +194,13 @@ class FakeController:
             # A fresh switch has no management VLAN of its own: it keeps the one it has.
             vlan = s["switch"]["ipSetting"]["vlan"]
             return 0, {**s["switch"], "ipSetting": {**s["switch"]["ipSetting"], "vlan": vlan}}
+        if path == f"{base}/switches/{MAC}/networks" and method == "GET":
+            return 0, {"data": s["interfaces"]}
+        match = re.fullmatch(base + f"/switches/{MAC}/networks/(\\w+)", path)
+        if match and method == "PATCH":
+            row = next(r for r in s["interfaces"] if r["id"] == match[1])
+            row["ip"] = copy.deepcopy(body["ip"])
+            return 0, None
         if path == f"{base}/switches/{MAC}/ports" and method == "GET":
             return 0, s["switch"]["ports"]
         match = re.fullmatch(base + f"/switches/{MAC}/ports/(\\d+)", path)

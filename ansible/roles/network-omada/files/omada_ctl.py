@@ -389,9 +389,35 @@ class Run:
         if state["mgmt_vlan"] != vlan:
             raise Failed(f"{self.name} adopted, but its management VLAN is {state['mgmt_vlan']}, "
                          f"not {vlan}. No switch settings or ports were written.")
+        self.management_address(mac, want)
         changes = [c for c in model.diff(want, state) if c["section"] != "management"]
         self.apply_settings(mac, want, changes, networks)
         self.result["status"] = "applied"
+
+    def management_address(self, mac, want):
+        """Give the adopted switch's management interface the entry's static address.
+
+        A switch whose management interface did not already sit on the Default network's VLAN
+        when adopted gets the controller's default addressing, DHCP with fallback
+        192.168.0.1; on a network without DHCP the switch then drops off. Set before ports,
+        while the switch still answers.
+        """
+        mgmt, path = want["management"], f"/sites/{self.site}/switches/{mac}/networks"
+        row = next((n for n in self.api.rows(path) if n.get("mvlan")), None)
+        if row is None:
+            raise Failed(f"the controller lists no management interface for {self.name}")
+        target = {"mode": 0, "ip": mgmt["address"], "netmask": mgmt["mask"],
+                  "gateway": mgmt["gateway"], "fallback": False}
+        ip = row.get("ip") or {}
+        if all(ip.get(k, False if k == "fallback" else None) == v for k, v in target.items()):
+            return
+        self.api.call("PATCH", f"{path}/{row['id']}", {"id": row["id"], "vlan": row["vlan"],
+                                                        "mode": row.get("mode", 0), "mvlan": True,
+                                                        "ip": target})
+        self.result["notes"].append(f"{self.name}'s management interface set to the static "
+                                    f"address {mgmt['address']}")
+        self.wait(f"{self.name} answering the controller at {mgmt['address']}",
+                  lambda: is_connected(self.find()))
 
     def apply_settings(self, mac, want, changes, networks):
         networks = self.ensure_networks(want, networks)
