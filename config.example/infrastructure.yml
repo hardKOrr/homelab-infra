@@ -56,7 +56,7 @@ domain: "homelab.example.com"
 #       # provider: cloudflare     # defaults to this estate's dns_challenge.provider
 #       adopt_existing: false      # allow a different same-type record; type conflicts still fail
 #     dns:                         # optional — which DNS provider serves THIS estate
-#       provider: opnsense         # pihole | adguard | opnsense | none
+#       provider: opnsense         # pihole | opnsense | none
 #       host: "192.168.1.1"
 #       # NON-SECRET HALF ONLY. The estate inherits the credential stored under
 #       # homelab-infra/dns, so one firewall serving two estates is ONE stored
@@ -138,7 +138,6 @@ notifications:
   provider: ntfy
   instance: ntfy
   # topic: homelab           # ntfy topic to publish to (default: homelab)
-  # webhook_url: ""          # for discord/slack (instead of instance)
 
 # ── DNS ────────────────────────────────────────────────────────────────────────
 # Bootstrap provider choices: ansible/vars/providers.yml (dns).
@@ -158,7 +157,7 @@ dns:
   # This credential writes DNS RECORDS. It is not the ACME DNS-01 challenge
   # credential — that one is reverse_proxy.dns_challenge, and conflating them
   # points certificate issuance at the wrong module.
-  # instance: pihole        # for pihole/adguard: Proxmox hostname
+  # instance: pihole        # for pihole: Proxmox hostname
 
 # ── Firewall ───────────────────────────────────────────────────────────────────
 # provider: opnsense | none (default none)

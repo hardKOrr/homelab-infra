@@ -71,7 +71,7 @@
   when: _cw_proxy == 'caddy'
 
 - name: Count wiring | Count DNS through provider
-  ansible.builtin.include_tasks: "../..//ansible/tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/count.yml"
+  ansible.builtin.include_tasks: "../providers/dns/{{ homelabinfra_infra.dns.provider }}/count.yml"
   when: _cw_dns != 'none'
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 

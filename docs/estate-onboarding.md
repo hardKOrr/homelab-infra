@@ -150,7 +150,7 @@ domains:
   cedar:
     domain: "cedar.example.com"
     dns:
-  provider: opnsense       # or pihole / adguard / none
+  provider: opnsense       # or pihole / none
   host: "192.0.2.1"
 ```
 

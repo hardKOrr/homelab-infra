@@ -1342,6 +1342,30 @@ def doctor_and_secret_shape():
         result = doctor(target)
         assert result.returncode == 0, result.stdout + result.stderr
         hosting_file.unlink()
+    # Unimplemented providers must fail before deploy, including estate overrides.
+    for field, rejected, accepted in (
+        ("notifications.provider", ("gotify", "discord"), ("ntfy", "none")),
+        ("dns.provider", ("adguard",), ("pihole", "opnsense", "none")),
+        ("domains.personal.dns.provider", ("adguard",), ("pihole", "opnsense", "none")),
+    ):
+        for provider in rejected:
+            with tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / "config"
+                shutil.copytree(fixtures / "multi-estate", target)
+                path = target / "infrastructure.yml"
+                infra = yaml.safe_load(path.read_text())
+                block = infra
+                for key in field.split(".")[:-1]:
+                    block = block.setdefault(key, {})
+                block["provider"] = provider
+                path.write_text(yaml.safe_dump(infra))
+                result = doctor(target)
+                output = result.stdout + result.stderr
+                assert result.returncode != 0, output
+                errors = [line for line in output.splitlines()
+                          if field in line and "one of" in line]
+                assert errors and all(value in errors[0] for value in accepted), output
+
     invalid = doctor(fixtures / "invalid")
     assert invalid.returncode != 0, "invalid configuration accepted"
     output = invalid.stdout + invalid.stderr

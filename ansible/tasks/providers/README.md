@@ -1,7 +1,7 @@
 # Provider Layout
 
 This directory holds per-slot provider implementations. Each slot has its own
-subdirectory (e.g. `dns/`) containing provider folders. A provider folder
+subdirectory (e.g. [`dns/`](dns/README.md)) containing provider folders. A provider folder
 (`<provider>/`) contains:
 
 - `provider.yml` — names the catalog app that serves the provider (`app: <catalog id>`),

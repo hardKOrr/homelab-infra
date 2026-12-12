@@ -33,9 +33,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for file in ('app.yml',):
         shutil.copy(ROOT / 'ansible/tasks/wiring' / file, directory / 'tasks' / file)
     for provider, service in [('caddy', 'reverse_proxy'), ('authentik', 'sso'),
-                              ('uptime-kuma', 'monitoring'), ('pihole', 'dns')]:
+                              ('uptime-kuma', 'monitoring')]:
         (directory / 'tasks' / f'{provider}.yml').write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
+    dns_provider = directory / 'providers' / 'dns' / 'pihole'
+    dns_provider.mkdir(parents=True)
+    (dns_provider / 'wire.yml').write_text(yaml.safe_dump([
+        {'ansible.builtin.set_fact': {'seen': '{{ seen + ["dns"] }}'}}]))
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))
     order = list(services)
@@ -66,6 +70,13 @@ with tempfile.TemporaryDirectory() as tmp:
                      'vars': {'provider_services': values}}], directory, success)
     validate({})
     choices = yaml.safe_load((directory / 'vars/providers.yml').read_text())['homelabinfra_provider_choices']
+    assert choices['notifications'] == ['none', 'ntfy']
+    assert choices['dns'] == ['none', 'pihole', 'opnsense']
+    assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
+    bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
+    assert 'Notifications (ntfy | none)' in bootstrap
+    assert 'DNS provider (pihole | opnsense | none)' in bootstrap
+    assert 'AdGuard' not in bootstrap and 'adguard)' not in bootstrap
     for service, values in choices.items():
         assert 'none' in values
         for value in values:
@@ -74,7 +85,8 @@ with tempfile.TemporaryDirectory() as tmp:
         validate({service: {'provider': 'unknown'}}, False)
     for path in ('ansible/playbooks/bootstrap.yml', 'ansible/tasks/decommission/unwire.yml'):
         assert 'tasks/validate-providers.yml' in (ROOT / path).read_text() or '../validate-providers.yml' in (ROOT / path).read_text()
-    for service, value in [('reverse_proxy', 'nginx'), ('dns', 'adguard'),
+    validate({'reverse_proxy': {'provider': 'nginx'}})
+    for service, value in [('dns', 'adguard'),
                            ('notifications', 'gotify'), ('notifications', 'discord'),
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)

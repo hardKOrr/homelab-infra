@@ -35,7 +35,7 @@ domains:
       enabled: false               # absent or false leaves existing behavior unchanged
       # provider: cloudflare       # defaults to this estate's dns_challenge.provider
     dns:                           # optional — which DNS provider serves THIS estate
-      provider: opnsense           # pihole | adguard | opnsense | none
+      provider: opnsense           # pihole | opnsense | none
       host: 192.0.2.1            # non-secret half only; see below
 
 public_dns:                        # lab-wide; one WAN address for every enabled estate

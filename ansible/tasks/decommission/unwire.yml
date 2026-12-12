@@ -148,7 +148,7 @@
         - homelabinfra_infra.dns.provider | default('none') != 'none'
 
     - name: Decommission | Unwire DNS
-      ansible.builtin.include_tasks: "../..//ansible/tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
+      ansible.builtin.include_tasks: "../providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
       when:
         - decommission_unwire_phase == 'dns'
         - homelabinfra_infra.dns.provider | default('none') != 'none'

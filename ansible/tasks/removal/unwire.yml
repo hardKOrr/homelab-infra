@@ -33,7 +33,7 @@
     - homelabinfra_infra.monitoring is defined
 
 - name: Unwire DNS
-  ansible.builtin.include_tasks: "../..//ansible/tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
+  ansible.builtin.include_tasks: "../providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.dns is defined

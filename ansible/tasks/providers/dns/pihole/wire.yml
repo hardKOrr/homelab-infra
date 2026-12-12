@@ -39,7 +39,7 @@
       no_log: true
 
     - name: Wire Pi-hole | Register the new secret for masking
-      ansible.builtin.include_tasks: ../register-secret.yml
+      ansible.builtin.include_tasks: ../../../register-secret.yml
       vars:
         register_secret_values: "{{ _ph_auth.json.session.sid | default('') }}"
 
