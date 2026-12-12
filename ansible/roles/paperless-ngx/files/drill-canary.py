@@ -18,13 +18,15 @@ from PIL import Image, ImageDraw, ImageFont
 TEXT = 'Paperless recovery evidence'
 
 
-def pdf_bytes():
+def pdf_bytes(canary_id):
+    # Trash retains checksums: distinct drill metadata avoids duplicate-upload rejection.
     image = Image.new('RGB', (1600, 400), 'white')
     font = ImageFont.load_default(size=64)
     ImageDraw.Draw(image).text((70, 150), TEXT, fill='black', font=font)
     out = io.BytesIO()
     fixed = time.gmtime(1577836800)
-    image.save(out, format='PDF', resolution=150, creationDate=fixed, modDate=fixed)
+    image.save(out, format='PDF', resolution=150, creationDate=fixed, modDate=fixed,
+               title=canary_id)
     return out.getvalue()
 
 
@@ -58,7 +60,7 @@ def main(params):
         print('Paperless fresh: PDF and configuration tag absent')
         return
 
-    pdf = pdf_bytes()
+    pdf = pdf_bytes(name)
     if action == 'create':
         assert not documents() and not tags(), 'Canary already exists'
         tag = api('POST', 'tags/', json={

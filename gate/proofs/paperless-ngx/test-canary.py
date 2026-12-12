@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location('canary', ROOT / 'ansible/roles/pa
 canary = importlib.util.module_from_spec(spec)
 with patch.dict(sys.modules, {'PIL': MagicMock(), 'requests': MagicMock()}):
     spec.loader.exec_module(canary)
-canary.pdf_bytes = lambda: b'%PDF-image-only-fixture'
+canary.pdf_bytes = lambda canary_id: b'%PDF-image-only-' + canary_id.encode()
 name = 'p2-paperless-fixture'
 tag = dict(id=1, name=name, color='#123456', match='recovery', matching_algorithm=1, is_insensitive=True)
 doc = dict(id=2, title=name, content=canary.TEXT, tags=[1])
@@ -25,7 +25,7 @@ class API:
     def __init__(self):
         self.headers = {}
         self.tag, self.doc = copy.deepcopy(tag), copy.deepcopy(doc)
-        self.download = canary.pdf_bytes()
+        self.download = canary.pdf_bytes(name)
         self.search = True
 
     def request(self, method, url, **kwargs):
