@@ -1,0 +1,8 @@
+---
+- name: Zigbee2MQTT | Detach its owned USB assignment
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/detach-usb-passthrough.yml
+  vars:
+    usb_passthrough_guest: "{{ inventory_hostname }}"
+    usb_passthrough_device:
+      mapping: "{{ app_config.app.usb_mapping }}"
+  when: app_config.app.usb_mapping | length > 0

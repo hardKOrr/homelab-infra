@@ -1,0 +1,12 @@
+# Deploy Mosquitto first. Use the same broker in Home Assistant for MQTT discovery.
+app:
+  mqtt:
+    instance: mosquitto
+  coordinator: network
+  coordinator_device: zigbee-coordinator  # network_devices entry of kind slzb
+  adapter: zstack  # Match the radio firmware; Silicon Labs radios use ember.
+  # For USB instead: coordinator: usb, coordinator_device: "", and set both below.
+  usb_mapping: ""  # Existing dedicated Proxmox USB resource mapping
+  usb_device_path: /dev/ttyUSB0
+routing:
+  estate: ""

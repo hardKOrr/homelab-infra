@@ -1,0 +1,26 @@
+# Managed by homelab-infra.
+services:
+  {{ app_config.app.service_name }}:
+    image: {{ app_config.app.image | to_json }}
+    container_name: {{ instance | to_json }}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - "{{ app_config.app.data_path }}:/app/data"
+{% if app_config.app.coordinator == 'usb' %}
+    devices:
+      - "{{ app_config.app.usb_device_path }}:{{ app_config.app.usb_device_path }}"
+{% endif %}
+    ports:
+      - "{{ app_config.app.port }}:8080"
+    environment:
+      ZIGBEE2MQTT_CONFIG_MQTT_SERVER: {{ ('mqtt://' ~ app_config.app.mqtt.host ~ ':' ~ app_config.app.mqtt.port) | to_json }}
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: {{ app_config.app.mqtt.username | to_json }}
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: {{ app_config.app.mqtt.password | to_json }}
+      ZIGBEE2MQTT_CONFIG_MQTT_BASE_TOPIC: {{ instance | to_json }}
+      ZIGBEE2MQTT_CONFIG_SERIAL_PORT: {{ app_config.app.serial_port | to_json }}
+      ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER: {{ app_config.app.adapter | to_json }}
+      ZIGBEE2MQTT_CONFIG_HOMEASSISTANT_ENABLED: "true"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_URL: {{ ('https://' ~ zigbee2mqtt_fqdn) | to_json }}

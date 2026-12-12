@@ -1,0 +1,26 @@
+---
+- name: Zigbee2MQTT | Require a running frontend
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/"
+  register: _z2m_frontend
+  until: _z2m_frontend.status | default(0) == 200
+  retries: 30
+  delay: 2
+
+- name: Zigbee2MQTT | Verify coordinator initialization in the device database
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - "{{ instance }}"
+      - node
+      - -e
+      - >-
+        const fs = require('fs');
+        const rows = fs.readFileSync('/app/data/database.db', 'utf8').trim().split('\n').map(JSON.parse);
+        if (!rows.some(r => r.type === 'Coordinator' && r.ieeeAddr)) process.exit(1);
+  register: _z2m_coordinator
+  changed_when: false
+  until: _z2m_coordinator.rc == 0
+  retries: 30
+  delay: 2

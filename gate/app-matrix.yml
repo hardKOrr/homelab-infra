@@ -943,6 +943,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/provision-app-vm.yml
     - tasks/proxmox/attach-usb-passthrough.yml
     - tasks/stack/find-or-create-host.yml
@@ -965,6 +966,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/attach-shared-device.yml
     - tasks/kubernetes/open-app-access.yml
     - tasks/register-secret.yml
@@ -983,6 +985,7 @@ home-assistant:
     - tasks/apps/load-config.yml
     - tasks/hosting/validate-app.yml
     - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
     - tasks/proxmox/resolve-native-type.yml
     - tasks/proxmox/resolve-instance-guest.yml
     - tasks/proxmox/resolve-native-placement.yml
@@ -3988,3 +3991,30 @@ wordpress:
     native:
     - tasks/recovery/require-recent-pre-restore-point.yml
     - tasks/recovery/restore-swap.yml
+zigbee2mqtt:
+  method: docker
+  supported: [docker-vm]
+  deploy:
+    docker:
+    - tasks/load-user-vars.yml
+    - tasks/apps/load-config.yml
+    - tasks/hosting/validate-app.yml
+    - tasks/resolve-estate.yml
+    - tasks/apps/coordinator-ownership.yml
+    - tasks/proxmox/provision-app-vm.yml
+    - tasks/stack/find-or-create-host.yml
+    - tasks/proxmox/attach-host-mounts.yml
+    - tasks/proxmox/attach-shared-device.yml
+    - tasks/firewall/open-app-access.yml
+    - tasks/guest-bootstrap.yml
+    - tasks/bootstrap/configure-unattended-upgrades.yml
+    - tasks/backup/pbs-client-image-docker.yml
+    - tasks/stack/compose-deploy.yml
+    - tasks/wiring/app.yml
+    - tasks/proxmox/record-app-on-guest.yml
+    - tasks/assert-no-degradations.yml
+    - tasks/notify.yml
+  backup:
+    docker: [tasks/backup/pbs-client-backup.yml]
+  restore:
+    docker: [tasks/recovery/restore-swap.yml]

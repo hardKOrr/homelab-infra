@@ -534,6 +534,15 @@ applications:
     # Recordings live on an external retention-sized mount; its dedicated GPU VM owns
     # the iGPU and Coral, so this is not a shared media-stack tenant.
 
+  zigbee2mqtt:
+    name: Zigbee2MQTT
+    summary: Zigbee coordinator bridge; deploy its named Mosquitto first and release the radio from ZHA.
+    deploy_uuid: 83ead252-c027-4cd3-9441-fc2f98f961bf
+    root: Applications
+    category: Home Automation
+    type: Smart Home
+    scope: estate
+
   mosquitto:
     name: Mosquitto
     summary: MQTT broker with authenticated clients and persistent messages.

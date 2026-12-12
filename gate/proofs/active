@@ -1,2 +1,1 @@
-gate/proofs/mosquitto/test-mosquitto.py
-gate/proofs/mosquitto/test-consumers.py
+gate/proofs/zigbee2mqtt/test-zigbee2mqtt.py

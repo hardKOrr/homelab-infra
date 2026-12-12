@@ -1,0 +1,40 @@
+---
+# Before provisioning or MQTT writes, compare the effective radio declarations in config.
+# Instance names follow the catalog slug[-estate[-variant]] convention.
+- name: Coordinator ownership | Initialize configured owners
+  ansible.builtin.set_fact:
+    _coordinator_configs: {}
+
+- name: Coordinator ownership | Load each Zigbee consumer without credentials
+  ansible.builtin.include_tasks: load-config.yml
+  vars:
+    load_config_app: "{{ 'home-assistant' if _coordinator_name is match('^home-assistant($|-)') else 'zigbee2mqtt' }}"
+    load_config_instance: "{{ _coordinator_name }}"
+    load_config_vault_methods: []
+    load_config_map: _coordinator_configs
+    _coordinator_name: "{{ _coordinator_path | basename | splitext | first }}"
+  loop: "{{ query('ansible.builtin.fileglob', _luv_config_dir ~ '/apps/*.yml') | select('search', '/(home-assistant|zigbee2mqtt)(-[^/]+)?[.]yml$') | sort }}"
+  loop_control:
+    loop_var: _coordinator_path
+    label: "{{ _coordinator_path | basename }}"
+
+- name: Coordinator ownership | Refuse a second owner of the same radio
+  ansible.builtin.assert:
+    that:
+      - >-
+        not ((app_config.app.coordinator | default('usb') == 'network'
+              and item.value.app.coordinator | default('usb') == 'network'
+              and app_config.app.coordinator_device | default('') | length > 0
+              and app_config.app.coordinator_device == item.value.app.coordinator_device | default(''))
+             or (app_config.app.coordinator | default('usb') == 'usb'
+                 and item.value.app.coordinator | default('usb') == 'usb'
+                 and app_config.app.usb_mapping | default('') | length > 0
+                 and app_config.app.usb_mapping == item.value.app.usb_mapping | default('')))
+    fail_msg: >-
+      Coordinator ownership conflict: {{ instance }} and {{ item.key }} name the same
+      Zigbee radio. Remove the coordinator from one instance before deploying either.
+    quiet: true
+  loop: "{{ _coordinator_configs | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.key != instance
