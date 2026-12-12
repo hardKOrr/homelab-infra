@@ -10,7 +10,9 @@ whose management VLAN other devices use refuses the adoption before any change; 
 change to standalone is refused without the option, then forgets the switch and waits for it
 to answer, and fails when it never does; a wrong controller login stops the run; no password
 reaches the output. The #1209 malformed switch inform URL and silent discovery failure
-are covered by host-only CLI inputs and the held URL in timeout diagnostics.
+are covered by host-only CLI inputs and the held URL in timeout diagnostics. The real
+-39003 adoption rejection requires the device login; the 6.3 port handler requires isolated
+VLAN profiles rather than VLAN overrides and must not receive unsupported FEC readback.
 
 Guards against: adopting a switch whose management path the controller would move, and a
 mode change that runs without the operator's confirmation.
@@ -44,7 +46,7 @@ DEVICE = {
     "kind": "omada", "address": "192.0.2.13", "managed": True, "mode": "controller",
     "controller": "omada-controller", "identity": "sw-poe-13",
     "management": {"network": "management"},
-    "ports": {UP: {"tagged": ["management", "servers", "iot"], "pvid": "management"},
+    "ports": {UP: {"untagged": ["management"], "tagged": ["servers", "iot"], "pvid": "management"},
               P1: {"untagged": ["iot"], "pvid": "iot", "poe": True},
               P2: {"tagged": ["management"], "untagged": ["servers"], "pvid": "servers",
                    "poe": False}},
@@ -68,14 +70,14 @@ class Lab:
         self.ctl = FakeController(str(self.switch_file), password=PASSWORD, **kwargs)
         self.state_dir = Path(self.dir.name) / "state"
 
-    def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True):
+    def run(self, mode, device=None, confirm=False, password=PASSWORD, rejoin=2, inform=True, device_password="device-secret-pw"):
         payload = {"name": "sw-poe-13", "device": device or DEVICE, "networks": NETWORKS,
                    "controller": {"url": self.ctl.url, "name": "omada-controller",
                                   "inform_url": inform if isinstance(inform, str) else ("192.0.2.50" if inform else "")},
                    "confirm_mode_change": confirm, "rejoin_seconds": rejoin}
         env = {**os.environ, "FAKE_OMADA_STATE": str(self.switch_file), "OMADA_USER": "admin",
                "OMADA_SSH_KEY": KEY, "OMADA_CTL_USER": "homelab-infra",
-               "OMADA_CTL_PASSWORD": password}
+               "OMADA_CTL_PASSWORD": password, "OMADA_PASSWORD": device_password}
         proc = subprocess.run(
             [sys.executable, str(ENGINE), mode, "--state-dir", str(self.state_dir),
              "--runner-address", "203.0.113.10", "--ssh", str(FAKE)],
@@ -111,6 +113,11 @@ code, out = lab.run("plan", confirm=True)
 check(code == 0 and out["status"] == "differs" and out["then"] == "done", f"plan: {code} {out}")
 check(not lab.ctl.calls and not lab.commands(), "plan sent something")
 
+# An initialized switch requires its device login, independently of the controller login.
+missing = Lab()
+code, out = missing.run("apply", confirm=True, device_password="")
+check(code != 0 and not missing.ctl.state["adopted"], "adopt accepted a missing device login")
+
 # Apply adopts: networks and management first, then the inform URL, adoption, ports.
 lab = Lab()
 code, out = lab.run("apply", confirm=True)
@@ -127,6 +134,18 @@ sw = lab.ctl.state["switch"]
 check(sw["name"] == "sw-poe-13" and sw["ports"][1]["poe"] == 0, f"settings not applied: {sw}")
 check(sw["ports"][0]["tagNetworkIds"] == [] and sw["ports"][0]["nativeNetworkId"] ==
       next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 30), "port 1 wrong")
+
+# Real 6.3 uses profiles for VLANs and rejects unsupported FEC values from readback.
+check(lab.ctl.state["profiles"][0] == {"id": "all", "name": "All", "vlanConfigEnable": False},
+      "the shared All profile was changed")
+profiles = [p for p in lab.ctl.state["profiles"] if p["id"] != "all"]
+check(len(profiles) == len(DEVICE["ports"]) and len({p["name"] for p in profiles}) == len(profiles),
+      "declared ports share a mutable profile")
+check(all(sw["ports"][n - 1]["flowControlEnable"] for n in (1, 2, 9)),
+      "port writes discarded unrelated settings")
+management_write = paths.index(("PUT", "/sites/s1/switches/AA-BB-CC-00-00-13/config/services"))
+uplink_write = paths.index(("PATCH", "/sites/s1/switches/AA-BB-CC-00-00-13/ports/9"))
+check(first_adopt < uplink_write < management_write, "native uplink was not applied before management")
 
 # Firmware appends its own query: never pass a URL query, path or port to the CLI.
 for url in ("192.0.2.50?dPort=29810&mPort=0&omadacId=old",
@@ -163,6 +182,19 @@ code, out = lab.run("apply")
 check(code == 0 and out["status"] == "applied" and lab.ctl.state["switch"]["ports"][1]["poe"] == 0,
       f"apply on adopted: {code} {out}")
 
+# The switch record, not ipSetting.vlan or a site setting, owns management. Later drift
+# refuses both check and apply before writing, even with mode-change confirmation.
+for record in ({"mvlanNetworkId": "n1"}, {"mvlanSetting": {"mode": 0}},
+               {"mvlanEnable": False}, {"mvlanSetting": {"mode": 1, "bridgeVlan": 30}}):
+    drift = Lab()
+    drift.run("apply", confirm=True)
+    drift.ctl.state["switch"].update(record)
+    before = len(drift.ctl.calls)
+    for mode in ("plan", "apply"):
+        code, out = drift.run(mode, confirm=True)
+        check(code == 3 and "management VLAN" in out.get("error", "")
+              and len(drift.ctl.calls) == before, f"management drift wrote: {code} {out}")
+
 # Settings that would cut the management VLAN off a port that carries it are refused
 # before any PATCH.
 lab = Lab()
@@ -171,7 +203,7 @@ mgmt_id = next(n["id"] for n in lab.ctl.state["networks"] if n["vlan"] == 99)
 cases = {
     "removal": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["servers"], "pvid": "servers"}),
                 "management VLAN"),
-    "retag": (lambda d: d["ports"].__setitem__(UP, {"untagged": ["management", "servers"],
+    "retag": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["management", "servers"],
                                                     "pvid": "management"}), "tagging"),
     "pvid": (lambda d: d["ports"].__setitem__(UP, {"tagged": ["management"], "pvid": "iot"}),
              "PVID"),

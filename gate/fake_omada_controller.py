@@ -11,6 +11,7 @@ adopted switch no longer takes the runner's key), and forgetting it makes it ans
 (never, with `stay_down=True`: it stays at factory defaults). `.calls` logs every non-GET request.
 """
 
+import copy
 import json
 import re
 import threading
@@ -27,11 +28,16 @@ class FakeController:
         self.state = {
             "networks": [{"id": "n1", "name": "Default", "vlan": 1}],
             "setting": {},
+            "profiles": [{"id": "all", "name": "All", "vlanConfigEnable": False}],
             "adopted": False, "others": [],
             "switch": {"name": "TL-SG2210XMP-M2",
+                       "mvlanNetworkId": "n1",
                        "ipSetting": {"vlan": 99, "ip": address, "mask": "255.255.255.0",
                                      "gateway": "192.0.2.1"},
-                       "ports": [{"port": n, "nativeNetworkId": "n1", "tagNetworkIds": [],
+                       "ports": [{"port": n, "name": f"Port {n}", "profileId": "all",
+                                  "profileOverrideEnable": False, "profileVlanOverrideEnable": False,
+                                  "flowControlEnable": True, "fecMode": 0,
+                                  "nativeNetworkId": "n1", "tagNetworkIds": [],
                                   "untagNetworkIds": [], "poe": 1} for n in range(1, 11)]},
         }
         outer = self
@@ -73,6 +79,9 @@ class FakeController:
             def do_POST(self):
                 self.handle_any("POST")
 
+            def do_PUT(self):
+                self.handle_any("PUT")
+
             def do_PATCH(self):
                 self.handle_any("PATCH")
 
@@ -112,6 +121,18 @@ class FakeController:
                                       "vlan": body["vlan"]})
                 return 0, None
             return 0, {"data": s["networks"]}
+        profiles = base + "/setting/lan/profiles"
+        if path == profiles:
+            if method == "POST":
+                record = {**body, "id": f"owned{len(s['profiles'])}"}
+                s["profiles"].append(record)
+                return 0, record
+            return 0, {"data": s["profiles"]}
+        if path.startswith(profiles + "/"):
+            profile = next(p for p in s["profiles"] if p["id"] == path.rsplit("/", 1)[1])
+            if method == "PATCH":
+                profile.update(body)
+            return 0, profile
         if path == base + "/setting":
             if method == "PATCH":
                 s["setting"].update(body)
@@ -122,6 +143,8 @@ class FakeController:
             mine = self.device()
             return 0, {"data": devices + ([mine] if mine else [])}
         if path == f"{base}/cmd/devices/adopt" and body.get("mac") == MAC:
+            if body.get("username") != "admin" or body.get("password") != "device-secret-pw":
+                return -39003, None
             s["adopted"] = True
             self.set_switch(unreachable=True)
             return 0, None
@@ -129,18 +152,34 @@ class FakeController:
             s["adopted"] = False
             self.set_switch(inform=None, unreachable=self.stay_down)
             return 0, None
+        if path == f"{base}/switches/{MAC}/config/services" and method == "PUT":
+            s["switch"].update(body)
+            return 0, None
         if path == f"{base}/switches/{MAC}":
             if not s["adopted"]:
                 return -1, None
             if method == "PATCH":
-                s["switch"]["name"] = body["name"]
+                s["switch"].update(body)
                 return 0, None
             # A fresh switch has no management VLAN of its own: it keeps the one it has.
             vlan = s["switch"]["ipSetting"]["vlan"]
             return 0, {**s["switch"], "ipSetting": {**s["switch"]["ipSetting"], "vlan": vlan}}
+        if path == f"{base}/switches/{MAC}/ports" and method == "GET":
+            return 0, s["switch"]["ports"]
         match = re.fullmatch(base + f"/switches/{MAC}/ports/(\\d+)", path)
         if match and method == "PATCH":
             port = s["switch"]["ports"][int(match[1]) - 1]
+            profile = next((p for p in s["profiles"] if p["id"] == body.get("profileId")), {})
+            if not profile.get("vlanConfigEnable") or not body.get("name"):
+                return -1001, None
+            if body.get("nativeNetworkId") in body.get("tagNetworkIds", []) + body.get("untagNetworkIds", []):
+                return -1001, None
+            if "fecMode" in body or "fecLinkPeerApplyEnable" in body:
+                return -39950, None
             port.update(body)
+            for key in ("nativeNetworkId", "networkTagsSetting", "tagNetworkIds", "untagNetworkIds"):
+                if key in profile:
+                    port[key] = copy.deepcopy(profile[key])
+            port["untagNetworkIds"] = list(set(port.get("untagNetworkIds", []) + [port["nativeNetworkId"]]))
             return 0, None
         return -1, None

@@ -271,7 +271,8 @@ lab = Lab()
 play = yaml.safe_load((ROOT / "ansible/playbooks/network/devices.yml").read_text())
 play[0].pop("pre_tasks")
 login = {"username": "admin", "ssh_private_key": SECRET_KEY + "\n",
-         "ssh_public_key": "ssh-rsa AAAAfakepublic", "backup_password": "unused"}
+         "ssh_public_key": "ssh-rsa AAAAfakepublic", "backup_password": "unused",
+         "password": "device-admin-test-password"}
 play[0]["vars"] = {
     "homelabinfra_config": {"networks": NETWORKS, "infrastructure": {"network_devices": {
         "sw-poe-13": DEVICE}}},

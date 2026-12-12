@@ -1,7 +1,7 @@
 ---
 # Install a network device's runner login: its public key, as user homelab-infra. Run once per
 # device from a machine that reaches the device with an admin login of its own. An Omada
-# access point (-e kind=omada -e type=ap) has no key: its admin login is set to the seed file's
+# device (-e kind=omada, switch or AP) initializes its administrator over HTTPS using the seed's
 # username and password (bootstrap_port defaults to its HTTPS port 443, bootstrap_state_dir keeps its pinned certificate (default config/seed/network-devices), bootstrap_user and
 # public_key do not apply), and an AP whose login is neither the factory default nor the seed's
 # is refused unchanged.
@@ -38,7 +38,7 @@
     - name: Network device bootstrap | Read the public key from the seed file
       when:
         - public_key | default('') | length == 0
-        - type | default('switch') != 'ap'
+        - type | default('switch') != 'ap' and kind != 'omada'
       vars:
         _bd_seed_file: "{{ (playbook_dir ~ '/../../../config/seed/secrets.json') | realpath }}"
       block:
@@ -70,8 +70,8 @@
               playbooks/network/prepare.yml first, or give public_key.
           when: _bd_seed_key | default('') | length == 0
 
-    - name: Network device bootstrap | Read the access point's login from the seed file
-      when: type | default('switch') == 'ap'
+    - name: Network device bootstrap | Read the device administrator's login from the seed file
+      when: type | default('switch') == 'ap' or kind == 'omada'
       vars:
         _bd_seed_file: "{{ (playbook_dir ~ '/../../../config/seed/secrets.json') | realpath }}"
       block:
@@ -103,7 +103,7 @@
           when: _bd_ap_login.username | default('') | length == 0 or _bd_ap_login.password | default('') | length == 0
 
     - name: Network device bootstrap | Assert the public key
-      when: type | default('switch') != 'ap'
+      when: type | default('switch') != 'ap' and kind != 'omada'
       ansible.builtin.assert:
         that:
           - (public_key | default(_bd_seed_key | default(''), true)) is match('^(ssh-|ecdsa-)\S+ \S+')
@@ -118,7 +118,7 @@
         network_device_type: "{{ type | default('switch') }}"
         network_device_bootstrap:
           host: "{{ bootstrap_host }}"
-          port: "{{ bootstrap_port | default(443 if type | default('switch') == 'ap' else 22) }}"
+          port: "{{ bootstrap_port | default(443 if kind == 'omada' or type | default('switch') == 'ap' else 22) }}"
           user: "{{ bootstrap_user | default('admin') }}"
           identity: "{{ bootstrap_identity | default('') }}"
           state_dir: "{{ bootstrap_state_dir | default((playbook_dir ~ '/../../../config/seed/network-devices') | realpath, true) }}"

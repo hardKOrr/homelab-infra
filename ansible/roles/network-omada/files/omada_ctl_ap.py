@@ -26,6 +26,7 @@ import sys
 import time
 
 import omada_ap_model as model
+from omada_ctl_device import management_vlan as device_management_vlan
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BAND_BIT = {"2.4": 1, "5": 2, "6": 4}
@@ -101,14 +102,7 @@ def management_vlan(run, eap):
     """The VLAN the controller tags the AP's management traffic with; None when the AP has none
     (untagged on the port's native VLAN, which adoption leaves alone). Fields are the AP record's
     `mvlanSetting` {mode, lanNetworkId, bridgeVlan} and the older flat mvlanEnable/mvlanNetworkId."""
-    setting = eap.get("mvlanSetting") or {}
-    if not (setting.get("mode") == 1 or eap.get("mvlanEnable")):
-        return None
-    net_id = setting.get("lanNetworkId") or eap.get("mvlanNetworkId")
-    for net in run.api.rows(f"/sites/{run.site}/setting/lan/networks"):
-        if net.get("id") == net_id:
-            return int(net.get("vlan") or 1)
-    return int(setting.get("bridgeVlan") or eap.get("mvlanBridgeVlan") or 1)
+    return device_management_vlan(eap, run.api.rows(f"/sites/{run.site}/setting/lan/networks"))
 
 
 def network_vlan_of(address, networks):
@@ -215,9 +209,7 @@ def controller_mode(run, device):
                 raise run.Failed(f"omada_ap.py inform: {out.get('error', 'failed')}")
             device = run.wait(f"{run.name} appearing on the controller", run.find)
         # The AP no longer has the factory login, so the controller needs the one the AP holds.
-        run.api.call("POST", f"/sites/{run.site}/cmd/devices/adopt",
-                     {"mac": device["mac"], "username": os.environ.get("OMADA_USER", ""),
-                      "password": os.environ.get("OMADA_PASSWORD", "")})
+        run.adopt_device(device["mac"])
         run.wait(f"{run.name} connecting to the controller",
                  lambda: run.is_connected(run.find()))
         r["notes"].append(f"{run.name} adopted by the controller")

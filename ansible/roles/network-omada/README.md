@@ -4,7 +4,7 @@ The `omada` kind of [`network_devices`](../../vars/contract/network-devices.md),
 switch such as the SG2210XMP-M2 that runs standalone. The shared
 [network device job](../../playbooks/network/devices.yml) reaches this kind through
 `tasks/access.yml` (the SSH port), `tasks/reconcile.yml` (check or apply) and
-`tasks/bootstrap.yml` (installs nothing). `files/omada.py` drives the switch's CLI and
+`tasks/bootstrap.yml` (initializes the administrator over HTTPS). `files/omada.py` drives the switch's CLI and
 `files/omada_model.py` turns the entry into commands, differences and the guard below.
 
 The switch holds one SSH key file and its CLI runs no command given on the `ssh` command
@@ -50,8 +50,9 @@ reset switch back by hand.
 **At factory defaults** the switch answers only untagged VLAN 1, by DHCP or else at
 `192.168.0.1`. Initialize its administrator before using SSH; firmware 1.0.27 required
 administrator creation through HTTPS first, and reset SSH connections before it was done.
-Older firmware prompts the first `admin`/`admin` CLI login for a new password. Keep that
-password in private operator records; the key-only device item does not store it.
+Older firmware prompts the first `admin`/`admin` CLI login for a new password. Use the hidden `password` and `username` in the device item (switch default: `admin`).
+Prepare and the device job generate missing credentials once; bootstrap uses that stored
+login over the AP's shared pinned HTTPS transport. Never retain a separate hand-chosen password.
 The CLI takes a public key only from a TFTP server:
 `ip ssh download v2 <file> ip-address <server>` in `configure` mode, for the `admin` user.
 For standalone setup, set the management VLAN interface, gateway and uplink trunk, check
@@ -108,18 +109,40 @@ The earlier preconfigured 1.0.16 and 1.0.27 experiments produced no captured inf
 they do not establish which individual setting prevented discovery. A VLAN 1 address
 alone was not demonstrated as a fix.
 
-Upstream preparation is an operator prerequisite; the role's inform step sends the two
-CLI commands above. Restore the upstream port only after the adopted switch answers with
-its configured management VLAN tagged. If the device does not appear within
+Keep the management network native and untagged on both ends of the switch uplink,
+including after adoption. Configure its core port with `pvid: management`,
+`frame-types: admit-all` and management VLAN untagged egress; the Omada uplink has
+`untagged: [management]`, `pvid: management`, and other networks tagged. This also lets a
+factory switch reach the controller without a preconfigured trunk. Other core trunks
+remain tagged-only. Apply these entries through the respective device jobs.
+The role's inform step sends the two CLI commands above. If the device does not appear within
 `rejoin_seconds`, the job fails with its current `show controller` output, or the SSH
 failure if that output cannot be read.
 
-**Adoption still blocked on credentials (#1209).** The real controller rejected the
-job's adoption request with error `-39003`: "Failed to adopt the device because the
-username or password is incorrect." The request currently sends only the MAC address;
-the forced administrator login is separate from the controller's login and the runner's
-SSH key. Do not treat pending as adopted. Adoption, ports, management VLAN fields and
-repeat-run behavior remain unproven on a real switch.
+**Adoption confirmed; management transition incomplete.** On firmware 1.0.27 Build
+20260804 and controller 6.3.0.112, adoption succeeded when the request carried `mac`,
+`username` and the item's hidden `password`. A MAC-only request had failed with
+`-39003`. The stored password was verified through SSH before adoption.
+
+The real switch record at `/sites/<site-id>/switches/<switch-mac>` exposes flat
+`mvlanNetworkId`; neither `mvlanEnable` nor `mvlanSetting` was present. Initially it
+references the Default network (VLAN 1), meaning no separate management VLAN. Its
+`networks` endpoint independently reports `mvlan: true` on that VLAN's interface.
+The shared decoder also accepts nested `mvlanSetting` (`mode: 0` disabled, `mode: 1`
+enabled) and older flat `mvlanEnable: false`; those disabled forms were covered by
+fakes, not observed on this switch.
+
+Controller 6.3 port PATCH applies non-VLAN settings but follows the assigned profile
+for VLANs. The role keeps one profile per declared device port, preserving other
+settings and leaving shared profiles untouched. The controller accepted and read back
+a scoped profile change on unused port 4. Ports without a configured PVID retain
+their native VLAN. The model does not expose port disable; unused lab ports instead
+use explicit VLAN 1 membership/PVID with PoE off.
+
+The first management transition timed out: the uplink profile read back native management,
+but the device record retained VLAN 1 despite accepting its management write. The switch
+stopped answering in both upstream egress states. Recovery and the second-run/check-mode
+proof remain incomplete; do not treat API acceptance as successful provisioning.
 
 **Check** reports each difference between the controller's configuration (networks, name,
 port VLANs and PoE) and the entry, and sends no write. **Apply**, for a switch the controller
@@ -129,12 +152,13 @@ ports; each setting is read back. A switch already adopted gets only the differi
 `ntp_client` is a controller site setting and is refused in this mode, and `management` is
 required.
 
-**Guard.** Omada 6.3 has no site management VLAN: each device's record carries its own (`mvlan*`
-fields), so adoption leaves the management VLAN to the port's native VLAN. Before any change the
-job refuses the adoption when the controller's network for the management VLAN has a different
-gateway. A switch whose controller settings differ on address, VLAN or gateway is
-refused, never changed. Vaultwarden login and repeat runs behave as in standalone mode: a
-second run sends no write.
+**Guard.** Omada 6.3 stores management VLAN on each device, not at site level.
+The initial adoption path configures ports before requesting the device's management
+VLAN and waiting for reconnection. Every later run refuses a device-record VLAN that
+differs from the network containing its configured address, before any write. A changed
+management address or management-port membership is also refused. The real record
+exposes `ipSetting.configIp` and `configMask`; it does not expose a gateway there.
+The controller network's gateway is checked before adoption when supplied.
 
 **Moving between modes.** When the configured mode differs from how the switch is managed and
 the run lacks `confirm_mode_change=true`, the job lists the steps, changes nothing and fails;
@@ -147,15 +171,16 @@ switch is at factory defaults: bring it back as in
 `gate/test-network-omada-controller.py` covers adoption, the difference report and the
 refusals against a fake controller (`gate/fake_omada_controller.py`).
 
-**Not yet confirmed on a controller** (the lab set checks each): the web API paths and field
-names in `omada_ctl.py` and the switch CLI's `controller inform-url`.
+**Still unconfirmed on the real switch:** completed management VLAN migration, all
+configured ports converging, and unchanged second apply/check runs.
 
 ## Access points (`type: ap`)
 
 A standalone EAP such as the EAP615-Wall. `tasks/reconcile.yml` routes by `type`: `switch`
 (default) to `reconcile-switch.yml`, `ap` to `reconcile-ap.yml`; any other value stops in
 `tasks/access.yml`. `tasks/login.yml` keeps the switch's shared SSH key login and gives an AP its
-`username` and `password` instead.
+`username` and `password` instead. A switch retains that administrator password alongside
+its key so controller adoption can authenticate to the device.
 
 **Interface.** The role drives the AP's standalone web interface over HTTPS (`https_port`,
 default 443; port 80 only redirects) and not its SSH CLI, which stays off. It is the interface

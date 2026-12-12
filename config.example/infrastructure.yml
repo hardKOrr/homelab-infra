@@ -560,8 +560,9 @@ vaultwarden:
 #     ports:
 #       sfp-sfpplus1: {}            # uplink to the firewall: tagged only
 #       sfp-sfpplus2: {pvid: personal, frame-types: admit-only-untagged-and-priority-tagged}
+#       sfp-sfpplus8: {pvid: management, frame-types: admit-all} # Omada uplink: native management
 #     vlans:
-#       management: {tagged: [bridge, sfp-sfpplus1]}
+#       management: {tagged: [bridge, sfp-sfpplus1], untagged: [sfp-sfpplus8]}
 #       personal: {tagged: [sfp-sfpplus1], untagged: [sfp-sfpplus2]}
 #     ethernet:
 #       sfp-sfpplus1: {l2mtu: 9092}
@@ -583,7 +584,7 @@ vaultwarden:
 #     ntp_client: {timezone: "UTC-06:00", servers: ["192.0.2.1", "192.0.2.2"]}
 #     management: {network: management}
 #     ports:
-#       "ten-gigabitEthernet 1/0/9": {tagged: [management, personal], pvid: management}
+#       "ten-gigabitEthernet 1/0/9": {tagged: [personal], untagged: [management], pvid: management}
 #       "two-gigabitEthernet 1/0/1": {untagged: [personal], pvid: personal, poe: true}
 #   ap-wall:
 #     kind: omada                   # an EAP access point (type: ap), standalone, over HTTPS (443)

@@ -56,7 +56,7 @@
 
 - name: Network login | Choose the login and backup password
   ansible.builtin.set_fact:
-    network_device_login:
+    _netdev_key_login:
       username: "{{ _netdev_stored.username | default('homelab-infra', true) }}"
       ssh_private_key: >-
         {{ _netdev_stored.ssh_private_key
@@ -75,9 +75,14 @@
   ansible.builtin.include_tasks: ../register-secret.yml
   vars:
     register_secret_values:
-      - "{{ network_device_login.ssh_private_key }}"
-      - "{{ network_device_login.ssh_private_key | trim }}"
-      - "{{ network_device_login.backup_password }}"
+      - "{{ _netdev_key_login.ssh_private_key }}"
+      - "{{ _netdev_key_login.ssh_private_key | trim }}"
+      - "{{ _netdev_key_login.backup_password }}"
+
+- name: Network login | Include the kind's additional login fields
+  ansible.builtin.set_fact:
+    network_device_login: "{{ _netdev_key_login | combine(device_key_login_extra | default({})) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Network login | Store a new login in Vaultwarden
   ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
@@ -85,7 +90,7 @@
     vault_item_name: "homelab-infra/network-devices/{{ network_device_name }}"
     vault_item_merge: true
     vault_item_fields: "{{ network_device_login }}"
-    vault_item_secret_fields: [ssh_private_key, backup_password]
+    vault_item_secret_fields: [ssh_private_key, backup_password, password]
   when:
     - not network_device_bring_up | default(false) | bool
     - _netdev_stored.ssh_private_key | default('') | length == 0
