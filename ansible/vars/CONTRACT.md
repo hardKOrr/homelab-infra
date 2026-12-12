@@ -46,6 +46,9 @@ supports.
 
 ## 3. Canonical `homelabinfra_infra` shape
 
+The `logs.push_url` is the ingestion endpoint (`host` plus `/loki/api/v1/push`);
+log shippers consume it directly. Loki records it at lab scope.
+
 The registry is role-keyed and provider-agnostic. Consumers build derived values
 (e.g. a notification URL) from `host` + `topic`; the registry never stores pre-built URLs.
 Every HTTP-service `host` value is a full base URL **including scheme** (e.g.
@@ -61,6 +64,7 @@ sso:           { provider, instance, host, admin_user }
 notifications: { provider, instance, host, topic }   # NOT ntfy_url — consumers build {{ host }}/{{ topic }}
 monitoring:    { provider, instance, host, admin_user, notification_id }
 metrics:       { provider, instance, host, prometheus_host, admin_user }
+logs:          { provider: loki, instance, host, push_url } # host is the query base URL
 dns:           { provider, host }
 mail:          { provider, host, port, encryption, from_address, from_name, username }
 backups:       { instance, host, datastore, datastore_path, api_token_id }

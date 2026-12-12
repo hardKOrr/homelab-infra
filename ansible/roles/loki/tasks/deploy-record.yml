@@ -1,0 +1,12 @@
+---
+- name: Loki | Record the lab log endpoint
+  ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+  vars:
+    generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+    generated_facts_service: logs
+    generated_facts_data:
+      provider: loki
+      instance: "{{ instance }}"
+      host: "http://{{ wiring_upstream_host }}:{{ app_config.app.port }}"
+      push_url: "http://{{ wiring_upstream_host }}:{{ app_config.app.port }}/loki/api/v1/push"
+  when: not (recovery_isolated | default(false) | bool)

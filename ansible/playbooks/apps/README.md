@@ -207,7 +207,8 @@ run only when the file exists:
 | `kubernetes.yml` | on localhost for `hosting.method: kubernetes`; it may run the whole `main.yml` |
 
 Deploy reads these app-defaults keys (shared values in `vars/app-defaults/_base.yml`):
-`routing.monitor_type` (`port` opts an unrouted service into TCP monitoring at `app.port`),
+`routing.monitor_type` (`port` monitors an unrouted TCP listener at `app.port`;
+`http` monitors its direct HTTP endpoint),
 `routing.monitor_path`, `routing.auth_group`, `routing.auth_admin_only` (grant only the SSO
 admin user), `deploy.upstream_scheme` (`https` for an app that serves only HTTPS) with `deploy.upstream_tls_insecure_skip_verify` (its certificate is self-signed), `deploy.kubernetes_upstream_port` (`app`: the proxy reaches a
 Kubernetes app on the ingress address at `app.port`, not the ingress route on 80), `deploy.notify_note` (a sentence added to the notification), `vault.methods`

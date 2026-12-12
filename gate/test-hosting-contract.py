@@ -50,6 +50,7 @@ EXTRA_IMPLEMENTED = {
     "karakeep": {"docker-lxc"},
     "kometa": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "lidarr": {"docker-lxc"},
+    "loki": {"docker-lxc"},
     "mautic": {"docker-lxc"},
     "mixpost": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "mosquitto": {"docker-lxc"},

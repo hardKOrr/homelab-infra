@@ -1,0 +1,24 @@
+---
+- name: Loki restore | Require the Docker recovery contract
+  ansible.builtin.assert:
+    that:
+      - app_config.hosting.method == 'docker'
+      - app_config.backup.enabled | bool
+      - app_config.backup.application_consistent | bool
+      - restore_overwrite is defined
+      - (restore_snapshot | default('') | length > 0) or not (restore_overwrite | bool)
+      - homelabinfra_infra.backups is defined
+
+- name: Loki restore | Restore the complete log store
+  ansible.builtin.include_tasks: ../../../tasks/recovery/restore-swap.yml
+  vars:
+    recovery_swap_runtime: docker
+    recovery_swap_archives: [data.pxar]
+    recovery_swap_paths:
+      - path: "{{ app_config.app.data_path }}"
+        owner: 10001
+        group: 10001
+        mode: "0750"
+    recovery_swap_stop_services: ["{{ app_config.app.service_name }}"]
+    recovery_swap_compose_project: "/opt/{{ instance }}"
+    recovery_swap_verified_hook: "{{ role_path }}/tasks/verify.yml"

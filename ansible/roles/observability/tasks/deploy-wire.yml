@@ -16,3 +16,12 @@
       prometheus_host: "{{ _obs_host.observability_prometheus_url }}"
       admin_user: "{{ _obs_host.observability_admin_username }}"
   when: observability_platform | bool
+
+- name: Observability | Provision the registered Loki data source
+  ansible.builtin.include_tasks: ../../../tasks/wiring/grafana-loki.yml
+  vars:
+    grafana_loki_name: "{{ homelabinfra_infra.logs.instance }}"
+    grafana_loki_url: "{{ homelabinfra_infra.logs.host }}"
+  when:
+    - observability_platform | bool
+    - (homelabinfra_infra.logs | default({})).provider | default('') == 'loki'

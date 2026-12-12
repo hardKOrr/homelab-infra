@@ -1,0 +1,8 @@
+---
+# One lab-wide store; push_url is recorded under logs in the generated registry.
+# Docker uses the monitoring stack unless overridden here.
+# stack: monitoring
+# app:
+#   port: 3100               # use a distinct port for another instance on the same host
+#   retention_days: 14       # whole days, at least one; compactor deletes expired chunks
+#   data_path: /opt/<instance>/data  # all persistent Loki state, archived together

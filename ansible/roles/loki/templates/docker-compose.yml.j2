@@ -1,0 +1,14 @@
+# Loki single-binary store for {{ instance }}.
+services:
+  loki:
+    image: "{{ app_config.app.image }}"
+    container_name: "{{ instance }}"
+    user: "10001:10001"
+    restart: unless-stopped
+    stop_grace_period: 2m
+    command: ["-config.file=/etc/loki/config.yml", "-target=all"]
+    volumes:
+      - "/opt/{{ instance }}/loki.yml:/etc/loki/config.yml:ro"
+      - "{{ app_config.app.data_path }}:/loki"
+    ports:
+      - "{{ app_config.app.port }}:3100"

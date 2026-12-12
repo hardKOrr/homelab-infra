@@ -1,0 +1,6 @@
+---
+- name: Loki | Withdraw the Grafana data source before forgetting the registry
+  ansible.builtin.include_tasks: ../../../tasks/wiring/grafana-loki.yml
+  vars:
+    grafana_loki_name: "{{ instance }}"
+    grafana_loki_state: absent

@@ -1,0 +1,6 @@
+---
+# Loki supplies its role and defaults to the shared Deploy.
+- name: Deploy Loki
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: loki

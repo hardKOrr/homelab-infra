@@ -1,2 +1,1 @@
-gate/proofs/zigbee2mqtt/test-zigbee2mqtt.py
-gate/proofs/zigbee2mqtt/test-recovery.py
+gate/proofs/loki/test-loki.py

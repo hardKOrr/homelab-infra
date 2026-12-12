@@ -1,0 +1,28 @@
+---
+# Configured guest networks also contain Kubernetes node guests. Enter on each
+# network's interface and allow only that CIDR to reach this store, never WAN NAT.
+- name: Loki | Require declared guest networks
+  ansible.builtin.assert:
+    that:
+      - homelabinfra_config.networks | default({}) | length > 0
+    fail_msg: Loki needs declared guest networks to scope the push-port firewall rules.
+
+- name: Loki | Require a gateway for every guest network
+  ansible.builtin.assert:
+    that:
+      - item.value.gateway | default('') is ansible.utils.ipv4_address
+    fail_msg: Loki needs each guest network's gateway to scope the push-port firewall rules.
+  loop: "{{ homelabinfra_config.networks | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Loki | Open the push port from guest networks
+  ansible.builtin.set_fact:
+    firewall_extra_egress: >-
+      {%- set rules = [] -%}
+      {%- for name, net in homelabinfra_config.networks.items() | sort -%}
+      {%-   set _ = rules.append({'name': 'loki-push-' ~ name, 'protocol': 'TCP',
+               'port': app_config.app.port | string, 'interface_host': net.gateway,
+               'to_guest': true, 'sequence_before_base': true}) -%}
+      {%- endfor -%}
+      {{ rules }}

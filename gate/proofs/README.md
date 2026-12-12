@@ -73,3 +73,6 @@ The `zigbee2mqtt/` proof runs the shared radio-ownership refusal in both directi
 and renders the bridge runtime and persistent recovery inputs. Its recovery proof runs
 the frontend canary against a simulated WebSocket, including missing state and offline
 coordinator failures.
+
+The `loki/` proof checks log-store retention, network scoping, shared recovery inputs,
+and Grafana API convergence across both deployment orders and removal.

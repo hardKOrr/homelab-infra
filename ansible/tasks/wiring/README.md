@@ -6,6 +6,15 @@ Callers pass the usual `wiring_*` inputs and may set `wiring_skip_reverse_proxy`
 `wiring_skip_sso`, `wiring_skip_monitoring` or `wiring_skip_dns` to true. SSO also
 respects `wiring_identity_mode: none`.
 
+## Grafana log sources
+
+[`grafana-loki.yml`](grafana-loki.yml) reconciles one Loki source by instance name,
+using the `metrics` admin login overlaid from Vaultwarden. Loki and Observability
+Deploy call it, and Loki Remove calls its `absent` state before registry pruning.
+The API owns this source; Prometheus remains file-provisioned. Keeping Loki out of
+Grafana's provisioning files lets its Remove delete it without rewriting a peer's files.
+A matching name, URL and proxy access produces no write.
+
 ## Authentik
 
 [`authentik.yml`](authentik.yml) checks the SSO wiring contract, then imports its phases
