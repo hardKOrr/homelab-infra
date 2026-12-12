@@ -150,6 +150,21 @@
         - _rm_delete_data | bool
         - item | length > 0
 
+# The backup client's never-started image keeper carries no app data. Remove only
+# its verified inert signature before the ordinary container refusal below.
+- name: Remove PBS image keepers from a Docker guest selected for destruction
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../tasks/backup/scripts/pbs-retainer-remove.py') }}"
+  register: _rm_pbs_keepers
+  changed_when: (_rm_pbs_keepers.stdout | from_json).removed | int > 0
+  when:
+    - _rm_destroy_guest | bool
+    - _rm_delete_data | bool
+    - remove_kind == 'docker'
+
 # The host-managed Watchtower project may remain when the last app is gone. Every
 # other container, even one no app tag accounts for, still blocks guest destruction.
 # Each line is "<id> <compose project>"; older Docker has no negated label filter.
