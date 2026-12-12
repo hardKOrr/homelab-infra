@@ -1,0 +1,20 @@
+---
+# Two API canaries in the backed-up database: a listening position and named bookmark.
+# The library is external/read-only; the operator supplies a playable lab audiobook.
+- name: Audiobookshelf drill | Exercise the application's saved state
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv:
+      - node
+      - -e
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../roles/audiobookshelf/files/drill-canary.js') }}"
+    drill_exec_stdin: >-
+      {{ {'action': drill_canary_action, 'id': drill_canary_id,
+          'username': homelabinfra_vault.apps[instance].admin_user,
+          'password': homelabinfra_vault.apps[instance].admin_password} | to_json }}
+    drill_exec_secret: true
+    drill_exec_changes: "{{ drill_canary_action == 'create' }}"
+
+- name: Audiobookshelf drill | Show the API proof
+  ansible.builtin.debug:
+    msg: "{{ drill_exec_result.stdout }}"
