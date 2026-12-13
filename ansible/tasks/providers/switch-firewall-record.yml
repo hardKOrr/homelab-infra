@@ -10,7 +10,9 @@
     wiring_firewall_interface_host: "{{ switch_record.interface_host }}"
     wiring_firewall_source: "{{ switch_record.source }}"
     wiring_firewall: "{{ switch_record.app_config.firewall | default({}) }}"
-  when: switch_operation == 'open'
+  when:
+    - switch_operation == 'open'
+    - switch_record.declares | bool
 
 - name: Switch Provider | Count the instance's rules on each provider
   ansible.builtin.include_tasks: switch-firewall-count.yml

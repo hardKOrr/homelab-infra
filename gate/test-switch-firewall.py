@@ -16,7 +16,8 @@ from repo_root import ROOT
 
 ANSIBLE = Path.home() / '.venvs/homelab-ansible/bin/ansible-playbook'
 ENV = {**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')}
-INSTANCES = {'tautulli': 'docker', 'homepage': 'kubernetes', 'wireguard': 'native'}
+INSTANCES = {'tautulli': 'docker', 'homepage': 'kubernetes', 'wireguard': 'native',
+             'radarr': 'native'}
 
 
 def fact(**values):
@@ -35,9 +36,9 @@ with tempfile.TemporaryDirectory() as directory:
     (work / 'config/infrastructure.yml').write_text('domain: example.test\n')
     for instance, method in INSTANCES.items():
         (work / f'config/apps/{instance}.yml').write_text(yaml.safe_dump({
-            'hosting': {'method': method}, 'routing': {'identity': 'none'},
+            'hosting': {'method': method}, 'routing': {'identity': 'none'}} | ({} if instance == 'radarr' else {
             'firewall': {'methods': ['docker', 'kubernetes', 'native'],
-                         'egress': [{'name': 'out', 'protocol': 'TCP', 'port': 443}]}}))
+                         'egress': [{'name': 'out', 'protocol': 'TCP', 'port': 443}]}})))
     providers = work / 'providers'
     for name in ['old', 'new']:
         folder = providers / name
@@ -77,7 +78,8 @@ with tempfile.TemporaryDirectory() as directory:
              'firewall': {'provider': 'old', 'host': '192.0.2.1', 'api_key': 'old-fixture',
                           'base': {'enabled': True},
                           'next': {'provider': 'new', 'host': '192.0.2.2', 'api_key': 'new-fixture'}}}
-    start = {'old': {i: 1 for i in INSTANCES} | {'unrelated': 3}, 'new': {}}
+    # radarr declares no access: any rules it has on the old provider come from a deploy hook.
+    start = {'old': {i: 1 for i in INSTANCES if i != 'radarr'} | {'unrelated': 3}, 'new': {}}
     variables = {'slot': 'firewall', 'homelabinfra_infra': infra,
                  'homelabinfra_firewall_provider_dir': str(providers),
                  'caddy_rebuild_repo_root': str(work), 'homelabinfra_no_log': False,
@@ -111,6 +113,13 @@ with tempfile.TemporaryDirectory() as directory:
                  "'tautulli=' in ansible_failed_result.msg", "'homepage=' in ansible_failed_result.msg",
                  "rules.old == " + repr(start['old'])]}}]}], {'forced_counts': counts})
     print('ok zero, duplicate and unreadable next counts refuse before any withdrawal')
+
+    run('refuse-hook-rules', [{'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
+        'rescue': [{'ansible.builtin.assert': {'that': [
+            "'radarr=2/0' in ansible_failed_result.msg", "'tautulli=' not in ansible_failed_result.msg",
+            "rules.old.radarr == 2 and rules.old.tautulli == 1"]}}]}],
+        {'rules': {'old': start['old'] | {'radarr': 2}, 'new': {}}})
+    print('ok an instance whose only rules come from a deploy hook refuses the move')
 
     run('refuse-current', [{'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
         'rescue': [{'ansible.builtin.assert': {'that': [

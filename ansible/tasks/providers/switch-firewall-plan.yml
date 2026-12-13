@@ -1,15 +1,14 @@
 ---
 # One deployed instance: record where its access would open, from the loaded config.
-# Recorded for every instance (withdrawal covers them all); `declares` marks those whose
-# defaults or config declare firewall access (the Deploy condition in apps/deploy-firewall.yml).
+# Every instance is recorded and counted, because withdrawal covers them all; `declares`
+# marks those whose defaults or config declare firewall access (the Deploy condition in
+# apps/deploy-firewall.yml) and are the only ones opened on the next provider. An instance
+# whose rules come from a deploy hook declares nothing here, so it counts zero on the next
+# provider and refuses the move while the current provider still holds its rules.
 - name: Switch Provider | Read the instance's config
   ansible.builtin.set_fact:
     _switch_app_config: "{{ _caddy_rebuild_configs[caddy_rebuild_instance] | default({}) }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-- name: Switch Provider | Record the instance for withdrawal
-  ansible.builtin.set_fact:
-    _switch_instances: "{{ _switch_instances + [caddy_rebuild_instance] }}"
 
 - name: Switch Provider | Decide whether the instance declares firewall access
   ansible.builtin.set_fact:
@@ -49,13 +48,13 @@
     _switch_records: >-
       {{ _switch_records + [{
            'instance': caddy_rebuild_instance,
+           'declares': _switch_declares | bool,
            'app_config': _switch_app_config,
-           'upstream': (homelabinfra_infra.kubernetes.ingress_vip
-                        if _switch_app_config.hosting.method == 'kubernetes'
-                        else hostvars[tag_group_hosts[0]].ansible_host),
+           'upstream': ((homelabinfra_infra.kubernetes.ingress_vip
+                         if _switch_app_config.hosting.method == 'kubernetes'
+                         else hostvars[tag_group_hosts[0]].ansible_host) if _switch_declares | bool else ''),
            'interface_host': (homelabinfra_infra.kubernetes.nodes[0].ip_address
-                              if _switch_app_config.hosting.method == 'kubernetes' else ''),
+                              if _switch_declares | bool and _switch_app_config.hosting.method == 'kubernetes' else ''),
            'source': (homelabinfra_infra.kubernetes.firewall_alias
-                      if _switch_app_config.hosting.method == 'kubernetes' else '')}] }}
-  when: _switch_declares | bool
+                      if _switch_declares | bool and _switch_app_config.hosting.method == 'kubernetes' else '')}] }}
   no_log: "{{ homelabinfra_no_log | default(true) }}"

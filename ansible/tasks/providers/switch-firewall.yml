@@ -24,7 +24,6 @@
 - name: Switch Provider | Start the plan
   ansible.builtin.set_fact:
     _switch_records: []
-    _switch_instances: []
     _switch_failures: []
     _switch_counts: {}
 
@@ -84,8 +83,10 @@
   vars:
     firewall_dispatch_targets: [current]
     firewall_operation: withdraw-access
-    wiring_app_name: "{{ item }}"
-  loop: "{{ _switch_instances }}"
+    wiring_app_name: "{{ item.instance }}"
+  loop: "{{ _switch_records }}"
+  loop_control:
+    label: "{{ item.instance }}"
 
 - name: Switch Provider | Print the promotion to apply to infrastructure.yml
   ansible.builtin.debug:
