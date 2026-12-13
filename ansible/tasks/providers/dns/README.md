@@ -60,8 +60,9 @@ store those fields in `homelab-infra/dns` (or `dns-next` for a pending endpoint)
 An external host accepts an explicit URL or host:port; a bare host uses HTTP port 80.
 A URL supplies the complete API origin and overrides the managed port.
 
-Wire converges exactly one rewrite for the domain, replacing stale or duplicate
-answers. Unwire removes only exact-domain matches, and count reports their number.
+Wire publishes a missing desired pair before deleting stale answers, then verifies
+exactly one rewrite remains. Duplicate copies of the desired pair fail verification
+without deleting that working answer. Unwire removes only exact-domain matches, and count reports their number.
 Unrelated rewrites remain untouched. Concurrent writers for the same domain are
 not serialized; rerun after resolving a failed API request. As with Pi-hole,
 renaming a route can leave the previous name after an interrupted Deploy.

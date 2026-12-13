@@ -26,6 +26,8 @@ class API(BaseHTTPRequestHandler):
     records = []
     writes = 0
     broken = False
+    reject_add = False
+    events = []
 
     def log_message(self, *args):
         pass
@@ -54,7 +56,11 @@ class API(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert set(body) == {'domain', 'answer'}
         assert body['domain'] == DOMAIN
+        API.events.append(self.path.rsplit('/', 1)[-1])
         if self.path == '/control/rewrite/add':
+            if API.reject_add:
+                self.reply(503, {})
+                return
             API.records.append(body)
         elif self.path == '/control/rewrite/delete':
             API.records = [entry for entry in API.records if entry != body]
@@ -102,11 +108,20 @@ try:
         run('wire', external)
         assert API.writes == 1, 'unchanged answer must issue no writes'
         run('count', external, 1)
-        API.records += [{'domain': DOMAIN, 'answer': '192.0.2.99'}, WANTED.copy()]
-        run('count', external, 3)
+        API.records += [{'domain': DOMAIN, 'answer': '192.0.2.99'}]
+        run('count', external, 2)
         run('wire', external)
         assert API.records == [SIBLING, WANTED]
+        API.events = []
+        API.reject_add = True
+        run('wire', external, success=False, extra={'wiring_ip': '192.0.2.10'})
+        assert API.records == [SIBLING, WANTED], 'failed add must preserve working rewrites'
+        assert API.events == ['add'], 'delete must never precede a successful add'
+        API.reject_add = False
+        API.events = []
         run('wire', external, extra={'wiring_ip': '192.0.2.10'})
+        assert API.events == ['add', 'delete'], 'publish before withdrawing the old answer'
+        run('count', external, 1)
         assert API.records == [SIBLING, {'domain': DOMAIN, 'answer': '192.0.2.10'}]
         run('wire', external, extra={'homelabinfra_infra': {'dns': external}, 'wiring_upstream_host': '192.0.2.7'})
         assert API.records == [SIBLING, {'domain': DOMAIN, 'answer': '192.0.2.7'}]
@@ -122,6 +137,11 @@ try:
         run('wire', managed)
         assert API.records == [SIBLING, WANTED]
         run('count', managed, 1)
+        API.records.append(WANTED.copy())
+        before = API.writes
+        run('wire', managed, success=False)
+        assert API.writes == before, 'never delete duplicate copies of the wanted pair'
+        run('count', managed, 2)
         run('unwire', managed)
         before = API.writes
         bad = {**external, 'admin_password': 'rejected'}

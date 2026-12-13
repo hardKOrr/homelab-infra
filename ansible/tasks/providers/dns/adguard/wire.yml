@@ -19,22 +19,34 @@
 - name: AdGuard DNS | Read existing rewrites
   ansible.builtin.include_tasks: read.yml
 
-- name: AdGuard DNS | Replace stale or duplicate rewrites
-  when: _ag_matches | length != 1 or _ag_matches[0].answer != _ag_answer
-  block:
-    - name: AdGuard DNS | Remove the old answers
-      ansible.builtin.include_tasks: delete.yml
+- name: AdGuard DNS | Add the desired rewrite
+  ansible.builtin.uri:
+    url: "{{ _ag_base }}/control/rewrite/add"
+    method: POST
+    url_username: "{{ _ag_login.admin_user }}"
+    url_password: "{{ _ag_login.admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+    timeout: 20
+    body_format: json
+    body: "{{ {'domain': wiring_domain, 'answer': _ag_answer} }}"
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _ag_matches | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
 
-    - name: AdGuard DNS | Add the desired rewrite
-      ansible.builtin.uri:
-        url: "{{ _ag_base }}/control/rewrite/add"
-        method: POST
-        url_username: "{{ _ag_login.admin_user }}"
-        url_password: "{{ _ag_login.admin_password }}"
-        force_basic_auth: true
-        validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
-        timeout: 20
-        body_format: json
-        body: "{{ {'domain': wiring_domain, 'answer': _ag_answer} }}"
-      changed_when: true
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: AdGuard DNS | Select only stale answers for deletion
+  ansible.builtin.set_fact:
+    _ag_matches: "{{ _ag_matches | rejectattr('answer', 'equalto', _ag_answer) | list }}"
+
+- name: AdGuard DNS | Remove stale answers after publishing the desired pair
+  ansible.builtin.include_tasks: delete.yml
+
+- name: AdGuard DNS | Read back the resulting rewrites
+  ansible.builtin.include_tasks: read.yml
+
+- name: AdGuard DNS | Require exactly one desired rewrite
+  ansible.builtin.assert:
+    that:
+      - _ag_matches | length == 1
+      - _ag_matches[0].answer == _ag_answer
+    fail_msg: AdGuard DNS did not converge to exactly one desired rewrite; inspect concurrent or duplicate entries.
