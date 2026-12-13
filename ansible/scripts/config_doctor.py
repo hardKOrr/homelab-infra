@@ -513,9 +513,11 @@ else:
             if not pending.get("instance") and not pending.get("host"):
                 report("ERROR", "infrastructure.yml", field,
                        "requires instance or host, independently of " + slot)
-            external = slot == "reverse_proxy" and (yaml.safe_load(
-                (Path(REPO_ROOT) / "ansible/tasks/providers/reverse_proxy" / selected
-                 / "provider.yml").read_text()) or {}).get("app") == "none"
+            metadata = (Path(REPO_ROOT) / "ansible/tasks/providers/reverse_proxy"
+                        / selected / "provider.yml")
+            external = (slot == "reverse_proxy" and selected in choices
+                        and metadata.is_file()
+                        and (yaml.safe_load(metadata.read_text()) or {}).get("app") == "none")
             if slot not in ("dns", "firewall") and not pending.get("instance") \
                     and not (external and pending.get("host")):
                 report("ERROR", "infrastructure.yml", field + ".instance", "is required")
