@@ -94,9 +94,7 @@
         _ph_entry: "{{ _ph_ip }} {{ wiring_domain }}"
         _ph_previous_domains: >-
           {{ (wiring_previous_domains_by_app | default({}))
-             .get(wiring_app_name | default(''), [])
-             if homelabinfra_infra.get('reverse_proxy', {}).get('provider', 'none') == 'caddy'
-             else [] }}
+             .get(wiring_app_name | default(''), []) }}
       block:
         - name: Wire Pihole | Read current custom DNS records
           ansible.builtin.uri:

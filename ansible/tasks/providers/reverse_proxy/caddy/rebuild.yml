@@ -1,7 +1,7 @@
 ---
 # Restore all current Caddy routes after a fresh Caddy guest has an empty route table.
 # Proxmox's _+lab ownership group and each _<instance> tag are the deployment records;
-# the instance config and app defaults supply the wiring contract. Reusing caddy.yml
+# the instance config and app defaults supply the wiring contract. Reusing wire.yml
 # keeps route creation, drift correction and exactly-one verification identical to an
 # application's normal Deploy.
 # `rundeck` is the control-plane guest described by app-instances.py, not a deployable
@@ -13,7 +13,7 @@
     _caddy_rebuild_base_infra: "{{ homelabinfra_infra }}"
 
 - name: Rebuild Caddy routes | Replay the route contract for every tagged app
-  ansible.builtin.include_tasks: rebuild-caddy-route-record.yml
+  ansible.builtin.include_tasks: rebuild-record.yml
   loop: "{{ _caddy_rebuild_instances }}"
   loop_control:
     loop_var: caddy_rebuild_instance

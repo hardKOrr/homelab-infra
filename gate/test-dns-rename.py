@@ -315,7 +315,7 @@ def main():
                    if r.get("description") == owned_description], [])
 
             pihole_tasks = [
-                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/caddy.yml")},
+                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/reverse_proxy/caddy/wire.yml")},
                 {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/pihole/wire.yml")},
             ]
             pihole_first = run_play(root, "pihole-rename", pihole_vars, pihole_tasks)

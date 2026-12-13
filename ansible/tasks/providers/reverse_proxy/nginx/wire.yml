@@ -1,6 +1,6 @@
 ---
 # Register an app proxy host with Nginx Proxy Manager via its REST API.
-# Inverse: tasks/unwiring/nginx.yml.
+# Inverse: tasks/providers/reverse_proxy/nginx/unwire.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:       app instance name (used only in messages)
@@ -119,7 +119,7 @@
           - wiring_upstream_port is defined and wiring_upstream_port | string | length > 0
           - wiring_domain is defined and wiring_domain | length > 0
         fail_msg: >-
-          wiring/nginx.yml needs the wiring contract vars: wiring_app_name,
+          wire.yml needs the wiring contract vars: wiring_app_name,
           wiring_upstream_host, wiring_upstream_port, wiring_domain.
 
     - name: Wire Nginx | Assert NPM credentials are available
@@ -161,7 +161,7 @@
       no_log: true  # registered after: the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
 
     - name: Wire Nginx | Register the new secret for masking
-      ansible.builtin.include_tasks: ../register-secret.yml
+      ansible.builtin.include_tasks: ../../../register-secret.yml
       vars:
         register_secret_values: "{{ _npm_login.json.token | default('') }}"
       when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0

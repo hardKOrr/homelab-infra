@@ -1,0 +1,21 @@
+---
+# Count the instance's Caddy routes: routes carrying its @id, and route matchers naming
+# its FQDN. The larger is the count, so a second route under another id still shows.
+- name: Count Caddy | Read the Caddy servers
+  ansible.builtin.include_tasks: ../../../caddy/admin.yml
+  vars:
+    caddy_admin_path: "/config/apps/http/servers"
+    caddy_admin_status: []
+    caddy_admin_result: _cw_caddy
+
+- name: Count Caddy | Count routes
+  ansible.builtin.set_fact:
+    _cw_counts: >-
+      {{ _cw_counts | combine({'route':
+           ([(_cw_text | regex_findall('"@id": "route_' ~ (wiring_app_name | regex_escape) ~ '"')
+              | length),
+             (_cw_text | regex_findall('"host": \[[^\]]*"' ~ (wiring_domain | regex_escape) ~ '"')
+              | length)] | max)
+           if _cw_caddy.status | default(0) == 200 else -1}) }}
+  vars:
+    _cw_text: "{{ _cw_caddy.json | default({}) | to_json }}"

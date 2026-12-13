@@ -8,7 +8,7 @@
 # nothing and exited 0 for exactly this reason.
 #
 # The stance is *collect, then fail* — never abort at the first problem. Aborting mid-wire
-# is what `tasks/unwiring/caddy.yml` and `uptime-kuma.yml` deliberately avoid, and for the
+# is what `tasks/providers/reverse_proxy/caddy/unwire.yml` and `uptime-kuma.yml` deliberately avoid, and for the
 # same reason: a half-finished run is worse than a finished one that reports honestly. So a
 # caller records here, keeps going, and calls `assert-no-degradations.yml` at the end of the
 # play. `playbooks/stacks/wire-media-stack.yml` already worked this way with its own

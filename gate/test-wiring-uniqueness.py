@@ -51,7 +51,7 @@ def main():
     sources = {
         name: list(walk_tasks(task_parts.inline(repo / path)))
         for name, path in {
-            "caddy": "ansible/tasks/wiring/caddy.yml",
+            "caddy": "ansible/tasks/providers/reverse_proxy/caddy/wire.yml",
             "dns": "ansible/tasks/providers/dns/opnsense/wire.yml",
             "authentik": "ansible/tasks/wiring/authentik.yml",
             "kuma": "ansible/tasks/wiring/uptime-kuma.yml",

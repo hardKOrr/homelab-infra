@@ -64,7 +64,7 @@
     # Deploy records the guest's kind in its notes (tasks/proxmox/record-app-on-guest.yml),
     # whatever the instance is called; guests deployed before that fall back to the app
     # defaults. The app is the longest app-defaults slug the instance name equals or starts with
-    # (`<slug>-`), as in tasks/wiring/rebuild-caddy-route.yml; the guest, backup and
+    # (`<slug>-`), as in tasks/providers/reverse_proxy/caddy/rebuild-route.yml; the guest, backup and
     # monitor rows still come from Play 3.
     - name: Match the guest's instance name to app defaults
       ansible.builtin.set_fact:

@@ -1,5 +1,9 @@
 ---
 # Read public DNS only. No provider credentials or DNS write APIs are used here.
+- name: Public DNS status | Name the reverse proxy's guest
+  ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ homelabinfra_config.infrastructure.reverse_proxy.provider }}/guest.yml"
+  when: (homelabinfra_config.infrastructure.reverse_proxy | default({})).provider | default('none') != 'none'
+
 - name: Public DNS status | Resolve the estate and resolver inputs
   ansible.builtin.set_fact:
     _st_public_dns_section: true
@@ -8,10 +12,7 @@
     _st_public_dns_source: "{{ _st_public_dns_address_input.source | default('') }}"
     _st_public_dns_default_estate: "{{ _st_public_dns_default_estate_value }}"
     _st_public_dns_estates: "{{ _st_public_dns_estates_json | from_json }}"
-    _st_public_dns_proxy_guest: >-
-      {{ _st_public_dns_reverse_proxy_input.instance | default('')
-         if _st_public_dns_reverse_proxy_input.provider | default('none') == 'caddy'
-         else '' }}
+    _st_public_dns_proxy_guest: "{{ reverse_proxy_guest | default('') }}"
     _st_public_dns_resolvers: "{{ status_public_dns_resolvers | default(_st_public_dns_default_resolvers) }}"
     _st_public_dns_instances: "{{ _st_public_dns_instances_json | from_json }}"
     _st_public_dns_app_slugs: >-

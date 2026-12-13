@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-SLOTS = ('dns', 'firewall')  # Extend as each slot's seam merges.
+SLOTS = ('dns', 'firewall', 'reverse_proxy')  # Extend as each slot's seam merges.
 
 
 def violations(text, slot):

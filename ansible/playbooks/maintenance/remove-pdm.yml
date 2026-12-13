@@ -78,7 +78,7 @@
     - name: Unwire PDM Proxmox host API access
       ansible.builtin.include_tasks: ../../tasks/unwiring/pdm-proxmox-host-firewall.yml
     - name: Unwire reverse proxy
-      ansible.builtin.include_tasks: "../../tasks/unwiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
+      ansible.builtin.include_tasks: "../../tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/unwire.yml"
       when:
         - homelabinfra_infra is defined
         - homelabinfra_infra.reverse_proxy is defined

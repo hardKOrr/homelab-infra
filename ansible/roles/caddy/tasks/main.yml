@@ -9,7 +9,7 @@
 #
 # Caddy is configured as JSON through its admin API, not by a Caddyfile. An empty
 # Caddyfile adapts to a config with NO http servers at all, and the route wiring
-# (tasks/wiring/caddy.yml, slice 300) POSTs to
+# (tasks/providers/reverse_proxy/caddy/wire.yml, slice 300) POSTs to
 # /config/apps/http/servers/srv0/routes — so `srv0` must exist with an empty route
 # table before the first app is wired. A JSON base config guarantees exactly that.
 #

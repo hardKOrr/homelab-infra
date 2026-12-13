@@ -27,4 +27,4 @@
       ansible.builtin.include_tasks: ../../ansible/tasks/wiring/load-caddy-route-configs.yml
 
     - name: Rebuild tagged application routes
-      ansible.builtin.include_tasks: ../../ansible/tasks/wiring/rebuild-caddy-routes.yml
+      ansible.builtin.include_tasks: ../../ansible/tasks/providers/reverse_proxy/caddy/rebuild.yml

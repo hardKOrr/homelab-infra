@@ -14,7 +14,7 @@
 - name: Decommission | Select the instance and reset its wiring probes
   ansible.builtin.set_fact:
     instance: "{{ decommission_app.instance }}"
-    _caddy_existing: {}
+    reverse_proxy_unwire_answered: false
     _ak_probe: {}
     kuma_session_ready: false
     kuma_call_ok: false
@@ -88,18 +88,18 @@
       when: decommission_unwire_phase != 'plan'
 
     - name: Decommission | Unwire reverse proxy
-      ansible.builtin.include_tasks: "../unwiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
+      ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/unwire.yml"
       when:
         - decommission_unwire_phase == 'proxy'
         - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
 
     - name: Decommission | Require proxy unwiring observation
       ansible.builtin.assert:
-        that: _caddy_existing.status | default(0) in [200, 404]
-        fail_msg: Caddy unwiring degraded; final teardown handoff refused.
+        that: reverse_proxy_unwire_answered | default(false) | bool
+        fail_msg: Reverse proxy unwiring degraded; final teardown handoff refused.
       when:
         - decommission_unwire_phase == 'proxy'
-        - homelabinfra_infra.reverse_proxy.provider | default('none') == 'caddy'
+        - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
 
     - name: Decommission | Unwire Authentik
       ansible.builtin.include_tasks: ../unwiring/authentik.yml

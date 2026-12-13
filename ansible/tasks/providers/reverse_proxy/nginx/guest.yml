@@ -1,0 +1,5 @@
+---
+# Nginx Proxy Manager is not an in-lab guest this repository operates.
+- name: Nginx guest | Report no proxy guest
+  ansible.builtin.set_fact:
+    reverse_proxy_guest: ""

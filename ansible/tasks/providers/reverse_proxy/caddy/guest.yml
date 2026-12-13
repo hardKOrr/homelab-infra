@@ -1,0 +1,5 @@
+---
+# The in-lab guest serving the proxy: the reverse_proxy registry entry's instance.
+- name: Caddy guest | Name the proxy guest
+  ansible.builtin.set_fact:
+    reverse_proxy_guest: "{{ (homelabinfra_config.infrastructure.reverse_proxy | default({})).instance | default('') }}"

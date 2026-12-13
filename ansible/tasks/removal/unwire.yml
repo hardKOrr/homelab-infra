@@ -5,7 +5,7 @@
 # Inputs: the play's wiring_* contract vars and _rm_hooks.
 
 - name: Unwire reverse proxy
-  ansible.builtin.include_tasks: "../unwiring/{{ homelabinfra_infra.reverse_proxy.provider }}.yml"
+  ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/unwire.yml"
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.reverse_proxy is defined

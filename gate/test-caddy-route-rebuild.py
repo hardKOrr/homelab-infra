@@ -417,7 +417,7 @@ def main():
                         "tasks": [
                             {
                                 "ansible.builtin.include_tasks": str(
-                                    ROOT / "ansible/tasks/wiring/caddy.yml"
+                                    ROOT / "ansible/tasks/providers/reverse_proxy/caddy/wire.yml"
                                 )
                             }
                         ],

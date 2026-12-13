@@ -1,0 +1,4 @@
+---
+# Nginx Proxy Manager keeps its proxy hosts across a redeploy: nothing to rebuild.
+- name: Rebuild Nginx routes | Nothing to restore
+  ansible.builtin.meta: noop

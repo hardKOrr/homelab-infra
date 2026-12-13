@@ -405,6 +405,26 @@ print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).ite
 PYDNS
 }
 
+# Reverse-proxy metadata is read the same way: a property of the chosen provider's
+# provider.yml, empty when the provider does not declare it.
+reverse_proxy_provider_property() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/reverse_proxy" "$LAB_REVERSE_PROXY" "$1" <<'PYRP'
+import pathlib, sys, yaml
+root, name, key = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    value = yaml.safe_load((root / name / 'provider.yml').read_text()).get(key)
+    if value is not None:
+        print(str(value).lower() if isinstance(value, bool) else value)
+PYRP
+}
+
+reverse_proxy_provider_choices() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/reverse_proxy" <<'PYRP'
+import pathlib, sys
+print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_dir())))
+PYRP
+}
+
 ask_dns_credential() {
   [ "$(dns_provider_app)" = "none" ] || return 0
   ask_secret LAB_DNS_API_KEY "DNS API key or password (record wiring — not the ACME credential)"
@@ -1313,10 +1333,10 @@ else
   [ "$LAB_SHARED_MAX" -ge 12 ] || warn "the shared band holds only $LAB_SHARED_MAX addresses; the baseline lab-wide set is about ten guests (runner, Caddy, Vaultwarden, Ntfy, PBS, Uptime Kuma, metrics, three cluster nodes) — raise the estate band's start, or raise networks.shared.max_hosts later"
 
   info "provider choices — each may be 'none'"
-  ask LAB_REVERSE_PROXY "Reverse proxy (caddy | nginx | none)"                "caddy"
-  if [ "$LAB_REVERSE_PROXY" = "caddy" ]; then
-    LAB_ACME_DNS_PROVIDER=cloudflare
-    info "Caddy ACME DNS provider = cloudflare"
+  ask LAB_REVERSE_PROXY "Reverse proxy ($(reverse_proxy_provider_choices))"   "caddy"
+  LAB_ACME_DNS_PROVIDER="$(reverse_proxy_provider_property acme_dns_provider)"
+  if [ -n "$LAB_ACME_DNS_PROVIDER" ]; then
+    info "$LAB_REVERSE_PROXY ACME DNS provider = $LAB_ACME_DNS_PROVIDER"
     ask_secret CLOUDFLARE_API_TOKEN "Cloudflare API token (Zone Read + DNS Edit for the lab zone)"
   fi
   ask LAB_SSO           "SSO (authentik | none)"                              "authentik"
@@ -1514,7 +1534,7 @@ EOF
       echo "  internal_cidrs:"
       echo "    - \"$LAB_NET_CIDR\""
     fi
-    if [ "$LAB_REVERSE_PROXY" = "caddy" ]; then
+    if [ -n "$LAB_ACME_DNS_PROVIDER" ]; then
       echo "  dns_challenge:"
       echo "    provider: $LAB_ACME_DNS_PROVIDER"
       echo "    # Resolvers default to the Caddy guest's configured DNS servers."
@@ -1603,7 +1623,7 @@ LAB_REVERSE_PROXY="${LAB_REVERSE_PROXY:-$(in_ct "$VENV_DIR/bin/python3" -c 'impo
 LAB_ACME_DNS_PROVIDER="${LAB_ACME_DNS_PROVIDER:-$(in_ct "$VENV_DIR/bin/python3" -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])) or {}; print((((d.get("reverse_proxy") or {}).get("dns_challenge") or {}).get("provider", "")))' "$CONFIG_INFRA")}"
 if [ "$DEPLOY_VAULTWARDEN" = "1" ] \
    && ! ct_file_exists "$LAB_ETC/state/vault-mode" \
-   && [ "$LAB_REVERSE_PROXY" = "caddy" ] \
+   && [ "$(reverse_proxy_provider_property acme_dns_provider)" = "cloudflare" ] \
    && [ "$LAB_ACME_DNS_PROVIDER" = "cloudflare" ] \
    && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   ask_secret CLOUDFLARE_API_TOKEN \
@@ -2265,7 +2285,7 @@ The Proxmox token secret cannot be re-read; re-run with ROTATE_PROXMOX_TOKEN=1
 to mint a token the runner can use."
   fi
 
-  [ "$LAB_REVERSE_PROXY" = "caddy" ] || die "first-owner enrollment requires Caddy HTTPS; infrastructure.reverse_proxy.provider is '$LAB_REVERSE_PROXY'"
+  [ "$(reverse_proxy_provider_property first_owner_https)" = "true" ] || die "first-owner enrollment requires Caddy HTTPS; infrastructure.reverse_proxy.provider is '$LAB_REVERSE_PROXY'"
 
 
   # Carry the secret on stdin, then expose it only in the child process environment.

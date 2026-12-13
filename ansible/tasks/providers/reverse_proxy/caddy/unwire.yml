@@ -1,6 +1,6 @@
 ---
 # Remove an app route from Caddy via the Caddy admin API.
-# Inverse of tasks/wiring/caddy.yml. Called by playbooks/apps/remove.yml.
+# Inverse of tasks/providers/reverse_proxy/caddy/wire.yml. Called by playbooks/apps/remove.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:  app instance name — identifies the route (@id route_<name>)
@@ -30,10 +30,10 @@
       ansible.builtin.assert:
         that:
           - wiring_app_name is defined and wiring_app_name | length > 0
-        fail_msg: "unwiring/caddy.yml needs wiring_app_name to identify the route."
+        fail_msg: "unwire.yml needs wiring_app_name to identify the route."
 
     - name: Unwire Caddy | Check for existing route
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
         caddy_admin_status: []
@@ -56,15 +56,19 @@
       when: _caddy_existing.status | default(0) not in [200, 404]
 
     - name: Unwire Caddy | Delete route
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
         caddy_admin_method: DELETE
       when: _caddy_existing.status | default(0) == 200
 
     - name: Unwire Caddy | Verify route gone
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
         caddy_admin_status: [404]
       when: _caddy_existing.status | default(0) in [200, 404]
+
+    - name: Unwire Caddy | Report whether the proxy answered
+      ansible.builtin.set_fact:
+        reverse_proxy_unwire_answered: "{{ _caddy_existing.status | default(0) in [200, 404] }}"
