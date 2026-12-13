@@ -669,3 +669,12 @@ applications:
     category: Planning and Collaboration
     type: File Sync and Sharing
     scope: estate
+
+  adguard-home:
+    name: AdGuard Home
+    summary: DNS filtering on its own Docker VM; admin login is stored in Vaultwarden.
+    deploy_uuid: 1739e947-4119-4836-8298-d16fe7a585b4
+    root: Platform
+    category: Network
+    # One resolver serves all estate networks.
+    scope: lab

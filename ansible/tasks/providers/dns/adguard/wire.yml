@@ -1,0 +1,69 @@
+---
+# Publish the current domain before removing stale answers or prior Caddy names.
+- name: AdGuard DNS | Resolve endpoint
+  ansible.builtin.include_tasks: endpoint.yml
+
+- name: AdGuard DNS | Select the same record target as Pi-hole
+  ansible.builtin.set_fact:
+    _ag_answer: >-
+      {{ wiring_ip | default(homelabinfra_infra.reverse_proxy.host | default('', true)
+         | regex_replace('^https?://', '') | regex_replace(':.*$', ''), true)
+         | default(wiring_upstream_host | default(''), true) }}
+
+    _ag_prior_domains: >-
+      {{ (wiring_previous_domains_by_app | default({})).get(wiring_app_name | default(''), [])
+         | reject('equalto', wiring_domain) | list
+         if homelabinfra_infra.get('reverse_proxy', {}).get('provider', 'none') == 'caddy'
+         else [] }}
+
+- name: AdGuard DNS | Require a domain and target
+  ansible.builtin.assert:
+    that:
+      - wiring_domain | default('') | length > 0
+      - _ag_answer | length > 0
+
+- name: AdGuard DNS | Read existing rewrites
+  ansible.builtin.include_tasks: read.yml
+
+- name: AdGuard DNS | Add the desired rewrite
+  ansible.builtin.uri:
+    url: "{{ _ag_base }}/control/rewrite/add"
+    method: POST
+    url_username: "{{ _ag_login.admin_user }}"
+    url_password: "{{ _ag_login.admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+    timeout: 20
+    body_format: json
+    body: "{{ {'domain': wiring_domain, 'answer': _ag_answer} }}"
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _ag_matches | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
+
+- name: AdGuard DNS | Select stale answers and prior route records for deletion
+  ansible.builtin.set_fact:
+    _ag_matches: >-
+      {{ (_ag_matches | rejectattr('answer', 'equalto', _ag_answer) | list)
+         + (_ag_records | selectattr('domain', 'in', _ag_prior_domains)
+            | selectattr('answer', 'equalto', _ag_answer) | list) }}
+
+- name: AdGuard DNS | Remove stale answers after publishing the desired pair
+  ansible.builtin.include_tasks: delete.yml
+
+- name: AdGuard DNS | Read back the resulting rewrites
+  ansible.builtin.include_tasks: read.yml
+
+- name: AdGuard DNS | Require exactly one desired rewrite
+  ansible.builtin.assert:
+    that:
+      - _ag_matches | length == 1
+      - _ag_matches[0].answer == _ag_answer
+    fail_msg: AdGuard DNS did not converge to exactly one desired rewrite; inspect concurrent or duplicate entries.
+
+- name: AdGuard DNS | Require prior route records for this target to be gone
+  ansible.builtin.assert:
+    that:
+      - >-
+        _ag_records | selectattr('domain', 'in', _ag_prior_domains)
+        | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
+    fail_msg: AdGuard DNS still has a prior Caddy hostname pointing at this target.

@@ -1,0 +1,50 @@
+---
+# First-run API: AdguardTeam/AdGuardHome openapi/openapi.yaml, install/configure.
+- name: AdGuard Home | Confirm the first-run API is available
+  ansible.builtin.uri:
+    url: "{{ adguard_api_url }}/control/install/get_addresses"
+    follow_redirects: none
+  changed_when: false
+
+- name: AdGuard Home | Generate or reuse the pending admin login
+  ansible.builtin.set_fact:
+    _adguard_admin_user: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_user | default('admin', true) }}"
+    _adguard_admin_password: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password
+         | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
+  no_log: true  # registered after: generated credentials are not known to masking yet
+
+- name: AdGuard Home | Register generated credentials
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: ["{{ _adguard_admin_password }}"]
+
+- name: AdGuard Home | Store the login before setup
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: adguard
+      instance: "{{ instance }}"
+      admin_user: "{{ _adguard_admin_user }}"
+      admin_password: "{{ _adguard_admin_password }}"
+      data_path: "{{ app_config.app.data_path }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard Home | Set up DNS and the admin listener
+  ansible.builtin.uri:
+    url: "{{ adguard_api_url }}/control/install/configure"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ _adguard_admin_user }}"
+      password: "{{ _adguard_admin_password }}"
+      web: {ip: '0.0.0.0', port: 3000}
+      dns: {ip: '0.0.0.0', port: 53}
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard Home | Verify the stored admin login
+  ansible.builtin.include_tasks: credentials.yml

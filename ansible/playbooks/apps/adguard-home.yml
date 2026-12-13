@@ -1,0 +1,6 @@
+---
+# Shared Deploy owns provisioning, wiring and recording; the role owns AdGuard Home.
+- name: Deploy AdGuard Home
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: adguard-home

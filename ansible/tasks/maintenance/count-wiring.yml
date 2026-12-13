@@ -70,8 +70,17 @@
   when: _cw_proxy == 'caddy'
 
 - name: Count wiring | Count DNS records through the selected provider
-  ansible.builtin.include_tasks: "../providers/dns/{{ _cw_dns }}/count.yml"
   when: _cw_dns != 'none'
+  block:
+    - name: Count wiring | Resolve the current DNS endpoint through the dispatcher
+      ansible.builtin.include_tasks: ../providers/dns.yml
+      vars:
+        dns_operation: count
+        dns_dispatch_targets: [current]
+  rescue:
+    - name: Count wiring | Report an unresolved DNS endpoint as unknown
+      ansible.builtin.set_fact:
+        _cw_counts: "{{ _cw_counts | combine({'dns': -1}) }}"
 
 - name: Count wiring | Open an Uptime Kuma session
   ansible.builtin.include_tasks: ../kuma/open-session.yml

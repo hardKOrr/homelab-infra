@@ -1,0 +1,13 @@
+---
+# Lab-wide DNS runs on its own Docker VM because port 53 must be free.
+# Deploy stores the generated admin login in the instance's Vaultwarden item.
+# Native and Kubernetes hosting are possible upstream, but not implemented here.
+app:
+  # Select served client networks when some declared networks have no firewall interface.
+  # dns_networks: [default]
+  data_path: "/opt/{{ instance }}/data"
+routing:
+  access: internal
+backup:
+  enabled: true
+  application_consistent: true

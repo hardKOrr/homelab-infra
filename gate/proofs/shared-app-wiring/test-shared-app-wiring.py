@@ -38,6 +38,8 @@ with tempfile.TemporaryDirectory() as tmp:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
+    for file in ('dns.yml', 'dns-target.yml'):
+        shutil.copy(ROOT / 'ansible/tasks/providers' / file, directory / 'providers' / file)
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))
     order = list(services)
@@ -56,8 +58,9 @@ with tempfile.TemporaryDirectory() as tmp:
                   {'ansible.builtin.include_tasks': str(directory / 'tasks/app.yml'),
                    'vars': {'homelabinfra_infra': services, **overrides}},
                   {'ansible.builtin.assert': {'that': ['seen == ' + repr(expected)]}}]
-    # Undefined infrastructure is also a supported first-deploy input.
-    tasks += [{'ansible.builtin.set_fact': {'seen': []}},
+    run(tasks, directory)
+    # A separate play has no dispatcher facts from the earlier cases.
+    tasks = [{'ansible.builtin.set_fact': {'seen': []}},
               {'ansible.builtin.include_tasks': str(directory / 'tasks/app.yml')},
               {'ansible.builtin.assert': {'that': ['seen == []']}}]
     run(tasks, directory)
@@ -86,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in ('ansible/playbooks/bootstrap.yml', 'ansible/tasks/decommission/unwire.yml'):
         assert 'tasks/validate-providers.yml' in (ROOT / path).read_text() or '../validate-providers.yml' in (ROOT / path).read_text()
     validate({'reverse_proxy': {'provider': 'nginx'}})
-    for service, value in [('dns', 'adguard'),
+    for service, value in [('dns', 'unknown'),
                            ('notifications', 'gotify'), ('notifications', 'discord'),
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)

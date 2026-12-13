@@ -1,0 +1,11 @@
+---
+- name: AdGuard Home | Provision its own Docker VM
+  ansible.builtin.include_tasks: ../../../tasks/proxmox/provision-app-vm.yml
+  vars:
+    app_vm_display: AdGuard Home
+    app_vm_network_app: adguard-home
+    app_vm_gpu: false
+
+- name: AdGuard Home | Skip the shared stack host
+  ansible.builtin.set_fact:
+    deploy_guest_provided: true

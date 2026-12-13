@@ -1,7 +1,8 @@
 # DNS providers
 
 [Provider layout](../README.md) defines discovery and metadata. Implementations are
-`opnsense/` (Unbound) and `pihole/` (Pi-hole v6); both declare `app: none`.
+`opnsense/` (Unbound) and `pihole/` (Pi-hole v6), with `app: none`, and
+`adguard/`, backed by the `adguard-home` catalog app.
 
 Every provider supplies:
 
@@ -49,3 +50,20 @@ verified before the DNS record task proceeds. Remove that extra var from subsequ
 Changing API credentials leaves existing Unbound records in place. A failed Vaultwarden
 write stops before record wiring. If the one-time secret was lost with that failed write,
 rerun with the explicit rotation input to recover; existing DNS records stay in place.
+
+## AdGuard Home
+
+The provider uses the rewrite API with Basic authentication. A managed `instance`
+uses its owned inventory address, configured `app.port` (default 3000), and
+`admin_user`/`admin_password` from `homelab-infra/apps/<instance>`. With only `host`,
+store those fields in `homelab-infra/dns` (or `dns-next` for a pending endpoint).
+An external host accepts an explicit URL or host:port; a bare host uses HTTP port 80.
+A URL supplies the complete API origin and overrides the managed port.
+
+Wire publishes a missing desired pair before deleting stale answers, then verifies
+exactly one rewrite remains. Duplicate copies of the desired pair fail verification
+without deleting that working answer. Unwire removes only exact-domain matches, and count reports their number.
+Unrelated rewrites remain untouched. Concurrent writers for the same domain are
+not serialized; rerun after resolving a failed API request. For Caddy route renames, previous hostnames captured for the app are removed only
+when their answer matches the current target, after publishing the new pair. Other
+answers and other apps’ route names remain untouched.
