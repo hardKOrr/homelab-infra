@@ -3,6 +3,8 @@
 # Deploy stores the generated admin login in the instance's Vaultwarden item.
 # Native and Kubernetes hosting are possible upstream, but not implemented here.
 app:
+  # Select served client networks when some declared networks have no firewall interface.
+  # dns_networks: [default]
   data_path: "/opt/{{ instance }}/data"
 routing:
   access: internal

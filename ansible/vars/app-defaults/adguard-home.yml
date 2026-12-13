@@ -18,6 +18,7 @@ adguard_home_defaults:
       image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
   app:
     image: adguard/adguardhome:v1.0.2
+    dns_networks: []  # empty means all declared networks; otherwise named client networks
     port: 3000
     service_name: adguard-home
     data_path: "/opt/{{ instance }}/data"

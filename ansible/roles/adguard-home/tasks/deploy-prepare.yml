@@ -4,13 +4,23 @@
   ansible.builtin.assert:
     that: homelabinfra_config.networks | default({}) | length > 0
 
+- name: AdGuard Home | Require named DNS networks to exist
+  ansible.builtin.assert:
+    that:
+      - app_config.app.dns_networks | default([]) is sequence
+      - app_config.app.dns_networks | default([]) is not string
+      - app_config.app.dns_networks | default([]) | difference(homelabinfra_config.networks.keys() | list) | length == 0
+
 - name: AdGuard Home | Resolve guest network inheritance
   ansible.builtin.set_fact:
     _adguard_networks: >-
       {%- set networks = {} -%}
       {%- for name, net in homelabinfra_config.networks.items() -%}
+      {%-   if not app_config.app.dns_networks | default([])
+                 or name in app_config.app.dns_networks -%}
       {%-   set _ = networks.update({name: homelabinfra_config.networks.default
                   | default({}) | combine(net, recursive=True)}) -%}
+      {%-   endif -%}
       {%- endfor -%}
       {{ networks }}
 
