@@ -6,7 +6,7 @@ role must use for each common operation.
 
 | Directory | What lives there |
 | --- | --- |
-| `apps/` | Loading an app instance's merged config (`load-config.yml`), the restart handler body (`restart.yml`) and the resolve and guest firewall steps of `playbooks/apps/deploy.yml` (`deploy-resolve.yml`, `deploy-firewall.yml`), and exclusive Zigbee radio ownership (`coordinator-ownership.yml`) |
+| `apps/` | Loading an app instance's merged config (`load-config.yml`), the restart handler body (`restart.yml`) and the resolve and guest firewall steps of `playbooks/apps/deploy.yml` (`deploy-resolve.yml`, `deploy-firewall.yml`), guarded durable-mount deletion (`clear-mount.yml`), and exclusive Zigbee radio ownership (`coordinator-ownership.yml`) |
 | `app-wiring/` | App-to-app integration: download clients, *arr registrations, media-server setup, indexer proxies, Open WebUI upstreams |
 | [`caddy/admin.yml`](caddy/admin.yml) | Request Caddy configuration over SSH or kubectl |
 | `backup/` | PBS target resolution and the PBS client (`backup/scripts/pbs-client.sh`) |
@@ -26,7 +26,7 @@ role must use for each common operation.
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
-| `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header, and guarded durable-mount deletion (`clear-mount.yml`) |
+| `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |
 | `stack/` | Docker stack host lookup and creation, and an app's Compose deploy (`compose-deploy.yml`) |
 | `unwiring/` | Inverse of `wiring/`, used by Remove |
 | `vaultwarden/` | The Seed-mode admin token sink |

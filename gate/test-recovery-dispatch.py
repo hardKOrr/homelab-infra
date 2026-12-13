@@ -571,7 +571,7 @@ def main():
     assert "_rm_delete_data | bool" in immich_include["when"]
 
     immich_remove_tasks = yaml.safe_load(
-        (repo / "ansible/tasks/removal/clear-mount.yml").read_text()
+        (repo / "ansible/tasks/apps/clear-mount.yml").read_text()
     )
     exact_mount = next(
         task for task in immich_remove_tasks

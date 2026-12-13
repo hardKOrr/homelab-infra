@@ -1,7 +1,7 @@
 ---
 # Keep the app's pre-unwiring validation; share the guarded deletion operation.
 - name: Immich remove | Clear its declared durable mount
-  ansible.builtin.include_tasks: ../../../tasks/removal/clear-mount.yml
+  ansible.builtin.include_tasks: ../../../tasks/apps/clear-mount.yml
   vars:
     remove_mounts: "{{ hostvars['localhost']._rm_immich_media_mounts }}"
     remove_mount_path: "{{ hostvars['localhost']._rm_immich_media_path }}"

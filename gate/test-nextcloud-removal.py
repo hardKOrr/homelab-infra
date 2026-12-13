@@ -12,7 +12,7 @@ import tempfile
 import yaml
 from repo_root import ROOT
 
-source = yaml.safe_load((ROOT / 'ansible/tasks/removal/clear-mount.yml').read_text())
+source = yaml.safe_load((ROOT / 'ansible/tasks/apps/clear-mount.yml').read_text())
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     mount = work / 'mount'
