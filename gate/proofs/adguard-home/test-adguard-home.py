@@ -175,11 +175,11 @@ finally:
     server.shutdown()
 
 config = yaml.safe_load((ROOT / 'ansible/vars/app-defaults/adguard-home.yml').read_text())['adguard_home_defaults']
-context = {'app_config': config, 'instance': 'fixture', 'ansible_managed': 'fixture'}
+context = {'app_config': config, 'instance': 'fixture', 'ansible_managed': 'fixture', 'ansible_host': '192.0.2.53'}
 context['app_config']['app']['data_path'] = '/opt/fixture/data'
 compose = yaml.safe_load(Templar(loader=DataLoader(), variables=context).template((ROLE / 'templates/docker-compose.yml.j2').read_text()))
 service = compose['services']['adguard-home']
-assert service['ports'] == ['3000:3000', '53:53/tcp', '53:53/udp']
+assert service['ports'] == ['3000:3000', '192.0.2.53:53:53/tcp', '192.0.2.53:53:53/udp']
 assert service['volumes'] == ['/opt/fixture/data/conf:/opt/adguardhome/conf', '/opt/fixture/data/work:/opt/adguardhome/work']
 assert config['hosting']['supported'] == ['docker-vm']
 assert config['routing']['identity'] == 'catalog'

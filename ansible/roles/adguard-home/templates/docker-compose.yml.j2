@@ -6,8 +6,9 @@ services:
     restart: unless-stopped
     ports:
       - "{{ app_config.app.port }}:3000"
-      - "53:53/tcp"
-      - "53:53/udp"
+      # Leave the host resolver's loopback listeners available.
+      - "{{ ansible_host }}:53:53/tcp"
+      - "{{ ansible_host }}:53:53/udp"
     volumes:
       - {{ (app_config.app.data_path ~ '/conf:/opt/adguardhome/conf') | replace('$', '$$') | to_json }}
       - {{ (app_config.app.data_path ~ '/work:/opt/adguardhome/work') | replace('$', '$$') | to_json }}
