@@ -1,5 +1,5 @@
 ---
-# Authenticate an existing setup before rendering files, starting Compose or writing Vault.
+# Authenticate before rendering files or writing Vault; a stopped project may start first.
 - name: AdGuard Home | Locate persisted configuration
   ansible.builtin.stat:
     path: "{{ app_config.app.data_path }}/conf/AdGuardHome.yaml"
@@ -21,7 +21,25 @@
 
 - name: AdGuard Home | Validate existing admin login
   ansible.builtin.include_tasks: credentials.yml
+  vars:
+    adguard_allow_unreachable: true
   when: _adguard_configured | bool
+
+- name: AdGuard Home | Recover an unreachable existing installation
+  when:
+    - _adguard_configured | bool
+    - _adguard_login.status | default(0) == -1
+  block:
+    - name: AdGuard Home | Start the existing project without rendering files
+      ansible.builtin.include_tasks: ../../../tasks/stack/compose-start-existing.yml
+      vars:
+        compose_project_dir: "{{ adguard_project_dir }}"
+
+    - name: AdGuard Home | Verify credentials before any deployment writes
+      ansible.builtin.include_tasks: credentials.yml
+      vars:
+        adguard_allow_unreachable: false
+        adguard_login_retries: 30
 
 - name: AdGuard Home | Deploy Compose
   ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml

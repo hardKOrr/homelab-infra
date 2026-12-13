@@ -30,6 +30,8 @@ class API(BaseHTTPRequestHandler):
     password = ''
     writes = 0
     unavailable = False
+    recover_on_start = False
+    service_error = False
 
     def log_message(self, *args):
         pass
@@ -41,7 +43,10 @@ class API(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(body).encode())
 
     def do_GET(self):
-        if API.unavailable:
+        if API.unavailable and not (API.recover_on_start and API.resume.exists()):
+            self.connection.shutdown(2)
+            self.connection.close()
+        elif API.service_error:
             self.respond(503, {})
         elif self.path == '/control/install/get_addresses':
             self.respond(403 if API.password else 200, {})
@@ -69,6 +74,8 @@ class API(BaseHTTPRequestHandler):
 # Substitute external Compose and Vault I/O, retaining production preflight ordering.
 def instrument(tasks, tmp):
     for task in tasks:
+        if 'block' in task:
+            instrument(task['block'], tmp)
         include = task.get('ansible.builtin.include_tasks', '')
         if include in ('credentials.yml', 'setup.yml'):
             task['ansible.builtin.include_tasks'] = str(tmp / include)
@@ -77,7 +84,11 @@ def instrument(tasks, tmp):
             task['ansible.builtin.set_fact'] = {'fixture_masked': True}
         elif include.endswith('upsert-item.yml'):
             task['ansible.builtin.include_tasks'] = str(tmp / 'vault.yml')
+        elif include.endswith('compose-start-existing.yml'):
+            del task['ansible.builtin.include_tasks']
+            task['ansible.builtin.copy'] = {'dest': '{{ fixture_resume_file }}', 'content': 'started', 'mode': '0600'}
         elif include.endswith('compose-deploy.yml'):
+
             del task['ansible.builtin.include_tasks']
             task['ansible.builtin.copy'] = {'dest': '{{ fixture_compose_file }}', 'content': 'changed', 'mode': '0600'}
 
@@ -104,10 +115,17 @@ try:
             ('retained', 'kept-password', 'kept-password', True, True, 0),
             ('drift', 'operator-password', 'stale-password', True, False, 0),
             ('missing', 'operator-password', '', True, False, 0),
-            ('unavailable', 'kept-password', 'kept-password', True, False, 0),
+            ('unavailable', 'kept-password', 'kept-password', True, True, 0),
+            ('unavailable-drift', 'operator-password', 'stale-password', True, False, 0),
+            ('still-unavailable', 'kept-password', 'kept-password', True, False, 0),
+            ('service-error', 'kept-password', 'kept-password', True, False, 0),
             ('unfinished-config', '', '', True, True, 1),
         ]:
-            API.password, API.writes, API.unavailable = actual, 0, name == 'unavailable'
+            API.password, API.writes = actual, 0
+            API.unavailable = 'unavailable' in name
+            API.recover_on_start = name != 'still-unavailable'
+            API.service_error = name == 'service-error'
+            API.resume = tmp / (name + '.resume')
             data = tmp / name
             (data / 'conf').mkdir(parents=True)
             if config:
@@ -118,16 +136,18 @@ try:
                      'vars': {'instance': 'fixture', 'app_config': {'app': {'data_path': str(data)}},
                               'adguard_api_url': f'http://127.0.0.1:{server.server_port}',
                               'fixture_vault_file': str(API.vault), 'fixture_compose_file': str(compose),
+                              'fixture_resume_file': str(API.resume),
                               'homelabinfra_vault': {'apps': {'fixture': {'admin_user': 'admin', 'admin_password': stored}}}},
                      'tasks': [{'ansible.builtin.include_tasks': str(tmp / 'main.yml')}]}]
             file = tmp / 'play.yml'
             file.write_text(yaml.safe_dump(play, sort_keys=False))
             env = dict(os.environ, ANSIBLE_STDOUT_CALLBACK='default', ANSIBLE_CONFIG=str(tmp / 'ansible.cfg'), ANSIBLE_NOCOLOR='1')
-            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
+            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', '-e', 'adguard_login_retries=1', str(file)], capture_output=True, text=True, env=env)
             assert (result.returncode == 0) == success, f'{name}: {result.stdout}\n{result.stderr}'
             assert API.writes == writes
             assert API.vault.exists() == bool(writes)
-            assert compose.exists() == success, f'{name}: Compose changed before credential refusal'
+            assert compose.exists() == success, f'{name}: Compose deployment wrote before authentication'
+            assert API.resume.exists() == API.unavailable, f'{name}: unexpected existing-project start'
             if writes:
                 assert json.loads(API.vault.read_text())['admin_password'] == API.password
                 if name == 'pending':
@@ -136,7 +156,7 @@ try:
                 assert API.password == actual
             print(f'{name}: PASS')
         for name, actual, success in [('restore', 'source-password', True), ('restore-drift', 'older-password', False)]:
-            API.password, API.writes, API.unavailable = actual, 0, False
+            API.password, API.writes, API.unavailable, API.service_error = actual, 0, False, False
             API.vault = tmp / (name + '.json')
             play[0]['vars'].update(
                 fixture_vault_file=str(API.vault), restore_source_instance='source',
@@ -144,7 +164,7 @@ try:
                 homelabinfra_vault={'apps': {'source': {'admin_user': 'admin', 'admin_password': 'source-password'}}})
             play[0]['tasks'] = [{'ansible.builtin.include_tasks': str(tmp / 'restore-verified.yml')}]
             file.write_text(yaml.safe_dump(play, sort_keys=False))
-            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
+            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', '-e', 'adguard_login_retries=1', str(file)], capture_output=True, text=True, env=env)
             assert (result.returncode == 0) == success, f'{name}: unexpected restore exit'
             assert API.vault.exists() == success
             assert API.writes == 0
@@ -179,3 +199,6 @@ assert len(rules) == 4
 assert {(r['interface_host'], r['protocol']) for r in rules} == {(h, p) for h in ['192.0.2.1', '198.51.100.1'] for p in ['TCP', 'UDP']}
 assert all(r['port'] == '53' and r['to_guest'] and r['sequence_before_base'] for r in rules)
 print('runtime, network and shared recovery inputs: PASS')
+
+start = yaml.safe_load((ROOT / 'ansible/tasks/stack/compose-start-existing.yml').read_text())[-1]['community.docker.docker_compose_v2']
+assert start == {'project_src': '{{ compose_project_dir }}', 'state': 'present', 'recreate': 'never', 'pull': 'never', 'build': 'never'}

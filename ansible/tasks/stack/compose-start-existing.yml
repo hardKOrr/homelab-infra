@@ -1,0 +1,22 @@
+---
+# Start a persisted project for API preflight, before Compose deploy may render or pull.
+# Input: compose_project_dir (an existing absolute project directory).
+- name: Compose start existing | Require an existing project file
+  ansible.builtin.stat:
+    path: "{{ compose_project_dir }}/docker-compose.yml"
+  register: _compose_existing_file
+
+- name: Compose start existing | Refuse a missing project
+  ansible.builtin.assert:
+    that:
+      - compose_project_dir is match('^/')
+      - _compose_existing_file.stat.isreg | default(false)
+    fail_msg: Cannot resume an existing application without its persisted Compose file.
+
+- name: Compose start existing | Start without pulling, building or recreating
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_project_dir }}"
+    state: present
+    recreate: never
+    pull: never
+    build: never
