@@ -91,3 +91,6 @@ The `miniflux/` proof checks retained admin logins, Compose escaping and databas
 
 The `mealie/` proof executes credential decisions against an API fixture and checks
 SQLite runtime and quiesced data recovery inputs.
+
+The `radicale/` proof executes user password generation and retention, bcrypt hash reuse,
+password changes and login revocation while retaining collection data.

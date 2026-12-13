@@ -1,0 +1,41 @@
+---
+# CalDAV and CardDAV collections live in the instance data directory.
+radicale_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm, docker-lxc]
+    # Other methods are possible, but have no implementation in this issue.
+    impossible: {}
+  stack: productivity
+  proxmox:
+    cores: 1
+    memory: 512
+    disk_volume: {size: 4}
+  app:
+    image: tomsquest/docker-radicale:3.9.3.1
+    port: 5232
+    users: [owner]
+    service_name: radicale
+    data_path: "/opt/{{ instance }}/data"
+  routing:
+    subdomain: radicale
+    proxy: internal
+    access: internal
+    identity: catalog
+    monitor_type: port
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

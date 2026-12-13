@@ -1,0 +1,29 @@
+---
+- name: Radicale | Read the retained user password
+  ansible.builtin.set_fact:
+    _radicale_stored: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).get(radicale_user, '') }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Radicale | Keep or generate the password
+  ansible.builtin.set_fact:
+    _radicale_password: "{{ _radicale_stored or lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+  no_log: true  # registered after: a generated password is not known to masking yet
+
+- name: Radicale | Register the password for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: ["{{ _radicale_password }}"]
+
+- name: Radicale | Store a missing password before applying it
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields: "{{ {radicale_user: _radicale_password} }}"
+    vault_item_secret_fields: ["{{ radicale_user }}"]
+  when: _radicale_stored | length == 0
+
+- name: Radicale | Collect the desired passwords
+  ansible.builtin.set_fact:
+    _radicale_passwords: "{{ _radicale_passwords | default({}) | combine({radicale_user: _radicale_password}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

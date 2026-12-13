@@ -1,0 +1,8 @@
+---
+# Deploy generates and retains each password under its username in Vaultwarden.
+app:
+  users: [owner]
+  # Removing a user revokes login but retains their calendars and contacts.
+  data_path: "/opt/{{ instance }}/data"
+routing:
+  access: internal

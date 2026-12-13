@@ -651,3 +651,12 @@ applications:
     category: Household
     type: Recipes and Meal Planning
     scope: estate
+
+  radicale:
+    name: Radicale
+    summary: CalDAV and CardDAV calendars and contacts with retained local logins.
+    deploy_uuid: 600997fe-7f25-497c-96d1-8b0dbe072d72
+    root: Applications
+    category: Planning and Collaboration
+    type: Calendars and Contacts
+    scope: estate

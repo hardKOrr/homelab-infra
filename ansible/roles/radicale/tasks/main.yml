@@ -1,0 +1,79 @@
+---
+- name: Radicale | Validate unique safe usernames
+  ansible.builtin.assert:
+    that:
+      - app_config.app.users is sequence and app_config.app.users is not string
+      - app_config.app.users | unique | length == app_config.app.users | length
+      - app_config.app.users | select('match', '^[A-Za-z0-9][A-Za-z0-9_.@-]*$') | list | length == app_config.app.users | length
+
+- name: Radicale | Retain each user's password
+  ansible.builtin.include_tasks: user.yml
+  loop: "{{ app_config.app.users }}"
+  loop_control:
+    loop_var: radicale_user
+
+- name: Radicale | Install password file dependencies
+  ansible.builtin.apt:
+    name: [python3-passlib, python3-bcrypt]
+    state: present
+
+- name: Radicale | Create the authentication directory
+  ansible.builtin.file:
+    path: "{{ radicale_project_dir }}/auth"
+    state: directory
+    owner: "2999"
+    group: "2999"
+    mode: "0750"
+
+- name: Radicale | Initialize a missing password file
+  ansible.builtin.copy:
+    dest: "{{ radicale_project_dir }}/auth/users"
+    content: ""
+    force: false
+    owner: "2999"
+    group: "2999"
+    mode: "0600"
+  register: _radicale_password_file
+
+- name: Radicale | Read the existing password file
+  ansible.builtin.slurp:
+    src: "{{ radicale_project_dir }}/auth/users"
+  register: _radicale_old_users
+  no_log: true  # unmaskable: password hashes are not registered as secrets
+
+- name: Radicale | Remove departed logins only
+  community.general.htpasswd:
+    path: "{{ radicale_project_dir }}/auth/users"
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ (_radicale_old_users.content | default('') | b64decode).splitlines() | map('regex_replace', ':.*$', '') | difference(app_config.app.users) }}"
+  register: _radicale_removed
+  no_log: true  # unmaskable: the module can return password hashes
+
+- name: Radicale | Converge bcrypt logins
+  community.general.htpasswd:
+    path: "{{ radicale_project_dir }}/auth/users"
+    name: "{{ item }}"
+    password: "{{ _radicale_passwords[item] }}"
+    crypt_scheme: bcrypt
+    owner: "2999"
+    group: "2999"
+    mode: "0600"
+  loop: "{{ app_config.app.users }}"
+  register: _radicale_logins
+  no_log: true  # unmaskable: the module can return password hashes
+
+- name: Radicale | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ radicale_project_dir }}"
+    compose_owner: "2999"
+    compose_group: "2999"
+    compose_dirs:
+      - {path: "{{ app_config.app.data_path }}", owner: "2999", group: "2999"}
+    compose_files:
+      - {src: config.j2, dest: "{{ radicale_project_dir }}/config", mode: "0644"}
+    compose_recreate: "{{ _radicale_password_file.changed or _radicale_logins.changed or _radicale_removed.changed }}"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/owner/"
+      status: 401

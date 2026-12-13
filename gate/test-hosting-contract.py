@@ -68,6 +68,7 @@ EXTRA_IMPLEMENTED = {
     "prowlarr": {"docker-lxc"},
     "qbittorrent": {"docker-lxc"},
     "radarr": {"docker-lxc"},
+    "radicale": {"docker-lxc"},
     "sabnzbd": {"docker-lxc"},
     "searxng": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
     "slskd": {"docker-lxc"},

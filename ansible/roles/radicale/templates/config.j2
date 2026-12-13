@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+[server]
+hosts = 0.0.0.0:5232
+[auth]
+type = htpasswd
+htpasswd_filename = /auth/users
+htpasswd_encryption = bcrypt
+[rights]
+type = owner_only
+[storage]
+filesystem_folder = /data/collections

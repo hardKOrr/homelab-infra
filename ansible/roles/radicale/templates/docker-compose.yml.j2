@@ -1,0 +1,20 @@
+{{ ansible_managed | comment }}
+services:
+  radicale:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-radicale"
+    restart: unless-stopped
+    user: "2999:2999"
+    entrypoint: ["/venv/bin/radicale"]
+    command: ["--config", "/config/config"]
+    ports:
+      - "{{ app_config.app.port }}:5232"
+    volumes:
+      - {{ (radicale_project_dir ~ '/config:/config/config:ro') | replace('$', '$$') | to_json }}
+      - {{ (radicale_project_dir ~ '/auth:/auth:ro') | replace('$', '$$') | to_json }}
+      - {{ (app_config.app.data_path ~ ':/data') | replace('$', '$$') | to_json }}
+    healthcheck:
+      test: ["CMD-SHELL", "test $(curl -s -o /dev/null -w '%{http_code}' http://localhost:5232/owner/) = 401"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
