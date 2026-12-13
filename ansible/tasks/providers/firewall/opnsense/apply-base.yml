@@ -56,7 +56,7 @@
       when: _fw_base_apply_phase == 'rules'
 
     - name: Firewall base | Reconcile owned filter rules
-      ansible.builtin.include_tasks: opnsense-reconcile.yml
+      ansible.builtin.include_tasks: reconcile.yml
       vars:
         fw_base: "{{ _fw_base_api }}"
         fw_validate: "{{ _fw_base_tls }}"
@@ -151,7 +151,7 @@
         fail_msg: OPNsense management API did not answer after applying the base firewall rules.
 
     - name: Firewall base | Verify owned filter rules read back as rendered
-      ansible.builtin.include_tasks: opnsense-reconcile.yml
+      ansible.builtin.include_tasks: reconcile.yml
       vars:
         fw_base: "{{ _fw_base_api }}"
         fw_validate: "{{ _fw_base_tls }}"

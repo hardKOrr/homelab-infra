@@ -250,7 +250,7 @@ def run_base(server, root, base, enabled=True, *, retries=12, delay=4, expect_fa
         "gather_facts": False,
         "vars": vars_,
         "tasks": [{
-            "ansible.builtin.include_tasks": str(repo / "ansible/tasks/firewall/opnsense-base.yml"),
+            "ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/firewall/opnsense/base.yml"),
             "when": "homelabinfra_config.infrastructure.firewall.base.enabled | default(false) | bool",
         }],
     }]

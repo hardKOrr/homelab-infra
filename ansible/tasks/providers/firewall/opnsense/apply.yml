@@ -1,5 +1,5 @@
 ---
-# Reload the OPNsense ruleset after opnsense-reconcile.yml changed it. Filter rules and
+# Reload the OPNsense ruleset after reconcile.yml changed it. Filter rules and
 # destination NAT share one pf reload, so one call applies both models.
 # Inputs: fw_base, fw_validate from the caller.
 

@@ -42,7 +42,7 @@
     - homelabinfra_infra.dns.provider | default('none') != 'none' or homelabinfra_infra.dns.next is defined
 
 - name: Unwire firewall
-  ansible.builtin.include_tasks: "../unwiring/firewall-{{ homelabinfra_infra.firewall.provider }}.yml"
+  ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/withdraw-access.yml"
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.firewall is defined

@@ -18,16 +18,17 @@
 
   tasks:
     - name: Report router networks without an interface
-      ansible.builtin.include_tasks: ../../tasks/firewall/opnsense-router-interfaces.yml
+      ansible.builtin.include_tasks: "../../tasks/providers/firewall/{{ homelabinfra_infra.firewall.provider | default('none') }}/router-interfaces.yml"
       when:
         - homelabinfra_config.infrastructure.firewall.router | default(none) is mapping
-        - homelabinfra_config.infrastructure.firewall.provider | default('none') == 'opnsense'
+        - homelabinfra_config.infrastructure.firewall.provider | default('none') != 'none'
 
     - name: Reconcile enabled base rules
-      ansible.builtin.include_tasks: ../../tasks/firewall/opnsense-base.yml
+      ansible.builtin.include_tasks: "../../tasks/providers/firewall/{{ homelabinfra_infra.firewall.provider | default('none') }}/base.yml"
       when: >-
-        homelabinfra_config.infrastructure.firewall.base.enabled
-        | default(false) | bool
+        (homelabinfra_config.infrastructure.firewall.base.enabled
+         | default(false) | bool)
+        and homelabinfra_config.infrastructure.firewall.provider | default('none') != 'none'
 
     - name: Fail on any router network without an interface
       ansible.builtin.include_tasks: ../../tasks/assert-no-degradations.yml

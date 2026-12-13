@@ -36,7 +36,7 @@ wireguard_defaults:
   inbound:
     # A public DNS name or address is intentionally required in the instance config.
     public_endpoint: ''
-  # Opened on the firewall before Deploy (tasks/wiring/firewall-opnsense.yml): the WAN
+  # Opened on the firewall before Deploy (the firewall provider's open-access.yml): the WAN
   # forward of the listen port to this guest. On by default, because the server has no
   # use without it. Keep `port` equal to app.port.
   firewall:

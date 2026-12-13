@@ -151,7 +151,7 @@ def reconciliation_scope():
         files = {
             'roles/opnsense/tasks/tunables.yml': [{'ansible.builtin.meta': 'noop'}],
             'roles/opnsense/tasks/main.yml': load('ansible/roles/opnsense/tasks/configure.yml')[1:],
-            'tasks/firewall/opnsense-base.yml': [{
+            'tasks/providers/firewall/opnsense/base.yml': [{
                 'ansible.builtin.assert': {'that': [
                     "homelabinfra_config.infrastructure.firewall.base.rules[0].interface == expected_interface",
                     "homelabinfra_config.infrastructure.firewall.base.aliases.keep == ['192.0.2.10']",
@@ -159,7 +159,7 @@ def reconciliation_scope():
                     "homelabinfra_infra.firewall.host == '192.0.2.1'",
                 ]}}],
         }
-        for name in ('wiring/opnsense-firewall-account', 'providers/dns/opnsense/opnsense-dns-account'):
+        for name in ('providers/firewall/opnsense/account', 'providers/dns/opnsense/opnsense-dns-account'):
             files[f'tasks/{name}.yml'] = [{
                 'ansible.builtin.assert': {'that': [
                     "homelabinfra_infra.firewall.host == '192.0.2.1'",

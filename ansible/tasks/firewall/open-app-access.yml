@@ -195,7 +195,7 @@
                  and (wiring_mail.enabled | default(false) | bool) else [])}) }}
 
 - name: Firewall access | Open it on the configured provider
-  ansible.builtin.include_tasks: "../wiring/firewall-{{ homelabinfra_infra.firewall.provider }}.yml"
+  ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/open-access.yml"
   vars:
     wiring_firewall: "{{ _fw_app_access }}"
   when:

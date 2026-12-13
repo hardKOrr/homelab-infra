@@ -15,7 +15,7 @@
 # config/proxmox.yml. It never creates a VLAN, a bridge or a route, and it is not what
 # makes the shared network reachable from an estate — that is the operator's router,
 # exactly like the gateway and the DHCP range. An app's own egress and port forwards are
-# opened by Deploy through infrastructure.firewall (tasks/wiring/firewall-opnsense.yml).
+# opened by Deploy through infrastructure.firewall (the firewall provider's open-access.yml).
 #
 # Inputs:
 #   resolve_network_app     — the application slug, keyed in catalog/applications.yml.

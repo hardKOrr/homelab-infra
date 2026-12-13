@@ -265,7 +265,7 @@
       ansible.builtin.set_fact:
         _seed_unused: >-
           {%- set infra = homelabinfra_config.infrastructure | default({}) -%}
-          {%- set opnsense = (infra.firewall | default({}, true)).provider | default('none') == 'opnsense' -%}
+          {%- set has_firewall = (infra.firewall | default({}, true)).provider | default('none') != 'none' -%}
           {%- set dns_provider = (infra.dns | default({}, true)).provider | default('none', true) -%}
           {%- set devices = infra.network_devices | default({}, true) -%}
           {%- set app_files = _seed_app_files | default({}) | dict2items
@@ -274,11 +274,11 @@
           {%- for name in (_seed['network-devices'] | default({})).keys() if name not in devices -%}
           {%- set _ = out.append('network-devices.' ~ name ~ ' (no network_devices.' ~ name ~ ')') -%}
           {%- endfor -%}
-          {%- for service in ['firewall-admin', 'firewall'] if service in _seed and not opnsense -%}
-          {%- set _ = out.append(service ~ ' (firewall.provider is not opnsense)') -%}
+          {%- for service in ['firewall-admin', 'firewall'] if service in _seed and not has_firewall -%}
+          {%- set _ = out.append(service ~ ' (no firewall provider)') -%}
           {%- endfor -%}
-          {%- if 'dns' in _seed and not opnsense and dns_provider == 'none' -%}
-          {%- set _ = out.append('dns (firewall.provider is not opnsense and dns.provider is none)') -%}
+          {%- if 'dns' in _seed and not has_firewall and dns_provider == 'none' -%}
+          {%- set _ = out.append('dns (no firewall provider and dns.provider is none)') -%}
           {%- endif -%}
           {%- for name in (_seed['apps'] | default({})).keys() if name not in app_files -%}
           {%- set _ = out.append('apps.' ~ name ~ ' (no config/apps/' ~ name ~ '.yml)') -%}

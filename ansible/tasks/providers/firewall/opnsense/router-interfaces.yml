@@ -12,10 +12,10 @@
 # the caller asserts them at the end of its play.
 
 - name: Router interfaces | Resolve the served networks
-  ansible.builtin.import_tasks: ../network/router-networks.yml
+  ansible.builtin.import_tasks: ../../../network/router-networks.yml
 
 - name: Router interfaces | Require the firewall-admin API credential
-  ansible.builtin.include_tasks: ../bitwarden/required-item.yml
+  ansible.builtin.include_tasks: ../../../bitwarden/required-item.yml
   vars:
     vault_required_item: homelab-infra/firewall-admin
     vault_required_fields: [api_key, api_secret]
@@ -51,7 +51,7 @@
       {{ out }}
 
 - name: Router interfaces | Report each missing network
-  ansible.builtin.include_tasks: ../report-degradation.yml
+  ansible.builtin.include_tasks: ../../../report-degradation.yml
   loop: "{{ _router_if_missing }}"
   loop_control:
     loop_var: _router_if_network

@@ -2,7 +2,7 @@
 # Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). Hand Deploy the
 # firewall rules that open the controller's device ports (app.device_ports) from the
 # network of each Omada device whose mode is `controller` and whose `controller` names this
-# instance (or names none). tasks/wiring/firewall-opnsense.yml enters each rule on the
+# instance (or names none). The firewall provider's open-access.yml enters each rule on the
 # interface that holds the device's address, with that interface's cidr as the source.
 - name: Omada Controller | Open the device ports from each controller-mode device's network
   ansible.builtin.set_fact:

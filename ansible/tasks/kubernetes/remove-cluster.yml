@@ -32,7 +32,7 @@
     fail_msg: "Two k3s node declarations resolve to the same VMID. Refusing cluster Remove."
 
 - name: k3s Remove | Verify the firewall alias before destroying node VMs
-  ansible.builtin.include_tasks: ../firewall/k3s-cluster-alias.yml
+  ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/cluster-alias.yml"
   vars:
     firewall_k3s_alias_state: verify
     firewall_k3s_alias_name: "{{ k3s_remove_alias }}"
@@ -214,7 +214,7 @@
     destroy_vm_original_tags: "{{ k3s_remove_node.live_tags }}"
 
 - name: k3s Remove | Delete the cluster's owned firewall alias
-  ansible.builtin.include_tasks: ../firewall/k3s-cluster-alias.yml
+  ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/cluster-alias.yml"
   vars:
     firewall_k3s_alias_state: absent
     firewall_k3s_alias_name: "{{ k3s_remove_alias }}"

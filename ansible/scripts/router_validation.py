@@ -9,7 +9,10 @@ values (its entry over `networks.default`), which is what allocation uses.
 """
 
 import ipaddress
+import os
 import re
+
+import yaml
 
 FACT_ADDRESS_KEYS = ("host", "prometheus_host", "ingress_vip", "ip", "ip_address")
 
@@ -132,8 +135,22 @@ def validate_dhcp_ranges(networks, router_networks, facts, report):
                        "of guest %s in .generated/facts.yml" % (name, address, guest))
 
 
-def validate_router(infra, networks, report):
+def _provider_hosts_router(provider_dir, provider):
+    if not isinstance(provider, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", provider):
+        return False
+    path = os.path.join(provider_dir, provider, "provider.yml")
+    if not os.path.isfile(path):
+        return False
+    with open(path) as handle:
+        meta = yaml.safe_load(handle)
+    return isinstance(meta, dict) and meta.get("router") is True
+
+
+def validate_router(infra, networks, report, provider_dir):
     """Check firewall.router against firewall.provider, firewall.interfaces and networks.
+
+    ``provider_dir`` is ansible/tasks/providers/firewall; a provider may host the router
+    only when its provider.yml declares ``router: true``.
 
     Returns the list of network names the router serves (empty when it declares none).
     """
@@ -145,9 +162,10 @@ def validate_router(infra, networks, report):
     if not isinstance(router, dict):
         report(where, "firewall.router", "must be a mapping (instance, networks, wan, lan)")
         return []
-    if firewall.get("provider", "none") != "opnsense":
-        report(where, "firewall.router", "requires firewall.provider: opnsense; the lab's "
-               "router is rendered as OPNsense and managed through that provider")
+    provider = firewall.get("provider", "none")
+    if not _provider_hosts_router(provider_dir, provider):
+        report(where, "firewall.router", "requires a firewall.provider whose provider.yml "
+               "declares router: true (firewall.provider is %r)" % provider)
     instance = router.get("instance", "opnsense")
     if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", instance):
         report(where, "firewall.router.instance", "must be an instance name such as opnsense")

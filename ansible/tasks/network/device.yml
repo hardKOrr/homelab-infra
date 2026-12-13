@@ -25,7 +25,7 @@
       when: not _netdev_managed
 
     - name: Network device | Withdraw the runner's access to an unmanaged device
-      ansible.builtin.include_tasks: "../unwiring/firewall-{{ _netdev_firewall_provider }}.yml"
+      ansible.builtin.include_tasks: "../providers/firewall/{{ _netdev_firewall_provider }}/withdraw-access.yml"
       vars:
         wiring_app_name: "network-device-{{ network_device_name }}"
       when:

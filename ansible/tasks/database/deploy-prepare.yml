@@ -14,7 +14,7 @@
   when:
     - app_config.hosting.method == 'kubernetes'
     - not (recovery_isolated | default(false) | bool)
-    - homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
+    - homelabinfra_infra.firewall.provider | default('none') != 'none'
 
 - name: Database backend | Prepare the native guest
   when: app_config.hosting.method == 'native'

@@ -46,7 +46,7 @@
       delegate_to: "{{ homelabinfra_config.proxmox.node }}"
       when: _wg_hosts | length == 1
     - name: Withdraw the instance's firewall forward
-      ansible.builtin.include_tasks: "../../tasks/unwiring/firewall-{{ homelabinfra_infra.firewall.provider }}.yml"
+      ansible.builtin.include_tasks: "../../tasks/providers/firewall/{{ homelabinfra_infra.firewall.provider }}/withdraw-access.yml"
       vars:
         wiring_app_name: "{{ instance }}"
       when:

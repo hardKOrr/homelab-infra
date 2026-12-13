@@ -1,6 +1,6 @@
 ---
 # Open the network access an application declares, on an OPNsense firewall.
-# Inverse: tasks/unwiring/firewall-opnsense.yml.
+# Inverse: withdraw-access.yml.
 #
 # An application whose defaults declare `firewall:` is not working until that access
 # exists: slskd cannot log in to Soulseek through a VLAN that only lets 53 and 443 out.
@@ -75,7 +75,7 @@
       {{ out | to_json }}
   block:
     - name: Firewall account | Ensure the owned API credential before firewall access
-      ansible.builtin.include_tasks: opnsense-firewall-account.yml
+      ansible.builtin.include_tasks: account.yml
 
     - name: Wire firewall | Assert wiring contract vars
       ansible.builtin.assert:
@@ -160,7 +160,7 @@
           {{ rules | to_json }}
 
     - name: Wire firewall | Reconcile egress rules
-      ansible.builtin.include_tasks: ../firewall/opnsense-reconcile.yml
+      ansible.builtin.include_tasks: reconcile.yml
       vars:
         fw_model: filter
         fw_desc_field: description
@@ -172,12 +172,12 @@
 
     # Reconciled even when no forward is enabled, so turning one off removes it.
     - name: Wire firewall | Reconcile inbound port forwards
-      ansible.builtin.include_tasks: ../firewall/opnsense-reconcile.yml
+      ansible.builtin.include_tasks: reconcile.yml
       vars:
         fw_model: d_nat
         fw_desc_field: descr
         fw_desired: "{{ _fw_dnat_desired }}"
 
     - name: Wire firewall | Apply the ruleset
-      ansible.builtin.include_tasks: ../firewall/opnsense-apply.yml
+      ansible.builtin.include_tasks: apply.yml
       when: (_fw_filter_changed | bool) or (_fw_model_changed | bool)

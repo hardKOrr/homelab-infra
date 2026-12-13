@@ -10,7 +10,7 @@
 # The caller gates this task on firewall.base.enabled so an unset/false flag is inert.
 
 - name: Firewall account | Ensure the owned API credential before firewall access
-  ansible.builtin.include_tasks: ../wiring/opnsense-firewall-account.yml
+  ansible.builtin.include_tasks: account.yml
 
 - name: Firewall base | Assert OPNsense is configured
   ansible.builtin.assert:
@@ -185,7 +185,7 @@
       {{ rendered | to_json }}
 
 - name: Firewall base | Plan owned filter rules
-  ansible.builtin.include_tasks: opnsense-reconcile.yml
+  ansible.builtin.include_tasks: reconcile.yml
   vars:
     fw_base: "{{ _fw_base_api }}"
     fw_validate: "{{ _fw_base_tls }}"
@@ -272,7 +272,7 @@
   changed_when: false
 
 - name: Firewall base | Require the OPNsense backup API credential
-  ansible.builtin.include_tasks: ../bitwarden/required-item.yml
+  ansible.builtin.include_tasks: ../../../bitwarden/required-item.yml
   vars:
     vault_required_item: homelab-infra/firewall-admin
     vault_required_fields: [api_key, api_secret]
@@ -314,7 +314,7 @@
   when: _fw_base_rules_changed | bool
 
 - name: Firewall base | Reconcile owned aliases and rules with backup rollback
-  ansible.builtin.include_tasks: opnsense-apply-base.yml
+  ansible.builtin.include_tasks: apply-base.yml
   vars:
     _fw_base_apply_phase: rules
     _fw_base_apply_backup_id: "{{ _fw_base_rules_backup_id }}"
@@ -356,7 +356,7 @@
   when: _fw_base_legacy_changed | bool
 
 - name: Firewall base | Delete legacy rules after owned rules verify
-  ansible.builtin.include_tasks: opnsense-apply-base.yml
+  ansible.builtin.include_tasks: apply-base.yml
   vars:
     _fw_base_apply_phase: legacy
     _fw_base_apply_backup_id: "{{ _fw_base_legacy_backup_id }}"

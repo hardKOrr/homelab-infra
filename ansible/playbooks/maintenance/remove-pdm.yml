@@ -69,8 +69,8 @@
         fail_msg: Refusing to remove an unmanaged VM.
       when: _pdm_existing_vms | length == 1
     - name: Unwire PDM Proxmox API access
-      ansible.builtin.include_tasks: ../../tasks/unwiring/firewall-opnsense.yml
-      when: (homelabinfra_infra | default({})).get('firewall', {}).get('provider', 'none') == 'opnsense'
+      ansible.builtin.include_tasks: ../../tasks/providers/firewall/{{ homelabinfra_infra.firewall.provider }}/withdraw-access.yml
+      when: (homelabinfra_infra | default({})).get('firewall', {}).get('provider', 'none') != 'none'
     - name: Unwire PDM Proxmox host API access
       ansible.builtin.include_tasks: ../../tasks/unwiring/pdm-proxmox-host-firewall.yml
     - name: Unwire reverse proxy

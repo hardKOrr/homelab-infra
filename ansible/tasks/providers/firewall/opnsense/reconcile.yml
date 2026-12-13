@@ -1,7 +1,7 @@
 ---
 # Reconcile one instance's rules in one OPNsense firewall model to a desired list.
-# Called by tasks/wiring/firewall-opnsense.yml (desired = the app's declaration) and
-# tasks/unwiring/firewall-opnsense.yml (desired = []).
+# Called by open-access.yml (desired = the app's declaration) and
+# withdraw-access.yml (desired = []).
 #
 # Inputs:
 #   fw_model         — 'filter' (Firewall: Rules) or 'd_nat' (Firewall: NAT: Destination NAT)

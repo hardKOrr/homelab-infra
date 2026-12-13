@@ -106,7 +106,7 @@ def doctor_reports():
     firewall = copy(FIREWALL)
     firewall["provider"] = "none"
     expect("a router without provider opnsense", NETWORKS, firewall,
-           ["firewall.router: requires firewall.provider: opnsense"])
+           ["firewall.router: requires a firewall.provider whose provider.yml declares router: true"])
 
     firewall = copy(FIREWALL)
     firewall["interfaces"] = firewall["interfaces"][:1] + firewall["interfaces"][2:]

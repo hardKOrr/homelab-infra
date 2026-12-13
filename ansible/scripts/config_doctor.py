@@ -40,6 +40,11 @@ DNS_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns'))
     if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns', name)))
 
+FIREWALL_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/firewall')
+FIREWALL_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(FIREWALL_PROVIDER_DIR)
+    if os.path.isdir(os.path.join(FIREWALL_PROVIDER_DIR, name)))
+
 sys.path.insert(0, os.path.join(REPO_ROOT, "ansible", "scripts"))
 
 from device_mode_validation import validate_device_modes
@@ -489,6 +494,7 @@ else:
     # A pending endpoint is a complete slot config, not an overlay on current.
     next_choices = yaml.safe_load((Path(REPO_ROOT) / "ansible/vars/providers.yml").read_text())["homelabinfra_provider_choices"]
     next_choices["dns"] = DNS_PROVIDERS
+    next_choices["firewall"] = FIREWALL_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
         if not isinstance(current, dict) or "next" not in current:
@@ -536,9 +542,9 @@ else:
                    "this platform created" % provider)
 
     # The firewall an app's declared network access is opened on (app_config.firewall,
-    # tasks/wiring/firewall-opnsense.yml). Its API key/secret live in the
+    # the provider's open-access.yml). Its API key/secret live in the
     # homelab-infra/firewall vault item, never here.
-    provider = enum(infra, "infrastructure.yml", "firewall.provider", ["opnsense", "none"],
+    provider = enum(infra, "infrastructure.yml", "firewall.provider", FIREWALL_PROVIDERS,
                     required=False)
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "firewall.host")
@@ -561,9 +567,9 @@ else:
                 report("ERROR", "infrastructure.yml", "firewall.base.enabled",
                        "must be true or false")
             elif enabled:
-                if firewall.get("provider", "none") != "opnsense":
+                if firewall.get("provider", "none") == "none":
                     report("ERROR", "infrastructure.yml", "firewall.base.enabled",
-                           "requires firewall.provider: opnsense")
+                           "requires a firewall.provider")
                 if not firewall.get("host"):
                     report("ERROR", "infrastructure.yml", "firewall.host",
                            "required when firewall.base.enabled is true")
@@ -718,7 +724,8 @@ if not isinstance(_router_networks, dict):
     _router_networks = {}
 _router_served = validate_router(
     infra if isinstance(infra, dict) else {}, _router_networks,
-    lambda where, key, message: report("ERROR", where, key, message))
+    lambda where, key, message: report("ERROR", where, key, message),
+    FIREWALL_PROVIDER_DIR)
 _facts, _ = load(os.path.join(CONFIG_DIR, ".generated", "facts.yml"))
 validate_dhcp_ranges(
     _router_networks, _router_served, _facts,

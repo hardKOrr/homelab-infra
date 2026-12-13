@@ -1,0 +1,44 @@
+---
+# Read-only: how many rules an instance owns. Input: wiring_app_name. Result:
+# firewall_rule_count — owned filter rules plus destination-NAT forwards (those whose
+# description starts "homelab-infra: <instance> "), or -1 when either search fails.
+- name: Count firewall rules | Search each rule model
+  ansible.builtin.uri:
+    url: >-
+      {{ (homelabinfra_infra.firewall.host if homelabinfra_infra.firewall.host is search('^https?://')
+          else 'https://' ~ homelabinfra_infra.firewall.host) }}/api/firewall/{{ item.model }}/searchRule
+    method: POST
+    url_username: "{{ homelabinfra_infra.firewall.api_key | default('') }}"
+    url_password: "{{ homelabinfra_infra.firewall.api_secret | default('') }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.firewall.validate_certs | default(false) | bool }}"
+    body_format: json
+    body: "{{ {'current': 1, 'rowCount': 1000, 'searchPhrase': 'homelab-infra: ' ~ wiring_app_name ~ ' '} }}"
+    status_code: [200]
+    timeout: 20
+  loop:
+    - {model: filter, field: description}
+    - {model: d_nat, field: descr}
+  loop_control:
+    label: "{{ item.model }}"
+  register: _fw_count_search
+  failed_when: false
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Count firewall rules | Count the owned rules
+  ansible.builtin.set_fact:
+    firewall_rule_count: >-
+      {%- set ns = namespace(total=0, ok=true) -%}
+      {%- for r in _fw_count_search.results -%}
+      {%-   if r.status | default(0) != 200 or r.json is not defined or r.json.rows is not defined -%}
+      {%-     set ns.ok = false -%}
+      {%-   else -%}
+      {%-     set ns.total = ns.total + (r.json.rows
+                | rejectattr('is_automatic', 'defined')
+                | selectattr(r.item.field, 'defined')
+                | selectattr(r.item.field, 'match', ('homelab-infra: ' ~ wiring_app_name ~ ' ') | regex_escape)
+                | list | length) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ ns.total if ns.ok else -1 }}

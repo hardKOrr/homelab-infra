@@ -80,7 +80,7 @@ def contracts():
     assert all(r['sequence'] == 499 and 'sequence_before_base' not in r for r in resolved)
     assert len(resolved) == len(rules)
     # Shared firewall converts each source interface to its CIDR and guest-only target.
-    firewall = read('ansible/tasks/wiring/firewall-opnsense.yml')[0]
+    firewall = read('ansible/tasks/providers/firewall/opnsense/open-access.yml')[0]
     build = next(t for t in firewall['block'] if t['name'].endswith('Build the declared rules'))
     desired = json.loads(render(build['vars']['_fw_filter_json'], {
         '_fw_egress_entries_json': json.dumps([
