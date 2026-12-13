@@ -4,7 +4,6 @@ homelabinfra_provider_choices:
   reverse_proxy: [none, caddy, nginx]
   sso: [none, authentik]
   notifications: [none, ntfy]
-  dns: [none, pihole, opnsense]
   monitoring: [none, uptime_kuma]
   metrics: [none, prometheus_grafana]
   backups: [none, pbs]

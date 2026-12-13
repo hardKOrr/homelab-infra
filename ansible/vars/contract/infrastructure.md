@@ -16,7 +16,7 @@
 | `notifications.provider` | required | See `notifications` in [provider choices](../providers.yml) |
 | `notifications.instance` | required unless provider `none` | |
 | `notifications.topic` | optional | |
-| `dns.provider` | required | See `dns` in [provider choices](../providers.yml) |
+| `dns.provider` | required | `none` or a [DNS provider folder](../../tasks/providers/dns/README.md) |
 | `dns.host` | required for external providers | not in Proxmox inventory |
 | `dns.api_key` | optional | |
 | `dns.instance` | optional | |

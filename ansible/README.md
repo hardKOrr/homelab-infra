@@ -181,8 +181,9 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   [zigbee2mqtt](roles/zigbee2mqtt/README.md).
 - `vars/` contains Git-managed defaults (`vars/app-defaults/<app>.yml`) and the
   authoritative configuration [contract](vars/CONTRACT.md), split by config file under
-  `vars/contract/`. `vars/providers.yml` is the implemented provider allowlist used by
-  bootstrap and decommission through `tasks/validate-providers.yml`.
+  `vars/contract/`. `vars/providers.yml` lists unmigrated slots; [provider folders](tasks/providers/README.md)
+  supply DNS choices. Both are validated by
+  `tasks/validate-providers.yml` in bootstrap and decommission.
 - `inventory/` and `inventory_plugins/` resolve the managed Proxmox estate into Ansible
   hosts and groups.
 - `scripts/` contains runner entry points and committed helpers used by jobs and tasks.

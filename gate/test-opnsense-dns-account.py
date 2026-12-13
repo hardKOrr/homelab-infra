@@ -307,7 +307,7 @@ def run_account(server, directory, item_fields, *, rotate=False):
     wiring_dir.mkdir()
     (wiring_dir / "opnsense.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.include_tasks": str(
-            repo / f"ansible/tasks/wiring/opnsense-{service}-account.yml"),
+            repo / ("ansible/tasks/providers/dns/opnsense/opnsense-dns-account.yml" if service == "dns" else f"ansible/tasks/wiring/opnsense-{service}-account.yml")),
     }]))
     play = [
         {

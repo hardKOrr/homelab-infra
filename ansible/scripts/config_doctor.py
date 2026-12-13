@@ -35,6 +35,10 @@ import yaml
 CONFIG_DIR = sys.argv[1]
 REPO_ROOT = os.path.abspath(sys.argv[2])
 PROBLEMS = []          # (severity, file, key path, message)
+DNS_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns'))
+    if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns', name)))
+
 sys.path.insert(0, os.path.join(REPO_ROOT, "ansible", "scripts"))
 
 from device_mode_validation import validate_device_modes
@@ -410,12 +414,11 @@ else:
                                "must be a mapping (provider, host)")
                     else:
                         estate_provider = estate_dns.get("provider")
-                        if estate_provider not in (None, "", "pihole",
-                                                   "opnsense", "none"):
+                        if estate_provider not in [None, "", *DNS_PROVIDERS]:
                             report("ERROR", "infrastructure.yml",
                                    "domains.%s.dns.provider" % name,
-                                   "%r is not one of pihole, opnsense, none"
-                                   % estate_provider)
+                                   "%r is not one of %s"
+                                   % (estate_provider, ", ".join(DNS_PROVIDERS)))
                         elif estate_provider not in (None, "", "none") \
                                 and not estate_dns.get("instance") \
                                 and not estate_dns.get("host") \
@@ -497,7 +500,7 @@ else:
         need(infra, "infrastructure.yml", "notifications.instance")
 
     provider = enum(infra, "infrastructure.yml", "dns.provider",
-                    ["pihole", "opnsense", "none"])
+                    DNS_PROVIDERS)
     if provider and provider != "none":
         # An in-lab DNS guest is named by instance and resolved from inventory; an
         # external one (the common case -- OPNsense on the router) needs an address.

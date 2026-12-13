@@ -1,6 +1,6 @@
 ---
 # Remove a DNS host override from OPNsense Unbound via the OPNsense REST API.
-# Inverse of tasks/wiring/opnsense.yml. Called by playbooks/apps/remove.yml.
+# Inverse of tasks/providers/dns/opnsense/wire.yml. Called by playbooks/apps/remove.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_domain:    full domain of the record to remove
@@ -13,7 +13,7 @@
 #   wiring_dns_domain:  zone portion      (default: remaining labels)
 #
 # Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
-#   dns.host / dns.api_key / dns.api_secret / dns.validate_certs — see wiring/opnsense.yml
+#   dns.host / dns.api_key / dns.api_secret / dns.validate_certs — see providers/dns/opnsense/wire.yml
 #
 # Idempotent: absent override → no-op success, and Unbound is reconfigured only when a
 # record was actually deleted. Silent no-op when the configured DNS provider is not
@@ -40,7 +40,7 @@
           - homelabinfra_infra.dns.api_key | default('') | length > 0
           - homelabinfra_infra.dns.api_secret | default('') | length > 0
         fail_msg: >-
-          unwiring/opnsense.yml needs wiring_domain (an FQDN) and dns.api_key +
+          providers/dns/opnsense/unwire.yml needs wiring_domain (an FQDN) and dns.api_key +
           dns.api_secret in config/.generated/facts.yml.
 
     - name: Unwire OPNsense | Search existing host overrides

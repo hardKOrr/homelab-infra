@@ -1,6 +1,6 @@
 ---
 # Create a DNS host override in OPNsense Unbound via the OPNsense REST API.
-# Inverse: tasks/unwiring/opnsense.yml.
+# Inverse: tasks/providers/dns/opnsense/unwire.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_domain:         full domain of the app (e.g. radarr-4k.homelab.example.com);
@@ -66,7 +66,7 @@
           - homelabinfra_infra.dns.api_key | default('') | length > 0
           - homelabinfra_infra.dns.api_secret | default('') | length > 0
         fail_msg: >-
-          wiring/opnsense.yml needs wiring_domain (an FQDN) plus a record target
+          providers/dns/opnsense/wire.yml needs wiring_domain (an FQDN) plus a record target
           (wiring_ip, a configured reverse proxy, or wiring_upstream_host), and
           dns.api_key + dns.api_secret in config/.generated/facts.yml.
 

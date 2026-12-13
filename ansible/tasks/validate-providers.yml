@@ -3,6 +3,19 @@
 - name: Load the implemented provider choices
   ansible.builtin.include_vars: "../vars/providers.yml"
 
+- name: Discover DNS provider folders
+  ansible.builtin.find:
+    paths: "{{ homelabinfra_dns_provider_dir | default((lookup('ansible.builtin.fileglob', '../vars/providers.yml', wantlist=True) | first | dirname) ~ '/../tasks/providers/dns') }}"
+    file_type: directory
+    recurse: false
+  register: _dns_provider_folders
+
+- name: Register the discovered DNS choices
+  ansible.builtin.set_fact:
+    homelabinfra_provider_choices: >-
+      {{ homelabinfra_provider_choices | combine({'dns': ['none'] +
+         (_dns_provider_folders.files | map(attribute='path') | map('basename') | sort | list)}) }}
+
 - name: Require implemented provider values
   ansible.builtin.assert:
     that:
@@ -10,5 +23,16 @@
     fail_msg: >-
       Unrecognized {{ item.key }} provider. Allowed values: {{ item.value | join(', ') }}.
   loop: "{{ homelabinfra_provider_choices | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Require implemented estate DNS provider values
+  ansible.builtin.assert:
+    that:
+      - (item.value.dns | default({})).provider | default('none') in homelabinfra_provider_choices.dns
+    fail_msg: >-
+      Unrecognized domains.{{ item.key }}.dns.provider.
+      Allowed values: {{ homelabinfra_provider_choices.dns | join(', ') }}.
+  loop: "{{ (provider_services.domains | default({})) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"

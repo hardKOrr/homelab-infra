@@ -1,0 +1,69 @@
+---
+# Read-only Pi-hole v6 count. Return _cw_counts.dns, or -1 when it cannot be read.
+- name: Count Pi-hole | Start with an unknown count
+  ansible.builtin.set_fact:
+    _cw_counts: "{{ _cw_counts | combine({'dns': -1}) }}"
+
+- name: Count Pi-hole | Read custom records with a temporary session
+  vars:
+    _ph_base: >-
+      {{ homelabinfra_infra.dns.host
+         if homelabinfra_infra.dns.host is search('^https?://')
+         else 'http://' ~ homelabinfra_infra.dns.host }}
+    _ph_validate: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+  block:
+    - name: Count Pi-hole | Open API session
+      ansible.builtin.uri:
+        url: "{{ _ph_base }}/api/auth"
+        method: POST
+        body_format: json
+        body: "{{ {'password': homelabinfra_infra.dns.api_key | default('')} }}"
+        validate_certs: "{{ _ph_validate }}"
+        timeout: 20
+      register: _ph_count_auth
+      failed_when: false
+      changed_when: false
+      no_log: true  # registered after: the response holds a new session SID
+
+    - name: Count Pi-hole | Register the session for masking
+      ansible.builtin.include_tasks: ../../../register-secret.yml
+      vars:
+        register_secret_values: "{{ _ph_count_auth.json.session.sid | default('') }}"
+
+    - name: Count Pi-hole | Read custom DNS records
+      ansible.builtin.uri:
+        url: "{{ _ph_base }}/api/config/dns/hosts"
+        headers:
+          X-FTL-SID: "{{ _ph_count_auth.json.session.sid }}"
+        validate_certs: "{{ _ph_validate }}"
+        timeout: 20
+      register: _ph_count_hosts
+      failed_when: false
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _ph_count_auth.json.session.sid | default('') | length > 0
+
+    - name: Count Pi-hole | Count exact FQDN matches
+      ansible.builtin.set_fact:
+        _cw_counts: >-
+          {{ _cw_counts | combine({'dns':
+             (_ph_count_hosts.json.config.dns.hosts
+              | select('search', '\s' ~ (wiring_domain | regex_escape) ~ '$') | list | length)}) }}
+      when:
+        - _ph_count_hosts.status | default(0) == 200
+        - _ph_count_hosts.json.config.dns.hosts | default(none) is sequence
+        - _ph_count_hosts.json.config.dns.hosts | default(none) is not string
+  always:
+    - name: Count Pi-hole | Close API session
+      ansible.builtin.uri:
+        url: "{{ _ph_base }}/api/auth"
+        method: DELETE
+        headers:
+          X-FTL-SID: "{{ _ph_count_auth.json.session.sid }}"
+        validate_certs: "{{ _ph_validate }}"
+        timeout: 20
+        status_code: [200, 204, 401]
+      failed_when: false
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _ph_count_auth.json.session.sid | default('') | length > 0

@@ -12,3 +12,5 @@ playbook's header comment lists its inputs; Rundeck options map to the same inpu
 | `docker/` | Create a Docker stack host |
 
 `bootstrap.yml` prepares the platform once; see [Bootstrap](../../README.md#bootstrap).
+
+`provider.yml` bootstraps a migrated slot through the shared app deployment entry point.

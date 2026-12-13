@@ -42,8 +42,8 @@
 - name: OPNsense | Reconcile only this appliance
   block:
     - name: OPNsense | Reconcile the owned firewall and DNS accounts
-      ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/wiring/{{ opnsense_account_tasks }}.yml"
-      loop: [opnsense-firewall-account, opnsense-dns-account]
+      ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/{{ opnsense_account_tasks }}.yml"
+      loop: [wiring/opnsense-firewall-account, providers/dns/opnsense/opnsense-dns-account]
       loop_control:
         loop_var: opnsense_account_tasks
       vars:

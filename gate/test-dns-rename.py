@@ -10,6 +10,7 @@ Guards against: a DNS rename that removes a foreign or sibling record.
 import base64
 import http.server
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -167,6 +168,7 @@ def run_play(root, name, vars_, tasks):
     path.write_text(yaml.safe_dump(play))
     result = subprocess.run(
         [str(ansible), "-i", "localhost,", "-c", "local", str(path)],
+        env={**os.environ, "ANSIBLE_CONFIG": str(repo / "ansible/ansible.cfg")},
         capture_output=True,
         text=True,
         check=False,
@@ -272,7 +274,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            opn_task = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/opnsense.yml")}]
+            opn_task = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/opnsense/wire.yml")}]
             first = run_play(root, "opnsense-rename", opn_vars, opn_task)
             rows = server.opnsense_overrides
             owned = [record for record in rows.values()
@@ -290,12 +292,19 @@ def main():
             repeated = run_play(root, "opnsense-repeat", opn_vars, opn_task)
             check("OPNsense repeat Deploy reports no changes", changed_count(repeated), 0)
 
+            for variables, provider, expected in [(opn_vars, 'opnsense', 1), (pihole_vars, 'pihole', 0)]:
+                run_play(root, 'count-' + provider, variables, [
+                    {'ansible.builtin.set_fact': {'_cw_counts': {'dns': 0, 'route': 7}}},
+                    {'ansible.builtin.include_tasks': str(repo / 'ansible/tasks/providers/dns' / provider / 'count.yml')},
+                    {'ansible.builtin.assert': {'that': [f'_cw_counts.dns == {expected}', '_cw_counts.route == 7']}},
+                ])
+
             # Remove deletes only the instance's own override: another instance's record
             # under the same name (a copy left on the app's default subdomain) stays.
             other = {"enabled": "1", "hostname": "shared", "domain": "example.test",
                      "rr": "A", "server": "192.0.2.30", "description": "homelab-infra: other-app"}
             server.opnsense_overrides["other-app"] = deepcopy(other)
-            unwire = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/unwiring/opnsense.yml")}]
+            unwire = [{"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/opnsense/unwire.yml")}]
             run_play(root, "opnsense-unwire-foreign",
                      {**opn_vars, "wiring_domain": "shared.example.test"}, unwire)
             check("OPNsense Remove keeps another instance's record at the same name",
@@ -307,7 +316,7 @@ def main():
 
             pihole_tasks = [
                 {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/caddy.yml")},
-                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/wiring/pihole.yml")},
+                {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/dns/pihole/wire.yml")},
             ]
             pihole_first = run_play(root, "pihole-rename", pihole_vars, pihole_tasks)
             check("Pi-hole removes the old Caddy route hostname",
@@ -318,6 +327,21 @@ def main():
                   "192.0.2.10 drill-manual.example.test" in server.pihole_hosts, True)
             check("Pi-hole leaves a sibling application's record unchanged",
                   "192.0.2.10 other-app.example.test" in server.pihole_hosts, True)
+
+            count_tasks = [
+                {'ansible.builtin.include_tasks': str(repo / 'ansible/tasks/maintenance/count-wiring.yml')},
+                {'ansible.builtin.assert': {'that': ['_cw_counts.dns == expected_dns'], 'fail_msg': 'counts={{ _cw_counts }} HTTP={{ _ph_count_hosts.status | default(0) }}'}},
+            ]
+            # Exercise Check Wiring's dispatcher, duplicate detection and exact names.
+            count_vars = deepcopy(pihole_vars)
+            count_vars['homelabinfra_infra']['reverse_proxy'] = {'provider': 'none'}
+            run_play(root, 'count-pihole-one', {**count_vars, 'expected_dns': 1}, count_tasks)
+            server.pihole_hosts.append('192.0.2.99 alerts.example.test')
+            run_play(root, 'count-pihole-duplicate', {**count_vars, 'expected_dns': 2}, count_tasks)
+            server.pihole_hosts.pop()
+            bad_credentials = deepcopy(count_vars)
+            bad_credentials['homelabinfra_infra']['dns']['api_key'] = 'invalid'
+            run_play(root, 'count-pihole-auth-failure', {**bad_credentials, 'expected_dns': -1}, count_tasks)
 
             pihole_repeat = run_play(root, "pihole-repeat", pihole_vars, pihole_tasks)
             check("Pi-hole repeat Deploy reports no changes", changed_count(pihole_repeat), 0)

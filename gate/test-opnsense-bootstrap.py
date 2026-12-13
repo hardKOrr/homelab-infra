@@ -159,8 +159,8 @@ def reconciliation_scope():
                     "homelabinfra_infra.firewall.host == '192.0.2.1'",
                 ]}}],
         }
-        for name in ('opnsense-firewall-account', 'opnsense-dns-account'):
-            files[f'tasks/wiring/{name}.yml'] = [{
+        for name in ('wiring/opnsense-firewall-account', 'providers/dns/opnsense/opnsense-dns-account'):
+            files[f'tasks/{name}.yml'] = [{
                 'ansible.builtin.assert': {'that': [
                     "homelabinfra_infra.firewall.host == '192.0.2.1'",
                     "homelabinfra_infra.dns.host == '192.0.2.1'",

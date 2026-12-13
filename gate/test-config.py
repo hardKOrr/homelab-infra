@@ -833,7 +833,9 @@ def fixture_layers_and_provider_gates():
         return str(when)
 
     for filename, role_key, provider in PROVIDER_CASES:
-        path = repo / "ansible" / "tasks" / "wiring" / filename
+        path = (repo / "ansible/tasks/providers/dns" / filename.removesuffix(".yml") / "wire.yml"
+                if filename in ("pihole.yml", "opnsense.yml")
+                else repo / "ansible/tasks/wiring" / filename)
         wiring_tasks = yaml.safe_load(path.read_text(encoding="utf-8"))
         gated = [t for t in wiring_tasks if t.get("when") is not None]
         if not gated:
@@ -982,7 +984,9 @@ def fixture_layers_and_provider_gates():
         infra_with_creds,
         extra_vars,
     ) in CREDENTIAL_CASES:
-        path = repo / "ansible" / "tasks" / "wiring" / filename
+        path = (repo / "ansible/tasks/providers/dns" / filename.removesuffix(".yml") / "wire.yml"
+                if filename in ("pihole.yml", "opnsense.yml")
+                else repo / "ansible/tasks/wiring" / filename)
         wiring_tasks = yaml.safe_load(path.read_text(encoding="utf-8"))
         gated = [t for t in wiring_tasks if t.get("when") is not None]
         if not gated or "block" not in gated[0]:

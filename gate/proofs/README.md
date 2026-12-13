@@ -97,3 +97,6 @@ password changes and login revocation while retaining collection data.
 
 The `nextcloud/` proof exercises admin login retention, durable mount refusal, proxy/cache/SMTP
 settings, cron inputs and maintenance-mode cleanup on successful and failed backups.
+
+The `dns-provider-seam/` proof exercises metadata-driven bootstrap and runner prompts,
+folder-based validation and unknown-provider refusal without lab services.

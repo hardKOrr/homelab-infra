@@ -1,6 +1,6 @@
 ---
 # Create a DNS custom record in Pi-hole v6 via its REST API.
-# Inverse: tasks/unwiring/pihole.yml.
+# Inverse: tasks/providers/dns/pihole/unwire.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_domain:         full domain of the app (the record's FQDN)
@@ -54,7 +54,7 @@
           - _ph_ip | length > 0
           - homelabinfra_infra.dns.api_key | default('') | length > 0
         fail_msg: >-
-          wiring/pihole.yml needs wiring_domain, a record target (wiring_ip, a configured
+          providers/dns/pihole/wire.yml needs wiring_domain, a record target (wiring_ip, a configured
           reverse proxy, or wiring_upstream_host), and dns.api_key (the Pi-hole app
           password) in config/.generated/facts.yml.
 
@@ -72,7 +72,7 @@
       no_log: true  # registered after: the result holds the new session SID, unknown to masking until the task after this one registers it
 
     - name: Wire Pihole | Register the new secret for masking
-      ansible.builtin.include_tasks: ../register-secret.yml
+      ansible.builtin.include_tasks: ../../../register-secret.yml
       vars:
         register_secret_values: "{{ _ph_auth.json.session.sid | default('') }}"
 

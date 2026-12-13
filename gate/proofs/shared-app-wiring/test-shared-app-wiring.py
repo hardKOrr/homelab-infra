@@ -34,7 +34,9 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy(ROOT / 'ansible/tasks/wiring' / file, directory / 'tasks' / file)
     for provider, service in [('caddy', 'reverse_proxy'), ('authentik', 'sso'),
                               ('uptime-kuma', 'monitoring'), ('pihole', 'dns')]:
-        (directory / 'tasks' / f'{provider}.yml').write_text(yaml.safe_dump([
+        target = directory / ('providers/dns/pihole/wire.yml' if service == 'dns' else f'tasks/{provider}.yml')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))
@@ -64,14 +66,16 @@ with tempfile.TemporaryDirectory() as tmp:
     def validate(values, success=True):
         return run([{'ansible.builtin.include_tasks': str(directory / 'tasks/validate-providers.yml'),
                      'vars': {'provider_services': values}}], directory, success)
+    shutil.copytree(ROOT / 'ansible/tasks/providers/dns', directory / 'tasks/providers/dns')
     validate({})
     choices = yaml.safe_load((directory / 'vars/providers.yml').read_text())['homelabinfra_provider_choices']
     assert choices['notifications'] == ['none', 'ntfy']
-    assert choices['dns'] == ['none', 'pihole', 'opnsense']
+    assert 'dns' not in choices
+    choices['dns'] = ['none'] + sorted(p.name for p in (ROOT / 'ansible/tasks/providers/dns').iterdir() if p.is_dir())
     assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
     bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
     assert 'Notifications (ntfy | none)' in bootstrap
-    assert 'DNS provider (pihole | opnsense | none)' in bootstrap
+    assert 'DNS provider ($(dns_provider_choices))' in bootstrap
     assert 'AdGuard' not in bootstrap and 'adguard)' not in bootstrap
     for service, values in choices.items():
         assert 'none' in values
@@ -90,6 +94,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for caller in ('deploy', 'caddy', 'pbs', 'proxmox-datacenter-manager'):
         text = (ROOT / f'ansible/playbooks/apps/{caller}.yml').read_text()
         assert 'tasks/wiring/app.yml' in text
-        assert 'tasks/wiring/uptime-kuma.yml' not in text
+        # Deploy separately monitors unrouted services that have no web wiring.
+        if caller != 'deploy':
+            assert 'tasks/wiring/uptime-kuma.yml' not in text
     assert 'tasks/wiring/app.yml' in (ROOT / 'ansible/roles/wireguard/tasks/deploy-wire.yml').read_text()
 print('shared wiring order, skip matrix and provider validation passed')

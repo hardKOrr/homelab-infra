@@ -179,7 +179,7 @@
 # config/infrastructure.yml while its api_key/api_secret deliberately are NOT — the same
 # shape-without-secret split proxmox.yml makes for the API token. Without this overlay a
 # lab that declared a DNS provider failed on its first app deploy, because
-# tasks/wiring/opnsense.yml asserts a credential nothing pre-cutover could supply; the
+# tasks/providers/dns/opnsense/wire.yml asserts a credential nothing pre-cutover could supply; the
 # only answer was hand-writing it into config/infrastructure.yml, which is what the
 # cutover exists to end. rundeck/bootstrap-rundeck.sh asks for it beside the provider and
 # writes /etc/homelab-infra/secrets.d/dns.env; lab-run.sh exports it only while the

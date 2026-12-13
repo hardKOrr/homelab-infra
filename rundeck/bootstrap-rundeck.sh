@@ -388,31 +388,51 @@ ask_secret() {
   printf -v "$__var" '%s' "$__reply"
 }
 
-# ask_dns_credential — collect the DNS provider's RECORD-WIRING credential.
-#
-# This is NOT the ACME DNS-01 credential. Caddy proves domain ownership with
-# reverse_proxy.dns_challenge (CLOUDFLARE_API_TOKEN above); the wiring step in every app
-# deploy writes the A record itself through the provider's own API, and reads that
-# credential from homelabinfra_infra.dns. The two were one value until 2026-08-15 and
-# separating them was deliberate — see ansible/tasks/load-user-vars.yml.
-#
-# Declaring `dns.provider` without it is not a partially configured lab, it is a lab that
-# fails on its FIRST deploy: tasks/wiring/opnsense.yml and tasks/wiring/pihole.yml assert
-# dns.api_key, and a configured provider that cannot act is a failure by contract, not a
-# no-op. So the credential is asked for at the same moment as the provider.
-#
-# Pi-hole authenticates with one value; OPNsense uses an API key/secret pair
-# as HTTP basic-auth username and password.
+# DNS metadata is read from the runner's checkout, including on a retained-config rerun.
+dns_provider_app() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/dns" "$LAB_DNS" <<'PYDNS'
+import pathlib, sys, yaml
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    print(yaml.safe_load((root / name / 'provider.yml').read_text())['app'])
+PYDNS
+}
+
+dns_provider_choices() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/dns" <<'PYDNS'
+import pathlib, sys
+print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_dir())))
+PYDNS
+}
+
 ask_dns_credential() {
-  case "$LAB_DNS" in
-    opnsense)
-      ask_secret LAB_DNS_API_KEY    "OPNsense API key (record wiring — not the ACME credential)"
-      ask_secret LAB_DNS_API_SECRET "OPNsense API secret"
-      ;;
-    pihole)
-      ask_secret LAB_DNS_API_KEY "Pi-hole web/app password"
-      ;;
-  esac
+  [ "$(dns_provider_app)" = "none" ] || return 0
+  ask_secret LAB_DNS_API_KEY "DNS API key or password (record wiring — not the ACME credential)"
+  if [ -z "${LAB_DNS_API_SECRET:-}" ] && [ "$NONINTERACTIVE" != "1" ] && [ -t 0 ]; then
+    read -r -s -p "    DNS API secret (optional): " LAB_DNS_API_SECRET || true
+    printf '\n'
+  fi
+}
+
+# Additional non-secret properties are declared as prompts: [{key, prompt, default}]
+# in provider.yml. Credentials use the bounded DNS seed sink above.
+ask_dns_properties() {
+  local key prompt fallback value
+  while IFS=$'\t' read -r key prompt fallback; do
+    [ -n "$key" ] || continue
+    [[ "$key" =~ ^[a-z][a-z0-9_]*$ ]] || die "invalid DNS property key"
+    value=""
+    [ "$fallback" != "-" ] || fallback=""
+    ask value "$prompt" "$fallback"
+    LAB_DNS_PROPERTIES+="  $key: $(in_ct "$VENV_DIR/bin/python3" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$value")"$'\n'
+  done < <(in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/dns" "$LAB_DNS" <<'PYDNS'
+import pathlib, sys, yaml
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    for field in yaml.safe_load((root / name / 'provider.yml').read_text()).get('prompts', []):
+        print('\t'.join([field['key'], field['prompt'], field.get('default', '-')]))
+PYDNS
+  )
 }
 
 # Optional mail intake. Owner identities (including synthetic addresses) never imply
@@ -1301,11 +1321,14 @@ else
   fi
   ask LAB_SSO           "SSO (authentik | none)"                              "authentik"
   ask LAB_NOTIFICATIONS "Notifications (ntfy | none)"      "ntfy"
-  ask LAB_DNS           "DNS provider (pihole | opnsense | none)"   "none"
-  if [ "$LAB_DNS" != "none" ]; then
+  ask LAB_DNS           "DNS provider ($(dns_provider_choices))"   "none"
+  LAB_DNS_APP="$(dns_provider_app)"
+  LAB_DNS_PROPERTIES=""
+  if [ "$LAB_DNS_APP" = "none" ]; then
     ask LAB_DNS_HOST    "DNS provider address (it is usually not a guest we created)" "$CT_GW"
     ask_dns_credential
   fi
+  ask_dns_properties
   ask LAB_BACKUP_PATH   "PBS datastore path"                                  "/mnt/backup"
   ask_mail_config
 
@@ -1513,9 +1536,14 @@ EOF
     cat <<EOF
 
 dns:
-  provider: $LAB_DNS
+  provider: $(in_ct "$VENV_DIR/bin/python3" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$LAB_DNS")
 EOF
-    [ "$LAB_DNS" != "none" ] && echo "  host: ${LAB_DNS_HOST}"
+    if [ "$LAB_DNS_APP" = "none" ]; then
+      echo "  host: ${LAB_DNS_HOST}"
+    elif [ -n "$LAB_DNS_APP" ]; then
+      echo "  instance: $LAB_DNS_APP"
+    fi
+    printf '%s' "$LAB_DNS_PROPERTIES"
     cat <<EOF
 
 backups:
@@ -1586,7 +1614,7 @@ fi
 # rerun, the Seed file may not, and the FIRST app deploy asserts the credential.
 LAB_DNS="${LAB_DNS:-$(in_ct "$VENV_DIR/bin/python3" -c 'import sys,yaml; print(((yaml.safe_load(open(sys.argv[1])) or {}).get("dns") or {}).get("provider", "none"))' "$CONFIG_INFRA")}"
 # A seed file carrying `dns` supplies it instead: lab-run reads seed.json in Seed mode.
-if [ "$LAB_DNS" != "none" ] \
+if [ "$(dns_provider_app)" = "none" ] \
    && ! ct_file_exists "$LAB_ETC/state/vault-mode" \
    && ! ct_file_exists "$LAB_DNS_ENV" \
    && [ -z "${LAB_DNS_API_KEY:-}" ]; then
