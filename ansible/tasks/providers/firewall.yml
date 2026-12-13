@@ -1,0 +1,17 @@
+---
+# Run one firewall provider operation on the current endpoint and, while firewall.next is
+# set, on the next one too. Inputs: firewall_operation (open-access, withdraw-access,
+# count, account, base or cluster-alias, the file named under providers/firewall/<provider>/),
+# optionally firewall_dispatch_targets (['current'], ['next'] or both) and the operation's
+# own inputs. An endpoint whose provider is none is skipped. The same snapshot and restore
+# as dns.yml keeps one endpoint's credentials from reaching the other.
+- name: Firewall | Snapshot the selected estate
+  ansible.builtin.set_fact:
+    _firewall_dispatch_saved: "{{ homelabinfra_infra }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Firewall | Run the operation on each endpoint
+  ansible.builtin.include_tasks: firewall-target.yml
+  loop: "{{ firewall_dispatch_targets | default(['current', 'next'] if (homelabinfra_infra.firewall | default({})).next is defined else ['current']) }}"
+  loop_control:
+    loop_var: firewall_dispatch_target

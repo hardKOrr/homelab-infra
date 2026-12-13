@@ -1,5 +1,5 @@
 ---
-# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns
+# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns|firewall
 - name: Switch Provider
   hosts: localhost
   become: false

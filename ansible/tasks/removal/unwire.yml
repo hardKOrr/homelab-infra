@@ -42,11 +42,13 @@
     - homelabinfra_infra.dns.provider | default('none') != 'none' or homelabinfra_infra.dns.next is defined
 
 - name: Unwire firewall
-  ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/withdraw-access.yml"
+  ansible.builtin.include_tasks: ../providers/firewall.yml
+  vars:
+    firewall_operation: withdraw-access
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.firewall is defined
-    - homelabinfra_infra.firewall.provider | default('none') != 'none'
+    - homelabinfra_infra.firewall.provider | default('none') != 'none' or homelabinfra_infra.firewall.next is defined
 
 # Per-app unwiring (client registrations in other apps): roles/<app>/tasks/remove-unwire.yml.
 # After the provider unwiring, deliberately: the registry is what the unwire steps

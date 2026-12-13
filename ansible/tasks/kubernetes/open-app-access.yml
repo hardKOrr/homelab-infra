@@ -10,7 +10,7 @@
 - name: k8s firewall | Open declared cluster access
   when:
     - not (recovery_isolated | default(false) | bool)
-    - homelabinfra_infra.firewall.provider | default('none') != 'none'
+    - homelabinfra_infra.firewall.provider | default('none') != 'none' or homelabinfra_infra.firewall.next is defined
     - >-
       (app_config.firewall.egress | default([]) | length > 0)
       or (app_config.firewall.inbound | default([]) | length > 0)
@@ -31,8 +31,9 @@
     # The app's egress source is this alias. Reconcile it from the current registry so
     # stale node membership cannot silently block otherwise-correct app firewall rules.
     - name: k8s firewall | Reconcile the owned cluster-node alias
-      ansible.builtin.include_tasks: "../providers/firewall/{{ homelabinfra_infra.firewall.provider }}/cluster-alias.yml"
+      ansible.builtin.include_tasks: ../providers/firewall.yml
       vars:
+        firewall_operation: cluster-alias
         firewall_k3s_alias_state: present
         firewall_k3s_alias_name: "{{ homelabinfra_infra.kubernetes.firewall_alias }}"
         firewall_k3s_cluster_name: "{{ homelabinfra_infra.kubernetes.instance }}"

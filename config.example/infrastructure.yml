@@ -147,7 +147,8 @@ notifications:
 # Every provider slot accepts an optional next mapping with the slot's own fields.
 # It is a complete endpoint, including its own credentials, not a current-slot overlay.
 # Deploy and Remove use both DNS endpoints until the operator promotes next.
-# Store pending DNS credentials in homelab-infra/dns-next (same fields as dns).
+# Store pending DNS credentials in homelab-infra/dns-next (same fields as dns); the
+# firewall slot reads homelab-infra/firewall-next the same way.
 dns:
   # next:
   #   provider: pihole

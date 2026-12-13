@@ -1,0 +1,61 @@
+---
+# One deployed instance: record where its access would open, from the loaded config.
+# Recorded for every instance (withdrawal covers them all); `declares` marks those whose
+# defaults or config declare firewall access (the Deploy condition in apps/deploy-firewall.yml).
+- name: Switch Provider | Read the instance's config
+  ansible.builtin.set_fact:
+    _switch_app_config: "{{ _caddy_rebuild_configs[caddy_rebuild_instance] | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Record the instance for withdrawal
+  ansible.builtin.set_fact:
+    _switch_instances: "{{ _switch_instances + [caddy_rebuild_instance] }}"
+
+- name: Switch Provider | Decide whether the instance declares firewall access
+  ansible.builtin.set_fact:
+    _switch_declares: >-
+      {{ (_switch_app_config.hosting | default({})).method | default('') in
+           ((_switch_app_config.firewall | default({})).methods | default(['docker', 'kubernetes', 'native']))
+         and ((_switch_app_config.firewall | default({})).egress | default([]) | length > 0
+              or (_switch_app_config.firewall | default({})).inbound | default([]) | length > 0
+              or (_switch_app_config.firewall | default({})).sends_mail | default(false) | bool) }}
+
+- name: Switch Provider | Resolve a Docker or native guest's address
+  ansible.builtin.include_tasks: ../proxmox/tag-group.yml
+  vars:
+    tag_group_tag: "_{{ caddy_rebuild_instance }}"
+  when:
+    - _switch_declares | bool
+    - _switch_app_config.hosting.method != 'kubernetes'
+
+- name: Switch Provider | Require one address for the instance
+  ansible.builtin.assert:
+    that:
+      - >-
+        _switch_app_config.hosting.method == 'kubernetes'
+        and (homelabinfra_infra.kubernetes | default({})).firewall_alias | default('') | length > 0
+        and (homelabinfra_infra.kubernetes | default({})).ingress_vip | default('') | length > 0
+        and (homelabinfra_infra.kubernetes | default({})).nodes | default([]) | length > 0
+        or _switch_app_config.hosting.method != 'kubernetes'
+        and tag_group_hosts | length == 1
+        and hostvars[tag_group_hosts[0]].ansible_host | default('') | length > 0
+    fail_msg: >-
+      Cannot resolve where {{ caddy_rebuild_instance }}'s firewall access opens: it needs one owned
+      guest with an address, or the Kubernetes registry's alias, ingress VIP and nodes.
+  when: _switch_declares | bool
+
+- name: Switch Provider | Record the instance's access plan
+  ansible.builtin.set_fact:
+    _switch_records: >-
+      {{ _switch_records + [{
+           'instance': caddy_rebuild_instance,
+           'app_config': _switch_app_config,
+           'upstream': (homelabinfra_infra.kubernetes.ingress_vip
+                        if _switch_app_config.hosting.method == 'kubernetes'
+                        else hostvars[tag_group_hosts[0]].ansible_host),
+           'interface_host': (homelabinfra_infra.kubernetes.nodes[0].ip_address
+                              if _switch_app_config.hosting.method == 'kubernetes' else ''),
+           'source': (homelabinfra_infra.kubernetes.firewall_alias
+                      if _switch_app_config.hosting.method == 'kubernetes' else '')}] }}
+  when: _switch_declares | bool
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

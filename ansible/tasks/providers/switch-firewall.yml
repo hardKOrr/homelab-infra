@@ -1,0 +1,97 @@
+---
+# Firewall slot of Switch Provider. Plan every deployed instance first, set the next
+# provider up, open every instance's declared access there, compare rule counts, and only
+# when all match withdraw the current provider's rules. The current provider's base rules
+# and cluster-node alias stay: they belong to the old firewall, which the operator retires.
+#
+# An instance whose current provider already holds no rules is not compared: the move for
+# it has been done (a repeat run after a complete switch), and withdrawing nothing loses
+# nothing. Access a role's deploy hook computes from lab config at Deploy time (extra
+# egress, inbound ports) is not replayed here; an instance that has it therefore shows a
+# lower next count and refuses the move.
+- name: Switch Provider | Require firewall.next
+  ansible.builtin.assert:
+    that:
+      - slot | default('') == 'firewall'
+      - homelabinfra_infra.firewall.next is defined
+    fail_msg: Switch Provider requires slot=firewall and firewall.next; no provider was changed.
+
+- name: Switch Provider | Validate the provider configuration
+  ansible.builtin.include_tasks: ../validate-providers.yml
+  vars:
+    provider_services: "{{ homelabinfra_infra }}"
+
+- name: Switch Provider | Start the plan
+  ansible.builtin.set_fact:
+    _switch_records: []
+    _switch_instances: []
+    _switch_failures: []
+    _switch_counts: {}
+
+- name: Switch Provider | Discover deployed instances and load their config
+  ansible.builtin.include_tasks: ../wiring/load-caddy-route-configs.yml
+
+- name: Switch Provider | Plan each instance before changing providers
+  ansible.builtin.include_tasks: switch-firewall-plan.yml
+  loop: "{{ _caddy_rebuild_instances }}"
+  loop_control:
+    loop_var: caddy_rebuild_instance
+
+- name: Switch Provider | Set up the next provider
+  ansible.builtin.include_tasks: firewall.yml
+  vars:
+    firewall_dispatch_targets: [next]
+    firewall_operation: "{{ item.operation }}"
+    firewall_k3s_alias_state: present
+    firewall_k3s_alias_name: "{{ (homelabinfra_infra.kubernetes | default({})).firewall_alias | default('') }}"
+    firewall_k3s_cluster_name: "{{ (homelabinfra_infra.kubernetes | default({})).instance | default('') }}"
+    firewall_k3s_nodes: "{{ (homelabinfra_infra.kubernetes | default({})).nodes | default([]) }}"
+  loop:
+    - {operation: account, run: true}
+    - {operation: base, run: "{{ homelabinfra_infra.firewall.base.enabled | default(false) | bool }}"}
+    - {operation: cluster-alias, run: "{{ (homelabinfra_infra.kubernetes | default({})).firewall_alias | default('') | length > 0 }}"}
+  loop_control:
+    label: "{{ item.operation }}"
+  when: item.run | bool
+
+- name: Switch Provider | Open every instance's declared access on the next provider
+  ansible.builtin.include_tasks: switch-firewall-record.yml
+  vars:
+    switch_operation: open
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+
+- name: Switch Provider | Count each instance's rules on both providers
+  ansible.builtin.include_tasks: switch-firewall-record.yml
+  vars:
+    switch_operation: count
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+
+- name: Switch Provider | Require matching rule counts
+  ansible.builtin.assert:
+    that: _switch_failures | length == 0
+    fail_msg: >-
+      Firewall switch refused; current provider unchanged. Rule counts (instance=current/next):
+      {{ _switch_failures | join(', ') }}
+
+- name: Switch Provider | Withdraw every instance from the current provider
+  ansible.builtin.include_tasks: firewall.yml
+  vars:
+    firewall_dispatch_targets: [current]
+    firewall_operation: withdraw-access
+    wiring_app_name: "{{ item }}"
+  loop: "{{ _switch_instances }}"
+
+- name: Switch Provider | Print the promotion to apply to infrastructure.yml
+  ansible.builtin.debug:
+    msg: >-
+      Promote firewall.next to firewall and remove next in infrastructure.yml, retaining
+      the next endpoint's other settings, and move its credentials from
+      homelab-infra/firewall-next to homelab-infra/firewall before the next operation.
+      The current provider's base rules and cluster-node alias were left in place; they
+      are the operator's to retire with the old firewall.

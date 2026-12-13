@@ -102,7 +102,7 @@ The `dns-provider-seam/` proof exercises metadata-driven bootstrap and runner pr
 folder-based validation and unknown-provider refusal without lab services.
 
 The `dns-provider-switch/` proof checks pending-endpoint validation and the operator
-job; `gate/test-switch-provider.py` executes fake-provider migrations.
+job; `gate/test-switch-provider.py` and `gate/test-switch-firewall.py` execute fake-provider migrations.
 
 The `adguard-home/` proof executes first-run setup and existing-login refusal against
 a fake API, and renders DNS ports, network access and shared recovery inputs.

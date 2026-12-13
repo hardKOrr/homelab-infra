@@ -23,7 +23,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns`. Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns` and `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
@@ -44,3 +44,19 @@ Apply that promotion, retaining any extra next settings and removing `next`, and
 move the pending credentials to `homelab-infra/dns`. The job does not edit config
 or switch clients' resolver addresses. A provider-call failure may leave next
 records in place; repair the cause and rerun with the same configuration.
+
+### Switching the firewall slot
+
+Set `firewall.next` to a complete second endpoint and store its API fields in
+`homelab-infra/firewall-next`; the `firewall-admin` item must authenticate on the
+endpoint being set up. While `next` is set, `firewall.yml` runs Deploy's `open-access.yml`
+and Remove's `withdraw-access.yml` (and the cluster-node alias) on both providers.
+`slot=firewall` then runs the next provider's `account.yml`, `base.yml` (where
+`firewall.base.enabled`) and `cluster-alias.yml`, opens each deployed instance's declared
+access there from its config, and compares `count.yml` on both providers. Any difference,
+or an unreadable count, refuses and names the instances before the current provider is
+touched; otherwise the current provider's `withdraw-access.yml` runs for every instance.
+An instance with no rules left on the current provider is not compared, so a repeat run
+after a complete move succeeds. Access a role's deploy hook computes at Deploy time is
+not replayed, so such an instance refuses. The current provider's base rules and node
+alias stay; retire them with the old firewall, then promote `next` as for DNS.
