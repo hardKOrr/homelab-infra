@@ -24,6 +24,7 @@ shape -- see config.example/proxmox.yml:
 In Seed mode the Vaultwarden admin token may resolve from the temporary slice-013
 sink. In Vault mode lab-run exports the canonical vault value before this doctor runs.
 """
+from pathlib import Path
 import os
 import re
 import sys
@@ -484,6 +485,31 @@ else:
                                 instance for instance in legacy_instances
                                 if isinstance(instance, str)
                             )
+
+    # A pending endpoint is a complete slot config, not an overlay on current.
+    next_choices = yaml.safe_load((Path(REPO_ROOT) / "ansible/vars/providers.yml").read_text())["homelabinfra_provider_choices"]
+    next_choices["dns"] = DNS_PROVIDERS
+    for slot, choices in next_choices.items():
+        current = infra.get(slot) or {}
+        if not isinstance(current, dict) or "next" not in current:
+            continue
+        pending = current["next"]
+        field = slot + ".next"
+        if not isinstance(pending, dict):
+            report("ERROR", "infrastructure.yml", field, "must be a mapping")
+            continue
+        selected = enum(infra, "infrastructure.yml", field + ".provider", choices)
+        if selected and selected != "none":
+            if not pending.get("instance") and not pending.get("host"):
+                report("ERROR", "infrastructure.yml", field,
+                       "requires instance or host, independently of " + slot)
+            if slot not in ("dns", "firewall") and not pending.get("instance"):
+                report("ERROR", "infrastructure.yml", field + ".instance", "is required")
+        identity = lambda block: (block.get("provider", "none"),
+                                  block.get("instance") or block.get("host") or "")
+        if identity(pending) == identity(current):
+            report("ERROR", "infrastructure.yml", field,
+                   field + " names the same provider and instance or host as " + slot)
 
     provider = enum(infra, "infrastructure.yml", "reverse_proxy.provider",
                     ["caddy", "nginx", "none"])

@@ -53,3 +53,6 @@ Rotation recreates only this owned user and revokes its old keys before storing 
 A failed vault write requires that explicit recovery input because OPNsense returns the
 secret only once. The prior hand-made firewall account can be removed after app and alias
 reconciliation has been validated with the new credential.
+
+`resolve-deployed-route.yml` shares estate and upstream resolution between Caddy route
+replay and DNS switching; `load-caddy-route-configs.yml` snapshots deployed app configs.

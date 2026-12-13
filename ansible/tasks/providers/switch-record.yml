@@ -1,0 +1,38 @@
+---
+# All three phases consume the same immutable plan, including estate and upstream.
+- name: Switch Provider | Identify the pending endpoint
+  ansible.builtin.set_fact:
+    _switch_endpoint_id: "{{ [switch_record.infra.dns.next.provider, switch_record.infra.dns.next.instance | default(switch_record.infra.dns.next.host | default(''), true)] | to_json }}"
+
+- name: Switch Provider | Select the planned estate
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | dict2items
+         | rejectattr('key', 'in', ['domain', 'sso', 'dns', 'mail']) | items2dict
+         | combine(switch_record.infra, recursive=True)
+         | combine({'dns': {'next': _switch_credentials[_switch_endpoint_id] | default({})}}, recursive=True) }}
+    _cw_counts: {dns: -1}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Run the provider operation
+  ansible.builtin.include_tasks: dns.yml
+  vars:
+    dns_operation: "{{ switch_operation }}"
+    dns_dispatch_targets: "{{ [switch_target] }}"
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_domain: "{{ switch_record.domain }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_ip: "{{ switch_record.ip }}"
+
+- name: Switch Provider | Share newly issued credentials across consumers of this endpoint
+  ansible.builtin.set_fact:
+    _switch_credentials: "{{ _switch_credentials | combine({_switch_endpoint_id: homelabinfra_infra.dns.next}, recursive=True) }}"
+  when: switch_operation == 'wire'
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Collect every non-unit next count
+  ansible.builtin.set_fact:
+    _switch_failures: "{{ _switch_failures + [switch_record.instance ~ '=' ~ (_cw_counts.dns | string)] }}"
+  when:
+    - switch_operation == 'count'
+    - _cw_counts.dns | int != 1

@@ -100,3 +100,6 @@ settings, cron inputs and maintenance-mode cleanup on successful and failed back
 
 The `dns-provider-seam/` proof exercises metadata-driven bootstrap and runner prompts,
 folder-based validation and unknown-provider refusal without lab services.
+
+The `dns-provider-switch/` proof checks pending-endpoint validation and the operator
+job; `gate/test-switch-provider.py` executes fake-provider migrations.

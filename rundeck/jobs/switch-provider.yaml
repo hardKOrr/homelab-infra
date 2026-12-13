@@ -1,0 +1,30 @@
+# Switch Provider — verify the next endpoint before withdrawing current records.
+- id: d43a4e8d-d373-42a6-a282-63a72644f062
+  uuid: d43a4e8d-d373-42a6-a282-63a72644f062
+  name: Switch Provider
+  group: Manage/Lab
+  description: |-
+    Move the DNS slot to dns.next. Wire and count all deployed DNS consumers on the
+    next endpoint before removing current records. Prints the configuration promotion
+    for the operator to apply. No dns.next means refusal before any changes.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  options:
+  - name: slot
+    description: Platform slot to switch; currently DNS.
+    value: dns
+    values: [dns]
+    enforced: true
+    required: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Switch the configured provider
+      script: |-
+        #!/bin/bash
+        set -euo pipefail
+        exec lab-run playbooks/maintenance/switch-provider.yml --option slot "${RD_OPTION_SLOT:-dns}"

@@ -140,18 +140,25 @@
     - name: Decommission | Require independent DNS provider access
       ansible.builtin.assert:
         that: >-
-          (homelabinfra_infra.dns.host | default('') | urlsplit('hostname') | default('', true))
+          (_dc_dns.host | default('') | urlsplit('hostname') | default('', true))
           is match('^([0-9]{1,3}[.]){3}[0-9]{1,3}$|^[0-9A-Fa-f]*:[0-9A-Fa-f:]+$')
         fail_msg: DNS cleanup requires a direct provider IP endpoint independent of records being removed. Configure it through the owning configuration path before retrying.
+      vars:
+        _dc_dns: "{{ homelabinfra_infra.dns.next if _dc_dns_target == 'next' else homelabinfra_infra.dns }}"
+      loop: "{{ ['current', 'next'] if homelabinfra_infra.dns.next is defined else ['current'] }}"
+      loop_control:
+        loop_var: _dc_dns_target
       when:
         - decommission_unwire_phase in ['plan', 'dns']
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
+        - _dc_dns.provider | default('none') != 'none'
 
     - name: Decommission | Unwire DNS
-      ansible.builtin.include_tasks: "../providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
+      ansible.builtin.include_tasks: ../providers/dns.yml
+      vars:
+        dns_operation: unwire
       when:
         - decommission_unwire_phase == 'dns'
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
+        - homelabinfra_infra.dns.provider | default('none') != 'none' or homelabinfra_infra.dns.next is defined
 
     - name: Decommission | Deregister Forgejo consumer before Forgejo destruction
       ansible.builtin.include_tasks: ../app-wiring/forgejo-runner-remove.yml

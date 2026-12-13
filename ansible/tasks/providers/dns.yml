@@ -1,0 +1,13 @@
+---
+# Dispatch wire/unwire to both configured endpoints, or to dns_dispatch_targets.
+# Snapshot and restore the registry so credentials never leak between endpoints.
+- name: DNS | Snapshot the selected estate
+  ansible.builtin.set_fact:
+    _dns_dispatch_saved: "{{ homelabinfra_infra }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DNS | Run the operation on each endpoint
+  ansible.builtin.include_tasks: dns-target.yml
+  loop: "{{ dns_dispatch_targets | default(['current', 'next'] if homelabinfra_infra.dns.next is defined else ['current']) }}"
+  loop_control:
+    loop_var: dns_dispatch_target

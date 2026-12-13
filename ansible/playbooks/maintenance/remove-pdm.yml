@@ -91,11 +91,13 @@
       ansible.builtin.include_tasks: ../../tasks/unwiring/uptime-kuma.yml
       when: homelabinfra_infra.monitoring is defined
     - name: Unwire DNS
-      ansible.builtin.include_tasks: "../../tasks/providers/dns/{{ homelabinfra_infra.dns.provider }}/unwire.yml"
+      ansible.builtin.include_tasks: ../../tasks/providers/dns.yml
+      vars:
+        dns_operation: unwire
       when:
         - homelabinfra_infra is defined
         - homelabinfra_infra.dns is defined
-        - homelabinfra_infra.dns.provider | default('none') != 'none'
+        - homelabinfra_infra.dns.provider | default('none') != 'none' or homelabinfra_infra.dns.next is defined
     - name: PDM | Read managed VM state
       ansible.builtin.command:
         argv: [qm, status, "{{ pdm_config.proxmox.vmid | string }}"]

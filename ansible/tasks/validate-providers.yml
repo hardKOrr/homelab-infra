@@ -36,3 +36,20 @@
   loop: "{{ (provider_services.domains | default({})) | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+
+- name: Require valid distinct next endpoints
+  ansible.builtin.assert:
+    that:
+      - _next is mapping
+      - _next.provider | default('') in item.value
+      - _next.provider | default('none') == 'none' or (_next.instance | default('') | length > 0) or (_next.host | default('') | length > 0)
+      - _next.provider | default('none') == 'none' or item.key in ['dns', 'firewall'] or _next.instance | default('') | length > 0
+      - (_next.provider | default('none'), _next.instance | default(_next.host | default(''), true)) != (_current.provider | default('none'), _current.instance | default(_current.host | default(''), true))
+    fail_msg: "{{ item.key }}.next must name a valid provider and a distinct instance or host from {{ item.key }}."
+  vars:
+    _current: "{{ provider_services[item.key] | default({}) }}"
+    _next: "{{ _current.next }}"
+  loop: "{{ homelabinfra_provider_choices | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}.next"
+  when: (provider_services[item.key] | default({})).next is defined

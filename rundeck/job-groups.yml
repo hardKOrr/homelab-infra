@@ -34,3 +34,5 @@ jobs:
   vaultwarden-recovery.yaml: Recover/Credentials
   verify-ascent.yaml: Manage/Lab/Health
   wire-media-stack.yaml: Manage/Integrations
+
+  switch-provider.yaml: Manage/Lab

@@ -144,7 +144,14 @@ notifications:
 # pihole: managed by homelab-infra, instance is Proxmox hostname
 # opnsense: external — provide host IP (OPNsense has a REST API for host overrides)
 # none: no automatic DNS record creation
+# Every provider slot accepts an optional next mapping with the slot's own fields.
+# It is a complete endpoint, including its own credentials, not a current-slot overlay.
+# Deploy and Remove use both DNS endpoints until the operator promotes next.
+# Store pending DNS credentials in homelab-infra/dns-next (same fields as dns).
 dns:
+  # next:
+  #   provider: pihole
+  #   host: "192.0.2.53"       # or instance: <managed-provider-instance>
   provider: opnsense
   host: "192.168.1.1"       # OPNsense/external DNS host IP
   # api_key (and api_secret, for OPNsense) are read from homelab-infra/dns after

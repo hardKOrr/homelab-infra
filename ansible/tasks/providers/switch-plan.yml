@@ -1,0 +1,19 @@
+---
+# Reuse the same ownership, estate, routing and upstream resolution as route replay.
+- name: Switch Provider | Resolve the deployed routing contract
+  ansible.builtin.include_tasks: ../wiring/resolve-deployed-route.yml
+  vars:
+    resolve_deployed_wiring_kind: dns
+
+- name: Switch Provider | Save a routed instance and its estate providers
+  ansible.builtin.set_fact:
+    _switch_records: >-
+      {{ _switch_records + [{'instance': caddy_rebuild_instance,
+           'domain': (_caddy_rebuild_app_config.routing.subdomain | default(caddy_rebuild_instance, true)) ~ '.' ~ homelabinfra_infra.domain,
+           'upstream': _caddy_rebuild_upstream_host,
+           'ip': _caddy_rebuild_upstream_host if _caddy_rebuild_app_config.routing.proxy | default('internal') == 'none' else '',
+           'infra': homelabinfra_infra}] }}
+  when:
+    - _caddy_rebuild_route_enabled | bool
+    - homelabinfra_infra.dns.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

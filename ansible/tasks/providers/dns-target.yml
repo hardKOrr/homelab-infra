@@ -1,0 +1,62 @@
+---
+# One endpoint of dns.yml; operation is wire, unwire or count.
+- name: DNS | Select the endpoint without inheriting the other's credentials
+  ansible.builtin.set_fact:
+    _dns_selected: "{{ _dns_dispatch_saved.dns.next if dns_dispatch_target == 'next' else _dns_dispatch_saved.dns | dict2items | rejectattr('key', 'equalto', 'next') | items2dict }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DNS | Resolve a managed provider's hosting group
+  ansible.builtin.include_tasks: ../proxmox/tag-group.yml
+  vars:
+    tag_group_tag: "_{{ _dns_selected.instance }}"
+  when:
+    - _dns_selected.instance | default('') | length > 0
+    - _dns_selected.host | default('') | length == 0
+
+- name: DNS | Require an unambiguous managed provider address
+  ansible.builtin.assert:
+    that:
+      - tag_group_hosts | length == 1
+      - hostvars[tag_group_hosts[0]].ansible_host | default('') | length > 0
+    fail_msg: "Cannot resolve dns{{ '.next' if dns_dispatch_target == 'next' else '' }}.instance {{ _dns_selected.instance }} to one owned guest."
+  when:
+    - _dns_selected.instance | default('') | length > 0
+    - _dns_selected.host | default('') | length == 0
+
+- name: DNS | Add the managed provider address
+  ansible.builtin.set_fact:
+    _dns_selected: "{{ _dns_selected | combine({'host': hostvars[tag_group_hosts[0]].ansible_host}, recursive=True) }}"
+  when:
+    - _dns_selected.instance | default('') | length > 0
+    - _dns_selected.host | default('') | length == 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: DNS | Isolate the selected provider operation
+  block:
+    - name: DNS | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _dns_dispatch_saved | dict2items | rejectattr('key', 'equalto', 'dns') | items2dict
+             | combine({'dns': _dns_selected}, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: DNS | Call the provider-owned operation
+      ansible.builtin.include_tasks: "{{ (homelabinfra_dns_provider_dir ~ '/') if homelabinfra_dns_provider_dir is defined else 'dns/' }}{{ _dns_selected.provider }}/{{ dns_operation }}.yml"
+      vars:
+        opnsense_account_vault_item: "{{ 'dns-next' if dns_dispatch_target == 'next' else 'dns' }}"
+      when: _dns_selected.provider | default('none') != 'none'
+
+    - name: DNS | Retain any newly issued credentials in their original endpoint
+      ansible.builtin.set_fact:
+        _dns_dispatch_saved: >-
+          {{ _dns_dispatch_saved | combine({'dns':
+               ({'next': homelabinfra_infra.dns} if dns_dispatch_target == 'next'
+                else homelabinfra_infra.dns)}, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+  always:
+    - name: DNS | Restore the estate registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ homelabinfra_infra | dict2items | rejectattr('key', 'equalto', 'dns') | items2dict
+             | combine(_dns_dispatch_saved, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

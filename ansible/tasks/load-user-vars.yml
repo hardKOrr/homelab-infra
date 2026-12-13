@@ -188,6 +188,14 @@
 #
 # After cutover the environment is empty and the vault copy (merged into
 # homelabinfra_infra at the top of this file) is the only source, so this task is inert.
+- name: Overlay the next DNS credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'dns': {'next': homelabinfra_vault['dns-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.dns.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Overlay the Seed-mode DNS credential onto the registry
   ansible.builtin.set_fact:
     homelabinfra_infra: >-

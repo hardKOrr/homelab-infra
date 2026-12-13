@@ -20,6 +20,7 @@
 | `dns.host` | required for external providers | not in Proxmox inventory |
 | `dns.api_key` | optional | |
 | `dns.instance` | optional | |
+| `<slot>.next` | optional | Complete pending endpoint with the same provider choices and fields as the slot: `{provider, instance}` or `{provider, host}`; never inherits current credentials. Must differ in provider or instance/host. See [Switch Provider](../../tasks/providers/README.md#switch-provider). |
 | `firewall.provider` | optional, default `none` | `opnsense \| none` — app Deploy opens each app's declared `firewall:` access and Remove withdraws it; the separate base-rules playbook runs only when `firewall.base.enabled: true` |
 | `firewall.host` | required unless provider `none` | OPNsense API address |
 | `firewall.interfaces` | required unless provider `none` | list of `{cidr, interface}`: the OPNsense interface (e.g. `opt4`) a guest's traffic enters on, matched by the guest's address |

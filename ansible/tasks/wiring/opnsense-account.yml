@@ -467,7 +467,7 @@
 - name: OPNsense {{ opnsense_account_label | default('DNS') }} account | Store a new key in the canonical Vaultwarden item
   ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
   vars:
-    vault_item_name: "homelab-infra/{{ _opn_account_service }}"
+    vault_item_name: "homelab-infra/{{ opnsense_account_vault_item | default(_opn_account_service) }}"
     vault_item_merge: true
     vault_item_fields:
       api_key: "{{ _opn_dns_issued_key.json.key }}"
