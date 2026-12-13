@@ -1,0 +1,87 @@
+# Called on the runner by drill-canary.yml; credentials travel only on stdin.
+import base64
+import json
+import os
+from pathlib import Path
+import urllib.error
+import urllib.request
+from xml.etree import ElementTree as ET
+
+base = {{ drill_app_url | to_json }}
+password = {{ homelabinfra_vault.apps[instance].owner | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('p2-canary-radicale-' ~ instance ~ '-' ~ drill_canary_id) | to_json }}
+snapshot = Path('/tmp/' + name + '.json')
+authorization = 'Basic ' + base64.b64encode(('owner:' + password).encode()).decode()
+
+
+def dav(path, method='GET', data=None, anonymous=False, content_type='application/xml'):
+    headers = {'Content-Type': content_type, 'Depth': '1'}
+    if not anonymous:
+        headers['Authorization'] = authorization
+    request = urllib.request.Request(base + path, method=method, headers=headers,
+                                     data=data.encode() if data is not None else None)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as error:
+        if error.code not in (401, 404):
+            raise
+        return error.code, ''
+
+
+assert dav('/owner/', 'PROPFIND', anonymous=True)[0] == 401, 'Anonymous request was not refused'
+collections = {'calendar': ('urn:ietf:params:xml:ns:caldav', 'calendar'),
+               'contacts': ('urn:ietf:params:xml:ns:carddav', 'addressbook')}
+paths = {key: '/owner/' + name + '-' + key + '/' for key in collections}
+resources = {
+    'calendar': ('event.ics', 'text/calendar',
+                 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//homelab-infra//drill//EN\r\n'
+                 'BEGIN:VEVENT\r\nUID:' + name + '\r\nDTSTAMP:20261201T120000Z\r\n'
+                 'DTSTART:20261202T120000Z\r\nDTEND:20261202T130000Z\r\n'
+                 'SUMMARY:Recovery calendar canary\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'),
+    'contacts': ('contact.vcf', 'text/vcard',
+                 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:' + name + '\r\n'
+                 'FN:Recovery Contact\r\nN:Contact;Recovery;;;\r\n'
+                 'EMAIL:recovery@example.invalid\r\nEND:VCARD\r\n')}
+if action == 'create':
+    for key, (namespace, kind) in collections.items():
+        assert dav(paths[key], 'PROPFIND')[0] == 404, 'Canary already exists'
+        xml = ('<D:mkcol xmlns:D="DAV:" xmlns:X="' + namespace + '"><D:set><D:prop>'
+               '<D:resourcetype><D:collection/><X:' + kind + '/></D:resourcetype>'
+               '</D:prop></D:set></D:mkcol>')
+        assert dav(paths[key], 'MKCOL', xml)[0] == 201
+        filename, mime, body = resources[key]
+        assert dav(paths[key] + filename, 'PUT', body, content_type=mime)[0] == 201
+
+state = {}
+for key, (filename, mime, body) in resources.items():
+    status, actual = dav(paths[key] + filename)
+    if action == 'fresh':
+        assert status == 404, key + ' survived Remove'
+        assert dav(paths[key], 'PROPFIND')[0] == 404, key + ' collection survived Remove'
+    else:
+        assert status == 200, key + ' missing'
+        state[key] = actual
+        assert name in actual, 'Wrong canary returned'
+
+status, listing = dav('/owner/', 'PROPFIND',
+                      '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>')
+assert status == 207, 'Owner cannot list collections'
+if action != 'fresh':
+    root = ET.fromstring(listing)
+    assert root.findall('.//{urn:ietf:params:xml:ns:caldav}calendar'), 'Calendar not discoverable'
+    for path in paths.values():
+        assert path in [node.text for node in root.findall('.//{DAV:}href')], 'Collection not listed'
+    if action == 'create':
+        os.umask(0o077)
+        snapshot.write_text(json.dumps(state, sort_keys=True))
+    assert state == json.loads(snapshot.read_text()), 'Restored DAV contents differ from snapshot'
+    print('Owner lists calendars; anonymous 401; event and contact match recorded DAV contents exactly')
+    if final:
+        for path in paths.values():
+            assert dav(path, 'DELETE')[0] == 200
+        snapshot.unlink()
+else:
+    print('Owner login succeeds; anonymous 401; event and contact absent on fresh instance')

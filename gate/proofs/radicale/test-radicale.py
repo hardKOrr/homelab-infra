@@ -79,7 +79,12 @@ with tempfile.TemporaryDirectory() as directory:
         (tmp / 'auth').chmod(0o755)
         (tmp / 'data').chmod(0o777)
         (tmp / 'data/collections').chmod(0o777)
-        code = """
+        canary = Templar(loader=DataLoader(), variables={
+            'drill_app_url': 'http://127.0.0.1:5232',
+            'homelabinfra_vault': {'apps': {'fixture': saved}}, 'instance': 'fixture',
+            'drill_canary_id': 'fixture', 'drill_canary_action': 'create',
+        }).template((ROLE / 'templates/drill-canary.py.j2').read_text())
+        code = r"""
 import base64
 import io
 import radicale.app
@@ -103,7 +108,41 @@ assert request('wrong-password')[0] == 401
 status, body = request(password)
 assert status == 207 and b'/owner/' in body, (status, body)
 print('radicale image: anonymous and invalid login 401; authenticated PROPFIND 207 PASS')
+# Run the shipped DAV canary against a real server, including loss and exact recovery.
+import shutil
+import threading
+from wsgiref.simple_server import make_server, WSGIRequestHandler
+class QuietHandler(WSGIRequestHandler):
+    def log_message(self, *args):
+        pass
+server = make_server('127.0.0.1', 5232, application, handler_class=QuietHandler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+canary = CANARY_SOURCE
+exec(canary, {})
+shutil.copytree('/data/collections', '/data/backup')
+shutil.rmtree('/data/collections')
+server.set_app(radicale.app.Application(radicale.config.load([('/config/config', False)])))
+exec(canary.replace("action = \"create\"", "action = \"fresh\""), {})
+shutil.rmtree('/data/collections')
+shutil.copytree('/data/backup', '/data/collections')
+server.set_app(radicale.app.Application(radicale.config.load([('/config/config', False)])))
+verify = canary.replace("action = \"create\"", "action = \"verify\"")
+exec(verify, {})
+contact = next(__import__('pathlib').Path('/data/collections').rglob('contact.vcf'))
+original = contact.read_bytes()
+contact.write_bytes(original.replace(b'Recovery Contact', b'Changed Contact'))
+try:
+    exec(verify, {})
+except AssertionError:
+    pass
+else:
+    raise AssertionError('Canary accepted changed restored data')
+contact.write_bytes(original)
+exec(verify.replace('final = False', 'final = True'), {})
+server.shutdown()
+print('DAV canary: fresh absence, exact recovery, corruption refusal and cleanup PASS')
 """
+        code = code.replace("CANARY_SOURCE", repr(canary))
         image = yaml.safe_load((ROOT / 'ansible/vars/app-defaults/radicale.yml').read_text())['radicale_defaults']['app']['image']
         result = subprocess.run(['docker', 'run', '--rm', '-i', '--label',
                                  'ao.session=' + os.environ.get('AO_SESSION_ID', 'radicale-proof'),
