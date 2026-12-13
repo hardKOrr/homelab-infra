@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Execute DNS migration between two fake providers, including refusal and retries."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -142,3 +143,74 @@ with tempfile.TemporaryDirectory() as directory:
             "homelabinfra_infra.dns.host == '192.0.2.1'",
         ]}}], {'homelabinfra_infra': managed_infra, 'wiring_domain': domains[0]})
     print('ok managed next endpoint resolves its owned address independently')
+
+    # Reverse-proxy slot: move routes between two fake proxies, then answer DNS with the next one.
+    proxies = work / 'proxies'
+    for name in ['old', 'new']:
+        folder = proxies / name
+        folder.mkdir(parents=True)
+        key = "homelabinfra_infra.reverse_proxy.provider"
+        (folder / 'provider.yml').write_text('app: none\n')
+        (folder / 'wire.yml').write_text(yaml.safe_dump([
+            {'ansible.builtin.assert': {'that': [
+                f"homelabinfra_infra.reverse_proxy.token == '{name}-fixture'",
+                "homelabinfra_infra.reverse_proxy.next is not defined"]}},
+            {'ansible.builtin.set_fact': {'routes': "{{ routes | combine({" + key + ": "
+                "(routes[" + key + "] + [wiring_domain]) | unique | list}) }}"}}]))
+        (folder / 'unwire.yml').write_text(yaml.safe_dump([
+            {'ansible.builtin.set_fact': {'routes': "{{ routes | combine({" + key + ": "
+                "routes[" + key + "] | reject('equalto', wiring_domain) | list}) }}"}}]))
+        (folder / 'count.yml').write_text(yaml.safe_dump([
+            {'ansible.builtin.set_fact': {'_cw_counts': "{{ _cw_counts | combine({'route': forced_count | default("
+                "routes[" + key + "] | select('equalto', wiring_domain) | list | length)}) }}"}}]))
+    dns_fake = work / 'dns-fake/fake'
+    dns_fake.mkdir(parents=True)
+    (dns_fake / 'wire.yml').write_text(yaml.safe_dump([
+        {'ansible.builtin.set_fact': {'answers': "{{ answers | combine({wiring_domain: wiring_ip}) }}"}}]))
+    (dns_fake / 'unwire.yml').write_text(yaml.safe_dump([{'ansible.builtin.meta': 'noop'}]))
+    proxy_infra = {'domain': 'example.test', 'kubernetes': {'ingress_vip': '192.0.2.80'},
+                   'dns': {'provider': 'fake', 'host': '192.0.2.1'},
+                   'reverse_proxy': {'provider': 'old', 'host': 'http://192.0.2.10', 'token': 'old-fixture',
+                                     'next': {'provider': 'new', 'host': 'http://192.0.2.11', 'token': 'new-fixture'}}}
+    proxy_variables = {'slot': 'reverse_proxy', 'homelabinfra_infra': proxy_infra,
+                       'homelabinfra_reverse_proxy_provider_dir': str(proxies),
+                       'homelabinfra_dns_provider_dir': str(work / 'dns-fake'),
+                       'routes': {'old': [], 'new': []}, 'answers': {}}
+    variables = variables | proxy_variables
+    # Routes are the apps the fixture's defaults give an HTTP port; learn them from the first run.
+    probe = run('proxy-probe', [switch, {'ansible.builtin.debug': {'var': 'routes'}}])
+    routed = sorted(set(re.findall(r'- ([a-z]+\.example\.test)', probe.split('new:')[-1].split('old:')[0])))
+    assert routed, probe
+    variables['routes']['old'] = routed + ['unrelated.example.test']
+    proxy_check = {'ansible.builtin.assert': {'that': [
+        "routes.old == ['unrelated.example.test']", "routes.new | sort == " + repr(routed),
+        "answers | dict2items | map(attribute='value') | unique | list == ['192.0.2.11']",
+        "answers.keys() | sort | list == " + repr(routed),
+        "homelabinfra_infra.reverse_proxy.provider == 'old'", "homelabinfra_infra.reverse_proxy.next.provider == 'new'"]}}
+    output = run('proxy-full-and-repeat', [switch, proxy_check, switch, proxy_check])
+    assert 'Promote reverse_proxy.next to reverse_proxy and remove next' in output
+    print('ok reverse-proxy move wires next, answers DNS with next, withdraws current; second run is identical')
+    for count in [0, 2, -1]:
+        run('proxy-refuse-' + str(count), [
+            {'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
+             'rescue': [{'ansible.builtin.assert': {'that': [
+                 "'Reverse proxy switch refused' in ansible_failed_result.msg",
+                 "routes.old == " + repr(routed + ['unrelated.example.test']), "answers == {}"]}}]}],
+            {'forced_count': count})
+    print('ok refused reverse-proxy move leaves current routes and every DNS record unchanged')
+    run('proxy-dual-wire', [include('wiring/app.yml'),
+        {'ansible.builtin.assert': {'that': ["wiring_domain in routes.old and wiring_domain in routes.new"]}}],
+        {'wiring_domain': routed[0], 'wiring_app_name': 'x', 'wiring_upstream_host': '192.0.2.25',
+         'wiring_skip_dns': True, 'wiring_skip_sso': True, 'wiring_skip_monitoring': True})
+    run('proxy-dual-unwire', [
+        next(task for task in yaml.safe_load((ROOT / 'ansible/tasks/removal/unwire.yml').read_text())
+             if task.get('name') == 'Unwire reverse proxy') | {
+                 'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/providers/reverse_proxy.yml')},
+        {'ansible.builtin.assert': {'that': ["routes.old | select('equalto', wiring_domain) | list | length == 0",
+                                             "routes.new | select('equalto', wiring_domain) | list | length == 0"]}}],
+        {'wiring_domain': routed[0], 'wiring_app_name': 'x',
+         'routes': {'old': routed, 'new': routed}})
+    print('ok Deploy wiring and Remove unwiring run both current and next proxies')
+    output = run('proxy-no-next', [switch], {'homelabinfra_infra': proxy_infra | {'reverse_proxy': {'provider': 'old'}}}, False)
+    assert 'reverse_proxy.next' in output and 'Wire every route' not in output
+    print('ok absent reverse_proxy.next refuses before discovery or mutation')

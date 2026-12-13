@@ -23,7 +23,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns` and `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=reverse_proxy` and `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
@@ -60,3 +60,20 @@ An instance with no rules left on the current provider is not compared, so a rep
 after a complete move succeeds. Access a role's deploy hook computes at Deploy time is
 not replayed, so such an instance refuses. The current provider's base rules and node
 alias stay; retire them with the old firewall, then promote `next` as for DNS.
+
+### Reverse-proxy switch
+
+Set `reverse_proxy.next` to a complete second proxy: an `instance` for an app-backed
+provider, or `host` for one whose `provider.yml` has `app: none` (its credentials live in
+`homelab-infra/reverse_proxy-next`). Deploying the next Caddy instance records its
+registry entry under `reverse_proxy.next` and leaves `reverse_proxy` unchanged.
+`reverse_proxy.yml` and `reverse_proxy-target.yml` run Deploy's wiring and Remove's
+unwiring on both proxies, isolating each one's endpoint as DNS does.
+
+The switch wires every deployed instance whose `routing.proxy` is not `none` on the next
+proxy and counts its routes. A count other than one names the instance and stops, leaving
+the current proxy and DNS untouched. Otherwise it runs the DNS provider's `wire.yml` with
+the next proxy's address as each record's answer, then the current proxy's `unwire.yml`.
+Promote the printed fields and `reverse_proxy-next` credentials as for DNS, then Deploy
+the promoted instance again to record its registry entry. A provider whose `count.yml`
+reports unknown (Nginx Proxy Manager) refuses as the next proxy.

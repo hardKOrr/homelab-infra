@@ -4,8 +4,9 @@
   name: Switch Provider
   group: Manage/Lab
   description: |-
-    Move the DNS or firewall slot to its next endpoint. DNS: wire and count all deployed
-    consumers on dns.next before removing current records. Firewall: open every
+    Move the DNS, reverse-proxy or firewall slot to its next endpoint. DNS: wire and count all deployed
+    consumers on dns.next before removing current records. Reverse proxy: wire and count
+    next routes, point DNS at the next proxy, then withdraw current routes. Firewall: open every
     deployed instance's declared access on firewall.next, compare rule counts, then
     withdraw it from the current provider; the old base rules and cluster-node alias
     stay for the operator to retire. Prints the configuration promotion for the operator
@@ -17,9 +18,9 @@
   multipleExecutions: false
   options:
   - name: slot
-    description: Platform slot to switch; DNS or firewall.
+    description: Platform slot to switch; DNS, reverse proxy or firewall.
     value: dns
-    values: [dns, firewall]
+    values: [dns, reverse_proxy, firewall]
     enforced: true
     required: true
   sequence:

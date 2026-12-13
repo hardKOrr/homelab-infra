@@ -1,0 +1,45 @@
+---
+# One planned instance. switch_operation: wire or count (next proxy), dns (record answers
+# with the next proxy's address), unwire (current proxy).
+- name: Switch Provider | Select the planned estate
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | dict2items
+         | rejectattr('key', 'in', ['domain', 'sso', 'dns', 'mail', 'reverse_proxy']) | items2dict
+         | combine(switch_record.infra, recursive=True) }}
+    _cw_counts: {route: -1}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Run the proxy operation
+  ansible.builtin.include_tasks: reverse_proxy.yml
+  vars:
+    reverse_proxy_operation: "{{ switch_operation }}"
+    reverse_proxy_dispatch_targets: "{{ ['current'] if switch_operation == 'unwire' else ['next'] }}"
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_domain: "{{ switch_record.domain }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_upstream_port: "{{ switch_record.port }}"
+    wiring_upstream_scheme: "{{ switch_record.scheme }}"
+    wiring_upstream_tls_insecure_skip_verify: "{{ switch_record.tls_skip }}"
+    wiring_identity_mode: "{{ switch_record.identity }}"
+    wiring_access: "{{ switch_record.access }}"
+  when: switch_operation != 'dns'
+
+- name: Switch Provider | Point the DNS record at the next proxy
+  ansible.builtin.include_tasks: dns.yml
+  vars:
+    dns_operation: wire
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_domain: "{{ switch_record.domain }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_ip: "{{ homelabinfra_infra.reverse_proxy.next.host | urlsplit('hostname') | default(homelabinfra_infra.reverse_proxy.next.host, true) }}"
+  when:
+    - switch_operation == 'dns'
+    - (homelabinfra_infra.dns.provider | default('none')) != 'none' or homelabinfra_infra.dns.next is defined
+
+- name: Switch Provider | Collect every non-unit next route count
+  ansible.builtin.set_fact:
+    _switch_failures: "{{ _switch_failures + [switch_record.instance ~ '=' ~ (_cw_counts.route | string)] }}"
+  when:
+    - switch_operation == 'count'
+    - _cw_counts.route | int != 1

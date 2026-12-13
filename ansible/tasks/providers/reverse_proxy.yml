@@ -1,0 +1,14 @@
+---
+# Run reverse_proxy_operation (wire or unwire) on each configured endpoint, or on
+# reverse_proxy_dispatch_targets. The registry is snapshotted and restored so the
+# next endpoint's credentials never reach the current one.
+- name: Reverse proxy | Snapshot the selected estate
+  ansible.builtin.set_fact:
+    _rp_dispatch_saved: "{{ homelabinfra_infra }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Reverse proxy | Run the operation on each endpoint
+  ansible.builtin.include_tasks: reverse_proxy-target.yml
+  loop: "{{ reverse_proxy_dispatch_targets | default(['current', 'next'] if homelabinfra_infra.reverse_proxy.next is defined else ['current']) }}"
+  loop_control:
+    loop_var: rp_dispatch_target

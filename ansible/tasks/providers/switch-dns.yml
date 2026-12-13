@@ -1,89 +1,55 @@
 ---
-# Plan all records first; verify all next records before withdrawing any current one.
-- name: Switch Provider | Require a supported slot and its next endpoint
-  ansible.builtin.assert:
-    that:
-      - slot | default('') == 'dns'
-      - homelabinfra_infra.dns.next is defined
-    fail_msg: Switch Provider requires slot=dns and dns.next; no provider was changed.
+# DNS slot of switch.yml: plan every record, wire and count the next endpoint, then withdraw the current.
+- name: Switch Provider | Plan each instance before changing providers
+  ansible.builtin.include_tasks: switch-plan.yml
+  loop: "{{ _caddy_rebuild_instances }}"
+  loop_control:
+    loop_var: caddy_rebuild_instance
 
-- name: Switch Provider | Validate the provider configuration
-  ansible.builtin.include_tasks: ../validate-providers.yml
+- name: Switch Provider | Wire every next record
+  ansible.builtin.include_tasks: switch-record.yml
   vars:
-    provider_services: "{{ homelabinfra_infra }}"
-
-- name: Switch Provider | Save the platform registry
-  ansible.builtin.set_fact:
-    _switch_base: "{{ homelabinfra_infra }}"
-    _switch_records: []
-    _switch_failures: []
-    _switch_credentials: {}
-    _caddy_rebuild_base_infra: "{{ homelabinfra_infra }}"
+    switch_operation: wire
+    switch_target: next
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Switch Provider | Resolve every deployed DNS consumer
-  block:
-    - name: Switch Provider | Discover deployed instances and load their config
-      ansible.builtin.include_tasks: ../wiring/load-caddy-route-configs.yml
+- name: Switch Provider | Count every next record
+  ansible.builtin.include_tasks: switch-record.yml
+  vars:
+    switch_operation: count
+    switch_target: next
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-    - name: Switch Provider | Plan each instance before changing providers
-      ansible.builtin.include_tasks: switch-plan.yml
-      loop: "{{ _caddy_rebuild_instances }}"
-      loop_control:
-        loop_var: caddy_rebuild_instance
+- name: Switch Provider | Require exactly one next record for every instance
+  ansible.builtin.assert:
+    that: _switch_failures | length == 0
+    fail_msg: "DNS switch refused; current records unchanged. Next-provider counts: {{ _switch_failures | join(', ') }}"
 
-    - name: Switch Provider | Wire every next record
-      ansible.builtin.include_tasks: switch-record.yml
-      vars:
-        switch_operation: wire
-        switch_target: next
-      loop: "{{ _switch_records }}"
-      loop_control:
-        loop_var: switch_record
-        label: "{{ switch_record.instance }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: Switch Provider | Withdraw every current record
+  ansible.builtin.include_tasks: switch-record.yml
+  vars:
+    switch_operation: unwire
+    switch_target: current
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-    - name: Switch Provider | Count every next record
-      ansible.builtin.include_tasks: switch-record.yml
-      vars:
-        switch_operation: count
-        switch_target: next
-      loop: "{{ _switch_records }}"
-      loop_control:
-        loop_var: switch_record
-        label: "{{ switch_record.instance }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-    - name: Switch Provider | Require exactly one next record for every instance
-      ansible.builtin.assert:
-        that: _switch_failures | length == 0
-        fail_msg: "DNS switch refused; current records unchanged. Next-provider counts: {{ _switch_failures | join(', ') }}"
-
-    - name: Switch Provider | Withdraw every current record
-      ansible.builtin.include_tasks: switch-record.yml
-      vars:
-        switch_operation: unwire
-        switch_target: current
-      loop: "{{ _switch_records }}"
-      loop_control:
-        loop_var: switch_record
-        label: "{{ switch_record.instance }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-
-    - name: Switch Provider | Print the promotion to apply to infrastructure.yml
-      ansible.builtin.debug:
-        msg: >-
-          Promote dns.next to dns and remove next in infrastructure.yml:
-          {{ {'dns': _switch_base.dns.next | dict2items
-             | selectattr('key', 'in', ['provider', 'instance', 'host', 'validate_certs'])
-             | items2dict} | to_nice_yaml }}
-          Preserve the next endpoint's remaining settings and promote its credentials
-          from homelab-infra/dns-next to homelab-infra/dns before the next operation.
-  always:
-    - name: Switch Provider | Restore the caller's platform registry
-      ansible.builtin.set_fact:
-        homelabinfra_infra: >-
-          {{ homelabinfra_infra | dict2items
-             | rejectattr('key', 'in', ['domain', 'sso', 'dns', 'mail']) | items2dict
-             | combine(_switch_base, recursive=True) }}
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
+- name: Switch Provider | Print the promotion to apply to infrastructure.yml
+  ansible.builtin.debug:
+    msg: >-
+      Promote dns.next to dns and remove next in infrastructure.yml:
+      {{ {'dns': _switch_base.dns.next | dict2items
+         | selectattr('key', 'in', ['provider', 'instance', 'host', 'validate_certs'])
+         | items2dict} | to_nice_yaml }}
+      Preserve the next endpoint's remaining settings and promote its credentials
+      from homelab-infra/dns-next to homelab-infra/dns before the next operation.

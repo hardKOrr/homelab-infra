@@ -47,12 +47,20 @@
       - _next is mapping
       - _next.provider | default('') in item.value
       - _next.provider | default('none') == 'none' or (_next.instance | default('') | length > 0) or (_next.host | default('') | length > 0)
-      - _next.provider | default('none') == 'none' or item.key in ['dns', 'firewall'] or _next.instance | default('') | length > 0
+      - _next.provider | default('none') == 'none' or item.key in ['dns', 'firewall'] or _next.instance | default('') | length > 0 or (_next_app == 'none' and _next.host | default('') | length > 0)
       - (_next.provider | default('none'), _next.instance | default(_next.host | default(''), true)) != (_current.provider | default('none'), _current.instance | default(_current.host | default(''), true))
     fail_msg: "{{ item.key }}.next must name a valid provider and a distinct instance or host from {{ item.key }}."
   vars:
     _current: "{{ provider_services[item.key] | default({}) }}"
     _next: "{{ _current.next }}"
+    # A provider whose provider.yml says `app: none` is an external service: host is enough.
+    _next_dir: >-
+      {{ (_provider_folders.results | selectattr('item', 'equalto', item.key) | first).files
+         | selectattr('path', 'match', '.*/' ~ (_next.provider | default('none') | regex_escape) ~ '$')
+         | map(attribute='path') | first | default('') }}
+    _next_app: >-
+      {{ ((lookup('ansible.builtin.file', _next_dir ~ '/provider.yml', errors='ignore') | from_yaml
+           if _next_dir | length > 0 else {}) | default({}, true)).app | default('') }}
   loop: "{{ homelabinfra_provider_choices | dict2items }}"
   loop_control:
     label: "{{ item.key }}.next"

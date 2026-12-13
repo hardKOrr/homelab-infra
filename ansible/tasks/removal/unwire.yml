@@ -5,11 +5,13 @@
 # Inputs: the play's wiring_* contract vars and _rm_hooks.
 
 - name: Unwire reverse proxy
-  ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/unwire.yml"
+  ansible.builtin.include_tasks: ../providers/reverse_proxy.yml
+  vars:
+    reverse_proxy_operation: unwire
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.reverse_proxy is defined
-    - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
+    - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none' or homelabinfra_infra.reverse_proxy.next is defined
 
 # Unconditional on routing.identity, unlike the wire half: one pass removes
 # whichever shape exists, so an instance whose identity mode changed between

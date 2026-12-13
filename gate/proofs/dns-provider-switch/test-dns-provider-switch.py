@@ -54,6 +54,6 @@ with tempfile.TemporaryDirectory() as directory:
 print('ok Config Doctor and Ansible validate independent, distinct DNS endpoints')
 job = yaml.safe_load((ROOT / 'rundeck/jobs/switch-provider.yaml').read_text())[0]
 assert job['name'] == 'Switch Provider' and job['multipleExecutions'] is False
-assert job['options'][0]['values'] == ['dns']
+assert job['options'][0]['values'] == ['dns', 'reverse_proxy']
 assert 'playbooks/maintenance/switch-provider.yml --option slot' in job['sequence']['commands'][0]['script']
 print('ok Switch Provider job offers DNS and invokes the shared playbook')

@@ -2,10 +2,12 @@
 # Shared consumer sequence. wiring_skip_<service> disables an individual step;
 # all existing wiring_* inputs pass through to the provider unchanged.
 - name: Wire reverse proxy
-  ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/wire.yml"
+  ansible.builtin.include_tasks: ../providers/reverse_proxy.yml
+  vars:
+    reverse_proxy_operation: wire
   when:
     - not (wiring_skip_reverse_proxy | default(false) | bool)
-    - ((homelabinfra_infra | default({})).reverse_proxy | default({})).provider | default('none') != 'none'
+    - ((homelabinfra_infra | default({})).reverse_proxy | default({})).provider | default('none') != 'none' or ((homelabinfra_infra | default({})).reverse_proxy | default({})).next is defined
 
 - name: Wire SSO
   ansible.builtin.include_tasks: authentik.yml
