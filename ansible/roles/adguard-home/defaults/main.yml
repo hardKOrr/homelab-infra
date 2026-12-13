@@ -1,0 +1,3 @@
+---
+adguard_project_dir: "/opt/{{ instance }}"
+adguard_api_url: "http://localhost:{{ app_config.app.port }}"

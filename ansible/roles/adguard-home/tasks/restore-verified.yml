@@ -1,0 +1,38 @@
+---
+# A fresh target receives the source account with its configuration. Validate that login
+# before recording it on the target; failure keeps the shared swap's rollback active.
+- name: AdGuard Home restore | Resolve the source admin account
+  ansible.builtin.set_fact:
+    _adguard_restore_login: "{{ (homelabinfra_vault.apps | default({})).get(restore_source_instance | default(instance), {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard Home restore | Require the source credential
+  ansible.builtin.assert:
+    that:
+      - _adguard_restore_login.admin_password | default('') | length > 0
+      - _adguard_restore_login.admin_user | default('') | length > 0
+    fail_msg: AdGuard Home restore requires the source admin credential in Vaultwarden.
+
+- name: AdGuard Home restore | Verify the restored admin account
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/control/status"
+    url_username: "{{ _adguard_restore_login.admin_user }}"
+    url_password: "{{ _adguard_restore_login.admin_password }}"
+    force_basic_auth: true
+    follow_redirects: none
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard Home restore | Record the verified account on the target
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: adguard
+      instance: "{{ instance }}"
+      admin_user: "{{ _adguard_restore_login.admin_user }}"
+      admin_password: "{{ _adguard_restore_login.admin_password }}"
+      data_path: "{{ app_config.app.data_path }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -1,0 +1,45 @@
+---
+# A dedicated Docker VM keeps DNS port 53 away from shared-host resolvers.
+adguard_home_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # All other forms are technically possible; none is implemented here.
+    impossible: {}
+  proxmox:
+    vm:
+      cores: 1
+      memory: 1024
+      disk_size: 16
+      agent: 1
+      onboot: true
+    cloud_template:
+      name: debian-12-cloud
+      image_url: "https://cloud.debian.org/images/cloud/bookworm/20260821-2577/debian-12-genericcloud-amd64-20260821-2577.qcow2"
+  app:
+    image: adguard/adguardhome:v1.0.2
+    port: 3000
+    service_name: adguard-home
+    data_path: "/opt/{{ instance }}/data"
+  routing:
+    subdomain: adguard
+    proxy: internal
+    access: internal
+    identity: catalog
+    monitor_path: /login.html
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

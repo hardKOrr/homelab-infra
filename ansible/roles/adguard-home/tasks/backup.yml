@@ -1,0 +1,40 @@
+---
+# Quiesce configuration and working state as one recovery unit.
+- name: AdGuard Home backup | Assert the backup contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      AdGuard Home needs its declared application-consistent backup contract and a
+      configured PBS before an on-demand backup can run.
+
+- name: AdGuard Home backup | Check the application data path
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}"
+  register: _adguard_backup_data
+  changed_when: false
+
+- name: AdGuard Home backup | Assert the data path is a directory
+  ansible.builtin.assert:
+    that:
+      - _adguard_backup_data.stat.exists
+      - _adguard_backup_data.stat.isdir
+    fail_msg: >-
+      AdGuard Home data path {{ app_config.app.data_path }} is missing; refusing to
+      create a backup that would not contain the application's persistent state.
+
+- name: AdGuard Home backup | Quiesce AdGuard Home and archive its data to PBS
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+  vars:
+    pbs_client_runtime: "{{ app_config.hosting.method }}"
+    pbs_client_compose_project: "{{ adguard_project_dir }}"
+    pbs_client_stop_services: ["{{ app_config.app.service_name }}"]
+    pbs_client_archives:
+      - name: data.pxar
+        path: "{{ app_config.app.data_path }}"
+
+- name: AdGuard Home backup | Mark the backup complete
+  ansible.builtin.set_fact:
+    _application_backup_complete: true

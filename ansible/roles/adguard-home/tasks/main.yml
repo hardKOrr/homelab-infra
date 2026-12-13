@@ -1,0 +1,39 @@
+---
+# Authenticate an existing setup before rendering files, starting Compose or writing Vault.
+- name: AdGuard Home | Locate persisted configuration
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}/conf/AdGuardHome.yaml"
+  register: _adguard_config
+
+- name: AdGuard Home | Read persisted configuration
+  ansible.builtin.slurp:
+    src: "{{ app_config.app.data_path }}/conf/AdGuardHome.yaml"
+  register: _adguard_config_file
+  when: _adguard_config.stat.exists
+  no_log: true  # unmaskable: persisted configuration contains unknown password hashes
+
+- name: AdGuard Home | Detect completed setup
+  ansible.builtin.set_fact:
+    _adguard_configured: >-
+      {{ _adguard_config.stat.exists and
+         ((_adguard_config_file.content | default('') | b64decode | from_yaml | default({}, true)).users
+          | default([]) | length > 0) }}
+
+- name: AdGuard Home | Validate existing admin login
+  ansible.builtin.include_tasks: credentials.yml
+  when: _adguard_configured | bool
+
+- name: AdGuard Home | Deploy Compose
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ adguard_project_dir }}"
+    compose_dirs:
+      - "{{ app_config.app.data_path }}/conf"
+      - "{{ app_config.app.data_path }}/work"
+    compose_health:
+      url: "{{ adguard_api_url }}/{{ 'login.html' if _adguard_configured | bool else 'install.html' }}"
+      retries: 60
+
+- name: AdGuard Home | Complete first-run setup
+  ansible.builtin.include_tasks: setup.yml
+  when: not (_adguard_configured | bool)
