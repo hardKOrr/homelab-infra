@@ -47,7 +47,7 @@
     firewall_k3s_nodes: "{{ (homelabinfra_infra.kubernetes | default({})).nodes | default([]) }}"
   loop:
     - {operation: account, run: true}
-    - {operation: base, run: "{{ homelabinfra_infra.firewall.base.enabled | default(false) | bool }}"}
+    - {operation: base, run: "{{ homelabinfra_infra.firewall.next.base.enabled | default(false) | bool }}"}
     - {operation: cluster-alias, run: "{{ (homelabinfra_infra.kubernetes | default({})).firewall_alias | default('') | length > 0 }}"}
   loop_control:
     label: "{{ item.operation }}"

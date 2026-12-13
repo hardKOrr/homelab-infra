@@ -52,7 +52,7 @@ Set `firewall.next` to a complete second endpoint and store its API fields in
 endpoint being set up. While `next` is set, `firewall.yml` runs Deploy's `open-access.yml`
 and Remove's `withdraw-access.yml` (and the cluster-node alias) on both providers.
 `slot=firewall` then runs the next provider's `account.yml`, `base.yml` (where
-`firewall.base.enabled`) and `cluster-alias.yml`, opens each deployed instance's declared
+`firewall.next.base.enabled`, using the next endpoint's own `base`) and `cluster-alias.yml`, opens each deployed instance's declared
 access there from its config, and compares `count.yml` on both providers. Any difference,
 or an unreadable count, refuses and names the instances before the current provider is
 touched; otherwise the current provider's `withdraw-access.yml` runs for every instance.

@@ -58,8 +58,11 @@ with tempfile.TemporaryDirectory() as directory:
         (folder / 'count.yml').write_text(yaml.safe_dump([
             fact(firewall_rule_count="{{ forced_counts[homelabinfra_infra.firewall.provider] | default("
                  "rules[homelabinfra_infra.firewall.provider][wiring_app_name] | default(0)) | int }}")]))
-        for operation in ['account', 'base', 'cluster-alias']:
+        for operation in ['account', 'cluster-alias']:
             (folder / f'{operation}.yml').write_text(yaml.safe_dump([note('ran_' + operation.replace('-', '_'))]))
+        # base.yml records the base payload of the endpoint it was run for.
+        (folder / 'base.yml').write_text(yaml.safe_dump([
+            note('ran_base'), fact(base_used="{{ homelabinfra_infra.firewall.base }}")]))
     inventory = {'all': {'vars': {'homelabinfra_proxmox_inventory_complete': True},
                          'hosts': {'localhost': {'ansible_connection': 'local'}},
                          'children': {'lab_managed': {'hosts': {}}}}}
@@ -76,8 +79,9 @@ with tempfile.TemporaryDirectory() as directory:
              'kubernetes': {'ingress_vip': '192.0.2.80', 'instance': 'k3s', 'firewall_alias': 'k3s_nodes',
                             'nodes': [{'name': 'n1', 'ip_address': '192.0.2.31'}]},
              'firewall': {'provider': 'old', 'host': '192.0.2.1', 'api_key': 'old-fixture',
-                          'base': {'enabled': True},
-                          'next': {'provider': 'new', 'host': '192.0.2.2', 'api_key': 'new-fixture'}}}
+                          'base': {'enabled': False, 'rules': 'old-base'},
+                          'next': {'provider': 'new', 'host': '192.0.2.2', 'api_key': 'new-fixture',
+                                   'base': {'enabled': True, 'rules': 'new-base'}}}}
     # radarr declares no access: any rules it has on the old provider come from a deploy hook.
     start = {'old': {i: 1 for i in INSTANCES if i != 'radarr'} | {'unrelated': 3}, 'new': {}}
     variables = {'slot': 'firewall', 'homelabinfra_infra': infra,
@@ -99,11 +103,18 @@ with tempfile.TemporaryDirectory() as directory:
     moved = {'ansible.builtin.assert': {'that': [
         "rules.old == {'unrelated': 3}", "rules.new == {'tautulli': 1, 'homepage': 1, 'wireguard': 1}",
         "ran_account.new | unique == ['-'] and ran_base.new | unique == ['-'] and ran_cluster_alias.new | unique == ['-']",
+        "base_used.rules == 'new-base'",
         "ran_base.old is not defined and ran_cluster_alias.old is not defined",
         "homelabinfra_infra.firewall.provider == 'old'", "homelabinfra_infra.firewall.next.provider == 'new'"]}}
     output = run('full-and-repeat', [switch, moved, switch, moved])
     assert "operator's to retire" in output
     print('ok full move, then a second run, keep unrelated rules and the old base and alias')
+
+    unbased = infra | {'firewall': infra['firewall'] | {'base': {'enabled': True, 'rules': 'old-base'},
+                       'next': infra['firewall']['next'] | {'base': {'enabled': False}}}}
+    run('next-base-disabled', [switch, {'ansible.builtin.assert': {'that': ['ran_base.new is not defined']}}],
+        {'homelabinfra_infra': unbased})
+    print('ok the next endpoint own base flag and payload decide base reconciliation')
 
     for counts in [{'new': 0}, {'new': 2}, {'new': -1}]:
         run('refuse-' + str(counts['new']), [

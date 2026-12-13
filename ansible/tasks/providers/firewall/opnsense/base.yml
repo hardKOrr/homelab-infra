@@ -31,7 +31,7 @@
          else 'https://' ~ homelabinfra_infra.firewall.host }}
     _fw_base_tls: "{{ homelabinfra_infra.firewall.validate_certs | default(false) }}"
     _fw_base_prefix: "homelab-infra: base "
-    _fw_base_config: "{{ homelabinfra_config.infrastructure.firewall.base }}"
+    _fw_base_config: "{{ homelabinfra_infra.firewall.base }}"
 
 - name: Firewall base | Assert configured aliases and rules are mappings and lists
   ansible.builtin.assert:

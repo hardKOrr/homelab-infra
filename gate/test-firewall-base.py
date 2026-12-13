@@ -174,7 +174,7 @@ def play_config(server, base, enabled=True, *, retries=12, delay=4):
         "homelabinfra_config": {"infrastructure": {"firewall": {
             "provider": "opnsense", "base": firewall}}},
         "homelabinfra_infra": {"firewall-admin": ADMIN_CREDENTIAL, "firewall": {
-            "provider": "opnsense",
+            "provider": "opnsense", "base": firewall,
             "host": f"http://127.0.0.1:{server.server_port}",
             "api_key": "fixture-key",
             "api_secret": "fixture-secret",
