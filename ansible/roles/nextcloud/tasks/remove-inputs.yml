@@ -1,0 +1,12 @@
+---
+# Refuse destructive removal before unwiring if the dedicated mount is not declared.
+- name: Nextcloud remove | Validate its durable mount
+  ansible.builtin.assert:
+    that:
+      - app_config.media_storage.mounts | default([]) | length == 1
+      - app_config.media_storage.owner.uid | default(0) | int == 33
+      - app_config.media_storage.owner.gid | default(0) | int == 33
+      - app_config.media_storage.mounts[0].path | default('') is match('^/.+')
+      - "'..' not in app_config.media_storage.mounts[0].path.split('/')"
+    fail_msg: Refusing to remove Nextcloud data without its one dedicated UID/GID 33 mount.
+  when: delete_data | default(false) | bool

@@ -571,36 +571,36 @@ def main():
     assert "_rm_delete_data | bool" in immich_include["when"]
 
     immich_remove_tasks = yaml.safe_load(
-        (repo / "ansible/roles/immich/tasks/remove-media.yml").read_text()
+        (repo / "ansible/tasks/removal/clear-mount.yml").read_text()
     )
     exact_mount = next(
         task for task in immich_remove_tasks
-        if task.get("name") == "Immich remove | Require the declared media path to be an exact mount point"
+        if task.get("name") == "Remove mount | Require the declared media path to be an exact mount point"
     )
     assert exact_mount["ansible.builtin.command"]["argv"] == [
         "findmnt", "--noheadings", "--output", "TARGET", "--mountpoint",
-        "{{ hostvars['localhost']._rm_immich_media_path }}",
+        "{{ remove_mount_path }}",
     ]
     assert not any("DROP" in str(task) for task in immich_remove_tasks)
     clear_media = next(
         task for task in immich_remove_tasks
-        if task.get("name") == "Immich remove | Empty its durable media mount as the declared owner"
+        if task.get("name") == "Remove mount | Empty its durable media mount as the declared owner"
     )
     assert clear_media["ansible.builtin.command"]["argv"][:7] == [
-        "setpriv", "--reuid", "{{ hostvars['localhost'].app_config.media_storage.owner.uid | int }}",
-        "--regid", "{{ hostvars['localhost'].app_config.media_storage.owner.gid | int }}",
+        "setpriv", "--reuid", "{{ remove_mount_uid | int }}",
+        "--regid", "{{ remove_mount_gid | int }}",
         "--clear-groups", "find",
     ]
     assert "-mindepth" in clear_media["ansible.builtin.command"]["argv"]
     assert "-maxdepth" in clear_media["ansible.builtin.command"]["argv"]
-    assert clear_media["args"]["chdir"] == "{{ hostvars['localhost']._rm_immich_media_path }}"
+    assert clear_media["args"]["chdir"] == "{{ remove_mount_path }}"
     assert clear_media["ansible.builtin.command"]["argv"][7] == "."
     assert clear_media["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     find_media = next(
         task for task in immich_remove_tasks
-        if task.get("name") == "Immich remove | Find existing media contents as the declared owner"
+        if task.get("name") == "Remove mount | Find existing media contents as the declared owner"
     )
-    assert find_media["args"]["chdir"] == "{{ hostvars['localhost']._rm_immich_media_path }}"
+    assert find_media["args"]["chdir"] == "{{ remove_mount_path }}"
     assert find_media["ansible.builtin.command"]["argv"][7] == "."
     assert find_media["no_log"] == "{{ homelabinfra_no_log | default(true) }}"
     print("Recovery: backup/restore dispatch and named database removal safety passed")

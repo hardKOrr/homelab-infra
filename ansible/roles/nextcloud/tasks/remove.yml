@@ -1,0 +1,10 @@
+---
+# Compose is stopped; clear installation identity and files with the dropped database.
+- name: Nextcloud remove | Clear its declared durable mount
+  ansible.builtin.include_tasks: ../../../tasks/removal/clear-mount.yml
+  vars:
+    remove_mounts: "{{ hostvars['localhost'].app_config.media_storage.mounts }}"
+    remove_mount_path: "{{ hostvars['localhost'].app_config.media_storage.mounts[0].path | regex_replace('/+$', '') }}"
+    remove_mount_uid: "{{ hostvars['localhost'].app_config.media_storage.owner.uid }}"
+    remove_mount_gid: "{{ hostvars['localhost'].app_config.media_storage.owner.gid }}"
+  when: _rm_delete_data | bool

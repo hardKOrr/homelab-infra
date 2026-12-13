@@ -1,0 +1,87 @@
+---
+# Empty an explicitly declared durable mount after the application stops. Inputs:
+# remove_mounts (one declaration), remove_mount_path (normalized guest path),
+# remove_mount_uid/gid. Require the exact mount and delete only as its declared owner;
+# leave the mount itself attached. Call only with delete_data=true.
+- name: Remove mount | Revalidate its declared media mount and owner
+  ansible.builtin.assert:
+    that:
+      - remove_mounts | length == 1
+      - remove_mount_path is match('^/')
+      - remove_mount_path | length > 1
+      - remove_mount_path.split('/') | select('equalto', '..') | list | length == 0
+      - remove_mount_uid | default(0) | int > 0
+      - remove_mount_gid | default(0) | int > 0
+    fail_msg: "Refusing to remove application data without its validated mount and owner."
+
+- name: Remove mount | Require the declared media path to be an exact mount point
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --output
+      - TARGET
+      - --mountpoint
+      - "{{ remove_mount_path }}"
+  register: _remove_mount_mountpoint
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Remove mount | Refuse to clear a missing or different media mount
+  ansible.builtin.assert:
+    that:
+      - _remove_mount_mountpoint.rc == 0
+      - _remove_mount_mountpoint.stdout | trim == remove_mount_path
+    fail_msg: "Refusing to clear application data because its declared media path is not mounted here."
+
+- name: Remove mount | Find existing media contents as the declared owner
+  ansible.builtin.command:
+    argv:
+      - setpriv
+      - --reuid
+      - "{{ remove_mount_uid | int }}"
+      - --regid
+      - "{{ remove_mount_gid | int }}"
+      - --clear-groups
+      - find
+      - .
+      - -mindepth
+      - "1"
+      - -maxdepth
+      - "1"
+      - -print
+      - -quit
+  # Ansible enters the verified mount as root before setpriv changes identity. The owner
+  # then scans from that directory without needing search permission on its ancestors.
+  args:
+    chdir: "{{ remove_mount_path }}"
+  register: _remove_mount_contents
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Remove mount | Empty its durable media mount as the declared owner
+  ansible.builtin.command:
+    argv:
+      - setpriv
+      - --reuid
+      - "{{ remove_mount_uid | int }}"
+      - --regid
+      - "{{ remove_mount_gid | int }}"
+      - --clear-groups
+      - find
+      - .
+      - -mindepth
+      - "1"
+      - -maxdepth
+      - "1"
+      - -exec
+      - rm
+      - -rf
+      - --
+      - "{}"
+      - +
+  args:
+    chdir: "{{ remove_mount_path }}"
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _remove_mount_contents.stdout | length > 0
