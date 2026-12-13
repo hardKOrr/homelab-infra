@@ -1,0 +1,16 @@
+---
+# Two API-created recipes; the private runner snapshot survives Remove.
+- name: Mealie drill canary | Resolve the API
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-url.yml
+
+- name: Mealie drill canary | Compare recipes and refuse the default login
+  ansible.builtin.command:
+    argv: [python3, '-']
+    stdin: "{{ lookup('template', 'drill-canary.py.j2') }}"
+  register: _mealie_canary
+  changed_when: drill_canary_action == 'create' or drill_final | default(false) | bool
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Mealie drill canary | Report API evidence
+  ansible.builtin.debug:
+    msg: "{{ _mealie_canary.stdout }}"

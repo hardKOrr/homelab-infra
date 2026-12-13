@@ -1,0 +1,68 @@
+# Invoked on the runner by tasks/drill-canary.yml; credentials travel only on stdin.
+import json
+import os
+import pathlib
+import urllib.error
+import urllib.parse
+import urllib.request
+
+base = {{ (drill_app_url ~ '/api') | to_json }}
+login = {{ homelabinfra_vault.apps[instance] | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('lab-drill-mealie-' ~ drill_canary_id) | to_json }}
+snapshot = pathlib.Path('/tmp/' + name + '.json')
+headers = {{ drill_app_headers | to_json }}
+
+
+def api(path, method='GET', data=None, form=False, absent=False):
+    request_headers = dict(headers)
+    if data is not None:
+        request_headers['Content-Type'] = ('application/x-www-form-urlencoded' if form
+                                           else 'application/json')
+    payload = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode() if data is not None else None
+    request = urllib.request.Request(base + path, headers=request_headers, method=method, data=payload)
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            body = response.read()
+            return json.loads(body) if body else None
+    except urllib.error.HTTPError as error:
+        if absent and error.code == 404:
+            return None
+        raise
+
+
+try:
+    api('/auth/token', 'POST', {'username': 'changeme@example.com', 'password': 'MyPassword'}, form=True)
+except urllib.error.HTTPError as error:
+    assert error.code == 401, 'Default login failed for an unexpected reason'
+else:
+    raise AssertionError('Documented default admin password is still accepted')
+print('Documented default admin login refused (HTTP 401)')
+token = api('/auth/token', 'POST', {'username': login['admin_user'],
+                                  'password': login['admin_password']}, form=True)
+headers['Authorization'] = 'Bearer ' + token['access_token']
+slugs = [name + '-soup', name + '-bread']
+recipes = [api('/recipes/' + slug, absent=True) for slug in slugs]
+if action == 'fresh':
+    assert recipes == [None, None], 'Canary recipes survived Remove'
+    print('Fresh instance: both recipe canaries absent')
+else:
+    if action == 'create':
+        assert recipes == [None, None], 'Canaries already exist; refusing to replace expected state'
+        for slug in slugs:
+            created = api('/recipes', 'POST', {'name': slug})
+            assert created == slug, 'Unexpected recipe slug'
+            api('/recipes/' + slug, 'PATCH', {'description': 'Recovery canary ' + slug,
+                                             'recipeYield': '4 servings'})
+        recipes = [api('/recipes/' + slug) for slug in slugs]
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(recipes, stream, sort_keys=True)
+    assert all(recipes), 'A restored recipe is missing'
+    assert recipes == json.loads(snapshot.read_text()), 'Restored recipe records differ from recorded state'
+    print('Both API-created recipes match the complete recorded recipe state exactly')
+    if final:
+        for slug in slugs:
+            api('/recipes/' + slug, 'DELETE')
+        snapshot.unlink()
