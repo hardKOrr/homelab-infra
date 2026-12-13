@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as directory:
     def run(tasks, variables):
         play = tmp / 'play.yml'
         play.write_text(yaml.safe_dump([{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
-                                        'vars': variables, 'tasks': tasks}], sort_keys=False))
+                                        'vars': {**variables, 'ansible_python_interpreter': sys.executable}, 'tasks': tasks}], sort_keys=False))
         result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(play)], env=env, capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout
