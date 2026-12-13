@@ -137,3 +137,57 @@ with tempfile.TemporaryDirectory(prefix='nextcloud-proof-') as tmp:
         recorded = calls.read_text().splitlines()
         assert len(recorded) == 2 and recorded[0].endswith('--on') and recorded[1].endswith('--off'), recorded
 print('Nextcloud credentials, mount guards, proxy/cache/mail rendering and backup success/failure cleanup: PASS')
+
+# Execute the rendered DAV hook against controlled responses: corrupted bytes, missing
+# database metadata and failed property writes must never produce recovery success.
+import contextlib
+import io
+from unittest.mock import patch
+
+canary_template = (ROLE / 'templates/drill-canary.py.j2').read_text()
+canary_context = {
+    'instance': 'fixture', 'drill_app_url': 'http://127.0.0.1:8088',
+    'drill_app_routed_url': 'https://files.example.com', 'drill_canary_id': 'fixture',
+    'homelabinfra_vault': {'apps': {'fixture': stored}}, 'drill_final': False,
+}
+content = 'recovery-fixture\nWebDAV recovery bytes: ☁\n'.encode()
+property_xml = b'<d:multistatus xmlns:d="DAV:" xmlns:h="urn:homelab-infra:recovery"><d:response><d:propstat><d:prop><h:canary>recovery-fixture-database-property</h:canary></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>'
+
+
+class Reply:
+    def __init__(self, code, body):
+        self.code, self.body = code, body
+
+    def read(self):
+        return self.body
+
+
+def exercise(action, replies, fails=False, final=False):
+    requests = []
+
+    def respond(request, timeout):
+        requests.append(request)
+        assert request.get_header('Host') == 'files.example.com'
+        return Reply(*replies.pop(0))
+
+    script = render(canary_template, dict(canary_context, drill_canary_action=action, drill_final=final))
+    try:
+        with patch('urllib.request.urlopen', respond), contextlib.redirect_stdout(io.StringIO()):
+            exec(compile(script, 'nextcloud-drill-canary', 'exec'), {})
+    except AssertionError:
+        if not fails:
+            raise
+    else:
+        assert not fails, 'corrupt canary accepted'
+        assert not replies
+    return [request.method for request in requests]
+
+
+assert exercise('create', [(201, b''), (207, property_xml), (200, content), (207, property_xml)]) == ['PUT', 'PROPPATCH', 'GET', 'PROPFIND']
+exercise('fresh', [(404, b'')])
+exercise('fresh', [(200, content)], fails=True)
+exercise('verify', [(200, b'corrupt')], fails=True)
+exercise('verify', [(200, content), (207, property_xml.replace(b'-database-property', b'-wrong'))], fails=True)
+exercise('create', [(201, b''), (207, property_xml.replace(b'200 OK', b'403 Forbidden'))], fails=True)
+assert exercise('verify', [(200, content), (207, property_xml), (204, b'')], final=True) == ['GET', 'PROPFIND', 'DELETE']
+print('Nextcloud DAV recovery canary proof passed')

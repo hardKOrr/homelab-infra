@@ -1,0 +1,56 @@
+# Recovery drill: exact WebDAV bytes and a dead property stored in Nextcloud's database.
+import base64
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+base = {{ drill_app_url | to_json }}
+host = urllib.parse.urlsplit({{ drill_app_routed_url | to_json }}).netloc
+user = {{ homelabinfra_vault.apps[instance].admin_user | to_json }}
+password = {{ homelabinfra_vault.apps[instance].admin_password | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ (drill_final | default(false) | bool) | ternary("True", "False") }}
+name = 'recovery-' + {{ drill_canary_id | string | to_json }}
+content = (name + '\nWebDAV recovery bytes: \u2601\n').encode()
+value = name + '-database-property'
+url = base + '/remote.php/dav/files/' + urllib.parse.quote(user, safe='') + '/' + name + '.txt'
+prop = '{urn:homelab-infra:recovery}canary'
+
+
+def request(method, body=None, expected=(200,), **headers):
+    headers.update({'Host': host, 'Authorization': 'Basic ' + base64.b64encode(
+        (user + ':' + password).encode()).decode()})
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        response = urllib.request.urlopen(req, timeout=60)
+    except urllib.error.HTTPError as exc:
+        response = exc
+    data = response.read()
+    assert response.code in expected, (method, response.code)
+    return response.code, data
+
+
+if action == 'create':
+    request('PUT', content, (201, 204), **{'Content-Type': 'application/octet-stream'})
+    patch = ('<d:propertyupdate xmlns:d="DAV:" xmlns:h="urn:homelab-infra:recovery">'
+             '<d:set><d:prop><h:canary>' + value + '</h:canary></d:prop></d:set>'
+             '</d:propertyupdate>')
+    _, body = request('PROPPATCH', patch.encode(), (207,), **{'Content-Type': 'application/xml'})
+    statuses = ET.fromstring(body).findall('.//{DAV:}status')
+    assert statuses and all(' 200 ' in status.text for status in statuses), 'property write failed'
+
+code, data = request('GET', expected=(200, 404))
+if action == 'fresh':
+    assert code == 404, 'file survived Remove'
+else:
+    assert code == 200 and data == content, 'file bytes differ'
+    query = b'<d:propfind xmlns:d="DAV:" xmlns:h="urn:homelab-infra:recovery"><d:prop><h:canary/></d:prop></d:propfind>'
+    _, body = request('PROPFIND', query, (207,), Depth='0', **{'Content-Type': 'application/xml'})
+    properties = ET.fromstring(body).findall('.//' + prop)
+    assert len(properties) == 1 and properties[0].text == value, 'database property differs'
+    if final:
+        request('DELETE', expected=(204,))
+print(json.dumps({'action': action, 'file': 'absent' if action == 'fresh' else 'exact',
+                  'database_property': 'absent with file' if action == 'fresh' else 'exact', 'final': final}))
