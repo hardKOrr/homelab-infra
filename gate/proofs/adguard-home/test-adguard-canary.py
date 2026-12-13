@@ -26,14 +26,14 @@ def urlopen(request, timeout):
     path = request.full_url.split('/control/')[1]
     data = json.loads(request.data) if request.data else None
     if path == 'rewrite/list':
-        result = state['rewrites']
+        result = state['rewrites'] or None
     elif path == 'filtering/status':
-        result = {'user_rules': state['rules']}
+        result = {'user_rules': state['rules'] or None}
     elif path == 'rewrite/add':
-        state['rewrites'].append(data)
+        state['rewrites'].append(dict(data, enabled=True))
         result = None
     elif path == 'rewrite/delete':
-        state['rewrites'].remove(data)
+        state['rewrites'] = [item for item in state['rewrites'] if any(item[key] != value for key, value in data.items())]
         result = None
     elif path == 'filtering/set_rules':
         state['rules'] = data['rules']
@@ -57,6 +57,9 @@ with tempfile.TemporaryDirectory() as temp:
             exec(compile(script, '<adguard-canary>', 'exec'), {})
 
     run('fresh')
+    state.update(rewrites=[], rules=[])
+    run('fresh')
+    state.update(rewrites=[other], rules=['||unrelated.invalid^'])
     run('create')
     saved = copy.deepcopy(state)
     run('verify')

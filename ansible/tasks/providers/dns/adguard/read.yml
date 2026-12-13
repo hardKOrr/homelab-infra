@@ -11,14 +11,18 @@
   changed_when: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+- name: AdGuard DNS | Normalize a fresh instance's null rewrite list
+  ansible.builtin.set_fact:
+    _ag_records: "{{ [] if _ag_rewrites.json is none else _ag_rewrites.json }}"
+
 - name: AdGuard DNS | Require a rewrite array
   ansible.builtin.assert:
     that:
-      - _ag_rewrites.json is sequence
-      - _ag_rewrites.json is not string
-      - _ag_rewrites.json is not mapping
+      - _ag_records is sequence
+      - _ag_records is not string
+      - _ag_records is not mapping
     fail_msg: AdGuard DNS returned an invalid rewrite list.
 
 - name: AdGuard DNS | Select only this domain
   ansible.builtin.set_fact:
-    _ag_matches: "{{ _ag_rewrites.json | selectattr('domain', 'equalto', wiring_domain) | list }}"
+    _ag_matches: "{{ _ag_records | selectattr('domain', 'equalto', wiring_domain) | list }}"

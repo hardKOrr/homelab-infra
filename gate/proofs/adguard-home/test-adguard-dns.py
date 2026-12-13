@@ -48,7 +48,7 @@ class API(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.authorized():
             assert self.path == '/control/rewrite/list'
-            self.reply(503 if API.broken else 200, {} if API.broken else API.records)
+            self.reply(503 if API.broken else 200, {} if API.broken else (API.records or None))
 
     def do_POST(self):
         if not self.authorized():
@@ -102,6 +102,12 @@ try:
             return result.stdout
 
         external = {'provider': 'adguard', 'host': f'127.0.0.1:{server.server_port}', **login}
+        API.records = []
+        run('count', external, 0)
+        run('unwire', external)
+        run('wire', external)
+        assert API.records == [WANTED]
+        API.writes = 0
         API.records = [SIBLING.copy()]
         run('wire', external)
         assert API.records == [SIBLING, WANTED] and API.writes == 1

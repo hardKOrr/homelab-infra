@@ -28,8 +28,8 @@ def api(path, data=None):
 
 
 def read():
-    return {'rewrites': [item for item in api('rewrite/list') if item['domain'] == pair['domain']],
-            'rules': [item for item in api('filtering/status')['user_rules'] if name in item]}
+    return {'rewrites': [item for item in (api('rewrite/list') or []) if item['domain'] == pair['domain']],
+            'rules': [item for item in (api('filtering/status')['user_rules'] or []) if name in item]}
 
 
 api('status')  # Require the canonical login on every phase, including after Restore.
@@ -40,10 +40,11 @@ elif action in ('create', 'verify'):
     if action == 'create':
         assert read() == {'rewrites': [], 'rules': []}, 'Refusing to replace existing canaries'
         api('rewrite/add', pair)
-        rules = api('filtering/status')['user_rules']
+        rules = api('filtering/status')['user_rules'] or []
         api('filtering/set_rules', {'rules': rules + [rule]})
         state = read()
-        assert state == {'rewrites': [pair], 'rules': [rule]}, 'Canary creation readback differs'
+        assert len(state['rewrites']) == 1 and state['rules'] == [rule], 'Canary creation readback differs'
+        assert all(state['rewrites'][0].get(key) == value for key, value in pair.items()), 'Rewrite differs'
         fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as stream:
             json.dump(state, stream, sort_keys=True)
@@ -51,7 +52,7 @@ elif action in ('create', 'verify'):
     print('DNS rewrite and filtering rule match recorded recovery state exactly; canonical login accepted')
     if final:
         api('rewrite/delete', pair)
-        rules = api('filtering/status')['user_rules']
+        rules = api('filtering/status')['user_rules'] or []
         api('filtering/set_rules', {'rules': [item for item in rules if item != rule]})
         assert read() == {'rewrites': [], 'rules': []}, 'Canary cleanup failed'
         snapshot.unlink()

@@ -44,7 +44,7 @@
   ansible.builtin.set_fact:
     _ag_matches: >-
       {{ (_ag_matches | rejectattr('answer', 'equalto', _ag_answer) | list)
-         + (_ag_rewrites.json | selectattr('domain', 'in', _ag_prior_domains)
+         + (_ag_records | selectattr('domain', 'in', _ag_prior_domains)
             | selectattr('answer', 'equalto', _ag_answer) | list) }}
 
 - name: AdGuard DNS | Remove stale answers after publishing the desired pair
@@ -64,6 +64,6 @@
   ansible.builtin.assert:
     that:
       - >-
-        _ag_rewrites.json | selectattr('domain', 'in', _ag_prior_domains)
+        _ag_records | selectattr('domain', 'in', _ag_prior_domains)
         | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
     fail_msg: AdGuard DNS still has a prior Caddy hostname pointing at this target.
