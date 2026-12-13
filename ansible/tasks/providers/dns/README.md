@@ -64,5 +64,6 @@ Wire publishes a missing desired pair before deleting stale answers, then verifi
 exactly one rewrite remains. Duplicate copies of the desired pair fail verification
 without deleting that working answer. Unwire removes only exact-domain matches, and count reports their number.
 Unrelated rewrites remain untouched. Concurrent writers for the same domain are
-not serialized; rerun after resolving a failed API request. As with Pi-hole,
-renaming a route can leave the previous name after an interrupted Deploy.
+not serialized; rerun after resolving a failed API request. For Caddy route renames, previous hostnames captured for the app are removed only
+when their answer matches the current target, after publishing the new pair. Other
+answers and other apps’ route names remain untouched.

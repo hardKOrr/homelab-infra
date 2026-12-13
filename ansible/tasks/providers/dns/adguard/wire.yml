@@ -1,5 +1,5 @@
 ---
-# Converge one exact-domain rewrite. A rename has the same orphan window as Pi-hole.
+# Publish the current domain before removing stale answers or prior Caddy names.
 - name: AdGuard DNS | Resolve endpoint
   ansible.builtin.include_tasks: endpoint.yml
 
@@ -9,6 +9,12 @@
       {{ wiring_ip | default(homelabinfra_infra.reverse_proxy.host | default('', true)
          | regex_replace('^https?://', '') | regex_replace(':.*$', ''), true)
          | default(wiring_upstream_host | default(''), true) }}
+
+    _ag_prior_domains: >-
+      {{ (wiring_previous_domains_by_app | default({})).get(wiring_app_name | default(''), [])
+         | reject('equalto', wiring_domain) | list
+         if homelabinfra_infra.get('reverse_proxy', {}).get('provider', 'none') == 'caddy'
+         else [] }}
 
 - name: AdGuard DNS | Require a domain and target
   ansible.builtin.assert:
@@ -34,9 +40,12 @@
   no_log: "{{ homelabinfra_no_log | default(true) }}"
   when: _ag_matches | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
 
-- name: AdGuard DNS | Select only stale answers for deletion
+- name: AdGuard DNS | Select stale answers and prior route records for deletion
   ansible.builtin.set_fact:
-    _ag_matches: "{{ _ag_matches | rejectattr('answer', 'equalto', _ag_answer) | list }}"
+    _ag_matches: >-
+      {{ (_ag_matches | rejectattr('answer', 'equalto', _ag_answer) | list)
+         + (_ag_rewrites.json | selectattr('domain', 'in', _ag_prior_domains)
+            | selectattr('answer', 'equalto', _ag_answer) | list) }}
 
 - name: AdGuard DNS | Remove stale answers after publishing the desired pair
   ansible.builtin.include_tasks: delete.yml
@@ -50,3 +59,11 @@
       - _ag_matches | length == 1
       - _ag_matches[0].answer == _ag_answer
     fail_msg: AdGuard DNS did not converge to exactly one desired rewrite; inspect concurrent or duplicate entries.
+
+- name: AdGuard DNS | Require prior route records for this target to be gone
+  ansible.builtin.assert:
+    that:
+      - >-
+        _ag_rewrites.json | selectattr('domain', 'in', _ag_prior_domains)
+        | selectattr('answer', 'equalto', _ag_answer) | list | length == 0
+    fail_msg: AdGuard DNS still has a prior Caddy hostname pointing at this target.

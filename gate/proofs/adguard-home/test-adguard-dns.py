@@ -55,7 +55,7 @@ class API(BaseHTTPRequestHandler):
             return
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert set(body) == {'domain', 'answer'}
-        assert body['domain'] == DOMAIN
+        assert body['domain'] in (DOMAIN, 'old.example.test', 'older.example.test')
         API.events.append(self.path.rsplit('/', 1)[-1])
         if self.path == '/control/rewrite/add':
             if API.reject_add:
@@ -131,6 +131,37 @@ try:
         run('unwire', external)
         run('count', external, 0)
         assert API.writes == before
+        # Only this app's Caddy previous names at the same target may be withdrawn.
+        prior = {'domain': 'old.example.test', 'answer': WANTED['answer']}
+        older = {'domain': 'older.example.test', 'answer': WANTED['answer']}
+        foreign_answer = {'domain': prior['domain'], 'answer': '192.0.2.99'}
+        rename_vars = {
+            'homelabinfra_infra': {'dns': external, 'reverse_proxy': {
+                'provider': 'caddy', 'host': WANTED['answer']}},
+            'wiring_previous_domains_by_app': {'app': [prior['domain'], older['domain'], DOMAIN],
+                                               'other-app': [SIBLING['domain']]}}
+        API.records = [SIBLING.copy(), prior.copy(), older.copy(), foreign_answer.copy()]
+        API.events = []
+        API.reject_add = True
+        run('wire', external, success=False, extra=rename_vars)
+        assert API.events == ['add']
+        assert API.records == [SIBLING, prior, older, foreign_answer]
+        API.reject_add = False
+        API.events = []
+        run('wire', external, extra=rename_vars)
+        assert API.events == ['add', 'delete', 'delete']
+        assert API.records == [SIBLING, foreign_answer, WANTED]
+        run('count', external, 1)
+        before = API.writes
+        run('wire', external, extra=rename_vars)
+        assert API.writes == before, 'repeat rename must not mutate rewrites'
+        # A previous-name map alone grants no authority without the Caddy provider.
+        API.records.append(prior.copy())
+        run('wire', external, extra={'wiring_previous_domains_by_app': {'app': [prior['domain']]}})
+        assert API.records == [SIBLING, foreign_answer, WANTED, prior]
+        run('unwire', external)
+        assert API.records == [SIBLING, foreign_answer, prior]
+        API.records = [SIBLING.copy()]
         # An instance always selects its own login, even if endpoint credentials differ.
         managed = {'provider': 'adguard', 'instance': 'resolver', 'host': '127.0.0.1',
                    'admin_user': 'wrong', 'admin_password': 'wrong'}
