@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+services:
+  nextcloud:
+    image: "{{ app_config.app.image }}"
+    environment:
+      APACHE_DISABLE_REWRITE_IP: "1"
+    ports:
+      - "{{ app_config.app.port }}:80"
+    volumes:
+      - "{{ nextcloud_media_path }}:/var/www/html"
+    restart: unless-stopped

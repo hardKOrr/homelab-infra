@@ -660,3 +660,12 @@ applications:
     category: Planning and Collaboration
     type: Calendars and Contacts
     scope: estate
+
+  nextcloud:
+    name: Nextcloud
+    summary: file sync and sharing on named PostgreSQL and Redis backends and a declared durable mount.
+    deploy_uuid: 3cfbd9e9-3ca0-428a-81ba-1b1121dd6973
+    root: Applications
+    category: Planning and Collaboration
+    type: File Sync and Sharing
+    scope: estate

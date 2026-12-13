@@ -1,0 +1,51 @@
+---
+nextcloud_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # No technical impossibility is known; other forms are outside this issue.
+    impossible: {}
+  stack: productivity
+  vault:
+    methods: []
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  app:
+    image: docker.io/library/nextcloud:35.0.4-apache
+    port: 8088
+    database:
+      provider: postgresql
+      instance: postgresql-nextcloud
+      version: "16"
+      name: nextcloud
+      role: nextcloud
+    redis:
+      provider: redis
+      instance: redis-nextcloud
+  firewall:
+    sends_mail: true
+    methods: [docker]
+    egress:
+      - {name: postgresql, protocol: TCP, backend: database}
+      - {name: redis, protocol: TCP, backend: redis}
+  media_storage:
+    mounts: []
+    owner: {user: www-data, uid: 33, gid: 33}
+  routing:
+    subdomain: nextcloud
+    proxy: internal
+    monitor_path: /status.php
+    access: internal
+    identity: catalog
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 2

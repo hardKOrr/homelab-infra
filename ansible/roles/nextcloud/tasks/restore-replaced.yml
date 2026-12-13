@@ -1,0 +1,21 @@
+---
+# The archive was captured in maintenance mode. Rebase only platform connections;
+# preserve config.php's instance ID, secret and password salt from the recovery point.
+- name: Nextcloud restore | Clear archived maintenance mode
+  ansible.builtin.replace:
+    path: "{{ nextcloud_media_path }}/config/config.php"
+    regexp: "('maintenance'\\s*=>\\s*)true"
+    replace: "\\g<1>false"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Nextcloud restore | Rebase platform settings to the target
+  ansible.builtin.include_tasks: configure.yml
+
+- name: Nextcloud restore | Track admin login replacement
+  ansible.builtin.set_fact:
+    _nextcloud_restore_login_replaced: true
+
+- name: Nextcloud restore | Store the restored admin login
+  ansible.builtin.include_tasks: restore-login.yml
+  vars:
+    nextcloud_restore_login: "{{ _nextcloud_restore_source_login }}"

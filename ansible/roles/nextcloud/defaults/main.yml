@@ -1,0 +1,4 @@
+---
+nextcloud_project_dir: "/opt/{{ instance }}"
+nextcloud_media_path: "{{ (app_config.media_storage.mounts | first).path }}"
+nextcloud_fqdn: "{{ app_config.routing.subdomain | default(instance, true) }}.{{ homelabinfra_infra.domain }}"

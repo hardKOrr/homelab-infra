@@ -1,0 +1,11 @@
+---
+# The last-loaded PHP fragment owns only platform wiring. config.php retains the
+# installation identity, salts and application state; disabled mail adds no SMTP keys.
+- name: Nextcloud | Render platform settings
+  ansible.builtin.template:
+    src: platform.config.php.j2
+    dest: "{{ nextcloud_media_path }}/config/zz-platform.config.php"
+    owner: "33"
+    group: "33"
+    mode: "0640"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -1,0 +1,35 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning). Nextcloud needs its
+# one declared durable media mount; the mount is attached to
+# the stack host on that host's own node only.
+- name: Nextcloud | Require exactly one new durable media mount
+  ansible.builtin.assert:
+    that:
+      - app_config.media_storage.mounts is sequence
+      - app_config.media_storage.mounts | length == 1
+      - app_config.media_storage.mounts[0].host | default('') is match('^/')
+      - app_config.media_storage.mounts[0].path | default('') is match('^/')
+      - app_config.media_storage.mounts[0].host | length > 1
+      - app_config.media_storage.mounts[0].path | length > 1
+      - "'..' not in app_config.media_storage.mounts[0].host.split('/')"
+      - "'..' not in app_config.media_storage.mounts[0].path.split('/')"
+      - app_config.media_storage.owner.user | default('') is match('^[a-z_][a-z0-9_-]*$')
+      - app_config.media_storage.owner.uid | default(0) | int == 33
+      - app_config.media_storage.owner.gid | default(0) | int == 33
+    fail_msg: >-
+      Nextcloud needs exactly one explicitly declared media_storage.mounts entry for
+      Nextcloud files, configuration and apps plus media_storage.owner with UID/GID 33 for the official image. The platform will attach that
+      existing host directory and will not adopt global media storage.
+    quiet: true
+
+- name: Nextcloud | Name the document store mount for the stack host
+  ansible.builtin.set_fact:
+    deploy_host_mounts: "{{ app_config.media_storage.mounts }}"
+    deploy_host_mounts_owner: "{{ app_config.media_storage.owner }}"
+    deploy_host_mounts_own_node: true
+
+- name: Nextcloud | Resolve the PBS target
+  ansible.builtin.include_tasks: ../../../tasks/backup/resolve-pbs-target.yml
+  vars:
+    k8s_pbs_datastore_override: "{{ app_config.backup.datastore | default('', true) }}"
+  when: app_config.backup.enabled | default(false) | bool

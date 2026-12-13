@@ -1,0 +1,11 @@
+---
+- name: Nextcloud restore | Keep Vaultwarden aligned with the restored database
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ restore_target }}"
+    vault_item_merge: true
+    vault_item_fields:
+      admin_user: "{{ nextcloud_restore_login.admin_user }}"
+      admin_password: "{{ nextcloud_restore_login.admin_password }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

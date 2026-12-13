@@ -1,0 +1,21 @@
+# Docker on a VM stack is the implemented form; other hosting combinations are unsupported.
+# Deploy postgresql-nextcloud and redis-nextcloud first. Use a new dedicated directory.
+app:
+  database:
+    instance: postgresql-nextcloud
+  redis:
+    instance: redis-nextcloud
+media_storage:
+  mounts:
+    - host: /srv/files/nextcloud
+      path: /mnt/files/nextcloud
+  owner:
+    user: www-data
+    uid: 33
+    gid: 33
+# This mount contains the full persistent /var/www/html tree, including user files,
+# installed apps and config.php's instance ID and secrets. Do not share it across instances.
+# Admin credentials are generated once in Vaultwarden. Maintenance-mode backups archive
+# the mount together with PostgreSQL; Redis is a cache and is not a recovery source.
+# The role consumes the platform mail contract only when mail is enabled.
+# Upstream: https://github.com/nextcloud/docker and https://docs.nextcloud.com/server/stable/admin_manual/

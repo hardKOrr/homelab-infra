@@ -1,0 +1,109 @@
+---
+- name: Nextcloud | Resolve trusted reverse proxy sources
+  ansible.builtin.include_tasks: ../../../tasks/wiring/proxy-sources.yml
+
+- name: Nextcloud | Resolve platform mail
+  ansible.builtin.include_tasks: ../../../tasks/mail/resolve-mail.yml
+
+- name: Nextcloud | Require the attached durable file mount
+  ansible.builtin.stat:
+    path: "{{ nextcloud_media_path }}"
+  register: _nextcloud_mount
+
+- name: Nextcloud | Refuse a missing file mount
+  ansible.builtin.assert:
+    that: _nextcloud_mount.stat.isdir | default(false)
+    fail_msg: The declared media_storage.mounts path must be attached before Nextcloud starts.
+
+- name: Nextcloud | Deploy the official image
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ nextcloud_project_dir }}"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/status.php"
+      retries: 60
+
+- name: Nextcloud | Inspect installation state
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, --user, www-data, nextcloud, php, occ, status, --output=json]
+    chdir: "{{ nextcloud_project_dir }}"
+  register: _nextcloud_status
+  changed_when: false
+
+- name: Nextcloud | Refuse to invent a login for an existing installation
+  ansible.builtin.assert:
+    that:
+      - (homelabinfra_vault.apps | default({})).get(instance, {}).admin_user | default('') | length > 0
+      - (homelabinfra_vault.apps | default({})).get(instance, {}).admin_password | default('') | length > 0
+    fail_msg: An installed Nextcloud requires its retained admin login in Vaultwarden.
+  when: (_nextcloud_status.stdout | from_json).installed | bool
+
+- name: Nextcloud | Resolve backend and admin credentials
+  ansible.builtin.include_tasks: credentials.yml
+
+- name: Nextcloud | Install once with the retained admin login
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - exec
+      - -T
+      - --user
+      - www-data
+      - nextcloud
+      - php
+      - occ
+      - maintenance:install
+      - --database=pgsql
+      - "--database-host={{ app_config.app.database_host }}:{{ app_config.app.database_port }}"
+      - "--database-name={{ app_config.app.database.name }}"
+      - "--database-user={{ app_config.app.database_user }}"
+      - "--database-pass={{ app_config.app.database_password }}"
+      - "--admin-user={{ _nextcloud_admin_user }}"
+      - "--admin-pass={{ _nextcloud_admin_password }}"
+      - --data-dir=/var/www/html/data
+    chdir: "{{ nextcloud_project_dir }}"
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: not ((_nextcloud_status.stdout | from_json).installed | bool)
+
+- name: Nextcloud | Converge proxy, backend and mail settings
+  ansible.builtin.include_tasks: configure.yml
+
+- name: Nextcloud | Read the background job mode
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, --user, www-data, nextcloud, php, occ, config:app:get, core, backgroundjobs_mode]
+    chdir: "{{ nextcloud_project_dir }}"
+  register: _nextcloud_background
+  changed_when: false
+
+- name: Nextcloud | Select cron background jobs
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, --user, www-data, nextcloud, php, occ, background:cron]
+    chdir: "{{ nextcloud_project_dir }}"
+  when: _nextcloud_background.stdout | trim != 'cron'
+  changed_when: true
+
+- name: Nextcloud | Install the background job scheduler
+  ansible.builtin.apt:
+    name: cron
+    state: present
+
+- name: Nextcloud | Enable the background job scheduler
+  ansible.builtin.service:
+    name: cron
+    state: started
+    enabled: true
+
+- name: Nextcloud | Schedule background jobs every five minutes
+  ansible.builtin.cron:
+    name: "{{ instance }} Nextcloud background jobs"
+    minute: "*/5"
+    job: "cd {{ nextcloud_project_dir | quote }} && docker compose exec -T --user www-data nextcloud php -f cron.php"
+
+- name: Nextcloud | Run the initial background jobs
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, --user, www-data, nextcloud, php, -f, cron.php]
+    chdir: "{{ nextcloud_project_dir }}"
+  when: not ((_nextcloud_status.stdout | from_json).installed | bool)
+  changed_when: true

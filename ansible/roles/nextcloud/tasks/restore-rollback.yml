@@ -1,0 +1,6 @@
+---
+- name: Nextcloud restore | Restore the original target login after rollback
+  ansible.builtin.include_tasks: restore-login.yml
+  vars:
+    nextcloud_restore_login: "{{ _nextcloud_restore_target_login }}"
+  when: _nextcloud_restore_login_replaced | default(false) | bool

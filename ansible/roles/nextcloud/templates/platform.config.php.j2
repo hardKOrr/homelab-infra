@@ -1,0 +1,31 @@
+<?php
+// {{ ansible_managed }}
+$CONFIG = json_decode(base64_decode('{{ {
+  'dbtype': 'pgsql',
+  'dbhost': homelabinfra_infra.databases[app_config.app.database.instance].host ~ ':' ~ homelabinfra_infra.databases[app_config.app.database.instance].port,
+  'dbname': app_config.app.database.name,
+  'dbuser': homelabinfra_vault.apps[instance].database_user,
+  'dbpassword': homelabinfra_vault.apps[instance].database_password,
+  'datadirectory': '/var/www/html/data',
+  'trusted_domains': [nextcloud_fqdn],
+  'trusted_proxies': wiring_proxy_sources,
+  'overwriteprotocol': 'https',
+  'overwrite.cli.url': 'https://' ~ nextcloud_fqdn,
+  'memcache.local': '\OC\Memcache\Redis',
+  'memcache.locking': '\OC\Memcache\Redis',
+  'memcache.distributed': '\OC\Memcache\Redis',
+  'filelocking.enabled': true,
+  'memcache_customprefix': instance,
+  'redis': {'host': _nextcloud_redis_backend.host, 'port': _nextcloud_redis_backend.port | int, 'password': _nextcloud_redis_password},
+  'maintenance_window_start': 1
+} | combine({
+  'mail_smtpmode': 'smtp',
+  'mail_smtphost': wiring_mail.host,
+  'mail_smtpport': wiring_mail.port | int,
+  'mail_smtpsecure': 'ssl' if wiring_mail.encryption == 'tls' else ('tls' if wiring_mail.encryption == 'starttls' else ''),
+  'mail_smtpauth': true,
+  'mail_smtpname': wiring_mail.username,
+  'mail_smtppassword': wiring_mail.password,
+  'mail_from_address': wiring_mail.from_address.split('@')[0],
+  'mail_domain': wiring_mail.from_address.split('@')[-1]
+} if wiring_mail.enabled else {}) | to_json | b64encode }}'), true);

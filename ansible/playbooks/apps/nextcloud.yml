@@ -1,0 +1,6 @@
+---
+# Compatibility entry point; the shared Deploy owns orchestration.
+- name: Deploy Nextcloud
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: nextcloud
