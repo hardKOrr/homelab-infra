@@ -76,6 +76,11 @@
     chdir: "{{ nextcloud_project_dir }}"
   register: _nextcloud_background
   changed_when: false
+  # occ returns 1 with no output when the app setting has never been written.
+  failed_when: >-
+    _nextcloud_background.rc != 0 and not
+    (_nextcloud_background.rc == 1 and _nextcloud_background.stdout == ''
+     and _nextcloud_background.stderr == '')
 
 - name: Nextcloud | Select cron background jobs
   ansible.builtin.command:
