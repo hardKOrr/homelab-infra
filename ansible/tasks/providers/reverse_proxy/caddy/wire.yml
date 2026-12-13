@@ -251,16 +251,18 @@
 
     # Pi-hole DNS hosts have no per-record description. Preserve the old host match
     # under Caddy's stable instance route id so its DNS wiring can remove only that
-    # application's previous name during the same Deploy.
+    # application's previous name during the same Deploy. Domains accumulate, so a second
+    # endpoint (reverse_proxy.next) cannot overwrite the first one's observation.
     - name: Wire Caddy | Remember existing route hosts for DNS cleanup
       ansible.builtin.set_fact:
         wiring_previous_domains_by_app: >-
           {{ (wiring_previous_domains_by_app | default({}))
              | combine({wiring_app_name:
-                 ((_caddy_existing.json.match | default([])
-                   | selectattr('host', 'defined')
-                   | map(attribute='host') | flatten | unique | list)
-                  if _caddy_existing.status == 200 else [])}) }}
+                 ((wiring_previous_domains_by_app | default({})).get(wiring_app_name, [])
+                  + ((_caddy_existing.json.match | default([])
+                      | selectattr('host', 'defined')
+                      | map(attribute='host') | flatten | unique | list)
+                     if _caddy_existing.status == 200 else [])) | unique | list}) }}
 
     - name: Wire Caddy | Create route
       ansible.builtin.include_tasks: ../../../caddy/admin.yml

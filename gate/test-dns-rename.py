@@ -328,6 +328,19 @@ def main():
             check("Pi-hole leaves a sibling application's record unchanged",
                   "192.0.2.10 other-app.example.test" in server.pihole_hosts, True)
 
+            # Two Caddy endpoints (reverse_proxy.next): the second wire sees the new hostname
+            # and must not erase the old one the first observed.
+            for route in server.caddy_routes:
+                if route.get("@id") == "route_ntfy":
+                    route["match"] = [{"host": ["notify-old.example.test"]}]
+            server.pihole_hosts.append("192.0.2.10 notify-old.example.test")
+            caddy_wire = {"ansible.builtin.include_tasks": str(repo / "ansible/tasks/providers/reverse_proxy/caddy/wire.yml")}
+            run_play(root, "pihole-rename-two-endpoints", pihole_vars, [caddy_wire, caddy_wire, pihole_tasks[1]])
+            check("Pi-hole removes the old hostname after two Caddy endpoint calls",
+                  "192.0.2.10 notify-old.example.test" in server.pihole_hosts, False)
+            check("Pi-hole keeps one record at the new name after two endpoint calls",
+                  server.pihole_hosts.count("192.0.2.10 alerts.example.test"), 1)
+
             count_tasks = [
                 {'ansible.builtin.include_tasks': str(repo / 'ansible/tasks/maintenance/count-wiring.yml')},
                 {'ansible.builtin.assert': {'that': ['_cw_counts.dns == expected_dns'], 'fail_msg': 'counts={{ _cw_counts }} HTTP={{ _ph_count_hosts.status | default(0) }}'}},
