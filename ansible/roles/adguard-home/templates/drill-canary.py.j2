@@ -1,0 +1,59 @@
+# Invoked by drill-canary.yml; credentials travel on stdin, snapshots stay private.
+import base64
+import json
+import os
+from pathlib import Path
+import urllib.request
+
+base = {{ drill_app_url | to_json }}
+login = {{ homelabinfra_vault.apps[instance] | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('lab-drill-adguard-' ~ drill_canary_id) | to_json }}
+snapshot = Path('/tmp/' + name + '.json')
+headers = {{ drill_app_headers | to_json }}
+headers['Authorization'] = 'Basic ' + base64.b64encode(
+    (login['admin_user'] + ':' + login['admin_password']).encode()).decode()
+headers['Content-Type'] = 'application/json'
+pair = {'domain': name + '.invalid', 'answer': '192.0.2.123'}
+rule = '||' + name + '-blocked.invalid^'
+
+
+def api(path, data=None):
+    request = urllib.request.Request(base + '/control/' + path, headers=headers,
+                                     data=json.dumps(data).encode() if data is not None else None)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        body = response.read()
+        return json.loads(body) if body else None
+
+
+def read():
+    return {'rewrites': [item for item in api('rewrite/list') if item['domain'] == pair['domain']],
+            'rules': [item for item in api('filtering/status')['user_rules'] if name in item]}
+
+
+api('status')  # Require the canonical login on every phase, including after Restore.
+if action == 'fresh':
+    assert read() == {'rewrites': [], 'rules': []}, 'Canaries survived Remove'
+    print('Fresh instance: DNS rewrite and filtering rule absent')
+elif action in ('create', 'verify'):
+    if action == 'create':
+        assert read() == {'rewrites': [], 'rules': []}, 'Refusing to replace existing canaries'
+        api('rewrite/add', pair)
+        rules = api('filtering/status')['user_rules']
+        api('filtering/set_rules', {'rules': rules + [rule]})
+        state = read()
+        assert state == {'rewrites': [pair], 'rules': [rule]}, 'Canary creation readback differs'
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(state, stream, sort_keys=True)
+    assert read() == json.loads(snapshot.read_text()), 'Recovered DNS rewrite or filtering rule differs'
+    print('DNS rewrite and filtering rule match recorded recovery state exactly; canonical login accepted')
+    if final:
+        api('rewrite/delete', pair)
+        rules = api('filtering/status')['user_rules']
+        api('filtering/set_rules', {'rules': [item for item in rules if item != rule]})
+        assert read() == {'rewrites': [], 'rules': []}, 'Canary cleanup failed'
+        snapshot.unlink()
+else:
+    raise AssertionError('Unknown canary action')
