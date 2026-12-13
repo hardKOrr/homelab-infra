@@ -145,7 +145,9 @@ def reconciliation_scope():
     original = {'infrastructure': {'firewall': {'base': {
         'enabled': True, 'aliases': {'keep': ['192.0.2.10']},
         'rules': [{'interface': 'opt4'}]}}}, 'unrelated': 'keep'}
-    infra = {'firewall': {'host': 'estate.invalid'}, 'dns': {'host': 'estate.invalid'}}
+    # The loader copies the authored firewall.base onto the registry the reconciler reads.
+    infra = {'firewall': {'host': 'estate.invalid', 'base': original['infrastructure']['firewall']['base']},
+             'dns': {'host': 'estate.invalid'}}
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         files = {
@@ -153,8 +155,9 @@ def reconciliation_scope():
             'roles/opnsense/tasks/main.yml': load('ansible/roles/opnsense/tasks/configure.yml')[1:],
             'tasks/providers/firewall/opnsense/base.yml': [{
                 'ansible.builtin.assert': {'that': [
-                    "homelabinfra_config.infrastructure.firewall.base.rules[0].interface == expected_interface",
-                    "homelabinfra_config.infrastructure.firewall.base.aliases.keep == ['192.0.2.10']",
+                    "homelabinfra_infra.firewall.base.rules[0].interface == expected_interface",
+                    "homelabinfra_infra.firewall.base.aliases.keep == ['192.0.2.10']",
+                    "homelabinfra_infra.firewall.base.enabled",
                     "homelabinfra_config.unrelated == 'keep'",
                     "homelabinfra_infra.firewall.host == '192.0.2.1'",
                 ]}}],

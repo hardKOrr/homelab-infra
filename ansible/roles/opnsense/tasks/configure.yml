@@ -54,9 +54,14 @@
     - name: OPNsense | Reconcile the enabled base firewall contract
       ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/providers/firewall/opnsense/base.yml"
       vars:
-        homelabinfra_infra: "{{ _opn_target_infra }}"
-        homelabinfra_config: "{{ _opn_original_config | combine({'infrastructure': {'firewall': {'base': app_config.bootstrap.firewall_base}}}, recursive=True) if app_config.bootstrap.firewall_base is defined else _opn_original_config }}"
-      when: (homelabinfra_config.infrastructure.firewall.base | default({})).enabled | default(false) | bool
+        # base.yml reads the selected endpoint's firewall.base: the estate's, with the
+        # appliance's bootstrap.firewall_base laid over it recursively.
+        _opn_target_base: >-
+          {{ ((_opn_original_infra.firewall | default({})).base | default(
+                (_opn_original_config.infrastructure.firewall | default({})).base | default({}), true))
+             | combine(app_config.bootstrap.firewall_base | default({}), recursive=True) }}
+        homelabinfra_infra: "{{ _opn_target_infra | combine({'firewall': {'base': _opn_target_base}}, recursive=True) }}"
+      when: (_opn_target_base | default({})).enabled | default(false) | bool
   always:
     - name: OPNsense | Restore the estate registry after scoped reconciliation
       ansible.builtin.set_fact:
