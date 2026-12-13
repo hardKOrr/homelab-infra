@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in ('ansible/playbooks/bootstrap.yml', 'ansible/tasks/decommission/unwire.yml'):
         assert 'tasks/validate-providers.yml' in (ROOT / path).read_text() or '../validate-providers.yml' in (ROOT / path).read_text()
     validate({'reverse_proxy': {'provider': 'nginx'}})
-    for service, value in [('dns', 'adguard'),
+    for service, value in [('dns', 'unknown'),
                            ('notifications', 'gotify'), ('notifications', 'discord'),
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)

@@ -1,0 +1,18 @@
+---
+# Delete by exact domain and answer; unrelated rewrites are never submitted.
+- name: AdGuard DNS | Delete matching rewrites
+  ansible.builtin.uri:
+    url: "{{ _ag_base }}/control/rewrite/delete"
+    method: POST
+    url_username: "{{ _ag_login.admin_user }}"
+    url_password: "{{ _ag_login.admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+    timeout: 20
+    body_format: json
+    body: "{{ {'domain': item.domain, 'answer': item.answer} }}"
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  loop: "{{ _ag_matches | unique | list }}"
+  loop_control:
+    label: "{{ wiring_domain }}"

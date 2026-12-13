@@ -1,0 +1,21 @@
+---
+# Failure to read is unknown, never a successful zero.
+- name: AdGuard DNS | Start with an unknown count
+  ansible.builtin.set_fact:
+    _cw_counts: "{{ _cw_counts | combine({'dns': -1}) }}"
+
+- name: AdGuard DNS | Count exact-domain rewrites
+  block:
+    - name: AdGuard DNS | Resolve endpoint
+      ansible.builtin.include_tasks: endpoint.yml
+
+    - name: AdGuard DNS | Read existing rewrites
+      ansible.builtin.include_tasks: read.yml
+
+    - name: AdGuard DNS | Publish the count
+      ansible.builtin.set_fact:
+        _cw_counts: "{{ _cw_counts | combine({'dns': _ag_matches | length}) }}"
+  rescue:
+    - name: AdGuard DNS | Keep the unknown count
+      ansible.builtin.debug:
+        msg: AdGuard DNS rewrites could not be read; count remains unknown.

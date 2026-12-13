@@ -1,0 +1,31 @@
+---
+# The dispatcher resolves managed addresses. Never borrow credentials from another endpoint.
+- name: AdGuard DNS | Read the managed provider configuration
+  ansible.builtin.include_tasks: ../../../apps/load-config.yml
+  vars:
+    load_config_app: adguard-home
+    load_config_instance: "{{ homelabinfra_infra.dns.instance }}"
+    load_config_map: _adguard_dns_configs
+  when: homelabinfra_infra.dns.instance | default('') | length > 0
+
+- name: AdGuard DNS | Select endpoint and credentials
+  ansible.builtin.set_fact:
+    _ag_login: >-
+      {{ (homelabinfra_vault.apps | default({})).get(homelabinfra_infra.dns.instance, {})
+         if homelabinfra_infra.dns.instance | default('') | length > 0
+         else homelabinfra_infra.dns }}
+    _ag_base: >-
+      {{ homelabinfra_infra.dns.host | regex_replace('/$', '')
+         if homelabinfra_infra.dns.host is search('^https?://')
+         else 'http://' ~ homelabinfra_infra.dns.host ~
+           ((':' ~ (_adguard_dns_configs[homelabinfra_infra.dns.instance].app.port | string))
+            if homelabinfra_infra.dns.instance | default('') | length > 0
+               and ':' not in homelabinfra_infra.dns.host else '') }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard DNS | Require the admin login
+  ansible.builtin.assert:
+    that:
+      - _ag_login.admin_user | default('') | length > 0
+      - _ag_login.admin_password | default('') | length > 0
+    fail_msg: AdGuard DNS requires admin_user and admin_password in the instance or selected DNS Vaultwarden item.

@@ -1,0 +1,24 @@
+---
+- name: AdGuard DNS | Read rewrites
+  ansible.builtin.uri:
+    url: "{{ _ag_base }}/control/rewrite/list"
+    url_username: "{{ _ag_login.admin_user }}"
+    url_password: "{{ _ag_login.admin_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+    timeout: 20
+  register: _ag_rewrites
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: AdGuard DNS | Require a rewrite array
+  ansible.builtin.assert:
+    that:
+      - _ag_rewrites.json is sequence
+      - _ag_rewrites.json is not string
+      - _ag_rewrites.json is not mapping
+    fail_msg: AdGuard DNS returned an invalid rewrite list.
+
+- name: AdGuard DNS | Select only this domain
+  ansible.builtin.set_fact:
+    _ag_matches: "{{ _ag_rewrites.json | selectattr('domain', 'equalto', wiring_domain) | list }}"

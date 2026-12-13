@@ -1349,8 +1349,8 @@ def doctor_and_secret_shape():
     # Unimplemented providers must fail before deploy, including estate overrides.
     for field, rejected, accepted in (
         ("notifications.provider", ("gotify", "discord"), ("ntfy", "none")),
-        ("dns.provider", ("adguard",), ("pihole", "opnsense", "none")),
-        ("domains.personal.dns.provider", ("adguard",), ("pihole", "opnsense", "none")),
+        ("dns.provider", ("unknown",), ("adguard", "pihole", "opnsense", "none")),
+        ("domains.personal.dns.provider", ("unknown",), ("adguard", "pihole", "opnsense", "none")),
     ):
         for provider in rejected:
             with tempfile.TemporaryDirectory() as directory:

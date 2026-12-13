@@ -1,0 +1,40 @@
+---
+# Converge one exact-domain rewrite. A rename has the same orphan window as Pi-hole.
+- name: AdGuard DNS | Resolve endpoint
+  ansible.builtin.include_tasks: endpoint.yml
+
+- name: AdGuard DNS | Select the same record target as Pi-hole
+  ansible.builtin.set_fact:
+    _ag_answer: >-
+      {{ wiring_ip | default(homelabinfra_infra.reverse_proxy.host | default('', true)
+         | regex_replace('^https?://', '') | regex_replace(':.*$', ''), true)
+         | default(wiring_upstream_host | default(''), true) }}
+
+- name: AdGuard DNS | Require a domain and target
+  ansible.builtin.assert:
+    that:
+      - wiring_domain | default('') | length > 0
+      - _ag_answer | length > 0
+
+- name: AdGuard DNS | Read existing rewrites
+  ansible.builtin.include_tasks: read.yml
+
+- name: AdGuard DNS | Replace stale or duplicate rewrites
+  when: _ag_matches | length != 1 or _ag_matches[0].answer != _ag_answer
+  block:
+    - name: AdGuard DNS | Remove the old answers
+      ansible.builtin.include_tasks: delete.yml
+
+    - name: AdGuard DNS | Add the desired rewrite
+      ansible.builtin.uri:
+        url: "{{ _ag_base }}/control/rewrite/add"
+        method: POST
+        url_username: "{{ _ag_login.admin_user }}"
+        url_password: "{{ _ag_login.admin_password }}"
+        force_basic_auth: true
+        validate_certs: "{{ homelabinfra_infra.dns.validate_certs | default(false) | bool }}"
+        timeout: 20
+        body_format: json
+        body: "{{ {'domain': wiring_domain, 'answer': _ag_answer} }}"
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

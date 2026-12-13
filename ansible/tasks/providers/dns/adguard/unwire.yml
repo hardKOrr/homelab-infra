@@ -1,0 +1,9 @@
+---
+- name: AdGuard DNS | Resolve endpoint
+  ansible.builtin.include_tasks: endpoint.yml
+
+- name: AdGuard DNS | Read existing rewrites
+  ansible.builtin.include_tasks: read.yml
+
+- name: AdGuard DNS | Remove only this domain
+  ansible.builtin.include_tasks: delete.yml

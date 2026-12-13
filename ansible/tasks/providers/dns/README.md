@@ -1,7 +1,8 @@
 # DNS providers
 
 [Provider layout](../README.md) defines discovery and metadata. Implementations are
-`opnsense/` (Unbound) and `pihole/` (Pi-hole v6); both declare `app: none`.
+`opnsense/` (Unbound) and `pihole/` (Pi-hole v6), with `app: none`, and
+`adguard/`, backed by the `adguard-home` catalog app.
 
 Every provider supplies:
 
@@ -49,3 +50,18 @@ verified before the DNS record task proceeds. Remove that extra var from subsequ
 Changing API credentials leaves existing Unbound records in place. A failed Vaultwarden
 write stops before record wiring. If the one-time secret was lost with that failed write,
 rerun with the explicit rotation input to recover; existing DNS records stay in place.
+
+## AdGuard Home
+
+The provider uses the rewrite API with Basic authentication. A managed `instance`
+uses its owned inventory address, configured `app.port` (default 3000), and
+`admin_user`/`admin_password` from `homelab-infra/apps/<instance>`. With only `host`,
+store those fields in `homelab-infra/dns` (or `dns-next` for a pending endpoint).
+An external host accepts an explicit URL or host:port; a bare host uses HTTP port 80.
+A URL supplies the complete API origin and overrides the managed port.
+
+Wire converges exactly one rewrite for the domain, replacing stale or duplicate
+answers. Unwire removes only exact-domain matches, and count reports their number.
+Unrelated rewrites remain untouched. Concurrent writers for the same domain are
+not serialized; rerun after resolving a failed API request. As with Pi-hole,
+renaming a route can leave the previous name after an interrupted Deploy.
