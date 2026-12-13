@@ -1,0 +1,26 @@
+---
+# Validate a running installation before Compose or Vault can change anything.
+- name: Mealie | Check for existing SQLite state
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}/mealie.db"
+  register: _mealie_existing
+
+- name: Mealie | Validate the existing admin account
+  ansible.builtin.include_tasks: credentials.yml
+  when: _mealie_existing.stat.exists
+
+- name: Mealie | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ mealie_project_dir }}"
+    compose_dirs:
+      - path: "{{ app_config.app.data_path }}"
+        owner: "1000"
+        group: "1000"
+    compose_health:
+      url: "{{ mealie_api_url }}/app/about"
+      retries: 60
+
+- name: Mealie | Secure the new admin account
+  ansible.builtin.include_tasks: credentials.yml
+  when: not _mealie_existing.stat.exists

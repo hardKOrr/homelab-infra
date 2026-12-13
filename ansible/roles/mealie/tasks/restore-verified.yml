@@ -1,0 +1,39 @@
+---
+# A fresh target receives the source account with its SQLite data. Validate that login
+# before recording it on the target; failure keeps the shared swap's rollback active.
+- name: Mealie restore | Resolve the source admin account
+  ansible.builtin.set_fact:
+    _mealie_restore_login: "{{ (homelabinfra_vault.apps | default({})).get(restore_source_instance | default(instance), {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Mealie restore | Require the source credential
+  ansible.builtin.assert:
+    that:
+      - _mealie_restore_login.admin_password | default('') | length > 0
+      - _mealie_restore_login.admin_password != 'MyPassword'
+    fail_msg: Mealie restore requires the source admin credential in Vaultwarden.
+
+- name: Mealie restore | Verify the restored admin account
+  ansible.builtin.uri:
+    url: "http://localhost:{{ app_config.app.port }}/api/auth/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      username: "{{ _mealie_restore_login.admin_user | default('changeme@example.com', true) }}"
+      password: "{{ _mealie_restore_login.admin_password }}"
+  changed_when: false
+  no_log: true  # unmaskable: newly issued bearer tokens are unknown before the HTTP response
+
+- name: Mealie restore | Record the verified account on the target
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ instance }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: mealie
+      instance: "{{ instance }}"
+      admin_user: "{{ _mealie_restore_login.admin_user | default('changeme@example.com', true) }}"
+      admin_password: "{{ _mealie_restore_login.admin_password }}"
+      data_path: "{{ app_config.app.data_path }}"
+    vault_item_secret_fields: [admin_password]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

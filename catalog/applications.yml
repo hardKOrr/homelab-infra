@@ -643,3 +643,11 @@ applications:
     category: Search & Discovery
     type: Feed Readers
     scope: estate
+  mealie:
+    name: Mealie
+    summary: recipes, meal plans and shopping lists with local SQLite storage.
+    deploy_uuid: eee89d1f-c10b-4220-9f80-ffe5994ded69
+    root: Applications
+    category: Household
+    type: Recipes and Meal Planning
+    scope: estate

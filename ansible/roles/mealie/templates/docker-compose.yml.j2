@@ -1,0 +1,18 @@
+{{ ansible_managed | comment }}
+services:
+  mealie:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-mealie"
+    restart: unless-stopped
+    mem_limit: 1g
+    ports:
+      - "{{ app_config.app.port }}:9000"
+    volumes:
+      - {{ (app_config.app.data_path ~ ':/app/data') | replace('$', '$$') | to_json }}
+    environment:
+      DB_ENGINE: sqlite
+      ALLOW_SIGNUP: "false"
+      PUID: "1000"
+      PGID: "1000"
+      TZ: {{ homelabinfra_config.timezone | default('UTC') | to_json }}
+      BASE_URL: {{ ('https://' ~ mealie_fqdn) | replace('$', '$$') | to_json }}

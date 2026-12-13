@@ -1,0 +1,40 @@
+---
+# SQLite stays on this instance's local disk; never place it on network storage.
+mealie_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm, docker-lxc]
+    # Other methods are possible, but have no implementation in this issue.
+    impossible: {}
+  stack: productivity
+  proxmox:
+    cores: 2
+    memory: 2048
+    disk_volume: {size: 16}
+  app:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    port: 9925
+    service_name: mealie
+    data_path: "/opt/{{ instance }}/data"
+  routing:
+    subdomain: mealie
+    proxy: internal
+    access: internal
+    identity: catalog
+    monitor_path: /api/app/about
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

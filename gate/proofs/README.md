@@ -88,3 +88,6 @@ The `audiobookshelf/` proof checks read-only media mounts, setup decisions, libr
 and data-only recovery inputs.
 
 The `miniflux/` proof checks retained admin logins, Compose escaping and database-only recovery inputs.
+
+The `mealie/` proof executes credential decisions against an API fixture and checks
+SQLite runtime and quiesced data recovery inputs.

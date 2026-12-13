@@ -1,0 +1,12 @@
+---
+# Recipes, meal plans and shopping lists use SQLite on local storage.
+# Deploy replaces the upstream default password and retains it in Vaultwarden.
+app:
+  # Keep this path unique to the instance, on a local filesystem.
+  data_path: "/opt/{{ instance }}/data"
+routing:
+  access: internal
+backup:
+  enabled: true
+  application_consistent: true
+  schedule: "0 3 * * *"
