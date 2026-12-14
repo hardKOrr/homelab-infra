@@ -100,7 +100,9 @@ files in `switch-consumers/`):
    current provider's channel from Uptime Kuma and its target from PBS.
 
 Every step converges, so a repeat after a partial or complete move is safe. Promote
-`next` as for DNS; the registry is not edited. Jobs that were scheduled without a
+`next` as for DNS; the registry is not edited. For Gotify, Deploy the promoted instance
+to record its token in `homelab-infra/notifications` instead of moving credentials
+manually. Jobs that were scheduled without a
 command (provider `none` at the time) are not given one: Deploy their app again.
 
 ### Switching the monitoring slot
