@@ -7,7 +7,9 @@
 #             through the next provider. Not delivered: fail here, and nothing the current
 #             provider relies on has changed. (Guests, Watchtower and the Kubernetes Jobs
 #             hold one setting each, so they are only touched after the test is delivered.)
-#   guests  — each lab_managed guest. Rewrite lab-notify and Watchtower's URL for the next
+#   guests  — each lab_managed guest, only when prepare proved the next provider (the play
+#             is any_errors_fatal, so one failed or unreachable guest stops the run before
+#             the finish stage removes anything). Rewrite lab-notify and Watchtower's URL for the next
 #             provider (consumers/guests.yml).
 #   finish  — localhost. Rewrite the Kubernetes backup Jobs' command, then remove the
 #             current provider's channel from Uptime Kuma and its target from PBS.
@@ -75,6 +77,20 @@
           Notifications switch refused: the test notification was not delivered through
           {{ _switch_notify_next.provider }} (HTTP {{ notify_detail | default('no response') }}). The current
           provider's settings are unchanged; fix the next provider and run again.
+
+    # The later plays run on other hosts, so a failure here does not stop them by itself;
+    # they refuse unless this is set.
+    - name: Switch Provider | Record that the next provider is proven
+      ansible.builtin.set_fact:
+        switch_notifications_proven: true
+
+- name: Switch Provider | Require a proven next provider
+  ansible.builtin.assert:
+    that: hostvars['localhost'].switch_notifications_proven | default(false) | bool
+    fail_msg: >-
+      Notifications switch stopped: the next provider's test notification was not delivered
+      in this run, so nothing was moved.
+  when: switch_notifications_stage | default('prepare') in ['guests', 'finish']
 
 - name: Switch Provider | Move this guest
   ansible.builtin.include_tasks: "{{ _switch_consumers }}/guests.yml"

@@ -158,3 +158,55 @@ else echo "$@" >> {work}/patched; fi
     assert len(patched) == 1 and 'patch secret app-backup -n a' in patched[0], patched
     assert 'c2VuZC1uZXc=' in patched[0], patched
     print('ok the Kubernetes consumer patches only backup Secrets that carry a command')
+
+# The real playbook's plays: a failed preflight must leave every guest and the final stage
+# alone, and a failed guest must stop the run before the current provider is removed.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    (work / 'ansible').symlink_to(ROOT / 'ansible', target_is_directory=True)
+    (work / 'config/.generated').mkdir(parents=True)
+    (work / 'config/infrastructure.yml').write_text('domain: example.test\n')
+    (work / 'config/.generated/facts.yml').write_text(yaml.safe_dump({
+        'domain': 'example.test',
+        'notifications': {'provider': 'old', 'instance': 'ntfy', 'host': 'http://192.0.2.5',
+                          'next': {'provider': 'new', 'instance': 'other', 'host': 'http://192.0.2.6'}}}))
+    for name in ['old', 'new']:
+        folder = work / 'providers' / name
+        folder.mkdir(parents=True)
+        (folder / 'provider.yml').write_text('app: none\n')
+        (folder / 'publish.yml').write_text(yaml.safe_dump([fact(
+            notify_attempted=True, notify_delivered="{{ delivery[" + provider() + "] }}", notify_detail=200)]))
+        (folder / 'guest-command.yml').write_text(yaml.safe_dump([fact(notify_guest_command='send')]))
+    consumers = work / 'consumers'
+    consumers.mkdir()
+    for name in ['kuma', 'pbs', 'kubernetes']:
+        (consumers / f'{name}.yml').write_text(yaml.safe_dump([
+            {'ansible.builtin.debug': {'msg': f'CONSUMER {name} {{{{ switch_action | default("-") }}}}'}}]))
+    (consumers / 'guests.yml').write_text(yaml.safe_dump([
+        {'ansible.builtin.fail': {'msg': 'guest broke'}, 'when': "inventory_hostname == fail_guest | default('')"},
+        {'ansible.builtin.debug': {'msg': 'GUEST moved {{ inventory_hostname }}'}}]))
+    (work / 'inventory.yml').write_text(yaml.safe_dump({'all': {'hosts': {'localhost': {'ansible_connection': 'local'}},
+        'children': {'lab_managed': {'vars': {'ansible_connection': 'local', 'ansible_become': False},
+                                      'hosts': {'guest-a': {}, 'guest-b': {}}}}}}))
+
+    def orchestrate(extra, success):
+        variables = {'slot': 'notifications', 'homelabinfra_no_log': False,
+                     'homelabinfra_notifications_provider_dir': str(work / 'providers'),
+                     'homelabinfra_switch_notifications_dir': str(consumers),
+                     'delivery': {'old': True, 'new': True}} | extra
+        extra_file = work / 'extra.yml'
+        extra_file.write_text(yaml.safe_dump(variables))
+        result = subprocess.run([str(ANSIBLE), '-i', str(work / 'inventory.yml'), '-e', f'@{extra_file}',
+                                 str(work / 'ansible/playbooks/maintenance/switch-provider.yml')],
+                                env=ENV, text=True, capture_output=True, cwd=work)
+        assert (result.returncode == 0) == success, result.stdout + result.stderr
+        return result.stdout
+
+    output = orchestrate({}, True)
+    assert 'GUEST moved guest-a' in output and 'CONSUMER kubernetes' in output and 'CONSUMER kuma remove' in output
+    output = orchestrate({'delivery': {'old': True, 'new': False}}, False)
+    assert 'GUEST moved' not in output and 'CONSUMER kubernetes' not in output and 'CONSUMER kuma remove' not in output
+    assert 'CONSUMER kuma apply' in output
+    output = orchestrate({'fail_guest': 'guest-b'}, False)
+    assert 'CONSUMER kubernetes' not in output and 'CONSUMER kuma remove' not in output
+    print('ok a failed preflight or a failed guest stops the later plays before anything is removed')

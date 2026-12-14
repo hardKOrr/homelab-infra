@@ -17,6 +17,9 @@
   hosts: lab_managed
   become: true
   gather_facts: false
+  # One failed or unreachable guest ends the whole run, so the finish play never removes
+  # the current provider while a guest is still on it.
+  any_errors_fatal: true
   tasks:
     - name: Move this guest to the next notifications provider
       when: slot | default('') == 'notifications'
