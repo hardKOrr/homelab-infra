@@ -373,7 +373,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
+    - tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
     kubernetes:
@@ -393,7 +393,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
+    - tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
     native:
@@ -415,7 +415,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
+    - tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
   restore:
@@ -1739,7 +1739,7 @@ loki:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/providers/monitoring/uptime_kuma/wire.yml
+    - tasks/providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/wire.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/wiring/grafana-loki.yml
     - tasks/assert-no-degradations.yml
@@ -2137,7 +2137,7 @@ mosquitto:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/providers/monitoring/uptime_kuma/wire.yml
+    - tasks/providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/wire.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
