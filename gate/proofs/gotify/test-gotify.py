@@ -148,6 +148,45 @@ try:
 finally:
     server.shutdown()
 
+# Restore verification against the sanitized list shape.
+server = ThreadingHTTPServer(('127.0.0.1', 0), API)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+try:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        (tmp / 'ansible.cfg').write_text('[defaults]\n')
+        (tmp / 'vault.yml').write_text(yaml.safe_dump([
+            {'name': 'Fixture Vault write', 'ansible.builtin.copy': {
+                'dest': '{{ fixture_vault_file }}', 'content': '{{ vault_item_fields | to_json }}'}}]))
+        tasks = yaml.safe_load((ROLE / 'tasks/restore-verified.yml').read_text())
+        instrument(tasks, tmp)
+        (tmp / 'restore-verified.yml').write_text(yaml.safe_dump(tasks, sort_keys=False))
+        for name, token, apps, success in [
+            ('restore', 'Akeptkeptkeptk', [existing], True),
+            ('restore-token-lost', 'Aoldoldoldoldo', [existing], False),
+            ('restore-no-app', 'Akeptkeptkeptk', [], False),
+        ]:
+            API.password, API.apps, API.writes = 'source-password', [dict(a) for a in apps], []
+            API.vault = tmp / (name + '.json')
+            play = [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
+                     'vars': {'instance': 'fixture', 'restore_source_instance': 'source',
+                              'gotify_api_url': f'http://127.0.0.1:{server.server_port}',
+                              'gotify_app_name': 'homelab-infra', 'gotify_vault_item': 'homelab-infra/apps/fixture',
+                              'app_config': {'app': {'data_path': '/opt/fixture/data'}},
+                              'fixture_vault_file': str(API.vault),
+                              'homelabinfra_vault': {'apps': {'source': {
+                                  'admin_user': 'admin', 'admin_password': 'source-password', 'token': token}}}},
+                     'tasks': [{'ansible.builtin.include_tasks': str(tmp / 'restore-verified.yml')}]}]
+            (tmp / 'play.yml').write_text(yaml.safe_dump(play, sort_keys=False))
+            env = dict(os.environ, ANSIBLE_CONFIG=str(tmp / 'ansible.cfg'), ANSIBLE_NOCOLOR='1')
+            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(tmp / 'play.yml')],
+                                    capture_output=True, text=True, env=env)
+            assert (result.returncode == 0) == success, f'{name}: {result.stdout}\n{result.stderr}'
+            assert API.vault.exists() == success, name
+            print(f'{name}: PASS')
+finally:
+    server.shutdown()
+
 config = yaml.safe_load((ROOT / 'ansible/vars/app-defaults/gotify.yml').read_text())['gotify_defaults']
 context = {'app_config': config, 'instance': 'fixture', 'ansible_managed': 'fixture',
            'homelabinfra_config': {}}
