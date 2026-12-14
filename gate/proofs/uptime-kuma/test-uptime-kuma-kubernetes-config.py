@@ -55,8 +55,17 @@ assert [t.get("ansible.builtin.include_tasks") for t in wire["block"]] == [
 record = yaml.safe_load(read("ansible/roles/uptime-kuma/tasks/deploy-record.yml"))[0]
 assert "app_config.hosting.method in ['docker', 'native']" in record["when"]
 # Monitoring is one lab-wide key: only the platform Kuma records it, on every method.
-assert "uptime_kuma_platform | bool" in record["when"]
-assert wire["block"][1]["when"] == "uptime_kuma_platform | bool"
+# The instance monitoring.next names records monitoring.next; any other instance records nothing.
+import jinja2
+_env = jinja2.Environment()
+_env.filters["bool"] = lambda v: str(v).lower() == "true"
+def _records(when, platform, nxt):
+    return _env.from_string("{{ " + when + " }}").render(uptime_kuma_platform=platform, uptime_kuma_next=nxt) == "True"
+_hook_when = wire["block"][1]["when"]
+assert "uptime_kuma_platform | bool or uptime_kuma_next | bool" in record["when"]
+assert _hook_when == "uptime_kuma_platform | bool or uptime_kuma_next | bool"
+for platform, nxt, expected in [(True, False, True), (False, True, True), (False, False, False)]:
+    assert _records(_hook_when, platform, nxt) == expected, (platform, nxt)
 # ...and only it keeps its account in the shared item; another Kuma uses its own.
 assert "homelab-infra/monitoring" not in read("ansible/roles/uptime-kuma/tasks/configure.yml")
 assert "homelabinfra_infra.monitoring" not in read("ansible/roles/uptime-kuma/tasks/configure.yml")
