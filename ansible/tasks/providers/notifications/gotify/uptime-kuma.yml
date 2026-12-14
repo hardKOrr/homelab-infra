@@ -1,0 +1,14 @@
+---
+# Uptime Kuma's notification settings for Gotify.
+# Result: notify_kuma_settings — the flat provider part of Kuma's notification payload
+# (type and the provider's own fields); the caller adds the channel's name and flags.
+- name: Gotify Kuma settings | Build the provider settings
+  ansible.builtin.set_fact:
+    notify_kuma_settings:
+      type: gotify
+      gotifyserverurl: "{{ _gotify_endpoint.host }}"
+      gotifyapplicationToken: "{{ _gotify_endpoint.token | default('') }}"
+      gotifyPriority: 5
+  vars:
+    _gotify_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

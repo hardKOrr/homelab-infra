@@ -39,10 +39,16 @@
                'body': notify_pbs_target.body_b64,
                'comment': 'managed by homelab-infra',
              }
-             | combine({'header': ['name=Authorization,value='
-                                   ~ (notify_pbs_target.authorization | b64encode)]}
-                       if notify_pbs_target.authorization | default('') | length > 0 else {}) }}
+             | combine({'header': _pbs_header_entries} if _pbs_header_entries | length > 0 else {}) }}
         validate_certs: false
+      vars:
+        # The authorization header, then the provider's extra headers (name to value).
+        _pbs_header_entries: >-
+          {{ (['name=Authorization,value=' ~ (notify_pbs_target.authorization | b64encode)]
+              if notify_pbs_target.authorization | default('') | length > 0 else [])
+             + (notify_pbs_target.headers | default({}) | dict2items
+                | map(attribute='key') | zip(notify_pbs_target.headers | default({}) | dict2items | map(attribute='value') | map('b64encode'))
+                | map('join', ',value=') | map('regex_replace', '^', 'name=') | list) }}
       no_log: "{{ homelabinfra_no_log | default(true) }}"
       when: >-
         _pbs_webhooks.json.data

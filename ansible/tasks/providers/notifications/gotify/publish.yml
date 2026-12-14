@@ -1,0 +1,47 @@
+---
+# Publish one notification to Gotify.
+# Inputs: notify_title, notify_message, notify_priority (min | low | default | high | max,
+# default 'default'; Gotify's 0, 2, 5, 8, 10). Reads homelabinfra_infra.notifications:
+# host (full base URL) and token (the homelab-infra application's token).
+# Results: notify_attempted (false when no host or token is recorded yet), notify_delivered
+# and notify_detail (the HTTP status, or 'no response').
+- name: Gotify publish | Resolve the endpoint
+  ansible.builtin.set_fact:
+    notify_attempted: false
+    notify_delivered: false
+    notify_detail: ''
+    _gotify_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+
+- name: Gotify publish | Assert inputs
+  ansible.builtin.assert:
+    that:
+      - notify_title is defined and notify_title | length > 0
+      - notify_message is defined and notify_message | length > 0
+    fail_msg: "notify.yml requires notify_title and notify_message."
+  when: _gotify_endpoint.host | default('') | length > 0 and _gotify_endpoint.token | default('') | length > 0
+
+- name: Gotify publish | Publish to Gotify
+  ansible.builtin.uri:
+    url: "{{ _gotify_endpoint.host }}/message"
+    method: POST
+    headers:
+      X-Gotify-Key: "{{ _gotify_endpoint.token }}"
+    body_format: json
+    body:
+      title: "{{ notify_title }}"
+      message: "{{ notify_message }}"
+      priority: "{{ {'min': 0, 'low': 2, 'default': 5, 'high': 8, 'max': 10}[notify_priority | default('default')] }}"
+    status_code: 200
+  # The outcome is judged by the caller, so a failed publish never aborts the play here.
+  failed_when: false
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  register: _gotify_result
+  when: _gotify_endpoint.host | default('') | length > 0 and _gotify_endpoint.token | default('') | length > 0
+
+- name: Gotify publish | Report the outcome
+  ansible.builtin.set_fact:
+    notify_attempted: true
+    notify_delivered: "{{ _gotify_result.status | default(0) == 200 }}"
+    notify_detail: "{{ _gotify_result.status | default('no response') }}"
+  when: _gotify_endpoint.host | default('') | length > 0 and _gotify_endpoint.token | default('') | length > 0
