@@ -1,13 +1,18 @@
 ---
 # Bootstrap one slot's catalog app. Metadata and selection are controller-owned inputs.
 # provider_slot names a migrated slot; providers_dir may override the layout in tests.
+# provider_defaults is what an absent or partial slot block means (bootstrap passes it for
+# the slots that deploy by default). Syntax checks template these vars from apps/, so the
+# metadata is searched at both depths.
 - import_playbook: apps/deploy.yml
   vars:
-    _provider_selection: "{{ hostvars['localhost'].homelabinfra_config.infrastructure[provider_slot] | default({}) }}"
+    _provider_selection: "{{ (provider_defaults | default({})) | combine(hostvars['localhost'].homelabinfra_config.infrastructure[provider_slot] | default({}, true)) }}"
     _provider_name: "{{ _provider_selection.provider | default('none') }}"
     _provider_metadata: >-
-      {{ (lookup('ansible.builtin.file',
-           (providers_dir | default(playbook_dir ~ '/../tasks/providers')) ~ '/' ~ provider_slot ~ '/' ~ _provider_name ~ '/provider.yml')
+      {{ (lookup('ansible.builtin.file', lookup('ansible.builtin.first_found', {
+             'files': [provider_slot ~ '/' ~ _provider_name ~ '/provider.yml'],
+             'paths': [providers_dir | default(playbook_dir ~ '/../tasks/providers'),
+                       playbook_dir ~ '/../../tasks/providers']}))
           | from_yaml) if _provider_name != 'none' else {'app': 'none'} }}
     app: "{{ _provider_metadata.app }}"
     instance: "{{ _provider_selection.instance | default(_provider_metadata.app) }}"

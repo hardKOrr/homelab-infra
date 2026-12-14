@@ -1739,7 +1739,7 @@ loki:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/providers/monitoring/uptime_kuma/wire.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/wiring/grafana-loki.yml
     - tasks/assert-no-degradations.yml
@@ -2137,7 +2137,7 @@ mosquitto:
     - tasks/backup/pbs-client-image-docker.yml
     - tasks/stack/compose-deploy.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/providers/monitoring/uptime_kuma/wire.yml
     - tasks/proxmox/record-app-on-guest.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
@@ -3949,7 +3949,7 @@ uptime-kuma:
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
-    - tasks/wiring/uptime-kuma.yml
+    - tasks/providers/monitoring/uptime_kuma/wire.yml
     - tasks/assert-no-degradations.yml
     - tasks/notify.yml
     native:

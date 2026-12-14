@@ -1,0 +1,36 @@
+---
+# Read the monitors for Lab Status (playbooks/maintenance/status.yml), read-only. Sets
+# `_st_monitors` to the monitor objects (each with `name`, `active`, `type`, ...), an empty
+# list where Kuma has no admin credentials recorded or cannot be reached. Over socket.io:
+# Uptime Kuma has no REST monitor API in any version (see wire.yml).
+- name: Status Uptime Kuma | Start with no monitors
+  ansible.builtin.set_fact:
+    _st_monitors: []
+
+- name: Status Uptime Kuma | Read the monitors
+  when:
+    - homelabinfra_infra.monitoring.host | default('') | length > 0
+    - homelabinfra_infra.monitoring.admin_user | default('') | length > 0
+    - homelabinfra_infra.monitoring.admin_password | default('') | length > 0
+  block:
+    - name: Status Uptime Kuma | Open an authenticated socket
+      ansible.builtin.include_tasks: ../../../kuma/open-session.yml
+      vars:
+        kuma_base: "{{ homelabinfra_infra.monitoring.host }}"
+        kuma_user: "{{ homelabinfra_infra.monitoring.admin_user }}"
+        kuma_password: "{{ homelabinfra_infra.monitoring.admin_password }}"
+
+    - name: Status Uptime Kuma | Ask for the monitor list
+      ansible.builtin.include_tasks: ../../../kuma/call.yml
+      vars:
+        kuma_call_event: getMonitorList
+        kuma_call_ack_id: 1
+      when: kuma_session_ready | bool
+
+    - name: Status Uptime Kuma | Normalise the monitor list
+      ansible.builtin.set_fact:
+        _st_monitors: >-
+          {{ ((kuma_session_frames | select('match', '42\["monitorList",') | list
+               | last | default('42["monitorList",{}]'))
+              | regex_replace('^42', '') | from_json | last).values() | list }}
+      when: kuma_session_ready | bool

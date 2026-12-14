@@ -17,7 +17,7 @@
     - wiring_identity_mode | default('catalog') != 'none'
 
 - name: Wire uptime monitoring
-  ansible.builtin.include_tasks: uptime-kuma.yml
+  ansible.builtin.include_tasks: "../providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/wire.yml"
   when:
     - not (wiring_skip_monitoring | default(false) | bool)
     - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'

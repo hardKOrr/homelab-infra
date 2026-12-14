@@ -35,7 +35,7 @@ IMPORTS = {
     # The DNS provider's step, then the notifications provider's, both the generic bootstrap step.
     "Ntfy": ["provider.yml", "provider.yml"],
     "Authentik": "apps/authentik.yml",
-    "Uptime Kuma": "apps/uptime-kuma.yml",
+    "Monitoring": "provider.yml",
     "Prometheus + Grafana": "apps/observability.yml",
     "PBS": "apps/pbs.yml",
 }

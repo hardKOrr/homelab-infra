@@ -48,6 +48,11 @@ NOTIFICATIONS_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(NOTIFICATIONS_PROVIDER_DIR)
     if os.path.isdir(os.path.join(NOTIFICATIONS_PROVIDER_DIR, name)))
 
+MONITORING_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/monitoring')
+MONITORING_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(MONITORING_PROVIDER_DIR)
+    if os.path.isdir(os.path.join(MONITORING_PROVIDER_DIR, name)))
+
 FIREWALL_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/firewall')
 FIREWALL_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(FIREWALL_PROVIDER_DIR)
@@ -505,6 +510,7 @@ else:
     next_choices["firewall"] = FIREWALL_PROVIDERS
     next_choices["reverse_proxy"] = REVERSE_PROXY_PROVIDERS
     next_choices["notifications"] = NOTIFICATIONS_PROVIDERS
+    next_choices["monitoring"] = MONITORING_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
         if not isinstance(current, dict) or "next" not in current:
@@ -546,6 +552,10 @@ else:
                     NOTIFICATIONS_PROVIDERS)
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "notifications.instance")
+
+    # An absent block means uptime_kuma on the instance uptime-kuma, so only an explicit
+    # provider is checked and an explicit instance is optional.
+    enum(infra, "infrastructure.yml", "monitoring.provider", MONITORING_PROVIDERS, required=False)
 
     provider = enum(infra, "infrastructure.yml", "dns.provider",
                     DNS_PROVIDERS)

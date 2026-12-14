@@ -1,6 +1,6 @@
 ---
 # Register an app monitor in Uptime Kuma over socket.io.
-# Inverse: tasks/unwiring/uptime-kuma.yml.
+# Inverse: tasks/providers/monitoring/uptime_kuma/unwire.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:     app instance name — becomes the monitor's friendly name
@@ -52,7 +52,7 @@
           - wiring_monitor_type | default('http') in ['http', 'ping', 'port']
           - wiring_monitor_type | default('http') != 'port' or wiring_monitor_port is defined
         fail_msg: >-
-          wiring/uptime-kuma.yml needs wiring_app_name and wiring_monitor_url.
+          providers/monitoring/uptime_kuma/wire.yml needs wiring_app_name and wiring_monitor_url.
 
     # first_found, not a relative path: Ansible resolves a relative include_vars against
     # the CALLING PLAYBOOK's directory, and this file is included from playbooks at two
@@ -80,7 +80,7 @@
     # operator who asked for monitoring has no way to notice it never happened. Recorded,
     # not raised, so the remaining wiring still runs.
     - name: Wire Uptime Kuma | Record missing credentials
-      ansible.builtin.include_tasks: ../report-degradation.yml
+      ansible.builtin.include_tasks: ../../../report-degradation.yml
       vars:
         degradation_component: "{{ wiring_app_name }} → uptime monitor"
         degradation_reason: >-
@@ -90,7 +90,7 @@
       when: not (_kuma_credentialed | bool)
 
     - name: Wire Uptime Kuma | Open an authenticated socket
-      ansible.builtin.include_tasks: ../kuma/open-session.yml
+      ansible.builtin.include_tasks: ../../../kuma/open-session.yml
       vars:
         kuma_base: "{{ homelabinfra_infra.monitoring.host }}"
         kuma_user: "{{ homelabinfra_infra.monitoring.admin_user }}"
@@ -98,7 +98,7 @@
       when: _kuma_credentialed | bool
 
     - name: Wire Uptime Kuma | Record an unusable Uptime Kuma
-      ansible.builtin.include_tasks: ../report-degradation.yml
+      ansible.builtin.include_tasks: ../../../report-degradation.yml
       vars:
         degradation_component: "{{ wiring_app_name }} → uptime monitor"
         degradation_reason: >-
@@ -115,7 +115,7 @@
         # `monitorList` push, which is why kuma_session_frames rather than this call's own
         # frames is what gets read below.
         - name: Wire Uptime Kuma | Ask for the monitor list
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: getMonitorList
             kuma_call_ack_id: 1
@@ -159,7 +159,7 @@
         # arrives. 404 closed on a working channel (id 1), so this is a fallback path on
         # a system proven to work, not the normal case.
         - name: Wire Uptime Kuma | Record a missing notification channel
-          ansible.builtin.include_tasks: ../report-degradation.yml
+          ansible.builtin.include_tasks: ../../../report-degradation.yml
           vars:
             degradation_component: "{{ wiring_app_name }} → outage notifications"
             degradation_reason: >-
@@ -224,7 +224,7 @@
               Deploy.
 
         - name: Wire Uptime Kuma | Add the monitor
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: add
             kuma_call_args: ["{{ _kuma_fields }}"]
@@ -236,7 +236,7 @@
         # as Uptime Kuma reports it is the base, and only the wiring's own fields are
         # laid over the top.
         - name: Wire Uptime Kuma | Update the drifted monitor
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: editMonitor
             kuma_call_args: ["{{ _kuma_existing | combine(_kuma_fields) }}"]
@@ -273,7 +273,7 @@
         # returns ok:false over a monitor that does exist — the verify is what tells the
         # two apart.
         - name: Wire Uptime Kuma | Ask for the monitor list again
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: getMonitorList
             kuma_call_ack_id: 4

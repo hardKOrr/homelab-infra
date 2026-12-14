@@ -110,3 +110,6 @@ Its DNS provider proof exercises authenticated rewrite convergence and Doctor en
 
 The `reverse-proxy-provider-seam/` proof checks that each reverse-proxy provider folder has every
 operation and its bootstrap properties, and that no old wiring file remains.
+
+The `monitoring-provider-seam/` proof checks that the Uptime Kuma provider folder has every monitoring
+operation, that no `monitoring` list remains in `providers.yml`, and that shared callers include the provider folder.

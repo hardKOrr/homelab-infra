@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
                               ('uptime-kuma', 'monitoring'), ('pihole', 'dns')]:
         target = directory / ('providers/dns/pihole/wire.yml' if service == 'dns'
                               else 'providers/reverse_proxy/caddy/wire.yml' if service == 'reverse_proxy'
+                              else 'providers/monitoring/uptime_kuma/wire.yml' if service == 'monitoring'
                               else f'tasks/{provider}.yml')
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(yaml.safe_dump([
@@ -71,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def validate(values, success=True):
         return run([{'ansible.builtin.include_tasks': str(directory / 'tasks/validate-providers.yml'),
                      'vars': {'provider_services': values}}], directory, success)
-    slots = ('dns', 'firewall', 'notifications', 'reverse_proxy')
+    slots = ('dns', 'firewall', 'monitoring', 'notifications', 'reverse_proxy')
     for slot in slots:
         shutil.copytree(ROOT / f'ansible/tasks/providers/{slot}',
                         directory / f'tasks/providers/{slot}')
@@ -106,6 +107,6 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'tasks/wiring/app.yml' in text
         # Deploy separately monitors unrouted services that have no web wiring.
         if caller != 'deploy':
-            assert 'tasks/wiring/uptime-kuma.yml' not in text
+            assert 'providers/monitoring/' not in text
     assert 'tasks/wiring/app.yml' in (ROOT / 'ansible/roles/wireguard/tasks/deploy-wire.yml').read_text()
 print('shared wiring order, skip matrix and provider validation passed')

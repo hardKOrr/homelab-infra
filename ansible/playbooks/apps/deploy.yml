@@ -296,7 +296,7 @@
 
     # Direct services can request monitoring without publishing a web endpoint.
     - name: Monitor an unrouted service
-      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
+      ansible.builtin.include_tasks: "../../tasks/providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/wire.yml"
       vars:
         wiring_monitor_type: "{{ app_config.routing.monitor_type }}"
         wiring_monitor_url: >-

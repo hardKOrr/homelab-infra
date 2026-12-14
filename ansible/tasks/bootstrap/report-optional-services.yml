@@ -7,7 +7,7 @@
          if homelabinfra_config.infrastructure[item.key].provider | default(item.provider) == 'none'
          else 'deployed' }}.
   loop:
-    - {name: Uptime Kuma, key: monitoring, provider: uptime_kuma}
+    - {name: Monitoring, key: monitoring, provider: uptime_kuma}
     - {name: Prometheus + Grafana, key: metrics, provider: prometheus_grafana}
     - {name: PBS, key: backups, provider: pbs}
   loop_control:

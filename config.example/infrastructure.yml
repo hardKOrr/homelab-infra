@@ -417,9 +417,11 @@ mail:
 # ── Optional bootstrap services ───────────────────────────────────────────────
 # Vaultwarden is the one service every lab deploys. Omitting these providers keeps
 # the defaults below; `none` skips deployment and preserves existing guests/records.
-# Allowed choices: ansible/vars/providers.yml. Bootstrap reports each skipped switch.
+# Allowed choices: ansible/vars/providers.yml, and for `monitoring` the folders under
+# ansible/tasks/providers/monitoring/. Bootstrap reports each skipped switch.
 monitoring:
   provider: uptime_kuma
+  instance: uptime-kuma
 metrics:
   provider: prometheus_grafana
 

@@ -1,6 +1,6 @@
 ---
 # Open an authenticated Uptime Kuma socket.io session over engine.io long polling.
-# Included by tasks/wiring/uptime-kuma.yml, tasks/unwiring/uptime-kuma.yml and the
+# Included by tasks/providers/monitoring/uptime_kuma/wire.yml, .../unwire.yml and the
 # uptime-kuma role. Event mechanics and the frame grammar: tasks/kuma/call.yml.
 #
 # Inputs:

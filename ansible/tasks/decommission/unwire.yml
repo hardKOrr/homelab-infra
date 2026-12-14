@@ -116,10 +116,10 @@
         - homelabinfra_infra.sso.provider | default('none') == 'authentik'
 
     - name: Decommission | Unwire monitoring
-      ansible.builtin.include_tasks: ../unwiring/uptime-kuma.yml
+      ansible.builtin.include_tasks: ../providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/unwire.yml
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.monitoring.provider | default('none') == 'uptime_kuma'
+        - homelabinfra_infra.monitoring.provider | default('none') != 'none'
 
     - name: Decommission | Require monitoring unwiring observation
       ansible.builtin.assert:
@@ -129,7 +129,7 @@
         fail_msg: Monitoring unwiring degraded; final teardown handoff refused.
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.monitoring.provider | default('none') == 'uptime_kuma'
+        - homelabinfra_infra.monitoring.provider | default('none') != 'none'
 
     - name: Decommission | Unwire firewall
       ansible.builtin.include_tasks: ../providers/firewall.yml

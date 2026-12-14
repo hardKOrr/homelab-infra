@@ -2,7 +2,8 @@
 
 Each migrated slot has a directory and a README defining its operations, inputs and
 results: [DNS](dns/README.md), [firewall](firewall/README.md),
-[reverse proxy](reverse_proxy/README.md) and [notifications](notifications/README.md).
+[reverse proxy](reverse_proxy/README.md), [notifications](notifications/README.md) and
+[monitoring](monitoring/README.md).
 Other slots still use wiring/unwiring.
 
 A provider lives in `<slot>/<provider>/`. Every provider in a slot supplies the same

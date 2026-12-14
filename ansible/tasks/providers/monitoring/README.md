@@ -1,0 +1,18 @@
+# Monitoring providers
+
+[Provider layout](../README.md) defines discovery and metadata. `uptime_kuma/` (app
+`uptime-kuma`) is the only provider today. Without a `monitoring` block, the platform
+behaves as `provider: uptime_kuma`, `instance: uptime-kuma`. Callers include
+`providers/monitoring/<monitoring.provider>/<operation>.yml` when the provider is not
+`none`; every provider supplies:
+
+| Operation | Inputs | Result |
+| --- | --- | --- |
+| `wire.yml` | `wiring_app_name`, `wiring_monitor_url`, optional `wiring_monitor_type` (`http`, `ping`, `port`), `wiring_monitor_port`, `wiring_interval` | One monitor for the app, safe to repeat; exactly one remains. A provider that cannot be reached records a degradation instead of failing the deploy |
+| `unwire.yml` | `wiring_app_name` | Delete only that monitor; absence succeeds. Never fails the removal; sets `kuma_session_ready` and `kuma_call_ok` for Uptime Kuma, which Decommission requires |
+| `count.yml` | `wiring_app_name`, existing `_cw_counts` mapping | Update `_cw_counts.monitor` with the matching monitors, or -1 when unreadable |
+| `status.yml` | none | `_st_monitors`: the monitor objects Lab Status lists, empty when unreadable |
+
+All operations read the registry entry `homelabinfra_infra.monitoring` (Uptime Kuma:
+`host`, `admin_user`, `admin_password`, optional `notification_id`). Only the instance
+`monitoring.instance` names records that entry on Deploy.
