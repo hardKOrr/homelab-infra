@@ -55,7 +55,7 @@
     _next: "{{ _current.next }}"
     # A provider whose provider.yml says `app: none` is an external service: host is enough.
     _next_dir: >-
-      {{ (_provider_folders.results | selectattr('item', 'equalto', item.key) | first).files
+      {{ (_slot_provider_folders.results | selectattr('item', 'equalto', item.key) | first).files
          | selectattr('path', 'match', '.*/' ~ (_next.provider | default('none') | regex_escape) ~ '$')
          | map(attribute='path') | first | default('') }}
     _next_app: >-
