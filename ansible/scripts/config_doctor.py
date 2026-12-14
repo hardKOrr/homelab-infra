@@ -40,6 +40,11 @@ DNS_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns'))
     if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns', name)))
 
+NOTIFICATIONS_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/notifications')
+NOTIFICATIONS_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(NOTIFICATIONS_PROVIDER_DIR)
+    if os.path.isdir(os.path.join(NOTIFICATIONS_PROVIDER_DIR, name)))
+
 FIREWALL_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/firewall')
 FIREWALL_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(FIREWALL_PROVIDER_DIR)
@@ -495,6 +500,7 @@ else:
     next_choices = yaml.safe_load((Path(REPO_ROOT) / "ansible/vars/providers.yml").read_text())["homelabinfra_provider_choices"]
     next_choices["dns"] = DNS_PROVIDERS
     next_choices["firewall"] = FIREWALL_PROVIDERS
+    next_choices["notifications"] = NOTIFICATIONS_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
         if not isinstance(current, dict) or "next" not in current:
@@ -527,7 +533,7 @@ else:
         need(infra, "infrastructure.yml", "sso.instance")
 
     provider = enum(infra, "infrastructure.yml", "notifications.provider",
-                    ["ntfy", "none"])
+                    NOTIFICATIONS_PROVIDERS)
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "notifications.instance")
 

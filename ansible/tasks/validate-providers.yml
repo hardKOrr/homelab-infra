@@ -9,7 +9,7 @@
     file_type: directory
     recurse: false
   register: _slot_provider_folders
-  loop: [dns, firewall]
+  loop: [dns, firewall, notifications]
 
 - name: Register the discovered choices
   ansible.builtin.set_fact:

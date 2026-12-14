@@ -8,6 +8,7 @@ Deployment marked as quiesced by an interrupted backup can be resumed automatica
 import json
 import os
 import re
+import subprocess
 import ssl
 import sys
 import time
@@ -196,20 +197,16 @@ def start(namespace, names, replicas):
 
 
 def notify_restart_failure(error):
-    """The dump image already has Python before it can stop any Deployment."""
-    url = os.environ.get("NTFY_URL", "")
-    if not url:
+    """Run the notifications provider's command, which the Job receives as NOTIFY_COMMAND."""
+    command = os.environ.get("NOTIFY_COMMAND", "")
+    if not command:
         return
-    headers = {"Title": "Backup FAILED: " + os.environ.get("POD_NAMESPACE", ""),
-               "Priority": "high"}
-    token = os.environ.get("NTFY_TOKEN", "")
-    if token:
-        headers["Authorization"] = "Bearer " + token
+    title = "Backup FAILED: " + os.environ.get("POD_NAMESPACE", "")
     message = ("Could not restart quiesced Deployment(s): "
                + ", ".join(deployment_names()) + f". {error}")
     try:
-        with urlopen(Request(url, data=message.encode(), headers=headers), timeout=15):
-            pass
+        subprocess.run(["sh", "-c", command, "lab-notify", title, message, "high"],
+                       check=True, timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         print("WARNING: restart failure notification could not be sent", file=sys.stderr)
 

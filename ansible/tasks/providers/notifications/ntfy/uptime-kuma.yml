@@ -1,0 +1,18 @@
+---
+# Uptime Kuma's notification settings for ntfy.
+# Result: notify_kuma_settings — the flat provider part of Kuma's notification payload
+# (type and the provider's own fields); the caller adds the channel's name and flags.
+# 'accessToken' is the exact literal Kuma's ntfy type compares against; any other
+# spelling sends unauthenticated, which a closed ntfy rejects.
+- name: ntfy Kuma settings | Build the provider settings
+  ansible.builtin.set_fact:
+    notify_kuma_settings:
+      type: ntfy
+      ntfyserverurl: "{{ _ntfy_endpoint.host }}"
+      ntfytopic: "{{ _ntfy_endpoint.topic | default('homelab') }}"
+      ntfyPriority: 5
+      ntfyAuthenticationMethod: "{{ 'accessToken' if _ntfy_endpoint.token | default('') | length > 0 else 'none' }}"
+      ntfyaccesstoken: "{{ _ntfy_endpoint.token | default('') }}"
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

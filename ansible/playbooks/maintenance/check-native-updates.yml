@@ -1,7 +1,7 @@
 ---
 # Check native LXC apps for available updates.
 # Calls lab-update-check on each managed host that has it installed.
-# Sends a single Ntfy notification listing all apps that are behind.
+# Sends a single notification listing all apps that are behind.
 # Does NOT update — re-run the app's deploy playbook to update.
 #
 # Schedule: weekly via Rundeck.
@@ -65,18 +65,13 @@
             | list
           }}
 
-    # Ntfy is closed by default (slice 401) — carry the publish token when the
-    # registry has one. An Ntfy predating that change has no token and stays open.
-    - name: Notify via Ntfy
-      ansible.builtin.uri:
-        url: "{{ homelabinfra_infra.notifications.host }}/{{ homelabinfra_infra.notifications.topic | default('homelab') }}"
-        method: POST
-        headers: >-
-          {{ {'Title': 'Homelab App Updates Available', 'Priority': 'default'}
-             | combine({'Authorization': 'Bearer ' ~ homelabinfra_infra.notifications.token}
-                       if homelabinfra_infra.notifications.token | default('') | length > 0
-                       else {}) }}
-        body: |
+    - name: Notify through the notifications provider
+      ansible.builtin.include_tasks: ../../tasks/providers/notifications.yml
+      vars:
+        notifications_operation: publish
+        notify_title: Homelab App Updates Available
+        notify_priority: default
+        notify_message: |
           {{ _updates_available | length }} app(s) have updates available:
 
           {% for app in _updates_available %}
@@ -84,10 +79,12 @@
           {% endfor %}
 
           Re-run the Deploy App job for each to update.
-        body_format: raw
+      when: _updates_available | length > 0
+
+    - name: Fail when the notification was not delivered
+      ansible.builtin.fail:
+        msg: "The updates notification was not delivered (HTTP {{ notify_detail | default('no response') }})."
       when:
         - _updates_available | length > 0
-        - homelabinfra_infra is defined
-        - homelabinfra_infra.notifications is defined
-        - homelabinfra_infra.notifications.provider | default('none') == 'ntfy'
-        - homelabinfra_infra.notifications.host is defined
+        - notify_attempted | default(false) | bool
+        - not (notify_delivered | default(false) | bool)

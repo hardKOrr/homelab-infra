@@ -132,7 +132,7 @@ sso:
   instance: authentik
 
 # ── Notifications ──────────────────────────────────────────────────────────────
-# Bootstrap provider choices: ansible/vars/providers.yml (notifications).
+# Bootstrap provider choices: the folders under ansible/tasks/providers/notifications/.
 # ntfy is self-hosted; instance is its Proxmox hostname.
 notifications:
   provider: ntfy

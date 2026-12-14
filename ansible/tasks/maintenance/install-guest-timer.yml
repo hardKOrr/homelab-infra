@@ -25,9 +25,9 @@
 #   maintenance_schedule — the resolved answer from resolve-schedule.yml. `.oncalendar`
 #     drives the timer; an EMPTY list (mode `never`) removes the timer instead, which is
 #     what notify-only means.
-#   homelabinfra_infra.notifications — optional; when the provider is ntfy the guest
-#     announces its own reboot, using the publish credential guest-bootstrap already
-#     wrote to /etc/homelab-infra/ntfy.env for unattended-upgrades. No new secret.
+#   homelabinfra_infra.notifications — optional; where the provider is not none the guest
+#     announces its own reboot with /usr/local/sbin/lab-notify, the provider's guest
+#     command that configure-unattended-upgrades.yml already installed. No new secret.
 #
 # WHEN THE WINDOW CHANGES. The timer is written at deploy time, like stack sizing and the
 # Watchtower cron — this platform creates correct once rather than reconciling forever.
@@ -108,19 +108,12 @@
 
           logger -t homelab-maintenance -- "window open, rebooting for: ${PKGS:-pending kernel or libc update}"
 
-          CREDS=/etc/homelab-infra/ntfy.env
-          if [ -r "$CREDS" ]; then
-            # shellcheck disable=SC1090
-            . "$CREDS"
-            if [ -n "${NTFY_URL:-}" ]; then
-              AUTH=()
-              [ -n "${NTFY_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $NTFY_TOKEN")
-              curl -sf -X POST "$NTFY_URL" \
-                "${AUTH[@]}" \
-                -H "Title: Maintenance reboot on $(hostname)" \
-                -d "Rebooting in its maintenance window for: ${PKGS:-pending kernel or libc update}" \
-                >/dev/null || true
-            fi
+          # lab-notify is the command the notifications provider renders; it exists only
+          # when a provider is configured on this guest.
+          if [ -x /usr/local/sbin/lab-notify ]; then
+            /usr/local/sbin/lab-notify "Maintenance reboot on $(hostname)" \
+              "Rebooting in its maintenance window for: ${PKGS:-pending kernel or libc update}" default \
+              || true
           fi
 
           # Give the notification a moment to leave before the network goes.

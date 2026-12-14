@@ -1,0 +1,35 @@
+---
+# Run one notifications provider operation for the lab's current provider.
+# Input: notifications_operation — publish, guest-command, uptime-kuma, pbs or watchtower,
+# the file named under providers/notifications/<provider>/ — plus that operation's own
+# inputs (see providers/notifications/README.md). A provider of none sends and sets
+# nothing. A provider that lacks the operation's file fails here, naming both, so a
+# consumer is never left silently without settings.
+- name: Notifications | Clear the previous publish result
+  ansible.builtin.set_fact:
+    notify_attempted: false
+    notify_delivered: false
+    notify_detail: ''
+  when: notifications_operation == 'publish'
+
+- name: Notifications | Resolve the provider's operation file
+  ansible.builtin.set_fact:
+    _notifications_provider: "{{ ((homelabinfra_infra | default({})).notifications | default({})).provider | default('none') }}"
+
+- name: Notifications | Find the provider's file for the operation
+  ansible.builtin.set_fact:
+    _notifications_file: "{{ lookup('ansible.builtin.fileglob', 'notifications/' ~ _notifications_provider ~ '/' ~ notifications_operation ~ '.yml', wantlist=True) | first | default('') }}"
+  when: _notifications_provider != 'none'
+
+- name: Notifications | Fail when the provider lacks the operation
+  ansible.builtin.fail:
+    msg: >-
+      The notifications provider '{{ _notifications_provider }}' has no
+      '{{ notifications_operation }}.yml' under ansible/tasks/providers/notifications/{{ _notifications_provider }}/.
+  when:
+    - _notifications_provider != 'none'
+    - _notifications_file | length == 0
+
+- name: Notifications | Run the provider's operation
+  ansible.builtin.include_tasks: "{{ _notifications_file }}"
+  when: _notifications_provider != 'none'

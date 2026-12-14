@@ -123,9 +123,9 @@ def check_loaders_register_first() -> None:
     assert values == ["pw-1", "sk-1", "postgresql://app:pw-2@db:5432/app"], values
 
     header = registration_before("tasks/bootstrap/configure-pbs.yml",
-                                 "PBS | Create Ntfy webhook notification target")
+                                 "PBS | Create the webhook notification target")
     encoded = template(header["vars"]["register_secret_values"],
-                       homelabinfra_infra={"notifications": {"token": "tk"}})
+                       notify_pbs_target={"authorization": "Bearer tk"})
     assert encoded == "QmVhcmVyIHRr", encoded  # base64 of "Bearer tk"
 
 

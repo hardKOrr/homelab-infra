@@ -1,7 +1,8 @@
 # Platform providers
 
 Each migrated slot has a directory and a README defining its operations, inputs and
-results: [DNS](dns/README.md) and [firewall](firewall/README.md). Other slots still use
+results: [DNS](dns/README.md), [firewall](firewall/README.md) and
+[notifications](notifications/README.md). Other slots still use
 wiring/unwiring.
 
 A provider lives in `<slot>/<provider>/`. Every provider in a slot supplies the same

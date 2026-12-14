@@ -1,0 +1,18 @@
+---
+# PBS's webhook notification target for ntfy.
+# Result: notify_pbs_target — name (target), matcher (the matcher routing everything to
+# it), url, body_b64 (the body template, already base64-encoded) and
+# authorization (the Authorization header value, '' when ntfy is open).
+- name: ntfy PBS target | Build the webhook target
+  ansible.builtin.set_fact:
+    notify_pbs_target:
+      name: ntfy
+      matcher: homelab-infra-ntfy
+      url: "{{ _ntfy_endpoint.host }}/{{ _ntfy_endpoint.topic | default('homelab') }}"
+      # Base64 of the handlebars template PBS fills in; kept encoded so the braces are
+      # never templated again.
+      body_b64: "{{ '{{ title }}\n\n{{ message }}' | b64encode }}"
+      authorization: "{{ ('Bearer ' ~ _ntfy_endpoint.token) if _ntfy_endpoint.token | default('') | length > 0 else '' }}"
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
