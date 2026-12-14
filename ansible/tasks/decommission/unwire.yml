@@ -116,10 +116,12 @@
         - homelabinfra_infra.sso.provider | default('none') == 'authentik'
 
     - name: Decommission | Unwire monitoring
-      ansible.builtin.include_tasks: ../providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/unwire.yml
+      ansible.builtin.include_tasks: ../providers/monitoring.yml
+      vars:
+        monitoring_operation: unwire
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.monitoring.provider | default('none') != 'none'
+        - homelabinfra_infra.monitoring.provider | default('none') != 'none' or homelabinfra_infra.monitoring.next is defined
 
     - name: Decommission | Require monitoring unwiring observation
       ansible.builtin.assert:

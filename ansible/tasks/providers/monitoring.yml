@@ -1,0 +1,18 @@
+---
+# Run one monitoring provider operation (wire, unwire, count or status, the file named
+# under providers/monitoring/<provider>/) on the current endpoint and, while
+# monitoring.next is set, on the next one too. Inputs: monitoring_operation, optionally
+# monitoring_dispatch_targets (['current'], ['next'] or both) and the operation's own
+# inputs (see monitoring/README.md). An endpoint whose provider is none is skipped. The
+# same snapshot and restore as firewall.yml keeps one endpoint's credentials from
+# reaching the other.
+- name: Monitoring | Snapshot the selected estate
+  ansible.builtin.set_fact:
+    _monitoring_dispatch_saved: "{{ homelabinfra_infra }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Monitoring | Run the operation on each endpoint
+  ansible.builtin.include_tasks: monitoring-target.yml
+  loop: "{{ monitoring_dispatch_targets | default(['current', 'next'] if (homelabinfra_infra.monitoring | default({})).next is defined else ['current']) }}"
+  loop_control:
+    loop_var: monitoring_dispatch_target

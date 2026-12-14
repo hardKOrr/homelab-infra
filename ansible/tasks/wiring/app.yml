@@ -17,10 +17,12 @@
     - wiring_identity_mode | default('catalog') != 'none'
 
 - name: Wire uptime monitoring
-  ansible.builtin.include_tasks: "../providers/monitoring/{{ homelabinfra_infra.monitoring.provider }}/wire.yml"
+  ansible.builtin.include_tasks: ../providers/monitoring.yml
+  vars:
+    monitoring_operation: wire
   when:
     - not (wiring_skip_monitoring | default(false) | bool)
-    - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'
+    - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none' or ((homelabinfra_infra | default({})).monitoring | default({})).next is defined
 
 - name: Wire DNS
   ansible.builtin.include_tasks: ../providers/dns.yml

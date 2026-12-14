@@ -5,12 +5,13 @@
 # its setup signs in through exists. Monitoring is one lab-wide key, so only the instance
 # `monitoring.instance` names (default `uptime-kuma`) records it: a second Kuma (a test copy, another estate's) never
 # replaces it, and removing that copy never takes the key away. Nor does an isolated
-# restore target.
+# restore target. The instance `monitoring.next` names records `monitoring.next` instead and
+# leaves the `monitoring` key as it is.
 - name: Uptime Kuma | Record the monitoring registry key from the guest
   ansible.builtin.include_tasks: record-facts.yml
   vars:
     uptime_kuma_exports: "{{ hostvars[groups['deploy_' ~ instance][0]] }}"
   when:
-    - uptime_kuma_platform | bool
+    - uptime_kuma_platform | bool or uptime_kuma_next | bool
     - app_config.hosting.method in ['docker', 'native']
     - not (recovery_isolated | default(false) | bool)

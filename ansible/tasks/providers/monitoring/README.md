@@ -16,3 +16,7 @@ behaves as `provider: uptime_kuma`, `instance: uptime-kuma`. Callers include
 All operations read the registry entry `homelabinfra_infra.monitoring` (Uptime Kuma:
 `host`, `admin_user`, `admin_password`, optional `notification_id`). Only the instance
 `monitoring.instance` names records that entry on Deploy.
+
+While `monitoring.next` is set, callers run `wire.yml` and `unwire.yml` through
+[`../monitoring.yml`](../README.md#switching-the-monitoring-slot), which publishes each
+endpoint as `monitoring` in turn.

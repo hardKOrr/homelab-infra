@@ -25,7 +25,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) and `slot=notifications` (see [notifications](#switching-the-notifications-slot)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) and `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
@@ -102,3 +102,14 @@ files in `switch-consumers/`):
 Every step converges, so a repeat after a partial or complete move is safe. Promote
 `next` as for DNS; the registry is not edited. Jobs that were scheduled without a
 command (provider `none` at the time) are not given one: Deploy their app again.
+
+### Switching the monitoring slot
+
+Set `monitoring.next` to the second provider with its `instance` and deploy that
+instance: its Deploy records its endpoint under `monitoring.next` and leaves `monitoring`
+alone; its admin account lives in `homelab-infra/monitoring-next`. While `next` is set,
+`monitoring.yml` runs `wire.yml` (Deploy) and `unwire.yml` (Remove) on both providers.
+`slot=monitoring` then wires a monitor on the next provider for every deployed instance
+with a route, counts each there with `count.yml`, and refuses naming every instance
+that does not count exactly one, leaving the current provider untouched. Otherwise it
+runs the current provider's `unwire.yml` for every instance and prints the promotion.

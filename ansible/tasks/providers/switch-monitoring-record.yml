@@ -1,0 +1,22 @@
+---
+# One planned instance; switch_operation is `wire` or `count` (next provider) or `unwire`
+# (current provider).
+- name: Switch Provider | Start the count as unreadable
+  ansible.builtin.set_fact:
+    _cw_counts: {monitor: -1}
+  when: switch_operation == 'count'
+
+- name: Switch Provider | Run the provider operation
+  ansible.builtin.include_tasks: monitoring.yml
+  vars:
+    monitoring_operation: "{{ switch_operation }}"
+    monitoring_dispatch_targets: "{{ ['current'] if switch_operation == 'unwire' else ['next'] }}"
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_monitor_url: "{{ switch_record.url }}"
+
+- name: Switch Provider | Collect every non-unit next count
+  ansible.builtin.set_fact:
+    _switch_failures: "{{ _switch_failures + [switch_record.instance ~ '=' ~ (_cw_counts.monitor | string)] }}"
+  when:
+    - switch_operation == 'count'
+    - _cw_counts.monitor | int != 1

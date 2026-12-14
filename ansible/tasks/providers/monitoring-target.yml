@@ -1,0 +1,29 @@
+---
+# One endpoint of monitoring.yml; the operation runs with that endpoint published as
+# homelabinfra_infra.monitoring, and the registry is restored afterwards.
+- name: Monitoring | Select the endpoint without inheriting the other's credentials
+  ansible.builtin.set_fact:
+    _monitoring_selected: >-
+      {{ (_monitoring_dispatch_saved.monitoring | default({})).next | default({})
+         if monitoring_dispatch_target == 'next'
+         else _monitoring_dispatch_saved.monitoring | default({}) | dict2items
+              | rejectattr('key', 'equalto', 'next') | items2dict }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Monitoring | Isolate the selected provider operation
+  when: _monitoring_selected.provider | default('none') != 'none'
+  block:
+    - name: Monitoring | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _monitoring_dispatch_saved | dict2items | rejectattr('key', 'equalto', 'monitoring') | items2dict
+             | combine({'monitoring': _monitoring_selected}) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Monitoring | Call the provider-owned operation
+      ansible.builtin.include_tasks: "{{ (homelabinfra_monitoring_provider_dir ~ '/') if homelabinfra_monitoring_provider_dir is defined else 'monitoring/' }}{{ _monitoring_selected.provider }}/{{ monitoring_operation }}.yml"
+  always:
+    - name: Monitoring | Restore the estate registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: "{{ _monitoring_dispatch_saved }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

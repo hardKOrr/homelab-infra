@@ -1,0 +1,13 @@
+---
+# One deployed instance: resolve its route as Deploy would, and record where its monitor points.
+- name: Switch Provider | Resolve the deployed routing contract
+  ansible.builtin.include_tasks: ../wiring/resolve-deployed-route.yml
+
+- name: Switch Provider | Record the instance's monitor plan
+  ansible.builtin.set_fact:
+    _switch_records: >-
+      {{ _switch_records + [{'instance': caddy_rebuild_instance,
+           'monitored': _caddy_rebuild_route_enabled | bool,
+           'url': ('https://' ~ (_caddy_rebuild_app_config.routing.subdomain | default(caddy_rebuild_instance, true)) ~ '.' ~ homelabinfra_infra.domain
+                   ~ (_caddy_rebuild_app_config.routing.monitor_path | default('/')))
+                  if _caddy_rebuild_route_enabled | bool else ''}] }}
