@@ -3,7 +3,11 @@
 
 Guards against: a refused move changing a consumer the current provider relies on, a
 second run duplicating or losing settings, the next provider's publish deciding whether a
-notification counts as delivered, and the registry being edited. Needs the Ansible venv.
+notification counts as delivered, and the registry being edited. Also guards the live
+failure where the guest play connected as the runner's own user, every guest was
+unreachable, and the finish play still removed the current provider: guests are reached
+as ansible.ssh_user, an unreachable guest is skipped and named, and a guest that did not
+move stops the finish. Needs the Ansible venv.
 """
 import os
 from pathlib import Path
@@ -166,6 +170,7 @@ with tempfile.TemporaryDirectory() as directory:
     (work / 'ansible').symlink_to(ROOT / 'ansible', target_is_directory=True)
     (work / 'config/.generated').mkdir(parents=True)
     (work / 'config/infrastructure.yml').write_text('domain: example.test\n')
+    (work / 'config/proxmox.yml').write_text('ansible:\n  ssh_user: switch-user\n')
     (work / 'config/.generated/facts.yml').write_text(yaml.safe_dump({
         'domain': 'example.test',
         'notifications': {'provider': 'old', 'instance': 'ntfy', 'host': 'http://192.0.2.5',
@@ -184,10 +189,12 @@ with tempfile.TemporaryDirectory() as directory:
             {'ansible.builtin.debug': {'msg': f'CONSUMER {name} {{{{ switch_action | default("-") }}}}'}}]))
     (consumers / 'guests.yml').write_text(yaml.safe_dump([
         {'ansible.builtin.fail': {'msg': 'guest broke'}, 'when': "inventory_hostname == fail_guest | default('')"},
-        {'ansible.builtin.debug': {'msg': 'GUEST moved {{ inventory_hostname }}'}}]))
+        {'ansible.builtin.debug': {'msg': 'GUEST moved {{ inventory_hostname }} as {{ ansible_user }}'}}]))
     (work / 'inventory.yml').write_text(yaml.safe_dump({'all': {'hosts': {'localhost': {'ansible_connection': 'local'}},
         'children': {'lab_managed': {'vars': {'ansible_connection': 'local', 'ansible_become': False},
                                       'hosts': {'guest-a': {}, 'guest-b': {}}}}}}))
+    # A guest nothing answers on, as a stopped guest or one left from a destroyed lab.
+    ghost = {'ansible_connection': 'ssh', 'ansible_host': '127.0.0.1', 'ansible_port': 1}
 
     def orchestrate(extra, success):
         variables = {'slot': 'notifications', 'homelabinfra_no_log': False,
@@ -202,11 +209,27 @@ with tempfile.TemporaryDirectory() as directory:
         assert (result.returncode == 0) == success, result.stdout + result.stderr
         return result.stdout
 
+    def inventory(**extra):
+        (work / 'inventory.yml').write_text(yaml.safe_dump({'all': {'hosts': {'localhost': {'ansible_connection': 'local'}},
+            'children': {'lab_managed': {'vars': {'ansible_connection': 'local', 'ansible_become': False},
+                                          'hosts': {'guest-a': {}, 'guest-b': {}} | extra}}}}))
+
     output = orchestrate({}, True)
-    assert 'GUEST moved guest-a' in output and 'CONSUMER kubernetes' in output and 'CONSUMER kuma remove' in output
+    assert 'GUEST moved guest-a as switch-user' in output, output
+    assert 'CONSUMER kubernetes' in output and 'CONSUMER kuma remove' in output
     output = orchestrate({'delivery': {'old': True, 'new': False}}, False)
     assert 'GUEST moved' not in output and 'CONSUMER kubernetes' not in output and 'CONSUMER kuma remove' not in output
     assert 'CONSUMER kuma apply' in output
     output = orchestrate({'fail_guest': 'guest-b'}, False)
     assert 'CONSUMER kubernetes' not in output and 'CONSUMER kuma remove' not in output
     print('ok a failed preflight or a failed guest stops the later plays before anything is removed')
+
+    inventory(ghost=ghost)
+    output = orchestrate({}, True)
+    assert 'GUEST moved guest-a' in output and 'GUEST moved guest-b' in output, output
+    assert 'Skipped 1 unreachable guest(s): ghost' in output, output
+    assert 'CONSUMER kuma remove' in output
+    output = orchestrate({'fail_guest': 'guest-b'}, False)
+    assert 'did not move' in output and 'guest-b' in output, output
+    assert 'CONSUMER kubernetes' not in output and 'CONSUMER kuma remove' not in output
+    print('ok an unreachable guest is skipped and named, and the others still move as the configured user')

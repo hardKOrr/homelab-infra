@@ -7,12 +7,12 @@
 #             through the next provider. Not delivered: fail here, and nothing the current
 #             provider relies on has changed. (Guests, Watchtower and the Kubernetes Jobs
 #             hold one setting each, so they are only touched after the test is delivered.)
-#   guests  — each lab_managed guest, only when prepare proved the next provider (the play
-#             is any_errors_fatal, so one failed or unreachable guest stops the run before
-#             the finish stage removes anything). Rewrite lab-notify and Watchtower's URL for the next
-#             provider (consumers/guests.yml).
-#   finish  — localhost. Rewrite the Kubernetes backup Jobs' command, then remove the
-#             current provider's channel from Uptime Kuma and its target from PBS.
+#   guests  — each lab_managed guest, only when prepare proved the next provider. Rewrite
+#             lab-notify and Watchtower's URL for the next provider (consumers/guests.yml)
+#             and record switch_guest_moved. The playbook skips a guest it cannot reach.
+#   finish  — localhost. Refuse unless every guest moved or was skipped as unreachable, and
+#             name the skipped ones. Rewrite the Kubernetes backup Jobs' command, then remove
+#             the current provider's channel from Uptime Kuma and its target from PBS.
 # Every step converges, so a run that stopped part way is repeated, and a run after a
 # complete move changes nothing. The registry is not edited: the job prints the promotion.
 # Each consumer is one file under switch-consumers/ (overridable with
@@ -93,12 +93,50 @@
   when: switch_notifications_stage | default('prepare') in ['guests', 'finish']
 
 - name: Switch Provider | Move this guest
-  ansible.builtin.include_tasks: "{{ _switch_consumers }}/guests.yml"
   when: switch_notifications_stage | default('prepare') == 'guests'
+  block:
+    - name: Switch Provider | Rewrite this guest's consumers
+      ansible.builtin.include_tasks: "{{ _switch_consumers }}/guests.yml"
 
+    - name: Switch Provider | Record that this guest moved
+      ansible.builtin.set_fact:
+        switch_guest_moved: true
+
+# The playbook's guest play registers switch_guest_reach on each guest; one it could not
+# reach is skipped and named. Any other guest that did not record a move stops the finish.
 - name: Switch Provider | Finish the move
   when: switch_notifications_stage | default('prepare') == 'finish'
   block:
+    - name: Switch Provider | Sort the guests by outcome
+      ansible.builtin.set_fact:
+        _switch_guests_skipped: >-
+          {{ groups['lab_managed'] | default([])
+             | select('in', hostvars) | map('extract', hostvars)
+             | selectattr('switch_guest_reach', 'defined')
+             | selectattr('switch_guest_reach.unreachable', 'defined')
+             | selectattr('switch_guest_reach.unreachable')
+             | map(attribute='inventory_hostname') | list }}
+        _switch_guests_stuck: >-
+          {{ groups['lab_managed'] | default([])
+             | select('in', hostvars) | map('extract', hostvars)
+             | rejectattr('switch_guest_moved', 'defined')
+             | map(attribute='inventory_hostname') | list }}
+
+    - name: Switch Provider | Require every reachable guest to have moved
+      ansible.builtin.assert:
+        that: _switch_guests_stuck | difference(_switch_guests_skipped) | length == 0
+        fail_msg: >-
+          Notifications switch stopped: {{ _switch_guests_stuck | difference(_switch_guests_skipped) | join(', ') }}
+          did not move to {{ _switch_notify_next.provider }}, so the current provider was not removed.
+          Fix the guest and run Switch Provider again.
+
+    - name: Switch Provider | Name the guests that were skipped
+      ansible.builtin.debug:
+        msg: >-
+          Skipped {{ _switch_guests_skipped | length }} unreachable guest(s): {{ _switch_guests_skipped | join(', ') }}.
+          They keep {{ _switch_notify_current.provider }}'s command until their next Deploy.
+      when: _switch_guests_skipped | length > 0
+
     - name: Switch Provider | Move the Kubernetes backup Jobs
       ansible.builtin.include_tasks: "{{ _switch_consumers }}/kubernetes.yml"
 
