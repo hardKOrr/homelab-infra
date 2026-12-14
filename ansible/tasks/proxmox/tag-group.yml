@@ -29,7 +29,8 @@
 # in both. inventory/proxmox.yml carries the identical chain and the same constraint.
 
 - name: Tag group | Require completed inventory
-  ansible.builtin.import_tasks: assert-inventory.yml
+  # Runtime provider dispatch may be an ancestor; resolve this include at runtime too.
+  ansible.builtin.include_tasks: assert-inventory.yml
 
 - name: Tag group | Translate one platform tag into its inventory group name
   ansible.builtin.set_fact:
