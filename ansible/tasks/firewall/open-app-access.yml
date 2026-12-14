@@ -186,6 +186,7 @@
   ansible.builtin.include_tasks: ../providers/mail.yml
   vars:
     mail_operation: egress
+    mail_provider: "{{ wiring_mail.provider }}"
   when:
     - _fw_sends_mail | bool
     - wiring_mail.enabled | default(false) | bool

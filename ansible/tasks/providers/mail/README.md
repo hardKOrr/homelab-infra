@@ -23,7 +23,7 @@ resolving from the current provider. Set `mail.next` to a complete endpoint (`pr
 and, for an `app: none` provider, `host` and the other fields) and store its credentials in
 `homelab-infra/mail-next`. The **Switch Provider** job with `slot=mail`
 ([`../switch-mail.yml`](../switch-mail.yml)) redeploys every deployed instance whose app
-defaults set `firewall.sends_mail` with `mail_target=next`, which makes `mail.yml` publish
-`mail.next` as `mail` for that run. A failed redeploy does not stop the others; the job
+defaults set `firewall.sends_mail` with `mail_target=next`, which makes `resolve-mail.yml` start from
+`mail.next` instead of `mail` for that run, before the estate's identity applies. A failed redeploy does not stop the others; the job
 then fails naming each instance that did not move, and a repeat converges. Promote
 `next` as for [DNS](../README.md#switch-provider).

@@ -15,6 +15,18 @@
 # Sets wiring_mail.enabled — false when mail.provider is "none" or absent; every consumer
 # must check this before writing its own SMTP settings — plus the provider's other keys.
 
+# A switch run starts from the pending endpoint as the lab-wide relay, so the estate
+# overlay below puts the estate's own identity and login on it as on the current one.
+- name: Publish the pending mail endpoint for a switch run
+  ansible.builtin.set_fact:
+    _mail_saved: "{{ homelabinfra_infra.mail | default({}) }}"
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra
+         | combine({'mail': ((homelabinfra_infra.mail | default({})).next | default({})) | dict2items
+                            | rejectattr('key', 'equalto', 'next') | items2dict}) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: mail_target | default('current') == 'next'
+
 - name: Resolve the mail consumer's estate
   ansible.builtin.include_tasks: ../resolve-estate.yml
   vars:
@@ -23,10 +35,7 @@
 
 - name: Select the mail provider
   ansible.builtin.set_fact:
-    _mail_provider: >-
-      {{ (((homelabinfra_infra.mail | default({})).next | default({}))
-          if mail_target | default('current') == 'next'
-          else (homelabinfra_infra.mail | default({}))).provider | default('none') }}
+    _mail_provider: "{{ (homelabinfra_infra.mail | default({})).provider | default('none') }}"
 
 - name: Resolve the outbound-mail contract of a lab without mail
   ansible.builtin.set_fact:
@@ -46,4 +55,11 @@
   ansible.builtin.include_tasks: ../providers/mail.yml
   vars:
     mail_operation: resolve
+    mail_provider: "{{ _mail_provider }}"
   when: _mail_provider != 'none'
+
+- name: Restore the current mail entry after a switch run
+  ansible.builtin.set_fact:
+    homelabinfra_infra: "{{ homelabinfra_infra | combine({'mail': _mail_saved}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: mail_target | default('current') == 'next'

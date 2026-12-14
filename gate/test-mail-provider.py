@@ -64,6 +64,23 @@ with tempfile.TemporaryDirectory() as directory:
         check("homelabinfra_infra.mail.host == 'relay.example.test'")],
         extra={'mail_target': 'next'})
 
+    # A non-default estate keeps its own From identity on the pending endpoint.
+    cfg = work / 'infrastructure.yml'
+    cfg.write_text(yaml.safe_dump({'domain': 'example.test', 'domains': {
+        'main': {'domain': 'example.test', 'default': True},
+        'other': {'domain': 'other.test', 'mail': {'from_address': 'x@other.test',
+                                                    'from_name': 'Other'}}}}))
+    estate = {'app_config': {'routing': {'estate': 'other'}},
+              'resolve_estate_config_file': str(cfg)}
+    run(work, 'estate-next', pending, [resolve, check(
+        "wiring_mail.host == 'next.example.test'", "wiring_mail.from_address == 'x@other.test'",
+        "wiring_mail.from_name == 'Other'", "wiring_mail.password == 'placeholder'",
+        "homelabinfra_infra.mail.host == 'relay.example.test'")],
+        extra=estate | {'mail_target': 'next'})
+    run(work, 'estate-current', pending, [resolve, check(
+        "wiring_mail.host == 'relay.example.test'", "wiring_mail.from_address == 'x@other.test'")],
+        extra=estate)
+
     # A fake provider alone: resolve.yml is the only thing that sets wiring_mail.
     providers = work / 'providers'
     (providers / 'fake').mkdir(parents=True)

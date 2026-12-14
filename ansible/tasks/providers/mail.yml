@@ -1,47 +1,26 @@
 ---
-# Run one mail provider operation for the lab's current provider.
+# Run one mail provider operation for one provider.
 # Input: mail_operation — resolve or egress, the file named under
-# providers/mail/<provider>/ (see providers/mail/README.md). mail_target: next (also
-# accepted as the job option of that name) runs it for `mail.next` instead: that endpoint
-# is published as `mail` for the call and the registry is restored after. A provider that
-# lacks the operation's file fails here, naming both, so a consumer is never left
-# silently without settings. Callers handle provider `none` themselves.
-- name: Mail | Select the endpoint
-  ansible.builtin.set_fact:
-    _mail_saved: "{{ homelabinfra_infra | default({}) }}"
-    _mail_selected: >-
-      {{ (((homelabinfra_infra | default({})).mail | default({})).next | default({}))
-         if mail_target | default('current') == 'next'
-         else ((homelabinfra_infra | default({})).mail | default({})) }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-
+# providers/mail/<provider>/ (see providers/mail/README.md) — and optionally
+# mail_provider, the provider's name (default: the registry's mail.provider). A provider
+# that lacks the operation's file fails here, naming both, so a consumer is never left
+# silently without settings. Callers handle provider `none` themselves. The operation
+# reads the registry entry `homelabinfra_infra.mail`; resolve-mail.yml publishes
+# `mail.next` there for a mail_target=next run before the estate overlay applies.
 - name: Mail | Find the provider's file for the operation
   ansible.builtin.set_fact:
-    _mail_file: "{{ lookup('ansible.builtin.fileglob', (homelabinfra_mail_provider_dir | default('mail')) ~ '/' ~ (_mail_selected.provider | default('none')) ~ '/' ~ mail_operation ~ '.yml', wantlist=True) | first | default('') }}"
+    _mail_name: "{{ mail_provider | default((homelabinfra_infra | default({})).mail.provider | default('none')) }}"
+
+- name: Mail | Locate the file
+  ansible.builtin.set_fact:
+    _mail_file: "{{ lookup('ansible.builtin.fileglob', (homelabinfra_mail_provider_dir | default('mail')) ~ '/' ~ _mail_name ~ '/' ~ mail_operation ~ '.yml', wantlist=True) | first | default('') }}"
 
 - name: Mail | Fail when the provider lacks the operation
   ansible.builtin.fail:
     msg: >-
-      The mail provider '{{ _mail_selected.provider | default('none') }}' has no
-      '{{ mail_operation }}.yml' under ansible/tasks/providers/mail/{{ _mail_selected.provider | default('none') }}/.
+      The mail provider '{{ _mail_name }}' has no '{{ mail_operation }}.yml' under
+      ansible/tasks/providers/mail/{{ _mail_name }}/.
   when: _mail_file | length == 0
 
-- name: Mail | Run the provider's operation
-  block:
-    - name: Mail | Publish the selected endpoint
-      ansible.builtin.set_fact:
-        homelabinfra_infra: >-
-          {{ _mail_saved
-             | combine({'mail': _mail_selected | dict2items
-                                | rejectattr('key', 'equalto', 'next') | items2dict}) }}
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-      when: mail_target | default('current') == 'next'
-
-    - name: Mail | Run the operation
-      ansible.builtin.include_tasks: "{{ _mail_file }}"
-  always:
-    - name: Mail | Restore the registry
-      ansible.builtin.set_fact:
-        homelabinfra_infra: "{{ _mail_saved }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-      when: mail_target | default('current') == 'next'
+- name: Mail | Run the operation
+  ansible.builtin.include_tasks: "{{ _mail_file }}"
