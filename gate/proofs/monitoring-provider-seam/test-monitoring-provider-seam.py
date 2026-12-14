@@ -31,13 +31,21 @@ for caller, operation in [('tasks/wiring/app.yml', 'wire'), ('playbooks/apps/dep
 # The platform Kuma is the instance monitoring.instance names: it owns the shared vault
 # item and the registry key; any other instance keeps its own item. A nondefault name works.
 _defaults = yaml.safe_load((ROOT / 'ansible/roles/uptime-kuma/defaults/main.yml').read_text())
-def _platform(instance, infra):
+def _platform(instance, monitoring, registry=None):
+    # The authored selection (infrastructure.monitoring) decides; the registry never does.
     env = jinja2.Environment()
+    config = {'infrastructure': {'monitoring': monitoring} if monitoring is not None else {}}
     return env.from_string(_defaults["uptime_kuma_platform"]).render(
-        instance=instance, homelabinfra_infra=infra).strip()
-assert _platform("uptime-kuma", {}) == "True"
-assert _platform("kuma-b", {}) == "False"
-assert _platform("kuma-b", {"monitoring": {"instance": "kuma-b"}}) == "True"
-assert _platform("uptime-kuma", {"monitoring": {"instance": "kuma-b"}}) == "False"
-
+        instance=instance, hostvars={'localhost': {'homelabinfra_config': config}},
+        homelabinfra_infra={'monitoring': registry or {}}).strip()
+assert _platform("uptime-kuma", None) == "True"
+assert _platform("kuma-b", None) == "False"
+# Fresh lab authored with kuma-b and an empty registry: kuma-b is the platform Kuma.
+assert _platform("kuma-b", {"instance": "kuma-b"}) == "True"
+assert _platform("uptime-kuma", {"instance": "kuma-b"}) == "False"
+# A registry still naming the previous instance does not override the authored choice.
+assert _platform("kuma-b", {"instance": "kuma-b"}, {"instance": "uptime-kuma"}) == "True"
+assert _platform("uptime-kuma", {"instance": "kuma-b"}, {"instance": "uptime-kuma"}) == "False"
+# A block without an instance keeps the default.
+assert _platform("uptime-kuma", {"provider": "uptime_kuma"}) == "True"
 print('monitoring provider seam: folder operations, one choice list, generic callers')
