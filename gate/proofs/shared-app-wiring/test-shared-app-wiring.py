@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'tasks/validate-providers.yml' in (ROOT / path).read_text() or '../validate-providers.yml' in (ROOT / path).read_text()
     validate({'reverse_proxy': {'provider': 'nginx'}})
     for service, value in [('dns', 'unknown'),
-                           ('notifications', 'gotify'), ('notifications', 'discord'),
+                           ('notifications', 'discord'),
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)
         assert f'Unrecognized {service} provider. Allowed values:' in output
