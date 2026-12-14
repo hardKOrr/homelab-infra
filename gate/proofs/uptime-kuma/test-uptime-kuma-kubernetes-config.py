@@ -55,7 +55,7 @@ assert [t.get("ansible.builtin.include_tasks") for t in wire["block"]] == [
 record = yaml.safe_load(read("ansible/roles/uptime-kuma/tasks/deploy-record.yml"))[0]
 assert "app_config.hosting.method in ['docker', 'native']" in record["when"]
 # Monitoring is one lab-wide key: only the platform Kuma records it, on every method.
-assert "instance == _kuma_platform_instance" in record["when"]
+assert "uptime_kuma_platform | bool" in record["when"]
 assert wire["block"][1]["when"] == "instance == 'uptime-kuma'"
 # ...and only it keeps its account in the shared item; another Kuma uses its own.
 assert "homelab-infra/monitoring" not in read("ansible/roles/uptime-kuma/tasks/configure.yml")

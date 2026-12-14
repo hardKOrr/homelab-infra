@@ -4,6 +4,7 @@ folder names, and no shared caller names the old wiring/unwiring files."""
 from pathlib import Path
 import sys
 
+import jinja2
 import yaml
 
 sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
@@ -27,4 +28,16 @@ for caller, operation in [('tasks/wiring/app.yml', 'wire'), ('playbooks/apps/dep
     text = (ROOT / 'ansible' / caller).read_text()
     assert f'providers/monitoring/' in text and f'/{operation}.yml' in text, caller
     assert 'uptime-kuma.yml' not in text and "== 'uptime_kuma'" not in text, caller
+# The platform Kuma is the instance monitoring.instance names: it owns the shared vault
+# item and the registry key; any other instance keeps its own item. A nondefault name works.
+_defaults = yaml.safe_load((ROOT / 'ansible/roles/uptime-kuma/defaults/main.yml').read_text())
+def _platform(instance, infra):
+    env = jinja2.Environment()
+    return env.from_string(_defaults["uptime_kuma_platform"]).render(
+        instance=instance, homelabinfra_infra=infra).strip()
+assert _platform("uptime-kuma", {}) == "True"
+assert _platform("kuma-b", {}) == "False"
+assert _platform("kuma-b", {"monitoring": {"instance": "kuma-b"}}) == "True"
+assert _platform("uptime-kuma", {"monitoring": {"instance": "kuma-b"}}) == "False"
+
 print('monitoring provider seam: folder operations, one choice list, generic callers')
