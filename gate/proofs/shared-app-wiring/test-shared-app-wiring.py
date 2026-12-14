@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert slot not in choices
         choices[slot] = ['none'] + sorted(
             p.name for p in (ROOT / f'ansible/tasks/providers/{slot}').iterdir() if p.is_dir())
-    assert choices['notifications'] == ['none', 'ntfy']
+    assert choices['notifications'] == ['none', 'gotify', 'ntfy']
     assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
     bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
     assert 'Notifications ($(notifications_provider_choices))' in bootstrap
