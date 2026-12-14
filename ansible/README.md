@@ -182,7 +182,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
 - `vars/` contains Git-managed defaults (`vars/app-defaults/<app>.yml`) and the
   authoritative configuration [contract](vars/CONTRACT.md), split by config file under
   `vars/contract/`. `vars/providers.yml` lists unmigrated slots; [provider folders](tasks/providers/README.md)
-  supply DNS, firewall and notifications choices. Both are validated by
+  supply DNS, firewall, reverse-proxy and notifications choices. Both are validated by
   `tasks/validate-providers.yml` in bootstrap and decommission.
 - `inventory/` and `inventory_plugins/` resolve the managed Proxmox estate into Ansible
   hosts and groups.

@@ -1,0 +1,5 @@
+app: caddy
+# Bootstrap asks for this ACME DNS-01 provider's credential and writes dns_challenge.
+acme_dns_provider: cloudflare
+# Bootstrap's first-owner enrollment needs HTTPS served by this proxy.
+first_owner_https: true

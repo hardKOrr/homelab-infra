@@ -1,9 +1,9 @@
 ---
 - name: Rebuild Caddy route | Resolve the deployed route contract
-  ansible.builtin.include_tasks: resolve-deployed-route.yml
+  ansible.builtin.include_tasks: ../../../wiring/resolve-deployed-route.yml
 
 - name: Rebuild Caddy route | Reuse the app Deploy wiring task
-  ansible.builtin.include_tasks: "{{ _caddy_rebuild_repo_root }}/ansible/tasks/wiring/caddy.yml"
+  ansible.builtin.include_tasks: wire.yml
   vars:
     wiring_app_name: "{{ caddy_rebuild_instance }}"
     wiring_upstream_host: "{{ _caddy_rebuild_upstream_host }}"

@@ -5,7 +5,7 @@
 - name: Rebuild Caddy route record | Process one deployed application
   block:
     - name: Rebuild Caddy route record | Resolve and wire its route
-      ansible.builtin.include_tasks: rebuild-caddy-route.yml
+      ansible.builtin.include_tasks: rebuild-route.yml
 
   rescue:
     - name: Rebuild Caddy route record | Collect this application's failure

@@ -1,6 +1,6 @@
 ---
 # Remove an app proxy host from Nginx Proxy Manager via its REST API.
-# Inverse of tasks/wiring/nginx.yml. Called by playbooks/apps/remove.yml.
+# Inverse of tasks/providers/reverse_proxy/nginx/wire.yml. Called by playbooks/apps/remove.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_domain:  full domain of the proxy host to remove — proxy hosts are
@@ -31,7 +31,7 @@
       ansible.builtin.assert:
         that:
           - wiring_domain is defined and wiring_domain | length > 0
-        fail_msg: "unwiring/nginx.yml needs wiring_domain to identify the proxy host."
+        fail_msg: "unwire.yml needs wiring_domain to identify the proxy host."
 
     - name: Unwire Nginx | Assert NPM credentials are available
       ansible.builtin.assert:
@@ -59,7 +59,7 @@
       no_log: true  # registered after: the result holds the freshly minted JWT, unknown to masking until the task after this one registers it
 
     - name: Unwire Nginx | Register the new secret for masking
-      ansible.builtin.include_tasks: ../register-secret.yml
+      ansible.builtin.include_tasks: ../../../register-secret.yml
       vars:
         register_secret_values: "{{ _npm_login.json.token | default('') }}"
       when: homelabinfra_infra.reverse_proxy.token | default('') | length == 0
@@ -118,3 +118,7 @@
             | selectattr('domain_names', 'contains', wiring_domain)
             | list | length == 0
         fail_msg: "Nginx Proxy Manager still serves {{ wiring_domain }} after unwiring."
+
+    - name: Unwire Nginx | Report whether the proxy answered
+      ansible.builtin.set_fact:
+        reverse_proxy_unwire_answered: true

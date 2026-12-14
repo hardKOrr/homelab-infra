@@ -1,19 +1,50 @@
 ---
-# Switch Provider: move one slot to its `next` endpoint. slot=dns is switch-dns.yml,
-# slot=firewall is switch-firewall.yml, slot=notifications is switch-notifications.yml;
-# any other slot is refused before any change.
-- name: Switch Provider | Require a supported slot
+# Plan all records first; verify all next records before withdrawing any current one.
+# slot is dns, reverse_proxy or firewall; the slot's own sequence is switch-<slot>.yml.
+- name: Switch Provider | Require a supported slot and its next endpoint
   ansible.builtin.assert:
-    that: slot | default('') in ['dns', 'firewall', 'notifications']
-    fail_msg: Switch Provider requires slot=dns, slot=firewall or slot=notifications; no provider was changed.
-
-- name: Switch Provider | Switch the DNS slot
-  ansible.builtin.include_tasks: switch-dns.yml
-  when: slot == 'dns'
+    that:
+      - slot | default('') in ['dns', 'reverse_proxy', 'firewall', 'notifications']
+      - (homelabinfra_infra[slot | default('')] | default({})).next is defined
+    fail_msg: Switch Provider requires slot=dns, reverse_proxy, firewall or notifications and its <slot>.next (dns.next, reverse_proxy.next, firewall.next, notifications.next); no provider was changed.
 
 - name: Switch Provider | Switch the firewall slot
   ansible.builtin.include_tasks: switch-firewall.yml
   when: slot == 'firewall'
+
+- name: Switch Provider | Switch a routing slot
+  when: slot in ['dns', 'reverse_proxy']
+  block:
+    - name: Switch Provider | Validate the provider configuration
+      ansible.builtin.include_tasks: ../validate-providers.yml
+      vars:
+        provider_services: "{{ homelabinfra_infra }}"
+
+    - name: Switch Provider | Save the platform registry
+      ansible.builtin.set_fact:
+        _switch_base: "{{ homelabinfra_infra }}"
+        _switch_records: []
+        _switch_failures: []
+        _switch_credentials: {}
+        _caddy_rebuild_base_infra: "{{ homelabinfra_infra }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Resolve every deployed consumer
+      block:
+        - name: Switch Provider | Discover deployed instances and load their config
+          ansible.builtin.include_tasks: ../wiring/load-caddy-route-configs.yml
+
+        - name: Switch Provider | Switch the slot
+          ansible.builtin.include_tasks: "switch-{{ slot | replace('_', '-') }}.yml"
+
+      always:
+        - name: Switch Provider | Restore the caller's platform registry
+          ansible.builtin.set_fact:
+            homelabinfra_infra: >-
+              {{ homelabinfra_infra | dict2items
+                 | rejectattr('key', 'in', ['domain', 'sso', 'dns', 'mail', 'reverse_proxy']) | items2dict
+                 | combine(_switch_base, recursive=True) }}
+          no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Switch Provider | Switch the notifications slot
   ansible.builtin.include_tasks: switch-notifications.yml

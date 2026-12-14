@@ -1,4 +1,2 @@
-gate/proofs/adguard-home/test-adguard-home.py
-gate/proofs/adguard-home/test-adguard-dns.py
-gate/proofs/adguard-home/test-adguard-canary.py
-gate/proofs/ntfy/test-legacy-timer-creds.py
+gate/proofs/reverse-proxy-provider-seam/test-reverse-proxy-provider-seam.py
+gate/proofs/shared-app-wiring/test-shared-app-wiring.py

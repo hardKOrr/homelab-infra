@@ -1,0 +1,34 @@
+---
+# One endpoint of reverse_proxy.yml. The provider sees it as homelabinfra_infra.reverse_proxy.
+- name: Reverse proxy | Select the endpoint without inheriting the other's credentials
+  ansible.builtin.set_fact:
+    _rp_selected: "{{ _rp_dispatch_saved.reverse_proxy.next if rp_dispatch_target == 'next' else _rp_dispatch_saved.reverse_proxy | default({}) | dict2items | rejectattr('key', 'equalto', 'next') | items2dict }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Reverse proxy | Isolate the selected provider operation
+  block:
+    - name: Reverse proxy | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _rp_dispatch_saved | dict2items | rejectattr('key', 'equalto', 'reverse_proxy') | items2dict
+             | combine({'reverse_proxy': _rp_selected}) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Reverse proxy | Call the provider-owned operation
+      ansible.builtin.include_tasks: "{{ (homelabinfra_reverse_proxy_provider_dir ~ '/') if homelabinfra_reverse_proxy_provider_dir is defined else 'reverse_proxy/' }}{{ _rp_selected.provider }}/{{ reverse_proxy_operation }}.yml"
+      when: _rp_selected.provider | default('none') != 'none'
+
+    - name: Reverse proxy | Retain any newly recorded endpoint fields
+      ansible.builtin.set_fact:
+        _rp_dispatch_saved: >-
+          {{ _rp_dispatch_saved | combine({'reverse_proxy':
+               ({'next': homelabinfra_infra.reverse_proxy} if rp_dispatch_target == 'next'
+                else homelabinfra_infra.reverse_proxy)}, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+  always:
+    - name: Reverse proxy | Restore the estate registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ homelabinfra_infra | dict2items | rejectattr('key', 'equalto', 'reverse_proxy') | items2dict
+             | combine(_rp_dispatch_saved, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

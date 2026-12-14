@@ -39,6 +39,9 @@ PROBLEMS = []          # (severity, file, key path, message)
 DNS_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns'))
     if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/dns', name)))
+REVERSE_PROXY_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/reverse_proxy'))
+    if os.path.isdir(os.path.join(REPO_ROOT, 'ansible/tasks/providers/reverse_proxy', name)))
 
 NOTIFICATIONS_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/notifications')
 NOTIFICATIONS_PROVIDERS = ['none'] + sorted(
@@ -500,6 +503,7 @@ else:
     next_choices = yaml.safe_load((Path(REPO_ROOT) / "ansible/vars/providers.yml").read_text())["homelabinfra_provider_choices"]
     next_choices["dns"] = DNS_PROVIDERS
     next_choices["firewall"] = FIREWALL_PROVIDERS
+    next_choices["reverse_proxy"] = REVERSE_PROXY_PROVIDERS
     next_choices["notifications"] = NOTIFICATIONS_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
@@ -515,7 +519,13 @@ else:
             if not pending.get("instance") and not pending.get("host"):
                 report("ERROR", "infrastructure.yml", field,
                        "requires instance or host, independently of " + slot)
-            if slot not in ("dns", "firewall") and not pending.get("instance"):
+            metadata = (Path(REPO_ROOT) / "ansible/tasks/providers/reverse_proxy"
+                        / selected / "provider.yml")
+            external = (slot == "reverse_proxy" and selected in choices
+                        and metadata.is_file()
+                        and (yaml.safe_load(metadata.read_text()) or {}).get("app") == "none")
+            if slot not in ("dns", "firewall") and not pending.get("instance") \
+                    and not (external and pending.get("host")):
                 report("ERROR", "infrastructure.yml", field + ".instance", "is required")
         identity = lambda block: (block.get("provider", "none"),
                                   block.get("instance") or block.get("host") or "")
@@ -524,7 +534,7 @@ else:
                    field + " names the same provider and instance or host as " + slot)
 
     provider = enum(infra, "infrastructure.yml", "reverse_proxy.provider",
-                    ["caddy", "nginx", "none"])
+                    REVERSE_PROXY_PROVIDERS)
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "reverse_proxy.instance")
 

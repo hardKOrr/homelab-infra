@@ -107,3 +107,6 @@ job; `gate/test-switch-provider.py` and `gate/test-switch-firewall.py` execute f
 The `adguard-home/` proof executes first-run setup and existing-login refusal against
 a fake API, and renders DNS ports, network access and shared recovery inputs.
 Its DNS provider proof exercises authenticated rewrite convergence and Doctor endpoints.
+
+The `reverse-proxy-provider-seam/` proof checks that each reverse-proxy provider folder has every
+operation and its bootstrap properties, and that no old wiring file remains.

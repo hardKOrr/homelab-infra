@@ -1,0 +1,65 @@
+---
+# Reverse-proxy slot of switch.yml. Routes move first and DNS follows them: wire and count
+# every route on the next proxy, point each record at the next proxy, then withdraw the
+# current routes. A refused count stops before any record or current route changes.
+- name: Switch Provider | Plan each instance before changing providers
+  ansible.builtin.include_tasks: switch-plan-proxy.yml
+  loop: "{{ _caddy_rebuild_instances }}"
+  loop_control:
+    loop_var: caddy_rebuild_instance
+
+- name: Switch Provider | Wire every route on the next proxy
+  ansible.builtin.include_tasks: switch-proxy-record.yml
+  vars:
+    switch_operation: wire
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Count every route on the next proxy
+  ansible.builtin.include_tasks: switch-proxy-record.yml
+  vars:
+    switch_operation: count
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Require exactly one next route for every instance
+  ansible.builtin.assert:
+    that: _switch_failures | length == 0
+    fail_msg: "Reverse proxy switch refused; current routes and DNS records unchanged. Next-proxy route counts: {{ _switch_failures | join(', ') }}"
+
+- name: Switch Provider | Answer every DNS record with the next proxy
+  ansible.builtin.include_tasks: switch-proxy-record.yml
+  vars:
+    switch_operation: dns
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Withdraw every current route
+  ansible.builtin.include_tasks: switch-proxy-record.yml
+  vars:
+    switch_operation: unwire
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Print the promotion to apply to infrastructure.yml
+  ansible.builtin.debug:
+    msg: >-
+      Promote reverse_proxy.next to reverse_proxy and remove next in infrastructure.yml:
+      {{ {'reverse_proxy': _switch_base.reverse_proxy.next | dict2items
+         | selectattr('key', 'in', ['provider', 'instance', 'host', 'port'])
+         | items2dict} | to_nice_yaml }}
+      Preserve the next endpoint's remaining settings and promote its credentials
+      from homelab-infra/reverse_proxy-next to homelab-infra/reverse_proxy before the
+      next operation. Deploy the promoted instance again to record its registry entry.

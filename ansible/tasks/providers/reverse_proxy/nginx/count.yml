@@ -1,0 +1,5 @@
+---
+# Nginx Proxy Manager routes are not counted here: report unknown.
+- name: Count Nginx | Report the route count as unknown
+  ansible.builtin.set_fact:
+    _cw_counts: "{{ _cw_counts | combine({'route': -1}) }}"

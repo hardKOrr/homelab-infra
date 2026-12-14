@@ -167,7 +167,7 @@ def main():
     assert remove_names.index("PDM | Recheck managed VM ownership before destruction") < destroy
     assert remove_names.index("PDM | Verify the VM is absent") > destroy
 
-    caddy = load("ansible/tasks/wiring/caddy.yml")
+    caddy = load("ansible/tasks/providers/reverse_proxy/caddy/wire.yml")
     route = next(
         item for item in tasks(caddy)
         if item.get("name") == "Wire Caddy | Register route"

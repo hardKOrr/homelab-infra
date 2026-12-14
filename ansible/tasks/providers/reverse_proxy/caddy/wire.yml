@@ -1,6 +1,6 @@
 ---
 # Register an app route with Caddy via the Caddy admin API.
-# Inverse: tasks/unwiring/caddy.yml.
+# Inverse: tasks/providers/reverse_proxy/caddy/unwire.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:       app instance name (e.g. radarr-4k) — route @id is route_<name>
@@ -166,7 +166,7 @@
           - wiring_upstream_scheme | default('http') in ['http', 'https']
           - _caddy_access in ['internal', 'public', 'authenticated']
         fail_msg: >-
-          wiring/caddy.yml needs the wiring contract vars: wiring_app_name,
+          wire.yml needs the wiring contract vars: wiring_app_name,
           wiring_upstream_host, wiring_upstream_port, wiring_domain, and a
           wiring_access of internal, public or authenticated (got
           '{{ _caddy_access }}' — routing.access, not routing.proxy).
@@ -221,7 +221,7 @@
       when: _caddy_forward_auth | bool
 
     - name: Wire Caddy | List existing routes
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/config/apps/http/servers/srv0/routes"
         caddy_admin_result: _caddy_route_list
@@ -243,7 +243,7 @@
           application's Deploy.
 
     - name: Wire Caddy | Check for existing route
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
         caddy_admin_status: [200, 404]
@@ -251,19 +251,21 @@
 
     # Pi-hole DNS hosts have no per-record description. Preserve the old host match
     # under Caddy's stable instance route id so its DNS wiring can remove only that
-    # application's previous name during the same Deploy.
+    # application's previous name during the same Deploy. Domains accumulate, so a second
+    # endpoint (reverse_proxy.next) cannot overwrite the first one's observation.
     - name: Wire Caddy | Remember existing route hosts for DNS cleanup
       ansible.builtin.set_fact:
         wiring_previous_domains_by_app: >-
           {{ (wiring_previous_domains_by_app | default({}))
              | combine({wiring_app_name:
-                 ((_caddy_existing.json.match | default([])
-                   | selectattr('host', 'defined')
-                   | map(attribute='host') | flatten | unique | list)
-                  if _caddy_existing.status == 200 else [])}) }}
+                 ((wiring_previous_domains_by_app | default({})).get(wiring_app_name, [])
+                  + ((_caddy_existing.json.match | default([])
+                      | selectattr('host', 'defined')
+                      | map(attribute='host') | flatten | unique | list)
+                     if _caddy_existing.status == 200 else [])) | unique | list}) }}
 
     - name: Wire Caddy | Create route
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/config/apps/http/servers/srv0/routes"
         caddy_admin_method: POST
@@ -271,7 +273,7 @@
       when: _caddy_existing.status == 404
 
     - name: Wire Caddy | Update drifted route
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
         caddy_admin_method: PATCH
@@ -281,12 +283,12 @@
         - _caddy_existing.json != _caddy_route
 
     - name: Wire Caddy | Verify route active
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/id/{{ _caddy_route_id }}"
 
     - name: Wire Caddy | Read routes after reconciliation
-      ansible.builtin.include_tasks: ../caddy/admin.yml
+      ansible.builtin.include_tasks: ../../../caddy/admin.yml
       vars:
         caddy_admin_path: "/config/apps/http/servers/srv0/routes"
         caddy_admin_result: _caddy_route_list_after

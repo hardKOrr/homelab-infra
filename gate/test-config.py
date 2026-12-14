@@ -835,6 +835,8 @@ def fixture_layers_and_provider_gates():
     for filename, role_key, provider in PROVIDER_CASES:
         path = (repo / "ansible/tasks/providers/dns" / filename.removesuffix(".yml") / "wire.yml"
                 if filename in ("pihole.yml", "opnsense.yml")
+                else repo / "ansible/tasks/providers/reverse_proxy" / filename.removesuffix(".yml") / "wire.yml"
+                if filename in ("caddy.yml", "nginx.yml")
                 else repo / "ansible/tasks/wiring" / filename)
         wiring_tasks = yaml.safe_load(path.read_text(encoding="utf-8"))
         gated = [t for t in wiring_tasks if t.get("when") is not None]
@@ -874,7 +876,7 @@ def fixture_layers_and_provider_gates():
         )
 
     npm_tasks = yaml.safe_load(
-        (repo / "ansible/tasks/wiring/nginx.yml").read_text(encoding="utf-8")
+        (repo / "ansible/tasks/providers/reverse_proxy/nginx/wire.yml").read_text(encoding="utf-8")
     )
     npm_vars = npm_tasks[0]["vars"]
     snippet = render(npm_vars["_npm_forward_auth_config"],
@@ -986,6 +988,8 @@ def fixture_layers_and_provider_gates():
     ) in CREDENTIAL_CASES:
         path = (repo / "ansible/tasks/providers/dns" / filename.removesuffix(".yml") / "wire.yml"
                 if filename in ("pihole.yml", "opnsense.yml")
+                else repo / "ansible/tasks/providers/reverse_proxy" / filename.removesuffix(".yml") / "wire.yml"
+                if filename in ("caddy.yml", "nginx.yml")
                 else repo / "ansible/tasks/wiring" / filename)
         wiring_tasks = yaml.safe_load(path.read_text(encoding="utf-8"))
         gated = [t for t in wiring_tasks if t.get("when") is not None]

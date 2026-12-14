@@ -4,7 +4,7 @@
 |---|---|---|
 | `domain` | required | shorthand for a single default estate |
 | `domains` | optional | map of named estates — see [estates](estates.md) |
-| `reverse_proxy.provider` | required | See `reverse_proxy` in [provider choices](../providers.yml) |
+| `reverse_proxy.provider` | required | `none` or a folder under [reverse-proxy providers](../../tasks/providers/reverse_proxy/README.md) |
 | `reverse_proxy.instance` | required unless provider `none` | |
 | `reverse_proxy.internal_cidrs` | required for Caddy internal routes | source CIDRs allowed to reach apps with `routing.access: internal` |
 | `reverse_proxy.dns_challenge.provider` | recommended for Caddy ACME | `cloudflare` enables DNS-01 without public app records or WAN port forwarding; the token is external/Vaultwarden material |

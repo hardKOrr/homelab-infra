@@ -143,32 +143,8 @@
       vars:
         generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
         generated_facts_service: reverse_proxy
-        generated_facts_data:
-          provider: caddy
-          instance: "{{ instance }}"
-          host: "{{ _caddy_deploy_host.caddy_edge_host }}"
-          port: "{{ _caddy_deploy_host.caddy_deploy_target.port }}"
-          admin: >-
-            {{ _caddy_deploy_host.caddy_deploy_target.admin
-               if _caddy_deploy_host.app_config.hosting.method | default('native') == 'kubernetes'
-               else {'method': 'ssh', 'host': _caddy_deploy_host.ansible_host} }}
-          # Its upstream requests' origin: the guest, or any cluster node (tasks/wiring/proxy-sources.yml).
-          source_addresses: >-
-            {{ [_caddy_deploy_host.ansible_host]
-               if groups.get('deploy_' ~ instance, []) | length > 0
-               else homelabinfra_infra.kubernetes.nodes | map(attribute='ip_address') | list }}
-          # The fallback skips networks that declare no cidr of their own. A Caddy on
-          # Kubernetes sees in-cluster clients (Maintainerr reaching Plex) from the pod
-          # network, so that network is internal too (k3s's default for a cluster recorded
-          # before its facts carried pod_cidr).
-          internal_cidrs: >-
-            {{ ((_caddy_deploy_host.homelabinfra_config.infrastructure.reverse_proxy.internal_cidrs
-                 | default(_caddy_deploy_host.homelabinfra_config.networks.values()
-                           | selectattr('cidr', 'defined')
-                           | map(attribute='cidr') | unique | list, true))
-                + ([homelabinfra_infra.kubernetes.pod_cidr | default('10.42.0.0/16', true)]
-                   if groups.get('deploy_' ~ instance, []) | length == 0 else []))
-               | unique | list }}
+        # A Caddy named by reverse_proxy.next records under it and leaves reverse_proxy unchanged.
+        generated_facts_data: "{{ {'next': _caddy_registry_entry} if _caddy_is_next_proxy else _caddy_registry_entry }}"
 
     # Belt-and-braces only: set_fact (from write-generated-facts.yml) outranks this include_vars.
 
@@ -180,6 +156,35 @@
         resolve_estate_name: "{{ _caddy_deploy_host.app_config.routing.estate | default('') }}"
 
   vars:
+    _caddy_is_next_proxy: >-
+      {{ (homelabinfra_infra.reverse_proxy | default({})).next.instance | default('') == instance
+         and (homelabinfra_infra.reverse_proxy | default({})).instance | default('') != instance }}
+    _caddy_registry_entry:
+      provider: caddy
+      instance: "{{ instance }}"
+      host: "{{ _caddy_deploy_host.caddy_edge_host }}"
+      port: "{{ _caddy_deploy_host.caddy_deploy_target.port }}"
+      admin: >-
+        {{ _caddy_deploy_host.caddy_deploy_target.admin
+           if _caddy_deploy_host.app_config.hosting.method | default('native') == 'kubernetes'
+           else {'method': 'ssh', 'host': _caddy_deploy_host.ansible_host} }}
+      # Its upstream requests' origin: the guest, or any cluster node (tasks/wiring/proxy-sources.yml).
+      source_addresses: >-
+        {{ [_caddy_deploy_host.ansible_host]
+           if groups.get('deploy_' ~ instance, []) | length > 0
+           else homelabinfra_infra.kubernetes.nodes | map(attribute='ip_address') | list }}
+      # The fallback skips networks that declare no cidr of their own. A Caddy on
+      # Kubernetes sees in-cluster clients (Maintainerr reaching Plex) from the pod
+      # network, so that network is internal too (k3s's default for a cluster recorded
+      # before its facts carried pod_cidr).
+      internal_cidrs: >-
+        {{ ((_caddy_deploy_host.homelabinfra_config.infrastructure.reverse_proxy.internal_cidrs
+             | default(_caddy_deploy_host.homelabinfra_config.networks.values()
+                       | selectattr('cidr', 'defined')
+                       | map(attribute='cidr') | unique | list, true))
+            + ([homelabinfra_infra.kubernetes.pod_cidr | default('10.42.0.0/16', true)]
+               if groups.get('deploy_' ~ instance, []) | length == 0 else []))
+           | unique | list }}
     # Kubernetes has no guest: the role ran on localhost and exported the endpoint there.
     _caddy_deploy_host: >-
       {{ hostvars[groups['deploy_' ~ instance][0]]
@@ -227,10 +232,11 @@
     # A fresh Caddy has an empty admin route table. Rebuild each deployed application's
     # route from its Proxmox instance tag and the same defaults/config used by Deploy.
     - name: Rebuild routes for deployed applications
-      ansible.builtin.include_tasks: ../../tasks/wiring/rebuild-caddy-routes.yml
+      ansible.builtin.include_tasks: "../../tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml"
       when:
         - homelabinfra_infra is defined
-        - homelabinfra_infra.reverse_proxy.provider | default('none') == 'caddy'
+        - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
+        - not (_caddy_is_next_proxy | bool)
 
     - name: Notify deployment complete
       ansible.builtin.include_tasks: ../../tasks/notify.yml

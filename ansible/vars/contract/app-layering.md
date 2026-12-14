@@ -55,7 +55,7 @@ as `media`), `app:` (port, data_path, config_path, plus app-specific keys), opti
 topology; `none` means the app is not routed at all, which is how the reverse proxy itself
 avoids routing itself. `routing.access` (`internal | public | authenticated`, default `internal`)
 is a separate axis: it decides **who** may reach the app through that proxy. `internal` makes
-`tasks/wiring/caddy.yml` add a `remote_ip` matcher restricting the route to
+`tasks/providers/reverse_proxy/caddy/wire.yml` add a `remote_ip` matcher restricting the route to
 `reverse_proxy.internal_cidrs`; `public` emits the route with no source matcher, which on a
 WAN-facing Caddy publishes the app to the internet. `authenticated` emits the same open route as
 `public` and additionally **asserts that
@@ -64,7 +64,7 @@ must not be `none`. An `authenticated` route whose identity mode is `catalog` (a
 `none` (no object at all) is an app the operator believes is protected and which is in fact open
 to the internet. Access and identity stay separate fields — access is the network path, identity
 is where authentication happens — and this is the one point at which the two must agree.
-Enforcement of all three classes is Caddy's: `tasks/wiring/nginx.yml` does not read the access
+Enforcement of all three classes is Caddy's: `tasks/providers/reverse_proxy/nginx/wire.yml` does not read the access
 class at all, so an Nginx lab publishes every route with no source matcher.
 `routing.proxy: external` does not widen access — exposure is only ever
 `routing.access`. `routing.identity` is the identity-mode
@@ -72,8 +72,8 @@ enum `none | catalog | oidc | forward_auth` (default `catalog`): `none` skips Au
 entirely, `catalog` creates an Application tile only, `oidc` creates an OAuth2 provider +
 Application (client_id/secret handed back to the deploy as `authentik_oidc_client_id/_secret`
 facts — not recorded in the registry), `forward_auth` creates a proxy provider enforced at the
-reverse proxy. Enforcement is the reverse-proxy wiring's job: `tasks/wiring/caddy.yml` and
-`tasks/wiring/nginx.yml` both read `wiring_identity_mode` alongside `sso.provider` +
+reverse proxy. Enforcement is the reverse-proxy wiring's job: `tasks/providers/reverse_proxy/caddy/wire.yml` and
+`tasks/providers/reverse_proxy/nginx/wire.yml` both read `wiring_identity_mode` alongside `sso.provider` +
 `sso.host`, and emit the outpost handler chain (Caddy) or the Authentik `auth_request`
 snippet (NPM) only for `forward_auth`; every other mode keeps the plain route it always
 had. The boolean `routing.auth` is **superseded** by `routing.identity`

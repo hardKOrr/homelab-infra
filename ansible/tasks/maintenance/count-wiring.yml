@@ -41,33 +41,13 @@
   ansible.builtin.set_fact:
     _cw_counts: >-
       {{ _cw_counts | combine(
-           ({'route': -1} if _cw_proxy not in ['none', 'caddy'] else {})
-           | combine({'monitor': -1} if _cw_monitor not in ['none', 'uptime_kuma'] else {})
+           ({'monitor': -1} if _cw_monitor not in ['none', 'uptime_kuma'] else {})
            | combine({'sso_application': -1, 'sso_provider': -1}
                      if _cw_sso not in ['none', 'authentik'] else {})) }}
 
-# Caddy: routes carrying the instance's @id, and route matchers naming its FQDN. The
-# larger of the two is the count, so a second route under another id still shows.
-- name: Count wiring | Read the Caddy servers
-  ansible.builtin.include_tasks: ../caddy/admin.yml
-  vars:
-    caddy_admin_path: "/config/apps/http/servers"
-    caddy_admin_status: []
-    caddy_admin_result: _cw_caddy
-  when: _cw_proxy == 'caddy'
-
-- name: Count wiring | Count Caddy routes
-  ansible.builtin.set_fact:
-    _cw_counts: >-
-      {{ _cw_counts | combine({'route':
-           ([(_cw_text | regex_findall('"@id": "route_' ~ (wiring_app_name | regex_escape) ~ '"')
-              | length),
-             (_cw_text | regex_findall('"host": \[[^\]]*"' ~ (wiring_domain | regex_escape) ~ '"')
-              | length)] | max)
-           if _cw_caddy.status | default(0) == 200 else -1}) }}
-  vars:
-    _cw_text: "{{ _cw_caddy.json | default({}) | to_json }}"
-  when: _cw_proxy == 'caddy'
+- name: Count wiring | Count routes through the selected reverse proxy
+  ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ _cw_proxy }}/count.yml"
+  when: _cw_proxy != 'none'
 
 - name: Count wiring | Count DNS records through the selected provider
   when: _cw_dns != 'none'

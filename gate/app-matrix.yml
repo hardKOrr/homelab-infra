@@ -373,7 +373,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/rebuild-caddy-routes.yml
+    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
     kubernetes:
@@ -393,7 +393,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/rebuild-caddy-routes.yml
+    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
     native:
@@ -415,7 +415,7 @@ caddy:
     - tasks/resolve-estate.yml
     - tasks/wiring/app.yml
     - tasks/proxmox/record-app-on-guest.yml
-    - tasks/wiring/rebuild-caddy-routes.yml
+    - 'tasks/providers/reverse_proxy/{{ homelabinfra_infra.reverse_proxy.provider }}/rebuild.yml'
     - tasks/notify.yml
     - tasks/assert-no-degradations.yml
   restore:
