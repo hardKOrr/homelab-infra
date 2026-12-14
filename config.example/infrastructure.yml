@@ -148,7 +148,8 @@ notifications:
 # It is a complete endpoint, including its own credentials, not a current-slot overlay.
 # Deploy and Remove use both DNS endpoints until the operator promotes next.
 # Store pending DNS credentials in homelab-infra/dns-next (same fields as dns); the
-# firewall slot reads homelab-infra/firewall-next the same way.
+# firewall slot reads homelab-infra/firewall-next the same way, and the notifications slot
+# reads homelab-infra/notifications-next.
 dns:
   # next:
   #   provider: pihole

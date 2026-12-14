@@ -4,12 +4,15 @@
   name: Switch Provider
   group: Manage/Lab
   description: |-
-    Move the DNS or firewall slot to its next endpoint. DNS: wire and count all deployed
+    Move the DNS, firewall or notifications slot to its next endpoint. DNS: wire and count all deployed
     consumers on dns.next before removing current records. Firewall: open every
     deployed instance's declared access on firewall.next, compare rule counts, then
     withdraw it from the current provider; the old base rules and cluster-node alias
     stay for the operator to retire. Prints the configuration promotion for the operator
-    to apply. No next means refusal before any changes.
+    to apply. Notifications: add notifications.next beside the current provider in Uptime
+    Kuma and PBS, publish a test through it (not delivered: refuse, current unchanged),
+    then move every guest, Watchtower and the Kubernetes backup Jobs and remove the
+    current provider from Uptime Kuma and PBS. No next means refusal before any changes.
   loglevel: INFO
   executionEnabled: true
   scheduleEnabled: false
@@ -17,9 +20,9 @@
   multipleExecutions: false
   options:
   - name: slot
-    description: Platform slot to switch; DNS or firewall.
+    description: Platform slot to switch; dns, firewall or notifications.
     value: dns
-    values: [dns, firewall]
+    values: [dns, firewall, notifications]
     enforced: true
     required: true
   sequence:

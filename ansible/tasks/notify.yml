@@ -13,6 +13,8 @@
 # Reads homelabinfra_infra.notifications (Shape B, see ansible/vars/CONTRACT.md §3);
 # `provider` names the folder under providers/notifications/ that does the publishing.
 #
+# While notifications.next is set it also publishes through that provider (see below).
+#
 # Silent no-op when the provider is none or the registry has no notifications key — a lab
 # that chose `none`, or a pre-bootstrap run, must not fail here. A provider that has
 # nothing to publish to yet (ntfy before bootstrap step 2) reports notify_attempted false.
@@ -24,6 +26,38 @@
   ansible.builtin.include_tasks: providers/notifications.yml
   vars:
     notifications_operation: publish
+
+# While a provider switch is pending (notifications.next), the next provider also gets
+# every notification so the move is proven before it happens. Only the current provider's
+# outcome decides delivery: the next one's result is dropped and never reported.
+- name: Notify | Note whether a provider switch is pending
+  ansible.builtin.set_fact:
+    _notify_switch_pending: "{{ ((homelabinfra_infra | default({})).notifications | default({})).next is defined }}"
+
+# The condition is a fact taken before publishing: a `when` on a block reaches every task
+# it includes, and the dispatcher swaps the registry while it runs.
+- name: Notify | Also publish through the next provider
+  when: _notify_switch_pending | bool
+  block:
+    - name: Notify | Hold the current provider's outcome
+      ansible.builtin.set_fact:
+        _notify_current:
+          attempted: "{{ notify_attempted }}"
+          delivered: "{{ notify_delivered }}"
+          detail: "{{ notify_detail }}"
+
+    - name: Notify | Publish through the next provider
+      ansible.builtin.include_tasks: providers/notifications.yml
+      vars:
+        notifications_operation: publish
+        notifications_target: next
+  always:
+    - name: Notify | Keep the current provider's outcome
+      ansible.builtin.set_fact:
+        notify_attempted: "{{ _notify_current.attempted | bool }}"
+        notify_delivered: "{{ _notify_current.delivered | bool }}"
+        notify_detail: "{{ _notify_current.detail }}"
+      when: _notify_current is defined
 
 # Fatal. An undelivered notification is a real failure of a thing this platform promises,
 # and the whole point of catching it is that nobody discovers months later that alerts

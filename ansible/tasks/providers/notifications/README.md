@@ -22,3 +22,9 @@ All operations read the registry entry `homelabinfra_infra.notifications` (ntfy:
 `tasks/bootstrap/configure-unattended-upgrades.yml`), guest timers and Kubernetes backup
 Jobs (`NOTIFY_COMMAND`) run the guest command; Uptime Kuma, PBS and Watchtower take the
 consumer files.
+
+Set `notifications_target: next` on the include to run any operation for
+`notifications.next` instead (see [Switch Provider](../README.md#switching-the-notifications-slot)).
+A provider names its Kuma channel and PBS target so that two endpoints can coexist: the
+channel is `homelab-infra <provider>`, and the PBS target `ntfy`, each with the instance
+added unless it is the platform's own.

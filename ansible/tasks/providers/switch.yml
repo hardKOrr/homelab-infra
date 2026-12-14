@@ -1,10 +1,11 @@
 ---
 # Switch Provider: move one slot to its `next` endpoint. slot=dns is switch-dns.yml,
-# slot=firewall is switch-firewall.yml; any other slot is refused before any change.
+# slot=firewall is switch-firewall.yml, slot=notifications is switch-notifications.yml;
+# any other slot is refused before any change.
 - name: Switch Provider | Require a supported slot
   ansible.builtin.assert:
-    that: slot | default('') in ['dns', 'firewall']
-    fail_msg: Switch Provider requires slot=dns or slot=firewall; no provider was changed.
+    that: slot | default('') in ['dns', 'firewall', 'notifications']
+    fail_msg: Switch Provider requires slot=dns, slot=firewall or slot=notifications; no provider was changed.
 
 - name: Switch Provider | Switch the DNS slot
   ansible.builtin.include_tasks: switch-dns.yml
@@ -13,3 +14,7 @@
 - name: Switch Provider | Switch the firewall slot
   ansible.builtin.include_tasks: switch-firewall.yml
   when: slot == 'firewall'
+
+- name: Switch Provider | Switch the notifications slot
+  ansible.builtin.include_tasks: switch-notifications.yml
+  when: slot == 'notifications'

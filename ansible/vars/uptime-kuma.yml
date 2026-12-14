@@ -9,5 +9,12 @@
 # Changing a name here orphans whatever the previous name created — Uptime Kuma keeps the
 # old object, and the next run creates a second one alongside it.
 
-uptime_kuma_notification_name: "homelab-infra ntfy"
+# One channel per notifications endpoint, so a pending switch can hold both. The channel
+# is named for its provider, and for its instance when that is not the provider's own name.
+uptime_kuma_notification_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+uptime_kuma_notification_name: >-
+  homelab-infra {{ uptime_kuma_notification_endpoint.provider | default('ntfy', true) }}{{
+  (' ' ~ uptime_kuma_notification_endpoint.instance)
+  if uptime_kuma_notification_endpoint.instance | default('') not in ['', uptime_kuma_notification_endpoint.provider | default('ntfy', true)]
+  else '' }}
 uptime_kuma_api_key_name: "homelab-infra"

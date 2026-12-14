@@ -6,13 +6,19 @@
 # lab-wide key, so only the instance named `ntfy` records it; another Ntfy instance or an
 # isolated restore target never takes it over.
 #
+# While `notifications.next` names this instance (a pending provider switch), the same
+# endpoint is recorded under `notifications.next` instead and the `notifications` entry is
+# left as it is; the operator promotes it once Switch Provider has moved the lab.
+#
 # The role exports on its guest (Docker, native) or on localhost (Kubernetes): a native or
 # Docker instance publishes to its guest, a Kubernetes one to its routed HTTPS hostname.
 - name: Ntfy | Record the notifications registry key
   when:
-    - instance == 'ntfy'
+    - instance == 'ntfy' or _ntfy_is_next | bool
     - not (recovery_isolated | default(false) | bool)
   vars:
+    _ntfy_is_next: >-
+      {{ (((homelabinfra_infra | default({})).notifications | default({})).next | default({})).instance | default('') == instance }}
     _ntfy_exports: >-
       {{ hostvars['localhost'] if app_config.hosting.method == 'kubernetes'
          else hostvars[groups['deploy_' ~ instance][0]] }}
@@ -22,11 +28,12 @@
       vars:
         generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
         generated_facts_service: notifications
-        generated_facts_data:
-          provider: ntfy
-          instance: "{{ instance }}"
-          host: "{{ _ntfy_exports.ntfy_publish_host }}"
-          topic: "{{ app_config.app.topic }}"
+        generated_facts_data: >-
+          {{ {'provider': 'ntfy', 'instance': instance,
+              'host': _ntfy_exports.ntfy_publish_host, 'topic': app_config.app.topic}
+             if not (_ntfy_is_next | bool) else
+             {'next': {'provider': 'ntfy', 'instance': instance,
+                       'host': _ntfy_exports.ntfy_publish_host, 'topic': app_config.app.topic}} }}
 
     - name: Ntfy | Resolve the estate with the new key
       ansible.builtin.include_tasks: ../../../tasks/resolve-estate.yml
