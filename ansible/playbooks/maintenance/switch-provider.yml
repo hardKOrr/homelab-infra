@@ -17,23 +17,36 @@
   hosts: lab_managed
   become: true
   gather_facts: false
-  # One failed or unreachable guest ends the whole run, so the finish play never removes
-  # the current provider while a guest is still on it.
-  any_errors_fatal: true
+  # Each guest records switch_guest_moved; the finish play refuses unless every guest moved
+  # or could not be reached. An unreachable guest (stopped, or left over from a destroyed
+  # lab) is skipped and named, and its next Deploy writes the new provider's command.
+  # No any_errors_fatal: Ansible treats an ignored unreachable result as fatal there too.
+  ignore_unreachable: true
+  vars:
+    # The Proxmox inventory carries no connection user; as in maintenance/status.yml.
+    ansible_user: >-
+      {{ hostvars['localhost'].homelabinfra_config.ansible.ssh_user | default('root') }}
   tasks:
     - name: Move this guest to the next notifications provider
       when: slot | default('') == 'notifications'
       block:
-        - name: Load platform vars
-          ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+        - name: Reach this guest
+          ansible.builtin.ping:
+          register: switch_guest_reach
 
-        - name: Gather facts
-          ansible.builtin.setup:
+        - name: Move a guest that answered
+          when: not (switch_guest_reach.unreachable | default(false) | bool)
+          block:
+            - name: Load platform vars
+              ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
 
-        - name: Switch this guest
-          ansible.builtin.include_tasks: ../../tasks/providers/switch.yml
-          vars:
-            switch_notifications_stage: guests
+            - name: Gather facts
+              ansible.builtin.setup:
+
+            - name: Switch this guest
+              ansible.builtin.include_tasks: ../../tasks/providers/switch.yml
+              vars:
+                switch_notifications_stage: guests
 
 - name: Switch Provider | Finish the notifications move
   hosts: localhost
