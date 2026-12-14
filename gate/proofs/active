@@ -1,2 +1,3 @@
 gate/proofs/gotify/test-gotify.py
 gate/proofs/gotify/test-gotify-provider.py
+gate/proofs/gotify/test-notifications-config.py
