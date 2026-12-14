@@ -120,3 +120,41 @@ with tempfile.TemporaryDirectory() as directory:
         {'ansible.builtin.assert': {'that': ["published == ['old:Deployed']"]}}],
         {'homelabinfra_infra': {'notifications': {k: v for k, v in infra['notifications'].items() if k != 'next'}}})
     print('ok notify.yml publishes through both providers while next is set and judges only the current one')
+
+# The real Kubernetes consumer against a stub `k3s kubectl`: only backup Secrets that
+# already carry notify-command are patched, with the next provider's command.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    (work / 'bin').mkdir()
+    providers = work / 'providers/new'
+    providers.mkdir(parents=True)
+    (providers / 'guest-command.yml').write_text(yaml.safe_dump([fact(notify_guest_command='send-new')]))
+    providers = work / 'providers'
+    stub = work / 'bin/k3s'
+    stub.write_text(f'''#!/bin/sh
+shift
+if [ "$1" = get ]; then cat <<'JSON'
+{{"items": [
+ {{"metadata": {{"name": "app-backup", "namespace": "a"}}, "data": {{"notify-command": "b2xk"}}}},
+ {{"metadata": {{"name": "other-backup", "namespace": "b"}}, "data": {{"pbs-password": "x"}}}},
+ {{"metadata": {{"name": "app-config", "namespace": "a"}}, "data": {{"notify-command": "b2xk"}}}}]}}
+JSON
+else echo "$@" >> {work}/patched; fi
+''')
+    stub.chmod(0o755)
+    (work / 'inventory.yml').write_text(yaml.safe_dump({'all': {'children': {'k8s_delegates': {'vars': {
+        'ansible_connection': 'local', 'ansible_become': False}}}, 'hosts': {'localhost': {'ansible_connection': 'local'}}}}))
+    nodes = [{'name': 'k3s-1', 'ip_address': '192.0.2.31'}]
+    playbook = work / 'k8s.yml'
+    playbook.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'vars': {
+        'homelabinfra_no_log': False, 'homelabinfra_notifications_provider_dir': str(providers),
+        'mute': [], 'homelabinfra_infra': {'kubernetes': {'nodes': nodes}, 'notifications': {
+            'provider': 'old', 'next': {'provider': 'new', 'instance': 'other'}}}},
+        'tasks': [{'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/providers/switch-consumers/kubernetes.yml')}]}]))
+    result = subprocess.run([str(ANSIBLE), '-i', str(work / 'inventory.yml'), str(playbook)],
+                            env={**ENV, 'PATH': f"{work}/bin:{os.environ['PATH']}"}, text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    patched = (work / 'patched').read_text().splitlines()
+    assert len(patched) == 1 and 'patch secret app-backup -n a' in patched[0], patched
+    assert 'c2VuZC1uZXc=' in patched[0], patched
+    print('ok the Kubernetes consumer patches only backup Secrets that carry a command')

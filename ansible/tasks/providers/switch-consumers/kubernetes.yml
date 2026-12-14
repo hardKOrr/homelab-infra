@@ -41,7 +41,7 @@
       delegate_to: "{{ k8s_api_host }}"
       become: true
       loop: >-
-        {{ (_switch_secrets.stdout | from_json).items
+        {{ (_switch_secrets.stdout | from_json)['items']
            | selectattr('metadata.name', 'match', '.*-backup$')
            | selectattr('data', 'defined')
            | selectattr('data', 'contains', 'notify-command') | list }}
