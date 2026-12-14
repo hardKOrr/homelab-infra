@@ -3921,6 +3921,7 @@ uptime-kuma:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/report-degradation.yml
+    - tasks/providers/notifications.yml
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3944,6 +3945,7 @@ uptime-kuma:
     - tasks/report-degradation.yml
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
+    - tasks/providers/notifications.yml
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
@@ -3970,6 +3972,7 @@ uptime-kuma:
     - tasks/register-secret.yml
     - tasks/bitwarden/upsert-item.yml
     - tasks/report-degradation.yml
+    - tasks/providers/notifications.yml
     - tasks/kuma/open-session.yml
     - tasks/kuma/call.yml
     - tasks/bootstrap/write-generated-facts.yml
