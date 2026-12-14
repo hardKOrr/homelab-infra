@@ -17,7 +17,8 @@ from repo_root import ROOT
 
 ANSIBLE = Path.home() / '.venvs/homelab-ansible/bin/ansible-playbook'
 ENV = {**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')}
-INSTANCES = {'tautulli': 'docker', 'homepage': 'kubernetes', 'radarr': 'native'}
+INSTANCES = {'tautulli': 'docker', 'homepage': 'kubernetes', 'radarr': 'native',
+             'loki': 'docker', 'mosquitto': 'docker'}
 PROVIDER = 'homelabinfra_infra.monitoring.provider'
 
 
@@ -34,7 +35,12 @@ with tempfile.TemporaryDirectory() as directory:
         # radarr has no route, so it creates no monitor on the next provider.
         (work / f'config/apps/{instance}.yml').write_text(yaml.safe_dump(
             {'hosting': {'method': method}, 'routing': {'identity': 'none'}}
-            | ({'routing': {'identity': 'none', 'proxy': 'none'}} if instance == 'radarr' else {})))
+            | ({'routing': {'identity': 'none', 'proxy': 'none'}} if instance == 'radarr' else {})
+            # unrouted services Deploy monitors directly, over HTTP and over TCP
+            | ({'routing': {'identity': 'none', 'proxy': 'none', 'monitor_type': 'http', 'monitor_path': '/ready'},
+                'app': {'port': 3100}} if instance == 'loki' else {})
+            | ({'routing': {'identity': 'none', 'proxy': 'none', 'monitor_type': 'port'},
+                'app': {'port': 1883}} if instance == 'mosquitto' else {})))
     providers = work / 'providers'
     for name in ['old', 'new']:
         folder = providers / name
@@ -45,7 +51,7 @@ with tempfile.TemporaryDirectory() as directory:
                 f"homelabinfra_infra.monitoring.admin_password == '{name}-fixture'",
                 "homelabinfra_infra.monitoring.next is not defined"]}},
             fact(monitors=f"{{{{ monitors | combine({{'{name}': monitors['{name}'] | combine("
-                          "{wiring_app_name: wiring_monitor_url})}) }}")]))
+                          "{wiring_app_name: [wiring_monitor_url, wiring_monitor_type | default('http'), wiring_monitor_port | default('')]})}) }}")]))
         (folder / 'unwire.yml').write_text(yaml.safe_dump([
             fact(monitors=f"{{{{ monitors | combine({{'{name}': monitors['{name}'] | dict2items "
                           "| rejectattr('key', 'equalto', wiring_app_name) | items2dict}) }}")]))
@@ -68,7 +74,7 @@ with tempfile.TemporaryDirectory() as directory:
              'kubernetes': {'ingress_vip': '192.0.2.80', 'instance': 'k3s'},
              'monitoring': {'provider': 'old', 'instance': 'kuma-a', 'admin_password': 'old-fixture',
                             'next': {'provider': 'new', 'instance': 'kuma-b', 'admin_password': 'new-fixture'}}}
-    start = {'old': {i: 'https://x/' for i in INSTANCES} | {'unrelated': 'https://u/'}, 'new': {}}
+    start = {'old': {i: ['https://x/', 'http', ''] for i in INSTANCES} | {'unrelated': ['https://u/', 'http', '']}, 'new': {}}
     variables = {'slot': 'monitoring', 'homelabinfra_infra': infra,
                  'homelabinfra_monitoring_provider_dir': str(providers),
                  'caddy_rebuild_repo_root': str(work), 'homelabinfra_no_log': False,
@@ -85,8 +91,8 @@ with tempfile.TemporaryDirectory() as directory:
 
     switch = {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/providers/switch.yml')}
     moved = {'ansible.builtin.assert': {'that': [
-        "monitors.old == {'unrelated': 'https://u/'}",
-        "monitors.new == {'tautulli': 'https://tautulli.example.test/', 'homepage': 'https://homepage.example.test/'}",
+        "monitors.old == {'unrelated': ['https://u/', 'http', '']}",
+        "monitors.new == {'tautulli': ['https://tautulli.example.test/', 'http', ''], 'homepage': ['https://homepage.example.test/', 'http', ''], 'loki': ['http://192.0.2.25:3100/ready', 'http', '3100'], 'mosquitto': ['192.0.2.25', 'port', '1883']}",
         "homelabinfra_infra.monitoring.provider == 'old'", "homelabinfra_infra.monitoring.next.provider == 'new'",
         "homelabinfra_infra.monitoring.admin_password == 'old-fixture'"]}}
     output = run('full-and-repeat', [switch, moved, switch, moved])
@@ -99,7 +105,8 @@ with tempfile.TemporaryDirectory() as directory:
              'rescue': [{'ansible.builtin.assert': {'that': [
                  "'Monitoring switch refused' in ansible_failed_result.msg",
                  "'tautulli=' in ansible_failed_result.msg", "'homepage=' in ansible_failed_result.msg",
-                 "'radarr=' not in ansible_failed_result.msg",
+                 "'radarr=' not in ansible_failed_result.msg", "'loki=' in ansible_failed_result.msg",
+                 "'mosquitto=' in ansible_failed_result.msg",
                  "monitors.old == " + repr(start['old'])]}}]}], {'forced_counts': counts})
     print('ok zero, duplicate and unreadable next counts refuse before any removal')
 
@@ -112,7 +119,7 @@ with tempfile.TemporaryDirectory() as directory:
              'vars': {'monitoring_operation': 'wire', 'wiring_app_name': 'tautulli',
                       'wiring_monitor_url': 'https://t/'}},
             {'ansible.builtin.assert': {'that': [
-                "monitors.old.tautulli == 'https://t/' and monitors.new.tautulli == 'https://t/'",
+                "monitors.old.tautulli[0] == 'https://t/' and monitors.new.tautulli[0] == 'https://t/'",
                 "homelabinfra_infra.monitoring.next is defined"]}},
             {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/providers/monitoring.yml'),
              'vars': {'monitoring_operation': 'unwire', 'wiring_app_name': 'tautulli'}},

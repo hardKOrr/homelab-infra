@@ -13,6 +13,8 @@
     monitoring_dispatch_targets: "{{ ['current'] if switch_operation == 'unwire' else ['next'] }}"
     wiring_app_name: "{{ switch_record.instance }}"
     wiring_monitor_url: "{{ switch_record.url }}"
+    wiring_monitor_type: "{{ switch_record.type }}"
+    wiring_monitor_port: "{{ switch_record.port }}"
 
 - name: Switch Provider | Collect every non-unit next count
   ansible.builtin.set_fact:
