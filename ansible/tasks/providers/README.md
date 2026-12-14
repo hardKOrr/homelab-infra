@@ -69,7 +69,8 @@ instance (its Deploy records host and topic under `notifications.next` and leave
 `notifications` alone), and store its publish credentials in
 `homelab-infra/notifications-next`. While `next` is set, `notify.yml` also publishes
 through it; only the current provider's result decides whether a notification was
-delivered. The job runs in three plays (`switch-notifications.yml`):
+delivered. The job runs in three plays (`switch-notifications.yml`; its per-consumer steps are the
+files in `switch-consumers/`):
 
 1. It refuses unless the next provider can render a guest command, adds the next
    provider's channel to Uptime Kuma and its target to PBS beside the current ones, and
