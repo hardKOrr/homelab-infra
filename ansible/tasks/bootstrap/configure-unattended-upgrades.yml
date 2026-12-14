@@ -117,10 +117,23 @@
   when:
     - _guest_notifications_enabled | bool
 
-- name: Remove the previous per-provider credential file
+# A maintenance timer script installed before the provider seam sources this file to
+# announce its reboot. Only Guest Maintenance (install-guest-timer.yml) replaces that
+# script, so the file stays until the installed script no longer refers to it.
+- name: Check whether the installed maintenance script still reads the old credential file
+  ansible.builtin.command: grep -q /etc/homelab-infra/ntfy.env /usr/local/sbin/lab-maintenance-reboot
+  register: _legacy_timer_creds
+  changed_when: false
+  failed_when: _legacy_timer_creds.rc > 2
+  when: _guest_notifications_enabled | bool
+
+- name: Remove the previous per-provider credential file once nothing reads it
   ansible.builtin.file:
     path: /etc/homelab-infra/ntfy.env
     state: absent
+  when:
+    - _guest_notifications_enabled | bool
+    - _legacy_timer_creds.rc != 0
 
 - name: Install the guest notification command
   ansible.builtin.copy:
