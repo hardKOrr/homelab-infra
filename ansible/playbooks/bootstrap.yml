@@ -204,15 +204,14 @@
 # ── Step 7: Ntfy — notification hub ───────────────────────────────────────────
 # Records `notifications` itself (host, topic, and the publish credentials every
 # later notifier authenticates with — Ntfy ships closed by default).
-# DNS providers with a catalog app use the shared deployment flow.
+# DNS and notifications providers with a catalog app use the shared deployment flow.
 - import_playbook: provider.yml
   vars:
     provider_slot: dns
 
-- import_playbook: apps/ntfy.yml
+- import_playbook: provider.yml
   vars:
-    instance: "{{ hostvars['localhost'].homelabinfra_config.infrastructure.notifications.instance | default('ntfy') }}"
-  when: hostvars['localhost'].homelabinfra_config.infrastructure.notifications.provider | default('none') == 'ntfy'
+    provider_slot: notifications
 
 
 # ── Step 8: Authentik — SSO (optional) ────────────────────────────────────────

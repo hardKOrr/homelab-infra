@@ -1,0 +1,42 @@
+---
+# Switch Provider, notifications slot: one guest. Run on each lab_managed guest after the
+# next provider delivered its test. Re-runs the shared guest steps with the next endpoint
+# published as `notifications`: configure-unattended-upgrades.yml rewrites the guest's
+# `lab-notify` (the command the guest timer and unattended-upgrades hook run), and on a
+# Docker host configure-watchtower.yml rewrites Watchtower's notification URL, keeping
+# the schedule, timezone and monitor-only setting of the compose file already there.
+- name: Switch Provider | Hold the registry
+  ansible.builtin.set_fact:
+    _switch_guest_saved: "{{ homelabinfra_infra }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Move this guest to the next provider
+  block:
+    - name: Switch Provider | Publish the next endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _switch_guest_saved | combine({'notifications': _switch_notify_next}) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Rewrite the guest notification command
+      ansible.builtin.include_tasks: ../../bootstrap/configure-unattended-upgrades.yml
+
+    - name: Switch Provider | Look for Watchtower
+      ansible.builtin.slurp:
+        src: /opt/watchtower/docker-compose.yml
+      register: _switch_watchtower
+      failed_when: false
+
+    - name: Switch Provider | Rewrite Watchtower's notification URL
+      ansible.builtin.include_tasks: ../../bootstrap/configure-watchtower.yml
+      vars:
+        _wt_compose: "{{ _switch_watchtower.content | b64decode }}"
+        watchtower_timezone: "{{ _wt_compose | regex_search('TZ: \"([^\"]*)\"', '\\1') | first }}"
+        watchtower_schedule: "{{ _wt_compose | regex_search('WATCHTOWER_SCHEDULE: \"([^\"]*)\"', '\\1') | first }}"
+        watchtower_monitor_only: "{{ (_wt_compose | regex_search('WATCHTOWER_MONITOR_ONLY: \"([^\"]*)\"', '\\1') | first) == 'true' }}"
+      when: _switch_watchtower.content is defined
+  always:
+    - name: Switch Provider | Restore the registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: "{{ _switch_guest_saved }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -100,11 +100,19 @@
       vars:
         k8s_pbs_prepare_database: true
 
-    - name: k8s backup | Read the notification publish token
+    # The provider's command carries its publish credential, so it travels in the
+    # namespace Secret and reaches the Job as NOTIFY_COMMAND.
+    - name: k8s backup | Render the notification command
+      ansible.builtin.include_tasks: ../providers/notifications.yml
+      vars:
+        notifications_operation: guest-command
+
+    - name: k8s backup | Hold the notification command
       ansible.builtin.set_fact:
-        _kr_ntfy_token: >-
-          {{ ((homelabinfra_infra | default({})).notifications | default({})).token
-             | default('') }}
+        _kr_notify_command: >-
+          {{ notify_guest_command | default('')
+             if ((homelabinfra_infra | default({})).notifications | default({})).provider | default('none') != 'none'
+             else '' }}
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: k8s backup | Resolve the backup's identity and destination
@@ -121,14 +129,7 @@
           retention_days: "{{ app_config.backup.retention_days | int }}"
           scratch_gi: "{{ app_config.backup.scratch_size | default(2) | int }}"
           secret: "{{ instance }}-backup"
-          ntfy_url: >-
-            {{ (homelabinfra_infra.notifications.host ~ '/'
-                ~ (homelabinfra_infra.notifications.topic | default('homelab')))
-               if (((homelabinfra_infra | default({})).notifications | default({})).provider
-                   | default('none') == 'ntfy'
-                   and (homelabinfra_infra.notifications.host | default('') | length > 0))
-               else '' }}
-          ntfy_token: "{{ _kr_ntfy_token | length > 0 }}"
+          notify: "{{ _kr_notify_command | length > 0 }}"
           client: "{{ pbs_client_resolved }}"
           archives: "{{ k8s_recovery.archives }}"
           database: "{{ k8s_recovery.database | default({}, true) }}"
@@ -147,7 +148,7 @@
           {{ {'pbs-password': k8s_pbs_password}
              | combine({'pbs-encryption-key': k8s_pbs_backup_key} if k8s_pbs_backup_key | default('', true) | length > 0 else {})
              | combine((k8s_recovery.database | default({}, true)).secret_data | default({}))
-             | combine({'ntfy-token': _kr_ntfy_token} if _kr_ntfy_token | length > 0 else {}) }}
+             | combine({'notify-command': _kr_notify_command} if _kr_notify_command | length > 0 else {}) }}
 
     - name: k8s backup | Apply the backup CronJob
       ansible.builtin.include_tasks: apply-manifest.yml

@@ -1,0 +1,51 @@
+---
+# Switch Provider, notifications slot: the Kubernetes backup Jobs. Each namespace's
+# `<instance>-backup` Secret holds the command the Job runs as NOTIFY_COMMAND
+# (tasks/kubernetes/recovery-backup.yml). Rewrite that key in every Secret that has it,
+# from the next provider's guest command; the next scheduled Job reads the new value. A
+# lab without a cluster, or whose Jobs carry no command, has nothing to change.
+- name: Switch Provider | Kubernetes backup Job commands
+  when: homelabinfra_infra.kubernetes.nodes | default([]) | length > 0
+  block:
+    - name: Switch Provider | Resolve the cluster
+      ansible.builtin.include_tasks: ../../kubernetes/resolve-cluster.yml
+
+    - name: Switch Provider | Find the backup Secrets that carry a notification command
+      ansible.builtin.command:
+        argv: [k3s, kubectl, get, secret, --all-namespaces, -l, app.kubernetes.io/managed-by=homelab-infra, -o, json]
+      delegate_to: "{{ k8s_api_host }}"
+      become: true
+      register: _switch_secrets
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Read the next provider's command
+      ansible.builtin.include_tasks: ../notifications.yml
+      vars:
+        notifications_operation: guest-command
+        notifications_target: next
+
+    - name: Switch Provider | Rewrite the command in each Secret
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - patch
+          - secret
+          - "{{ item.metadata.name }}"
+          - -n
+          - "{{ item.metadata.namespace }}"
+          - --type=merge
+          - -p
+          - "{{ {'data': {'notify-command': notify_guest_command | b64encode}} | to_json }}"
+      delegate_to: "{{ k8s_api_host }}"
+      become: true
+      loop: >-
+        {{ (_switch_secrets.stdout | from_json)['items']
+           | selectattr('metadata.name', 'match', '.*-backup$')
+           | selectattr('data', 'defined')
+           | selectattr('data', 'contains', 'notify-command') | list }}
+      loop_control:
+        label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

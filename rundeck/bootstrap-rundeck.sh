@@ -425,6 +425,24 @@ print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).ite
 PYRP
 }
 
+# Notifications providers are discovered the same way; the app a provider deploys is its
+# provider.yml's `app`, and an unknown name is kept for early validation.
+notifications_provider_app() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/notifications" "$LAB_NOTIFICATIONS" <<'PYN'
+import pathlib, sys, yaml
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    print(yaml.safe_load((root / name / 'provider.yml').read_text())['app'])
+PYN
+}
+
+notifications_provider_choices() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/notifications" <<'PYN'
+import pathlib, sys
+print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_dir())))
+PYN
+}
+
 ask_dns_credential() {
   [ "$(dns_provider_app)" = "none" ] || return 0
   ask_secret LAB_DNS_API_KEY "DNS API key or password (record wiring — not the ACME credential)"
@@ -1340,7 +1358,8 @@ else
     ask_secret CLOUDFLARE_API_TOKEN "Cloudflare API token (Zone Read + DNS Edit for the lab zone)"
   fi
   ask LAB_SSO           "SSO (authentik | none)"                              "authentik"
-  ask LAB_NOTIFICATIONS "Notifications (ntfy | none)"      "ntfy"
+  ask LAB_NOTIFICATIONS "Notifications ($(notifications_provider_choices))" "ntfy"
+  LAB_NOTIFICATIONS_APP="$(notifications_provider_app)"
   ask LAB_DNS           "DNS provider ($(dns_provider_choices))"   "none"
   LAB_DNS_APP="$(dns_provider_app)"
   LAB_DNS_PROPERTIES=""
@@ -1550,9 +1569,9 @@ EOF
     cat <<EOF
 
 notifications:
-  provider: $LAB_NOTIFICATIONS
+  provider: $(in_ct "$VENV_DIR/bin/python3" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$LAB_NOTIFICATIONS")
 EOF
-    [ "$LAB_NOTIFICATIONS" != "none" ] && echo "  instance: $LAB_NOTIFICATIONS"
+    [ -z "$LAB_NOTIFICATIONS_APP" ] || [ "$LAB_NOTIFICATIONS_APP" = "none" ] || echo "  instance: $LAB_NOTIFICATIONS_APP"
     cat <<EOF
 
 dns:

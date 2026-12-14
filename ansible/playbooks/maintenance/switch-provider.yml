@@ -1,5 +1,7 @@
 ---
-# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns|reverse_proxy|firewall
+# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns|reverse_proxy|firewall|notifications
+# slot=notifications also moves every guest (play 2 and the Kubernetes Jobs in play 3);
+# for the other slots plays 2 and 3 do nothing.
 - name: Switch Provider
   hosts: localhost
   become: false
@@ -10,3 +12,36 @@
 
     - name: Switch the configured slot
       ansible.builtin.include_tasks: ../../tasks/providers/switch.yml
+
+- name: Switch Provider | Move the guests
+  hosts: lab_managed
+  become: true
+  gather_facts: false
+  # One failed or unreachable guest ends the whole run, so the finish play never removes
+  # the current provider while a guest is still on it.
+  any_errors_fatal: true
+  tasks:
+    - name: Move this guest to the next notifications provider
+      when: slot | default('') == 'notifications'
+      block:
+        - name: Load platform vars
+          ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+        - name: Gather facts
+          ansible.builtin.setup:
+
+        - name: Switch this guest
+          ansible.builtin.include_tasks: ../../tasks/providers/switch.yml
+          vars:
+            switch_notifications_stage: guests
+
+- name: Switch Provider | Finish the notifications move
+  hosts: localhost
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Finish
+      ansible.builtin.include_tasks: ../../tasks/providers/switch.yml
+      vars:
+        switch_notifications_stage: finish
+      when: slot | default('') == 'notifications'

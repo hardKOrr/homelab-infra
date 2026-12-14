@@ -26,7 +26,7 @@ role must use for each common operation.
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
-| [`providers/`](providers/README.md) | Slot contracts and provider-owned DNS and firewall operations |
+| [`providers/`](providers/README.md) | Slot contracts and provider-owned DNS, firewall and notifications operations |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |
 | `stack/` | Docker stack host lookup and creation, and an app's Compose deploy (`compose-deploy.yml`) |
 | `unwiring/` | Inverse of `wiring/`, used by Remove |

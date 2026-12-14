@@ -71,17 +71,20 @@ with tempfile.TemporaryDirectory() as tmp:
     def validate(values, success=True):
         return run([{'ansible.builtin.include_tasks': str(directory / 'tasks/validate-providers.yml'),
                      'vars': {'provider_services': values}}], directory, success)
-    shutil.copytree(ROOT / 'ansible/tasks/providers/dns', directory / 'tasks/providers/dns')
-    shutil.copytree(ROOT / 'ansible/tasks/providers/reverse_proxy', directory / 'tasks/providers/reverse_proxy')
+    slots = ('dns', 'firewall', 'notifications', 'reverse_proxy')
+    for slot in slots:
+        shutil.copytree(ROOT / f'ansible/tasks/providers/{slot}',
+                        directory / f'tasks/providers/{slot}')
     validate({})
     choices = yaml.safe_load((directory / 'vars/providers.yml').read_text())['homelabinfra_provider_choices']
+    for slot in slots:
+        assert slot not in choices
+        choices[slot] = ['none'] + sorted(
+            p.name for p in (ROOT / f'ansible/tasks/providers/{slot}').iterdir() if p.is_dir())
     assert choices['notifications'] == ['none', 'ntfy']
-    assert 'dns' not in choices and 'reverse_proxy' not in choices
-    choices['dns'] = ['none'] + sorted(p.name for p in (ROOT / 'ansible/tasks/providers/dns').iterdir() if p.is_dir())
-    choices['reverse_proxy'] = ['none'] + sorted(p.name for p in (ROOT / 'ansible/tasks/providers/reverse_proxy').iterdir() if p.is_dir())
     assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
     bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
-    assert 'Notifications (ntfy | none)' in bootstrap
+    assert 'Notifications ($(notifications_provider_choices))' in bootstrap
     assert 'DNS provider ($(dns_provider_choices))' in bootstrap
     assert 'AdGuard' not in bootstrap and 'adguard)' not in bootstrap
     for service, values in choices.items():

@@ -32,7 +32,8 @@ IMPORTS = {
     "Network devices": "network/devices.yml",
     "Proxmox host firewall": "maintenance/reconcile-proxmox-host-firewall.yml",
     "OPNsense base rules": "maintenance/reconcile-firewall-base.yml",
-    "Ntfy": "apps/ntfy.yml",
+    # The DNS provider's step, then the notifications provider's, both the generic bootstrap step.
+    "Ntfy": ["provider.yml", "provider.yml"],
     "Authentik": "apps/authentik.yml",
     "Uptime Kuma": "apps/uptime-kuma.yml",
     "Prometheus + Grafana": "apps/observability.yml",
@@ -78,7 +79,10 @@ def test_order():
           header_steps == job_steps, f"header {header_steps}\njob    {job_steps}")
     plays = yaml.safe_load(PLAYBOOK.read_text())
     imports = [play["import_playbook"] for play in plays if "import_playbook" in play]
-    expected = [IMPORTS.get(name, f"<unknown step {name}>") for _, name in header_steps]
+    expected = []
+    for _, name in header_steps:
+        step = IMPORTS.get(name, f"<unknown step {name}>")
+        expected.extend(step if isinstance(step, list) else [step])
     check("the playbook imports the steps in the header's order", imports == expected,
           f"imports  {imports}\nexpected {expected}")
     devices = next(p for p in plays if p.get("import_playbook") == "network/devices.yml")

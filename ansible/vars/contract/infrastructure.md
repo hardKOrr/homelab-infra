@@ -13,7 +13,7 @@
 | `reverse_proxy.dns_challenge.propagation_delay` | optional, default `30s` | settling delay after TXT presentation; not proof of propagation |
 | `sso.provider` | required | See `sso` in [provider choices](../providers.yml) |
 | `sso.instance` | required if provider `authentik`, else optional | |
-| `notifications.provider` | required | See `notifications` in [provider choices](../providers.yml) |
+| `notifications.provider` | required | `none` or a folder name under [`tasks/providers/notifications/`](../../tasks/providers/notifications/README.md) |
 | `notifications.instance` | required unless provider `none` | |
 | `notifications.topic` | optional | |
 | `dns.provider` | required | `none` or a [DNS provider folder](../../tasks/providers/dns/README.md) |

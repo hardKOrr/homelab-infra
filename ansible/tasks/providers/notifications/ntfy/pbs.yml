@@ -1,0 +1,22 @@
+---
+# PBS's webhook notification target for ntfy.
+# Names are `ntfy` and `homelab-infra-ntfy`, plus `-<instance>` for an instance not named ntfy.
+# Result: notify_pbs_target — name (target), matcher (the matcher routing everything to
+# it), url, body_b64 (the body template, already base64-encoded) and
+# authorization (the Authorization header value, '' when ntfy is open).
+- name: ntfy PBS target | Build the webhook target
+  ansible.builtin.set_fact:
+    notify_pbs_target:
+      name: "ntfy{{ _ntfy_suffix }}"
+      matcher: "homelab-infra-ntfy{{ _ntfy_suffix }}"
+      url: "{{ _ntfy_endpoint.host }}/{{ _ntfy_endpoint.topic | default('homelab') }}"
+      # Base64 of the handlebars template PBS fills in; kept encoded so the braces are
+      # never templated again.
+      body_b64: "{{ '{{ title }}\n\n{{ message }}' | b64encode }}"
+      authorization: "{{ ('Bearer ' ~ _ntfy_endpoint.token) if _ntfy_endpoint.token | default('') | length > 0 else '' }}"
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    # The platform instance keeps the bare names; another instance gets its own target so
+    # two ntfy servers can coexist during a provider switch.
+    _ntfy_suffix: "{{ ('-' ~ _ntfy_endpoint.instance) if _ntfy_endpoint.instance | default('') not in ['', 'ntfy'] else '' }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

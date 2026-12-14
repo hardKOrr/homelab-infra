@@ -1,0 +1,116 @@
+---
+# Notifications slot of Switch Provider, in three stages (playbooks/maintenance/switch-provider.yml
+# runs them as three plays; switch_notifications_stage selects one):
+#   prepare — localhost. Refuse unless notifications.next is complete and its provider can
+#             render a guest command. Add the next provider's channel to Uptime Kuma and its
+#             target to PBS beside the current ones, then publish one test notification
+#             through the next provider. Not delivered: fail here, and nothing the current
+#             provider relies on has changed. (Guests, Watchtower and the Kubernetes Jobs
+#             hold one setting each, so they are only touched after the test is delivered.)
+#   guests  — each lab_managed guest, only when prepare proved the next provider (the play
+#             is any_errors_fatal, so one failed or unreachable guest stops the run before
+#             the finish stage removes anything). Rewrite lab-notify and Watchtower's URL for the next
+#             provider (consumers/guests.yml).
+#   finish  — localhost. Rewrite the Kubernetes backup Jobs' command, then remove the
+#             current provider's channel from Uptime Kuma and its target from PBS.
+# Every step converges, so a run that stopped part way is repeated, and a run after a
+# complete move changes nothing. The registry is not edited: the job prints the promotion.
+# Each consumer is one file under switch-consumers/ (overridable with
+# homelabinfra_switch_notifications_dir) taking switch_action apply|remove.
+- name: Switch Provider | Require a supported slot and its next provider
+  ansible.builtin.assert:
+    that:
+      - slot | default('') == 'notifications'
+      - ((homelabinfra_infra | default({})).notifications | default({})).next is defined
+    fail_msg: Switch Provider requires slot=notifications and notifications.next; no provider was changed.
+
+- name: Switch Provider | Name the two endpoints
+  ansible.builtin.set_fact:
+    _switch_notify_next: "{{ homelabinfra_infra.notifications.next }}"
+    _switch_notify_current: >-
+      {{ homelabinfra_infra.notifications | dict2items
+         | rejectattr('key', 'equalto', 'next') | items2dict }}
+    _switch_consumers: "{{ homelabinfra_switch_notifications_dir | default('switch-consumers') }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Prepare the next provider
+  when: switch_notifications_stage | default('prepare') == 'prepare'
+  block:
+    - name: Switch Provider | Validate the provider configuration
+      ansible.builtin.include_tasks: ../validate-providers.yml
+      vars:
+        provider_services: "{{ homelabinfra_infra }}"
+
+    - name: Switch Provider | Render the next provider's guest command
+      ansible.builtin.include_tasks: notifications.yml
+      vars:
+        notifications_operation: guest-command
+        notifications_target: next
+
+    - name: Switch Provider | Require a command the guests and Jobs can run
+      ansible.builtin.assert:
+        that: notify_guest_command | default('') | length > 0
+        fail_msg: >-
+          Notifications switch refused: {{ _switch_notify_next.provider }} cannot publish yet (its
+          guest command is empty). The current provider is unchanged.
+
+    - name: Switch Provider | Add the next provider to Uptime Kuma and PBS
+      ansible.builtin.include_tasks: "{{ _switch_consumers }}/{{ item }}.yml"
+      vars:
+        switch_action: apply
+      loop: [kuma, pbs]
+
+    - name: Switch Provider | Publish a test notification through the next provider
+      ansible.builtin.include_tasks: notifications.yml
+      vars:
+        notifications_operation: publish
+        notifications_target: next
+        notify_title: Notifications provider switch
+        notify_message: >-
+          This test came through {{ _switch_notify_next.provider }}. The lab's notifications are moving
+          to it from {{ _switch_notify_current.provider }}.
+
+    - name: Switch Provider | Require the test notification to be delivered
+      ansible.builtin.assert:
+        that: notify_delivered | default(false) | bool
+        fail_msg: >-
+          Notifications switch refused: the test notification was not delivered through
+          {{ _switch_notify_next.provider }} (HTTP {{ notify_detail | default('no response') }}). The current
+          provider's settings are unchanged; fix the next provider and run again.
+
+    # The later plays run on other hosts, so a failure here does not stop them by itself;
+    # they refuse unless this is set.
+    - name: Switch Provider | Record that the next provider is proven
+      ansible.builtin.set_fact:
+        switch_notifications_proven: true
+
+- name: Switch Provider | Require a proven next provider
+  ansible.builtin.assert:
+    that: hostvars['localhost'].switch_notifications_proven | default(false) | bool
+    fail_msg: >-
+      Notifications switch stopped: the next provider's test notification was not delivered
+      in this run, so nothing was moved.
+  when: switch_notifications_stage | default('prepare') in ['guests', 'finish']
+
+- name: Switch Provider | Move this guest
+  ansible.builtin.include_tasks: "{{ _switch_consumers }}/guests.yml"
+  when: switch_notifications_stage | default('prepare') == 'guests'
+
+- name: Switch Provider | Finish the move
+  when: switch_notifications_stage | default('prepare') == 'finish'
+  block:
+    - name: Switch Provider | Move the Kubernetes backup Jobs
+      ansible.builtin.include_tasks: "{{ _switch_consumers }}/kubernetes.yml"
+
+    - name: Switch Provider | Remove the current provider from Uptime Kuma and PBS
+      ansible.builtin.include_tasks: "{{ _switch_consumers }}/{{ item }}.yml"
+      vars:
+        switch_action: remove
+      loop: [kuma, pbs]
+
+    - name: Switch Provider | Print the promotion to apply to infrastructure.yml
+      ansible.builtin.debug:
+        msg: >-
+          Promote notifications.next to notifications and remove next in infrastructure.yml,
+          retaining the next endpoint's other settings, and move its credentials from
+          homelab-infra/notifications-next to homelab-infra/notifications before the next operation.

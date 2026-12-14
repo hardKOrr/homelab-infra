@@ -358,9 +358,10 @@
          | default(homelabinfra_config.infrastructure.domain, true) }}
   when: _kuma_api_key | length == 0
 
-# ── Ntfy notification channel ─────────────────────────────────────────────────
+# ── Notification channel ──────────────────────────────────────────────────────
 # Attached to every monitor the wiring tasks create, so a DOWN event reaches the same
-# Ntfy topic as everything else (CLAUDE.md feedback loop).
+# notifications provider as everything else (CLAUDE.md feedback loop). The provider's
+# uptime-kuma.yml supplies the channel's type and fields.
 #
 # Over socket.io, like every other mutation. This block used to POST /api/notifications
 # behind a REST probe that could never pass, so the channel was never created and
@@ -371,11 +372,16 @@
 # whole object it is handed into the config column itself. Nesting a `config` key inside
 # it stores a channel whose provider settings are one level too deep, and the send path
 # reads undefined for every one of them.
-- name: Provision the Ntfy notification channel
+- name: Provision the notification channel
   when:
     - homelabinfra_infra.notifications is defined
-    - homelabinfra_infra.notifications.provider | default('none') == 'ntfy'
+    - homelabinfra_infra.notifications.provider | default('none') != 'none'
   block:
+    - name: Read the notifications provider's Uptime Kuma settings
+      ansible.builtin.include_tasks: ../../../tasks/providers/notifications.yml
+      vars:
+        notifications_operation: uptime-kuma
+
     - name: Open a socket.io session for the notification channel
       ansible.builtin.include_tasks: ../../../tasks/kuma/open-session.yml
       vars:
@@ -415,21 +421,9 @@
             _kuma_notification_payload: >-
               {{ {
                    'name': uptime_kuma_notification_name,
-                   'type': 'ntfy',
                    'isDefault': true,
                    'applyExisting': true,
-                   'ntfyserverurl': homelabinfra_infra.notifications.host,
-                   'ntfytopic': homelabinfra_infra.notifications.topic | default('homelab'),
-                   'ntfyPriority': 5,
-                   'ntfyAuthenticationMethod':
-                     ('accessToken' if _kuma_ntfy_token | length > 0 else 'none'),
-                   'ntfyaccesstoken': _kuma_ntfy_token,
-                 } }}
-          vars:
-            # 'accessToken' is the exact literal the ntfy provider compares against; any
-            # other spelling silently sends the notification unauthenticated, which an
-            # Ntfy that ships closed (slice 401) then rejects.
-            _kuma_ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
+                 } | combine(notify_kuma_settings) }}
           no_log: "{{ homelabinfra_no_log | default(true) }}"
 
         # Compared before writing, so a converged run reports no change. Kuma stores the
@@ -466,7 +460,7 @@
           ansible.builtin.debug:
             msg: >-
               {{ 'Saved' if _kuma_notification_drifted | bool else 'Confirmed' }} the
-              '{{ uptime_kuma_notification_name }}' Ntfy notification channel
+              '{{ uptime_kuma_notification_name }}' notification channel
               (id {{ _kuma_notification_id }}), attached to every monitor the wiring
               registers.
           when: _kuma_notification_id | string | length > 0

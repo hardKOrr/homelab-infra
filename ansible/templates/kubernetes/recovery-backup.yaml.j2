@@ -10,7 +10,7 @@
   Context (from recovery-backup.yml):
     instance, k8s_namespace, k8s_pbs_fingerprint
     _kr  — backup_id, repository, datastore, schedule, timezone, timeout, retention_days,
-           scratch_gi, secret, ntfy_url, ntfy_token, client (backup.client: image, key_url,
+           scratch_gi, secret, notify, client (backup.client: image, key_url,
            repository, suite, component), archives[{name, claim|config_map, optional
            dump_writable}], optional stop Deployment names, database (tasks/database/
            kubernetes-recovery-step.yml) or none
@@ -205,14 +205,10 @@ spec:
                       fieldPath: metadata.namespace
 {% endif %}
 {% if stop %}
-{% if _kr.ntfy_url | length > 0 %}
-                - name: NTFY_URL
-                  value: "{{ _kr.ntfy_url }}"
-{% endif %}
-{% if _kr.ntfy_token | bool %}
-                - name: NTFY_TOKEN
+{% if _kr.notify | bool %}
+                - name: NOTIFY_COMMAND
                   valueFrom:
-                    secretKeyRef: { name: {{ _kr.secret }}, key: ntfy-token }
+                    secretKeyRef: { name: {{ _kr.secret }}, key: notify-command }
 {% endif %}
 {% endif %}
               volumeMounts:
@@ -250,16 +246,11 @@ spec:
                   # carries curl for this reason.
                   command -v curl >/dev/null 2>&1 || \
                     echo "WARNING: no curl in this image — a failure of this job cannot be notified"
+                  # NOTIFY_COMMAND is the notifications provider's guest command: run it as
+                  # <command> <title> <message> <priority>. A failed send never fails the job.
                   notify() {
-                    [ -n "${NTFY_URL:-}" ] || return 0
-                    command -v curl >/dev/null 2>&1 || return 0
-                    if [ -n "${NTFY_TOKEN:-}" ]; then
-                      curl -fsS -m 15 -X POST -H "Title: $1" -H "Priority: high" \
-                        -H "Authorization: Bearer ${NTFY_TOKEN}" -d "$2" "${NTFY_URL}" >/dev/null 2>&1 || true
-                    else
-                      curl -fsS -m 15 -X POST -H "Title: $1" -H "Priority: high" \
-                        -d "$2" "${NTFY_URL}" >/dev/null 2>&1 || true
-                    fi
+                    [ -n "${NOTIFY_COMMAND:-}" ] || return 0
+                    sh -c "$NOTIFY_COMMAND" lab-notify "$1" "$2" high >/dev/null 2>&1 || true
                   }
                   on_exit() {
                     status=$1
@@ -378,14 +369,10 @@ spec:
                     fieldRef:
                       fieldPath: metadata.namespace
 {% endif %}
-{% if _kr.ntfy_url | length > 0 %}
-                - name: NTFY_URL
-                  value: "{{ _kr.ntfy_url }}"
-{% endif %}
-{% if _kr.ntfy_token | bool %}
-                - name: NTFY_TOKEN
+{% if _kr.notify | bool %}
+                - name: NOTIFY_COMMAND
                   valueFrom:
-                    secretKeyRef: { name: {{ _kr.secret }}, key: ntfy-token }
+                    secretKeyRef: { name: {{ _kr.secret }}, key: notify-command }
 {% endif %}
               volumeMounts:
                 # The client's cache and temporary files need a filesystem that supports

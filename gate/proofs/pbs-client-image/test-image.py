@@ -146,7 +146,12 @@ with tempfile.TemporaryDirectory() as directory:
     import hashlib
     archive = Path('/var/tmp/homelab-pbs-' + hashlib.sha256(source['image'].encode()).hexdigest() + '.tar')
     archive.unlink(missing_ok=True)
-    database_image = source['image'] + '-database-' + hashlib.sha256(b'postgres:16-alpine').hexdigest()
+    # The file lookup drops the trailing newline.
+    recipe = (ROOT / 'ansible/tasks/backup/Dockerfile.pbs-client').read_text().rstrip('\n')
+    database_image = source['image'] + '-database-' + hashlib.sha256(('postgres:16-alpine' + recipe).encode()).hexdigest()
+    # An image cached before the recipe changed carried the base-image-only tag; it is never reused.
+    assert database_image != source['image'] + '-database-' + hashlib.sha256(b'postgres:16-alpine').hexdigest()
+    assert any(database_image in ' '.join(c) for c in calls), 'database image tag lacks the build recipe'
     Path('/var/tmp/homelab-pbs-' + hashlib.sha256(database_image.encode()).hexdigest() + '.tar').unlink(missing_ok=True)
     assert not any('DATABASE_BASE_IMAGE=scratch:no-package-manager' in c for c in calls), calls
     assert any('DATABASE_BASE_IMAGE=postgres:16-alpine' in c and 'database-recovery' in c for c in calls)
@@ -156,3 +161,25 @@ for app, stop in [('bookstack', 'stop_bookstack'), ('wordpress', 'service stop')
                   ('plane', 'stop_project'), ('open-webui', 'stop_service')]:
     body = (ROOT / f'ansible/roles/{app}/files/{app}-recovery').read_text().split('backup() {', 1)[1]
     assert body.index(' check') < body.index(stop), app
+
+# The database-recovery stage installs whichever of python3 and curl its base image lacks:
+# the restart helper needs the first and the notifications provider's command the second.
+def database_recovery_run(present):
+    stage = (ROOT / 'ansible/tasks/backup/Dockerfile.pbs-client').read_text().split('FROM ${PBS_BASE_IMAGE}')[0]
+    command = stage[stage.index('RUN ') + 4:].replace('\\\n', '\n')
+    with tempfile.TemporaryDirectory() as directory:
+        bin_dir = Path(directory)
+        for name in ('apt-get', 'rm', *present):
+            (bin_dir / name).write_text('#!/bin/sh\ncase "$0" in *apt-get) echo "$@" >> "$CALLS";; esac\n')
+            (bin_dir / name).chmod(0o755)
+        result = subprocess.run(['/bin/sh', '-c', command], capture_output=True, text=True,
+                                env={'PATH': str(bin_dir), 'CALLS': str(bin_dir / 'calls')})
+        calls = (bin_dir / 'calls').read_text() if (bin_dir / 'calls').exists() else ''
+        return result.returncode, calls
+code, calls = database_recovery_run(['python3'])
+assert code == 0 and 'install' in calls and calls.rstrip().endswith('curl') and 'python3' not in calls, (code, calls)
+code, calls = database_recovery_run([])
+assert code == 0 and 'python3' in calls and 'curl' in calls, (code, calls)
+code, calls = database_recovery_run(['python3', 'curl'])
+assert code == 0 and calls == '', (code, calls)
+print('database-recovery image installs a missing curl')

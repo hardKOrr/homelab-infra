@@ -2,7 +2,6 @@
 # Implemented platform providers: bootstrap deployment and consumer wiring support.
 homelabinfra_provider_choices:
   sso: [none, authentik]
-  notifications: [none, ntfy]
   monitoring: [none, uptime_kuma]
   metrics: [none, prometheus_grafana]
   backups: [none, pbs]
