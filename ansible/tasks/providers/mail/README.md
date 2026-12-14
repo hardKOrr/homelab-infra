@@ -1,11 +1,10 @@
 # Mail providers
 
-[Provider layout](../README.md) defines discovery and metadata. `smtp/` (`app: none`) is
-the external SMTP relay and the only provider today. Callers never include a provider's
-files directly: `tasks/mail/resolve-mail.yml` and `tasks/firewall/open-app-access.yml`
-include [`../mail.yml`](../mail.yml) with `mail_operation` set, which runs the selected
-provider's file of that name. Provider `none` is handled by `resolve-mail.yml` itself
-(`wiring_mail.enabled` false); a provider without the operation's file fails naming both.
+[Provider layout](../README.md) defines discovery and metadata. `smtp/` (`app: none`) is the external SMTP relay and the only provider today.
+`tasks/mail/resolve-mail.yml` and `tasks/firewall/open-app-access.yml` include
+[`../mail.yml`](../mail.yml) with `mail_operation` set; it runs the selected provider's
+file of that name. Provider `none` is handled by `resolve-mail.yml` itself
+(`wiring_mail.enabled` false), and a provider missing the file fails naming both.
 
 Every provider supplies:
 
