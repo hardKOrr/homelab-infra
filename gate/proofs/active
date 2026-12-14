@@ -1,3 +1,2 @@
-gate/proofs/reverse-proxy-provider-seam/test-reverse-proxy-provider-seam.py
-gate/proofs/shared-app-wiring/test-shared-app-wiring.py
-gate/proofs/monitoring-provider-seam/test-monitoring-provider-seam.py
+gate/proofs/gotify/test-gotify.py
+gate/proofs/gotify/test-gotify-provider.py

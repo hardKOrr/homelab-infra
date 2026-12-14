@@ -85,6 +85,11 @@ def instrument(tasks, tmp):
         if include.endswith('register-secret.yml'):
             del task['ansible.builtin.include_tasks']
             task['ansible.builtin.set_fact'] = {'fixture_masked': True}
+        elif include == 'application.yml':
+            nested = yaml.safe_load((ROLE / 'tasks/application.yml').read_text())
+            instrument(nested, tmp)
+            (tmp / 'application.yml').write_text(yaml.safe_dump(nested, sort_keys=False))
+            task['ansible.builtin.include_tasks'] = str(tmp / 'application.yml')
         elif include.endswith('upsert-item.yml'):
             task['ansible.builtin.include_tasks'] = str(tmp / 'vault.yml')
 
@@ -168,7 +173,7 @@ try:
         (tmp / 'restore-verified.yml').write_text(yaml.safe_dump(tasks, sort_keys=False))
         for name, token, apps, success in [
             ('restore', 'Akeptkeptkeptk', [existing], True),
-            ('restore-token-lost', 'Aoldoldoldoldo', [existing], False),
+            ('restore-token-lost', 'Aoldoldoldoldo', [existing], True),
             ('restore-no-app', 'Akeptkeptkeptk', [], False),
         ]:
             API.password, API.apps, API.writes = 'source-password', [dict(a) for a in apps], []
@@ -188,6 +193,12 @@ try:
                                     capture_output=True, text=True, env=env)
             assert (result.returncode == 0) == success, f'{name}: {result.stdout}\n{result.stderr}'
             assert API.vault.exists() == success, name
+            if success:
+                assert API.apps[0]['messages'] == existing['messages'], name
+                assert json.loads(API.vault.read_text())['token'] == API.apps[0]['token'], name
+                assert API.writes == (['regenerate'] if name == 'restore-token-lost' else []), name
+            else:
+                assert API.writes == [], name
             print(f'{name}: PASS')
 finally:
     server.shutdown()
