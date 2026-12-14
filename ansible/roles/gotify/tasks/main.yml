@@ -1,0 +1,18 @@
+---
+# Gotify on Docker: the official image under Compose on the stack host. Its SQLite database,
+# uploaded images and plugins live below one data path, the recovery unit.
+- name: Gotify | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ gotify_project_dir }}"
+    compose_dirs:
+      - path: "{{ app_config.app.data_path }}"
+        owner: "0"
+        group: "0"
+    compose_health:
+      url: "{{ gotify_api_url }}/health"
+      retries: 60
+      delay: 5
+
+- name: Gotify | Reconcile the administrator and the publish application
+  ansible.builtin.include_tasks: credentials.yml

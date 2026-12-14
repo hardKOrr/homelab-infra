@@ -1,0 +1,25 @@
+---
+# Gotify instance config.
+# Copy to config/apps/gotify.yml. Only set values that differ from defaults in
+# vars/app-defaults/gotify.yml. This file persists after removal.
+#
+# Gotify usually needs no overrides. Deploy replaces the first-run administrator password
+# with a generated one and creates the `homelab-infra` application; both, and the
+# application's token, are stored in the Vaultwarden item homelab-infra/apps/<instance>.
+# To use Gotify for platform notifications, name this instance in
+# infrastructure.yml: `notifications.provider: gotify` and `notifications.instance`
+# (or `notifications.next` while moving from another provider with Switch Provider).
+
+app:
+  # port: 8070                       # host port published for the container
+  data_path: "/opt/gotify/data"      # database, images and plugins: the recovery unit
+
+routing:
+  access: internal
+  identity: catalog                  # Gotify has its own login and tokens
+  # estate: <name>                   # required in a multi-estate lab
+
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14

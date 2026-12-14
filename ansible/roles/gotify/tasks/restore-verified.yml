@@ -1,0 +1,48 @@
+---
+# restore-swap.yml verified hook. The restored database carries the source's administrator
+# and application; validate the source's stored login and token against it before the
+# target records them, so a failure keeps the shared swap's rollback active.
+- name: Gotify restore | Resolve the source login
+  ansible.builtin.set_fact:
+    _gotify_restore_login: "{{ (homelabinfra_vault.apps | default({})).get(restore_source_instance | default(instance), {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify restore | Require the source credential
+  ansible.builtin.assert:
+    that:
+      - _gotify_restore_login.admin_user | default('') | length > 0
+      - _gotify_restore_login.admin_password | default('') | length > 0
+      - _gotify_restore_login.token | default('') | length > 0
+    fail_msg: Gotify restore requires the source admin login and token in Vaultwarden.
+
+- name: Gotify restore | List the restored applications
+  ansible.builtin.uri:
+    url: "{{ gotify_api_url }}/application"
+    url_username: "{{ _gotify_restore_login.admin_user }}"
+    url_password: "{{ _gotify_restore_login.admin_password }}"
+    force_basic_auth: true
+  register: _gotify_restore_apps
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify restore | Require the stored token on the restored application
+  ansible.builtin.assert:
+    that: >-
+      _gotify_restore_apps.json | selectattr('name', 'equalto', gotify_app_name)
+      | selectattr('token', 'equalto', _gotify_restore_login.token) | list | length == 1
+    fail_msg: The restored Gotify holds no homelab-infra application with the stored token.
+
+- name: Gotify restore | Record the verified login on the target
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "{{ gotify_vault_item }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: gotify
+      instance: "{{ instance }}"
+      admin_user: "{{ _gotify_restore_login.admin_user }}"
+      admin_password: "{{ _gotify_restore_login.admin_password }}"
+      token: "{{ _gotify_restore_login.token }}"
+      data_path: "{{ app_config.app.data_path }}"
+    vault_item_secret_fields: [admin_password, token]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
