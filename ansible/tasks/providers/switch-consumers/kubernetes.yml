@@ -17,7 +17,7 @@
       become: true
       register: _switch_secrets
       changed_when: false
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Switch Provider | Read the next provider's command
       ansible.builtin.include_tasks: ../notifications.yml
@@ -48,4 +48,4 @@
       loop_control:
         label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
       changed_when: true
-      no_log: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
