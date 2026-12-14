@@ -362,16 +362,17 @@
       ansible.builtin.set_fact:
         k8s_firewall_alias: >-
           {{ ('homelabinfra_k3s_' ~ (instance | regex_replace('[^A-Za-z0-9_]', '_')))
-             if homelabinfra_infra.firewall.provider | default('none') == 'opnsense' else '' }}
+             if homelabinfra_infra.firewall.provider | default('none') != 'none' else '' }}
 
     - name: Reconcile the OPNsense host alias for the cluster nodes
-      ansible.builtin.include_tasks: ../../tasks/firewall/k3s-cluster-alias.yml
+      ansible.builtin.include_tasks: ../../tasks/providers/firewall.yml
       vars:
+        firewall_operation: cluster-alias
         firewall_k3s_alias_state: present
         firewall_k3s_alias_name: "{{ k8s_firewall_alias }}"
         firewall_k3s_cluster_name: "{{ instance }}"
         firewall_k3s_nodes: "{{ k8s_cluster_config.cluster.nodes }}"
-      when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
+      when: homelabinfra_infra.firewall.provider | default('none') != 'none' or homelabinfra_infra.firewall.next is defined
 
     # The join token and the administrative kubeconfig are credentials. k3s keeps its own
     # copies at protected node paths, which it requires; the canonical copies live in

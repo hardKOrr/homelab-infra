@@ -246,7 +246,7 @@ def main():
     result, _, _ = run("unused", [], {"firewall-admin": seed()["firewall-admin"]}, infra={})
     check("firewall-admin without an OPNsense firewall is imported and reported unused",
           result.returncode == 0
-          and "firewall-admin (firewall.provider is not opnsense)" in result.text, result)
+          and "firewall-admin (no firewall provider)" in result.text, result)
 
     if failures:
         print(f"seed-import test: {len(failures)} failure(s)")

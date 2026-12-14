@@ -3,18 +3,22 @@
 - name: Load the implemented provider choices
   ansible.builtin.include_vars: "../vars/providers.yml"
 
-- name: Discover DNS provider folders
+- name: Discover provider folders of the folder-based slots
   ansible.builtin.find:
-    paths: "{{ homelabinfra_dns_provider_dir | default((lookup('ansible.builtin.fileglob', '../vars/providers.yml', wantlist=True) | first | dirname) ~ '/../tasks/providers/dns') }}"
+    paths: "{{ lookup('vars', 'homelabinfra_' ~ item ~ '_provider_dir', default=(lookup('ansible.builtin.fileglob', '../vars/providers.yml', wantlist=True) | first | dirname) ~ '/../tasks/providers/' ~ item) }}"
     file_type: directory
     recurse: false
-  register: _dns_provider_folders
+  register: _slot_provider_folders
+  loop: [dns, firewall]
 
-- name: Register the discovered DNS choices
+- name: Register the discovered choices
   ansible.builtin.set_fact:
     homelabinfra_provider_choices: >-
-      {{ homelabinfra_provider_choices | combine({'dns': ['none'] +
-         (_dns_provider_folders.files | map(attribute='path') | map('basename') | sort | list)}) }}
+      {{ homelabinfra_provider_choices | combine({item.item: ['none'] +
+         (item.files | map(attribute='path') | map('basename') | sort | list)}) }}
+  loop: "{{ _slot_provider_folders.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Require implemented provider values
   ansible.builtin.assert:

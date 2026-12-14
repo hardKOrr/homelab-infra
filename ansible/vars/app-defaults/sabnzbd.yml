@@ -105,7 +105,7 @@ sabnzbd_defaults:
     puid: 1313
     pgid: 1313
 
-  # Opened on the firewall before Deploy (tasks/wiring/firewall-opnsense.yml), so a
+  # Opened on the firewall before Deploy (the firewall provider's open-access.yml), so a
   # Usenet server the operator adds in SABnzbd is reachable. Rules match the stack
   # host's address, so they apply to every app on that host.
   firewall:

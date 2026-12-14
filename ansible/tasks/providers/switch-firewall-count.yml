@@ -1,0 +1,16 @@
+---
+# One side (current or next) of a count in switch-firewall-record.yml.
+- name: Switch Provider | Forget any earlier count
+  ansible.builtin.set_fact:
+    firewall_rule_count: -1
+
+- name: Switch Provider | Read the rule count
+  ansible.builtin.include_tasks: firewall.yml
+  vars:
+    firewall_dispatch_targets: ["{{ switch_side }}"]
+    firewall_operation: count
+    wiring_app_name: "{{ switch_record.instance }}"
+
+- name: Switch Provider | Keep the rule count
+  ansible.builtin.set_fact:
+    _switch_counts: "{{ _switch_counts | combine({switch_side: firewall_rule_count | default(-1) | int}) }}"

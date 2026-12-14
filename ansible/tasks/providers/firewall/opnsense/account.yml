@@ -1,9 +1,9 @@
 ---
 - name: OPNsense firewall account | Load the privilege contract
-  ansible.builtin.include_vars: ../../vars/opnsense-firewall-account.yml
+  ansible.builtin.include_vars: ../../../../vars/opnsense-firewall-account.yml
 
 - name: OPNsense firewall account | Reconcile the owned API identity
-  ansible.builtin.include_tasks: opnsense-account.yml
+  ansible.builtin.include_tasks: ../../../wiring/opnsense-account.yml
   vars:
     _opn_account_service: firewall
     _opn_base: >-

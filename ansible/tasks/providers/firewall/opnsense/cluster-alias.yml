@@ -11,7 +11,7 @@
 # passes the masked-output switch (`homelabinfra_no_log`) so credentials stay out of job output.
 
 - name: Firewall account | Ensure the owned API credential before firewall access
-  ansible.builtin.include_tasks: ../wiring/opnsense-firewall-account.yml
+  ansible.builtin.include_tasks: account.yml
 
 - name: k3s firewall alias | Assert reconciliation inputs
   ansible.builtin.assert:

@@ -227,6 +227,16 @@
   when: ((_config_infrastructure | default({})).firewall | default({}, true)) | length > 0
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# A pending firewall endpoint reads its credentials from homelab-infra/firewall-next, as
+# the DNS slot reads homelab-infra/dns-next; it never inherits the current endpoint's.
+- name: Overlay the next firewall credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'firewall': {'next': homelabinfra_vault['firewall-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.firewall.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Overlay the authored mail provider onto the registry
   ansible.builtin.set_fact:
     homelabinfra_infra: >-

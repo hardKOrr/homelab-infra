@@ -28,7 +28,7 @@
     fail_msg: >-
       WordPress's registered MariaDB endpoint is not an IPv4 address; the cluster firewall
       rule needs the backend's resolved address.
-  when: homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
+  when: homelabinfra_infra.firewall.provider | default('none') != 'none'
 
 - name: WordPress Kubernetes | Sync the database environment into its namespace
   ansible.builtin.include_tasks: ../../../tasks/kubernetes/sync-secret.yml

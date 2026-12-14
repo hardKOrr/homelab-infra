@@ -1467,7 +1467,8 @@ def wireguard_remove_preserves_vaultwarden_configuration():
     commands = [task.get("ansible.builtin.command", {}) for task in tasks]
     assert not any(command.get("argv", [])[:2] == ["bw", "delete"] for command in commands), commands
     assert any(command.get("argv", [])[:2] == ["pct", "destroy"] for command in commands), commands
-    assert any("tasks/unwiring/firewall-" in task.get("ansible.builtin.include_tasks", "")
+    assert any(task.get("ansible.builtin.include_tasks", "").endswith("providers/firewall.yml")
+               and task["vars"]["firewall_operation"] == "withdraw-access"
                for task in tasks), tasks
 
 

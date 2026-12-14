@@ -55,7 +55,7 @@ GPU driver) with the stock one. A workload that needs the device (Emby) selects 
 
 ### Firewall access
 
-When `firewall.provider: opnsense` is configured, cluster Deploy keeps one host alias named
+When a firewall provider is configured, cluster Deploy keeps one host alias named
 `homelabinfra_k3s_<cluster>` in sync with every declared node address. Its description is
 `homelab-infra: k3s <cluster>`, which is the ownership marker used before any update or
 removal. A same-name alias without that marker makes Deploy fail without changing it.

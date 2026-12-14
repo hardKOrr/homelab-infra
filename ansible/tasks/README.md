@@ -16,7 +16,7 @@ role must use for each common operation.
 | `database/` | Database backends, per-app provisioning, dump, restore, drop and the drill canary (`database/scripts/`) |
 | `drill/` | Recovery drill canary helpers: a command in the app's runtime, the app's URL from the runner, a marker file inside a pod, the Authentik drill owner a browser canary signs in as |
 | `decommission/` | Whole-lab decommission phases |
-| `firewall/` | OPNsense base rules, the router's missing-interface report, per-app access and the k3s node alias |
+| `firewall/` | The shared per-app access step (`open-app-access.yml`) and the router's DHCP reservation; provider operations are in `providers/firewall/` |
 | `hosting/` | Hosting-method validation against an app's declared support |
 | `kubernetes/` | Cluster workloads and recovery Jobs ([README](kubernetes/README.md)) |
 | `kuma/` | Uptime Kuma socket.io session and calls |
@@ -26,7 +26,7 @@ role must use for each common operation.
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
-| [`providers/`](providers/README.md) | Slot contracts and provider-owned DNS operations |
+| [`providers/`](providers/README.md) | Slot contracts and provider-owned DNS and firewall operations |
 | `removal/` | The phases of Remove App (`playbooks/apps/remove.yml`), in run order from its header |
 | `stack/` | Docker stack host lookup and creation, and an app's Compose deploy (`compose-deploy.yml`) |
 | `unwiring/` | Inverse of `wiring/`, used by Remove |

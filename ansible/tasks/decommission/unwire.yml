@@ -132,10 +132,12 @@
         - homelabinfra_infra.monitoring.provider | default('none') == 'uptime_kuma'
 
     - name: Decommission | Unwire firewall
-      ansible.builtin.include_tasks: "../unwiring/firewall-{{ homelabinfra_infra.firewall.provider }}.yml"
+      ansible.builtin.include_tasks: ../providers/firewall.yml
+      vars:
+        firewall_operation: withdraw-access
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.firewall.provider | default('none') != 'none'
+        - homelabinfra_infra.firewall.provider | default('none') != 'none' or homelabinfra_infra.firewall.next is defined
 
     - name: Decommission | Require independent DNS provider access
       ansible.builtin.assert:

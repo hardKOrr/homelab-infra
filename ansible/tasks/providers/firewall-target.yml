@@ -1,0 +1,40 @@
+---
+# One endpoint of firewall.yml; the operation runs with that endpoint published as
+# homelabinfra_infra.firewall, and the registry is restored afterwards.
+- name: Firewall | Select the endpoint without inheriting the other's credentials
+  ansible.builtin.set_fact:
+    _firewall_selected: >-
+      {{ _firewall_dispatch_saved.firewall.next if firewall_dispatch_target == 'next'
+         else _firewall_dispatch_saved.firewall | default({}) | dict2items
+              | rejectattr('key', 'equalto', 'next') | items2dict }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Firewall | Isolate the selected provider operation
+  block:
+    - name: Firewall | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _firewall_dispatch_saved | dict2items | rejectattr('key', 'equalto', 'firewall') | items2dict
+             | combine({'firewall': _firewall_selected}, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Firewall | Call the provider-owned operation
+      ansible.builtin.include_tasks: "{{ (homelabinfra_firewall_provider_dir ~ '/') if homelabinfra_firewall_provider_dir is defined else 'firewall/' }}{{ _firewall_selected.provider }}/{{ firewall_operation }}.yml"
+      vars:
+        opnsense_account_vault_item: "{{ 'firewall-next' if firewall_dispatch_target == 'next' else 'firewall' }}"
+      when: _firewall_selected.provider | default('none') != 'none'
+
+    - name: Firewall | Retain any newly issued credentials in their original endpoint
+      ansible.builtin.set_fact:
+        _firewall_dispatch_saved: >-
+          {{ _firewall_dispatch_saved | combine({'firewall':
+               ({'next': homelabinfra_infra.firewall} if firewall_dispatch_target == 'next'
+                else homelabinfra_infra.firewall)}, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+  always:
+    - name: Firewall | Restore the estate registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ homelabinfra_infra | dict2items | rejectattr('key', 'equalto', 'firewall') | items2dict
+             | combine(_firewall_dispatch_saved, recursive=True) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

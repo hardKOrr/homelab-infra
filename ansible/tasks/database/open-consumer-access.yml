@@ -16,7 +16,7 @@
 - name: SQL consumers | Open the port for registered consumers
   when:
     - not (recovery_isolated | default(false) | bool)
-    - homelabinfra_infra.firewall.provider | default('none') == 'opnsense'
+    - homelabinfra_infra.firewall.provider | default('none') != 'none'
   block:
     - name: SQL consumers | Open each consumer's access
       ansible.builtin.include_tasks: open-one-consumer-access.yml

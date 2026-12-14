@@ -57,7 +57,7 @@
           {{ (_k3s_remove_registry.firewall_alias | default('', true)
               if k3s_cluster_remove_registry_matches | bool else '')
              or (('homelabinfra_k3s_' ~ (instance | regex_replace('[^A-Za-z0-9_]', '_')))
-                 if homelabinfra_infra.get('firewall', {}).get('provider', 'none') == 'opnsense'
+                 if homelabinfra_infra.get('firewall', {}).get('provider', 'none') != 'none'
                  else '') }}
         k3s_cluster_remove_in_progress: >-
           {{ k3s_cluster_remove_registry_matches | bool

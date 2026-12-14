@@ -9,6 +9,7 @@ Guards against: OPNsense wiring or unwiring that removes or duplicates rules it 
 
 import http.server
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -135,9 +136,28 @@ def run(server, root, task, instance, firewall, extra_vars=None, databases=None,
         failures.append(f"{task} for {instance} failed:\n{result.stdout[-3000:]}")
     if expect_no_account:
         check("an app without declared access skips the account task",
-              "opnsense-firewall-account.yml" in result.stdout, False)
+              "opnsense/account.yml" in result.stdout, False)
         check("an app without declared access makes no API calls", server.calls, [])
     return [c for c in server.calls if not c.endswith("searchRule")]
+
+
+def rule_count(server, root, instance):
+    """Run the provider's count.yml; return firewall_rule_count (read-only: no write calls)."""
+    server.calls.clear()
+    infra = {"firewall": {"provider": "opnsense", "host": f"http://127.0.0.1:{server.server_port}",
+                          "api_key": "fixture-key", "api_secret": "fixture-secret"}}
+    play = [{"hosts": "localhost", "gather_facts": False,
+             "vars": {"homelabinfra_infra": infra, "wiring_app_name": instance},
+             "tasks": [{"ansible.builtin.include_tasks": str(
+                            repo / "ansible/tasks/providers/firewall/opnsense/count.yml")},
+                       {"ansible.builtin.debug": {"msg": "COUNT={{ firewall_rule_count }}"}}]}]
+    path = root / "count.yml"
+    path.write_text(yaml.safe_dump(play))
+    result = subprocess.run([str(ansible), "-i", "localhost,", "-c", "local", str(path)],
+                            capture_output=True, text=True, check=False)
+    check("count makes only searches", [c for c in server.calls if not c.endswith("searchRule")], [])
+    found = re.search(r"COUNT=(-?\d+)", result.stdout)
+    return int(found.group(1)) if found else result.stdout[-2000:]
 
 
 def run_k3s_alias(server, root, alias_name, state, nodes, *, expect_failure=False):
@@ -153,7 +173,7 @@ def run_k3s_alias(server, root, alias_name, state, nodes, *, expect_failure=Fals
                  "firewall_k3s_cluster_name": "k3s-cluster",
                  "firewall_k3s_nodes": nodes},
         "tasks": [{"ansible.builtin.include_tasks": str(
-            repo / "ansible/tasks/firewall/k3s-cluster-alias.yml")}],
+            repo / "ansible/tasks/providers/firewall/opnsense/cluster-alias.yml")}],
     }]
     path = root / "k3s-alias.yml"
     path.write_text(yaml.safe_dump(play))
@@ -218,7 +238,7 @@ def main():
                              "enabled": False}]}
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        wire, unwire = "wiring/firewall-opnsense.yml", "unwiring/firewall-opnsense.yml"
+        wire, unwire = "providers/firewall/opnsense/open-access.yml", "providers/firewall/opnsense/withdraw-access.yml"
 
         check("an app without declared access needs no firewall credentials",
               run(server, root, "firewall/open-app-access.yml", "no-access", {},
@@ -359,6 +379,9 @@ def main():
         declared["inbound"][0]["enabled"] = False
         check("disabling the forward withdraws it",
               run(server, root, wire, "slskd", declared), ["d_nat/delRule", "filter/apply"])
+
+        check("count sees this instance's rules and not a sibling's",
+              (rule_count(server, root, "slskd"), rule_count(server, root, "nobody")), (2, 0))
 
         check("remove withdraws only this instance's rules",
               run(server, root, unwire, "slskd", {}),

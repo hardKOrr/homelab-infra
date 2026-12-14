@@ -118,7 +118,7 @@ slskd_defaults:
     pgid: 1313
 
   # Network access Deploy opens through infrastructure.firewall
-  # (tasks/wiring/firewall-opnsense.yml). Soulseek logs in to the server on
+  # (the firewall provider's open-access.yml). Soulseek logs in to the server on
   # TCP 2271 and then talks to each peer on whatever port that peer listens
   # on, so outbound TCP to any port is the smallest rule that works.
   firewall:

@@ -1,0 +1,31 @@
+---
+# One planned instance; switch_operation is `open` (next provider) or `count` (both).
+- name: Switch Provider | Open the declared access on the next provider
+  ansible.builtin.include_tasks: ../firewall/open-app-access.yml
+  vars:
+    firewall_dispatch_targets: [next]
+    app_config: "{{ switch_record.app_config }}"
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_firewall_interface_host: "{{ switch_record.interface_host }}"
+    wiring_firewall_source: "{{ switch_record.source }}"
+    wiring_firewall: "{{ switch_record.app_config.firewall | default({}) }}"
+  when:
+    - switch_operation == 'open'
+    - switch_record.declares | bool
+
+- name: Switch Provider | Count the instance's rules on each provider
+  ansible.builtin.include_tasks: switch-firewall-count.yml
+  loop: [current, next]
+  loop_control:
+    loop_var: switch_side
+  when: switch_operation == 'count'
+
+- name: Switch Provider | Collect an instance whose counts differ
+  ansible.builtin.set_fact:
+    _switch_failures: >-
+      {{ _switch_failures + [switch_record.instance ~ '=' ~ _switch_counts.current ~ '/' ~ _switch_counts.next] }}
+  when:
+    - switch_operation == 'count'
+    - _switch_counts.next | int < 0 or _switch_counts.current | int < 0
+      or (_switch_counts.current | int > 0 and _switch_counts.current | int != _switch_counts.next | int)

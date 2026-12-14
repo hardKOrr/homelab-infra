@@ -7,4 +7,3 @@ homelabinfra_provider_choices:
   monitoring: [none, uptime_kuma]
   metrics: [none, prometheus_grafana]
   backups: [none, pbs]
-  firewall: [none, opnsense]

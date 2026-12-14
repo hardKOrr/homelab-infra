@@ -21,7 +21,7 @@
 | `dns.api_key` | optional | |
 | `dns.instance` | optional | |
 | `<slot>.next` | optional | Complete pending endpoint with the same provider choices and fields as the slot: `{provider, instance}` or `{provider, host}`; never inherits current credentials. Must differ in provider or instance/host. See [Switch Provider](../../tasks/providers/README.md#switch-provider). |
-| `firewall.provider` | optional, default `none` | `opnsense \| none` — app Deploy opens each app's declared `firewall:` access and Remove withdraws it; the separate base-rules playbook runs only when `firewall.base.enabled: true` |
+| `firewall.provider` | optional, default `none` | `none` or a folder under `tasks/providers/firewall/` (`opnsense`) — app Deploy opens each app's declared `firewall:` access and Remove withdraws it; the separate base-rules playbook runs only when `firewall.base.enabled: true` |
 | `firewall.host` | required unless provider `none` | OPNsense API address |
 | `firewall.interfaces` | required unless provider `none` | list of `{cidr, interface}`: the OPNsense interface (e.g. `opt4`) a guest's traffic enters on, matched by the guest's address |
 | `firewall.wan_interface` | optional | default `wan`; where inbound port forwards are published |
@@ -31,7 +31,7 @@
 | `firewall.base.enabled` | optional, default `false` | `true` lets `playbooks/maintenance/reconcile-firewall-base.yml` manage the lab-wide OPNsense rules; absent/false makes the playbook a no-op and app Deploy does not reconcile base rules |
 | `firewall.base.aliases` | optional | map of alias name to a non-empty list of IPv4/IPv6 addresses or CIDRs; each becomes an OPNsense alias named `hli_<name>` |
 | `firewall.base.rules[]` | optional | list of `{name, interface, source, destination, protocol, ports, action}`; source/destination are alias names or `any`; protocols are `TCP`, `UDP`, `TCP/UDP`, `ICMP` or `any`; IPv6-only ICMP aliases render as `IPv6-ICMP`, while one ICMP rule must not mix IPv4 and IPv6 aliases; `ports` is a list of destination ports/ranges, or `[]` for any; optional `sequence` sets OPNsense priority (default `500`) |
-| `firewall.router` | optional | the lab's one router, a physical OPNsense; needs `firewall.provider: opnsense`. `playbooks/network/router-config.yml` renders its `config.xml` from these keys and `networks:` in `proxmox.yml` |
+| `firewall.router` | optional | the lab's one router, a physical router; needs a firewall provider whose `provider.yml` declares `router: true`. `playbooks/network/router-config.yml` renders its `config.xml` from these keys and `networks:` in `proxmox.yml` |
 | `firewall.router.instance` | optional, default `opnsense` | the router's `config/apps/<instance>.yml`, Vaultwarden item `homelab-infra/apps/<instance>` and hostname. Deploy OPNsense refuses this instance |
 | `firewall.router.networks` | required with `firewall.router` | list of network names under `networks:` the router serves. Each is assigned to the interface `firewall.interfaces` gives its `cidr`, at the network's `gateway`: untagged on the LAN parent when its `vlan` is `0` or absent (at most one), a VLAN device on it otherwise. Kea DHCPv4 serves each one's own `dhcp.range` |
 | `firewall.router.wan.interface` | required with `firewall.router` | the router's WAN NIC (e.g. `igb0`); the WAN takes its address by DHCP |
