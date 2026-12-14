@@ -48,12 +48,14 @@ class API(BaseHTTPRequestHandler):
         # Gotify sanitizes every token out of the list.
         self.respond(200, [dict(a, token='') for a in API.apps] if self.path == '/application' else {'name': 'admin', 'admin': True})
 
-    def do_DELETE(self):
+    def do_PUT(self):
         if not self.authorized():
             return self.respond(401, {})
-        API.apps = [a for a in API.apps if '/application/%d' % a['id'] != self.path]
-        API.writes.append('delete')
-        self.respond(200, {})
+        assert self.body() == {'regenerateToken': True}
+        app = next(a for a in API.apps if '/application/%d/security' % a['id'] == self.path)
+        app['token'] = 'R' + 'z' * 14
+        API.writes.append('regenerate')
+        self.respond(200, {'regenerateToken': {'token': app['token']}})
 
     def do_POST(self):
         if self.path == '/message':
@@ -100,15 +102,15 @@ try:
         tasks = yaml.safe_load((ROLE / 'tasks/credentials.yml').read_text())
         instrument(tasks, tmp)
         (tmp / 'credentials.yml').write_text(yaml.safe_dump(tasks, sort_keys=False))
-        existing = {'id': 1, 'name': 'homelab-infra', 'token': 'Akeptkeptkeptk'}
+        existing = {'id': 1, 'name': 'homelab-infra', 'token': 'Akeptkeptkeptk', 'messages': 3}
         # name, server password, stored item, server apps, success, writes
         for name, actual, stored, apps, success, writes in [
             ('fresh', 'admin', {}, [], True, ['password', 'application']),
             ('pending', 'admin', {'admin_user': 'admin', 'admin_password': 'p' * 32}, [], True, ['password', 'application']),
             ('retained', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password',
                                            'token': existing['token'], 'host': 'http://192.0.2.9:8070'}, [existing], True, []),
-            ('token-missing', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password'}, [existing], True, ['delete', 'application']),
-            ('token-rejected', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password', 'token': 'stale'}, [existing], True, ['delete', 'application']),
+            ('token-missing', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password'}, [existing], True, ['regenerate']),
+            ('token-rejected', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password', 'token': 'stale'}, [existing], True, ['regenerate']),
             ('drift', 'operator-password', {'admin_user': 'admin', 'admin_password': 'stale-password'}, [], False, []),
             ('operator-no-record', 'operator-password', {}, [], False, []),
         ]:
@@ -135,7 +137,10 @@ try:
             if success:
                 token = (tmp / (name + '.token')).read_text()
                 assert token == API.apps[0]['token'], name
-                if 'application' not in writes:  # repeat Deploy: sanitized list, same token
+                if 'regenerate' in writes:
+                    assert API.apps[0]['messages'] == 3 and len(API.apps) == 1, f'{name}: application or messages lost'
+                    assert token == 'R' + 'z' * 14
+                elif 'application' not in writes:  # repeat Deploy: sanitized list, same token
                     assert token == existing['token'], f'{name}: kept application changed'
                 if name == 'pending':
                     assert API.password == 'p' * 32, 'pending password was replaced'
