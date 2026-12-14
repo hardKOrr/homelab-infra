@@ -45,9 +45,20 @@ class API(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorized():
             return self.respond(401, {})
-        self.respond(200, API.apps if self.path == '/application' else {'name': 'admin', 'admin': True})
+        # Gotify sanitizes every token out of the list.
+        self.respond(200, [dict(a, token='') for a in API.apps] if self.path == '/application' else {'name': 'admin', 'admin': True})
+
+    def do_DELETE(self):
+        if not self.authorized():
+            return self.respond(401, {})
+        API.apps = [a for a in API.apps if '/application/%d' % a['id'] != self.path]
+        API.writes.append('delete')
+        self.respond(200, {})
 
     def do_POST(self):
+        if self.path == '/message':
+            key = self.headers.get('X-Gotify-Key')
+            return self.respond(400 if any(a['token'] == key for a in API.apps) else 401, {})
         if not self.authorized():
             return self.respond(401, {})
         body = self.body()
@@ -58,7 +69,7 @@ class API(BaseHTTPRequestHandler):
             API.writes.append('password')
             return self.respond(200, {})
         assert self.path == '/application' and body['name'] == 'homelab-infra'
-        app = {'id': len(API.apps) + 1, 'name': body['name'], 'token': 'A' + 'x' * 14}
+        app = {'id': len(API.apps) + 1, 'name': body['name'], 'token': 'A' + str(len(API.apps)) * 14}
         API.apps.append(app)
         API.writes.append('application')
         self.respond(200, app)
@@ -96,7 +107,8 @@ try:
             ('pending', 'admin', {'admin_user': 'admin', 'admin_password': 'p' * 32}, [], True, ['password', 'application']),
             ('retained', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password',
                                            'token': existing['token'], 'host': 'http://192.0.2.9:8070'}, [existing], True, []),
-            ('token-missing', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password'}, [existing], True, []),
+            ('token-missing', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password'}, [existing], True, ['delete', 'application']),
+            ('token-rejected', 'kept-password', {'admin_user': 'admin', 'admin_password': 'kept-password', 'token': 'stale'}, [existing], True, ['delete', 'application']),
             ('drift', 'operator-password', {'admin_user': 'admin', 'admin_password': 'stale-password'}, [], False, []),
             ('operator-no-record', 'operator-password', {}, [], False, []),
         ]:
@@ -119,11 +131,11 @@ try:
             result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
             assert (result.returncode == 0) == success, f'{name}: {result.stdout}\n{result.stderr}'
             assert API.writes == writes, f'{name}: {API.writes}'
-            assert API.vault.exists() == (bool(writes) or name == 'token-missing'), f'{name}: Vault write mismatch'
+            assert API.vault.exists() == bool(writes), f'{name}: Vault write mismatch'
             if success:
                 token = (tmp / (name + '.token')).read_text()
                 assert token == API.apps[0]['token'], name
-                if 'application' not in writes:
+                if 'application' not in writes:  # repeat Deploy: sanitized list, same token
                     assert token == existing['token'], f'{name}: kept application changed'
                 if name == 'pending':
                     assert API.password == 'p' * 32, 'pending password was replaced'
