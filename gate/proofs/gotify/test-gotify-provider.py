@@ -40,9 +40,10 @@ class API(BaseHTTPRequestHandler):
             from urllib.parse import parse_qs
             body = {k: v[0] for k, v in parse_qs(raw).items()}
         ok = self.path == '/message' and self.headers.get('X-Gotify-Key') == TOKEN
-        if ok:
+        malformed = ctype.startswith('application/json') and type(body.get('priority')) is not int
+        if ok and not malformed:
             API.received.append({k: str(v) for k, v in body.items()})
-        self.send_response(200 if ok else 401)
+        self.send_response(401 if not ok else 400 if malformed else 200)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
         self.wfile.write(b'{}')

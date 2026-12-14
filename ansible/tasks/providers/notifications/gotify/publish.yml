@@ -27,10 +27,10 @@
     headers:
       X-Gotify-Key: "{{ _gotify_endpoint.token }}"
     body_format: json
-    body:
-      title: "{{ notify_title }}"
-      message: "{{ notify_message }}"
-      priority: "{{ {'min': 0, 'low': 2, 'default': 5, 'high': 8, 'max': 10}[notify_priority | default('default')] }}"
+    # Render the whole mapping so uri serializes priority as a JSON integer.
+    body: >-
+      {{ {'title': notify_title, 'message': notify_message,
+          'priority': {'min': 0, 'low': 2, 'default': 5, 'high': 8, 'max': 10}[notify_priority | default('default')]} }}
     status_code: 200
   # The outcome is judged by the caller, so a failed publish never aborts the play here.
   failed_when: false
