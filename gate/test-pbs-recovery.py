@@ -337,8 +337,9 @@ assert "pbs_token_rotated" in str(task(configure, "PBS | Decide whether the PVE 
 configure_backup_refresh = task(configure, "PBS | Refresh managed backup job from current guests")
 assert configure_backup_refresh["ansible.builtin.include_tasks"] == "../proxmox/refresh-backup-job.yml"
 assert configure_backup_refresh["vars"]["backup_job_create_if_missing"] is True
-configure_notice = task(configure, "PBS | Send configure-complete test notification to Ntfy")
-configure_notice_body = configure_notice["ansible.builtin.uri"]["body"]
+configure_notice = task(configure, "PBS | Send configure-complete test notification")
+assert configure_notice["vars"]["notifications_operation"] == "publish"
+configure_notice_body = configure_notice["vars"]["notify_message"]
 assert "_backup_job_vmids | length > 0" in configure_notice_body
 assert "backup job is disabled or was not created" in configure_notice_body
 notice_env = Environment(undefined=StrictUndefined)

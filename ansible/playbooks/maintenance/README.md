@@ -11,7 +11,7 @@ that interface.
   Native applications use their installed `lab-*` helpers; Docker applications act on the
   Compose project; Kubernetes operations use the owning namespace.
 - Configuration operations validate, read, or update user-owned runtime configuration.
-  `switch-provider.yml` moves the DNS or firewall slot using the [provider switch contract](../../tasks/providers/README.md#switch-provider).
+  `switch-provider.yml` moves the DNS, firewall or notifications slot using the [provider switch contract](../../tasks/providers/README.md#switch-provider).
 - Vaultwarden operations enrol accounts, perform the verified Seed-to-Vault cutover, store
   secrets, or enter the explicit recovery path.
 - Backup and restore operations use the backend-specific data path rather than treating a

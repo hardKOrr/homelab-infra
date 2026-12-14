@@ -237,6 +237,17 @@
     - homelabinfra_infra.firewall.next is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# A pending notifications endpoint reads its publish credentials (token, and user and
+# password for Watchtower) from homelab-infra/notifications-next, never from the current
+# endpoint's homelab-infra/notifications item.
+- name: Overlay the next notifications credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'notifications': {'next': homelabinfra_vault['notifications-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.notifications.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Overlay the authored mail provider onto the registry
   ansible.builtin.set_fact:
     homelabinfra_infra: >-

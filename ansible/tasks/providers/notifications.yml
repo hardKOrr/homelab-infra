@@ -1,0 +1,63 @@
+---
+# Run one notifications provider operation for the lab's current provider.
+# Input: notifications_operation — publish, guest-command, uptime-kuma, pbs or watchtower,
+# the file named under providers/notifications/<provider>/ — plus that operation's own
+# inputs (see providers/notifications/README.md). notifications_target: next runs the
+# operation for `notifications.next` instead: that endpoint is published as
+# `notifications` for the call and the registry is restored after. A provider of none sends and sets
+# nothing. A provider that lacks the operation's file fails here, naming both, so a
+# consumer is never left silently without settings.
+- name: Notifications | Clear the previous publish result
+  ansible.builtin.set_fact:
+    notify_attempted: false
+    notify_delivered: false
+    notify_detail: ''
+  when: notifications_operation == 'publish'
+
+- name: Notifications | Select the endpoint
+  ansible.builtin.set_fact:
+    _notifications_saved: "{{ homelabinfra_infra | default({}) }}"
+    _notifications_selected: >-
+      {{ (((homelabinfra_infra | default({})).notifications | default({})).next | default({}))
+         if notifications_target | default('current') == 'next'
+         else ((homelabinfra_infra | default({})).notifications | default({})) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Notifications | Resolve the provider
+  ansible.builtin.set_fact:
+    _notifications_provider: "{{ _notifications_selected.provider | default('none') }}"
+
+- name: Notifications | Find the provider's file for the operation
+  ansible.builtin.set_fact:
+    _notifications_file: "{{ lookup('ansible.builtin.fileglob', (homelabinfra_notifications_provider_dir | default('notifications')) ~ '/' ~ _notifications_provider ~ '/' ~ notifications_operation ~ '.yml', wantlist=True) | first | default('') }}"
+  when: _notifications_provider != 'none'
+
+- name: Notifications | Fail when the provider lacks the operation
+  ansible.builtin.fail:
+    msg: >-
+      The notifications provider '{{ _notifications_provider }}' has no
+      '{{ notifications_operation }}.yml' under ansible/tasks/providers/notifications/{{ _notifications_provider }}/.
+  when:
+    - _notifications_provider != 'none'
+    - _notifications_file | length == 0
+
+- name: Notifications | Run the provider's operation
+  block:
+    - name: Notifications | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _notifications_saved
+             | combine({'notifications': _notifications_selected | dict2items
+                                         | rejectattr('key', 'equalto', 'next') | items2dict}) }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: notifications_target | default('current') == 'next'
+
+    - name: Notifications | Run the operation
+      ansible.builtin.include_tasks: "{{ _notifications_file }}"
+      when: _notifications_provider != 'none'
+  always:
+    - name: Notifications | Restore the registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: "{{ _notifications_saved }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: notifications_target | default('current') == 'next'

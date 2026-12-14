@@ -9,7 +9,7 @@
 #     1. Ensure datastore exists at infrastructure.backups.datastore_path
 #     2. Apply the garbage-collection schedule on the datastore
 #     3. Create/update a scheduled prune job with the effective retention policy
-#     4. Point a webhook notification target + matcher at Ntfy
+#     4. Point a webhook notification target + matcher at the notifications provider
 #   PVE side (REST API, port 8006):
 #     5. Register PBS as a storage backend (with the PBS cert fingerprint)
 #     6. Create a vzdump backup job covering every guest tagged `_+lab`
@@ -34,8 +34,9 @@
 #   homelabinfra_config.infrastructure.backups.{datastore_path, schedule, retention,
 #     prune_schedule, gc_schedule}
 #   homelabinfra_config.proxmox.{api_host, api_port, api_user, api_token_id, api_token_secret}
-#   homelabinfra_infra.notifications — optional (Shape B); when provider == 'ntfy',
-#     PBS notifications and the configure-complete test message go to Ntfy
+#   homelabinfra_infra.notifications — optional (Shape B); where the provider is not none,
+#     PBS notifications and the configure-complete test message go to it, with the
+#     target the provider's pbs.yml describes
 #
 # PBS runs backups autonomously after this — Ansible does not execute backups.
 
@@ -255,88 +256,20 @@
       ((_pbs_managed_prune_jobs | first)[item.key] | default(none) | string)
       != (item.value | string)
 
-- name: PBS | Configure Ntfy notifications
+- name: PBS | Configure notifications
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.notifications is defined
-    - homelabinfra_infra.notifications.provider | default('none') == 'ntfy'
+    - homelabinfra_infra.notifications.provider | default('none') != 'none'
     - homelabinfra_infra.notifications.host is defined
-  vars:
-    _ntfy_target_url: >-
-      {{ homelabinfra_infra.notifications.host }}/{{
-        homelabinfra_infra.notifications.topic | default('homelab') }}
-    # PBS webhook bodies are base64-encoded handlebars templates — the braces
-    # below are for PBS, not Jinja.
-    _ntfy_body: |-
-      {% raw %}{{ title }}
-
-      {{ message }}{% endraw %}
   block:
-    - name: PBS | List webhook notification targets
-      ansible.builtin.uri:
-        url: "{{ _pbs_url }}/config/notifications/endpoints/webhook"
-        headers: "{{ _pbs_headers }}"
-        validate_certs: false
-      register: _pbs_webhooks
-
-    # PBS webhook headers are `name=<header>,value=<base64>` entries. The Ntfy
-    # publish token goes here because Ntfy is closed by default (slice 401); an
-    # Ntfy predating that has no token and the header is omitted entirely.
-    # Masking covers the token and its own encodings, not base64 of the header it is part of.
-    - name: PBS | Register the encoded Ntfy authorization header for masking
-      ansible.builtin.include_tasks: ../register-secret.yml
+    - name: PBS | Read the notifications provider's PBS target
+      ansible.builtin.include_tasks: ../providers/notifications.yml
       vars:
-        register_secret_values: "{{ ('Bearer ' ~ homelabinfra_infra.notifications.token) | b64encode }}"
-      when: homelabinfra_infra.notifications.token | default('') | length > 0
+        notifications_operation: pbs
 
-    - name: PBS | Create Ntfy webhook notification target
-      ansible.builtin.uri:
-        url: "{{ _pbs_url }}/config/notifications/endpoints/webhook"
-        method: POST
-        headers: "{{ _pbs_headers }}"
-        body_format: form-urlencoded
-        body: >-
-          {{ {
-               'name': 'ntfy',
-               'url': _ntfy_target_url,
-               'method': 'post',
-               'body': _ntfy_body | b64encode,
-               'comment': 'managed by homelab-infra',
-             }
-             | combine({'header': ['name=Authorization,value='
-                                   ~ (('Bearer ' ~ _ntfy_token) | b64encode)]}
-                       if _ntfy_token | length > 0 else {}) }}
-        validate_certs: false
-      vars:
-        _ntfy_token: "{{ homelabinfra_infra.notifications.token | default('') }}"
-      no_log: "{{ homelabinfra_no_log | default(true) }}"
-      when: >-
-        _pbs_webhooks.json.data
-        | map(attribute='name') | list
-        is not contains('ntfy')
-
-    - name: PBS | List notification matchers
-      ansible.builtin.uri:
-        url: "{{ _pbs_url }}/config/notifications/matchers"
-        headers: "{{ _pbs_headers }}"
-        validate_certs: false
-      register: _pbs_matchers
-
-    - name: PBS | Route all notifications to the Ntfy target
-      ansible.builtin.uri:
-        url: "{{ _pbs_url }}/config/notifications/matchers"
-        method: POST
-        headers: "{{ _pbs_headers }}"
-        body_format: form-urlencoded
-        body:
-          name: homelab-infra-ntfy
-          target: ntfy
-          comment: managed by homelab-infra
-        validate_certs: false
-      when: >-
-        _pbs_matchers.json.data
-        | map(attribute='name') | list
-        is not contains('homelab-infra-ntfy')
+    - name: PBS | Create the notification target and matcher
+      ansible.builtin.include_tasks: configure-pbs-notifications.yml
 
 - name: PBS | Read PBS certificate fingerprint
   ansible.builtin.uri:
@@ -654,30 +587,32 @@
 
 # ── Confirm + record ──────────────────────────────────────────────────────────
 
-- name: PBS | Send configure-complete test notification to Ntfy
-  ansible.builtin.uri:
-    url: >-
-      {{ homelabinfra_infra.notifications.host }}/{{
-        homelabinfra_infra.notifications.topic | default('homelab') }}
-    method: POST
-    headers: >-
-      {{ {'Title': 'PBS backups configured'}
-         | combine({'Authorization': 'Bearer ' ~ homelabinfra_infra.notifications.token}
-                   if homelabinfra_infra.notifications.token | default('') | length > 0
-                   else {}) }}
-    body: >-
+- name: PBS | Send configure-complete test notification
+  ansible.builtin.include_tasks: ../providers/notifications.yml
+  vars:
+    notifications_operation: publish
+    notify_title: PBS backups configured
+    notify_priority: default
+    notify_message: >-
       Datastore '{{ _pbs_datastore }}' ready;
       {{ ('backup job covers ' ~ (_backup_job_vmids | split(',') | length)
           ~ " guest(s) on schedule '" ~ _backup_job_schedule ~ "'")
          if _backup_job_vmids | length > 0 else
          'backup job is disabled or was not created because no eligible guests were found' }}.
-      PBS notifications route to this topic.
-    body_format: raw
-  changed_when: false
+      PBS notifications route to the notifications provider.
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.notifications is defined
-    - homelabinfra_infra.notifications.provider | default('none') == 'ntfy'
+    - homelabinfra_infra.notifications.host is defined
+
+- name: PBS | Require the test notification to be delivered
+  ansible.builtin.fail:
+    msg: "The PBS configure-complete notification was not delivered (HTTP {{ notify_detail | default('no response') }})."
+  when:
+    - notify_attempted | default(false) | bool
+    - not (notify_delivered | default(false) | bool)
+    - homelabinfra_infra is defined
+    - homelabinfra_infra.notifications is defined
     - homelabinfra_infra.notifications.host is defined
 
 - name: PBS | Record PBS facts

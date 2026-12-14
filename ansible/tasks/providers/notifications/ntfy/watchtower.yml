@@ -1,0 +1,19 @@
+---
+# Watchtower's notification URL for ntfy.
+# Result: notify_watchtower_url — a shoutrrr URL. shoutrrr wants a bare host (the scheme
+# moves to a query parameter) and authenticates to ntfy with the account's basic-auth
+# pair, not the bearer token, so this reads user and password; an ntfy that predates
+# closed-by-default has no recorded user and the URL stays anonymous.
+- name: ntfy Watchtower URL | Derive the shoutrrr URL
+  ansible.builtin.set_fact:
+    notify_watchtower_url: >-
+      ntfy://{{ _ntfy_userinfo }}{{ _ntfy_host | regex_replace('^https?://', '') }}/{{
+        _ntfy_endpoint.topic | default('homelab')
+      }}?scheme={{ 'http' if _ntfy_host is match('^http://') else 'https' }}
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    _ntfy_host: "{{ _ntfy_endpoint.host }}"
+    _ntfy_userinfo: >-
+      {{ (_ntfy_endpoint.user | urlencode ~ ':' ~ _ntfy_endpoint.password | default('') | urlencode ~ '@')
+         if _ntfy_endpoint.user | default('') | length > 0 else '' }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

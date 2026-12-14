@@ -1,0 +1,26 @@
+---
+# Switch Provider, notifications slot: the PBS target. switch_action is apply (add the
+# next provider's target and matcher) or remove (delete the current provider's). PBS is
+# reached with the management token recorded under `backups`; a lab without PBS is skipped.
+- name: Switch Provider | PBS notification target
+  when:
+    - homelabinfra_infra.backups.host | default('') | length > 0
+    - homelabinfra_infra.backups.admin_token_secret | default('') | length > 0
+  block:
+    - name: Switch Provider | Resolve the PBS API
+      ansible.builtin.set_fact:
+        _pbs_url: "{{ homelabinfra_infra.backups.host }}/api2/json"
+        _pbs_headers:
+          Authorization: "PBSAPIToken={{ homelabinfra_infra.backups.admin_token_id }}:{{ homelabinfra_infra.backups.admin_token_secret }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Read the target of the provider being changed
+      ansible.builtin.include_tasks: ../notifications.yml
+      vars:
+        notifications_operation: pbs
+        notifications_target: "{{ 'next' if switch_action == 'apply' else 'current' }}"
+
+    - name: Switch Provider | Add or remove the target
+      ansible.builtin.include_tasks: ../../bootstrap/configure-pbs-notifications.yml
+      vars:
+        pbs_notification_state: "{{ 'present' if switch_action == 'apply' else 'absent' }}"

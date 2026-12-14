@@ -185,7 +185,7 @@ def backup_all_documents(archives, database, instance="app", stop=None, stop_rep
         "homelabinfra_infra": {"notifications": {
             "provider": "none", "host": "", "topic": "homelab",
         }},
-        "_kr_ntfy_token": "",
+        "_kr_notify_command": "",
     })
     text = render(BACKUP.read_text(encoding="utf-8"), {
         "_kr": kr, "instance": instance, "k8s_namespace": f"app-{instance}",
@@ -775,7 +775,6 @@ curl() {
     *application/json-patch+json*)
       printf '%s\n' "$*" >> "$CALLS"
       case "$*" in *deployments/app*) case "$FAILURE" in *restart) return 1;; *) return 0;; esac;; *) return 0;; esac ;;
-    *'Backup FAILED'*) printf '%s\n' "$*" >> "$CALLS" ;;
     *) [ "$FAILURE" != key ] ;;
   esac
 }
@@ -787,7 +786,7 @@ pbs_client() {
             result = subprocess.run(["/bin/sh", "-c", prefix + script.replace("apt-get", "apt_get").replace(
                 "proxmox-backup-client", "pbs_client").replace("/etc/apt", directory)], env={**os.environ,
                     "FAILURE": failure, "CALLS": str(root / "calls"),
-                    "NTFY_URL": "https://notify.example.test/topic", "PBS_KEY_URL": "key",
+                    "NOTIFY_COMMAND": 'printf "%s\\n" "$1 $2" >> "$CALLS"', "PBS_KEY_URL": "key",
                     "PBS_APT_REPO": "repo", "KUBERNETES_SERVICE_HOST": "api.example.test",
                     "POD_NAMESPACE": "app-test", "BACKUP_ID": "app", "RETENTION_DAYS": "14",
                     "PBS_REPOSITORY": "store", "HOME": directory},
@@ -802,12 +801,13 @@ pbs_client() {
             if failure.endswith("restart"):
                 assert "could not restart:  app." in calls, calls
 
-    with patch.dict(os.environ, {"NTFY_URL": "https://notify.example.test/topic",
+    with patch.dict(os.environ, {"NOTIFY_COMMAND": 'printf "%s|%s|%s" "$1" "$2" "$3"',
                                  "K8S_RECOVERY_DEPLOYMENTS": '["app", "worker"]'}):
-        with patch.object(SCALE_SCRIPT, "urlopen") as notify:
+        with patch.object(SCALE_SCRIPT.subprocess, "run") as notify:
             SCALE_SCRIPT.notify_restart_failure(RuntimeError("restart rejected"))
-            request = notify.call_args.args[0]
-            assert b"app, worker" in request.data and b"restart rejected" in request.data
+            argv = notify.call_args.args[0]
+            assert argv[:4] == ["sh", "-c", os.environ["NOTIFY_COMMAND"], "lab-notify"]
+            assert "app, worker" in argv[5] and "restart rejected" in argv[5] and argv[6] == "high"
 
     pins = yaml.safe_load((ROOT / "ansible/vars/pbs-client.yml").read_text())["pbs_client_defaults"]
     for suite in (*pins["suites"], None):

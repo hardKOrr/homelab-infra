@@ -1,0 +1,91 @@
+---
+# Create the notifications provider's webhook target and the matcher that routes every PBS
+# notification to it. Included by configure-pbs.yml and by Switch Provider (slot
+# notifications), which also removes a provider's target.
+#
+# Inputs: notify_pbs_target (the provider's pbs.yml result, read by the caller), _pbs_url
+# and _pbs_headers (the PBS API and its management token), and pbs_notification_state —
+# present (default) or absent.
+# Idempotent: an existing target or matcher is left, an absent one is not an error.
+- name: PBS | Add the provider's notification target
+  when: pbs_notification_state | default('present') == 'present'
+  block:
+    - name: PBS | List webhook notification targets
+      ansible.builtin.uri:
+        url: "{{ _pbs_url }}/config/notifications/endpoints/webhook"
+        headers: "{{ _pbs_headers }}"
+        validate_certs: false
+      register: _pbs_webhooks
+
+    # PBS webhook headers are `name=<header>,value=<base64>` entries. Masking covers the
+    # authorization value and its own encodings, not base64 of the header it is part of.
+    - name: PBS | Register the encoded authorization header for masking
+      ansible.builtin.include_tasks: ../register-secret.yml
+      vars:
+        register_secret_values: "{{ notify_pbs_target.authorization | b64encode }}"
+      when: notify_pbs_target.authorization | default('') | length > 0
+
+    - name: PBS | Create the webhook notification target
+      ansible.builtin.uri:
+        url: "{{ _pbs_url }}/config/notifications/endpoints/webhook"
+        method: POST
+        headers: "{{ _pbs_headers }}"
+        body_format: form-urlencoded
+        body: >-
+          {{ {
+               'name': notify_pbs_target.name,
+               'url': notify_pbs_target.url,
+               'method': 'post',
+               'body': notify_pbs_target.body_b64,
+               'comment': 'managed by homelab-infra',
+             }
+             | combine({'header': ['name=Authorization,value='
+                                   ~ (notify_pbs_target.authorization | b64encode)]}
+                       if notify_pbs_target.authorization | default('') | length > 0 else {}) }}
+        validate_certs: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: >-
+        _pbs_webhooks.json.data
+        | map(attribute='name') | list
+        is not contains(notify_pbs_target.name)
+
+    - name: PBS | List notification matchers
+      ansible.builtin.uri:
+        url: "{{ _pbs_url }}/config/notifications/matchers"
+        headers: "{{ _pbs_headers }}"
+        validate_certs: false
+      register: _pbs_matchers
+
+    - name: PBS | Route all notifications to the provider's target
+      ansible.builtin.uri:
+        url: "{{ _pbs_url }}/config/notifications/matchers"
+        method: POST
+        headers: "{{ _pbs_headers }}"
+        body_format: form-urlencoded
+        body:
+          name: "{{ notify_pbs_target.matcher }}"
+          target: "{{ notify_pbs_target.name }}"
+          comment: managed by homelab-infra
+        validate_certs: false
+      when: >-
+        _pbs_matchers.json.data
+        | map(attribute='name') | list
+        is not contains(notify_pbs_target.matcher)
+
+- name: PBS | Remove the provider's notification matcher
+  ansible.builtin.uri:
+    url: "{{ _pbs_url }}/config/notifications/matchers/{{ notify_pbs_target.matcher }}"
+    method: DELETE
+    headers: "{{ _pbs_headers }}"
+    validate_certs: false
+    status_code: [200, 404]
+  when: pbs_notification_state | default('present') == 'absent'
+
+- name: PBS | Remove the provider's notification target
+  ansible.builtin.uri:
+    url: "{{ _pbs_url }}/config/notifications/endpoints/webhook/{{ notify_pbs_target.name }}"
+    method: DELETE
+    headers: "{{ _pbs_headers }}"
+    validate_certs: false
+    status_code: [200, 404]
+  when: pbs_notification_state | default('present') == 'absent'

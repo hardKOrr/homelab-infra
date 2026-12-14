@@ -1,0 +1,22 @@
+---
+# Render the shell command a guest hook, guest timer or Kubernetes Job runs to publish.
+# Result: notify_guest_command — a POSIX sh script body, empty when no host is recorded.
+# Run it as `sh -c "$notify_guest_command" lab-notify <title> <message> <priority>`; its
+# exit status is 0 only when ntfy accepted the message. It carries the publish credential,
+# so store it root-only (0600/0700) or in a Secret.
+- name: ntfy guest command | Render the command
+  ansible.builtin.set_fact:
+    notify_guest_command: >-
+      {{ _ntfy_template if _ntfy_endpoint.host | default('') | length > 0 else '' }}
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    _ntfy_template: |
+      NOTIFY_URL={{ (_ntfy_endpoint.host ~ '/' ~ (_ntfy_endpoint.topic | default('homelab'))) | quote }}
+      NOTIFY_TOKEN={{ (_ntfy_endpoint.token | default('')) | quote }}
+      if [ -n "$NOTIFY_TOKEN" ]; then
+        exec curl -fsS -m 15 -X POST -H "Title: ${1:-}" -H "Priority: ${3:-default}" \
+          -H "Authorization: Bearer $NOTIFY_TOKEN" -d "${2:-}" "$NOTIFY_URL" >/dev/null
+      fi
+      exec curl -fsS -m 15 -X POST -H "Title: ${1:-}" -H "Priority: ${3:-default}" \
+        -d "${2:-}" "$NOTIFY_URL" >/dev/null
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

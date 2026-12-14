@@ -87,7 +87,7 @@ recovery_variables = {
     "instance": "plex", "app_config": defaults,
     "k8s_recovery": render(backup, {"instance": "plex", "app_config": defaults}),
     "k8s_pbs_repository": "backup@example.test:store", "k8s_pbs_datastore": "store",
-    "homelabinfra_config": {"timezone": "UTC"}, "homelabinfra_infra": {}, "_kr_ntfy_token": "",
+    "homelabinfra_config": {"timezone": "UTC"}, "homelabinfra_infra": {}, "_kr_notify_command": "",
 }
 recovery_variables.update({
     "_kr": render(resolve_backup, recovery_variables), "k8s_namespace": "app-plex",

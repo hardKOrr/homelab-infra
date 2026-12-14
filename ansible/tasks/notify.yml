@@ -3,81 +3,67 @@
 # Every automated state change notifies via the configured notification provider.
 #
 # Runs wherever it is called from; the POST goes out from that host, so call it
-# from a localhost play unless the guest is the one with network access to Ntfy.
+# from a localhost play unless the guest is the one with network access to the provider.
 #
 # Inputs:
-#   notify_title:    short headline (becomes the Ntfy Title header)
+#   notify_title:    short headline (the provider's title)
 #   notify_message:  body text
 #   notify_priority: optional — min | low | default | high | max (default: 'default')
 #
-# Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
-#   notifications.provider  — ntfy | none
-#   notifications.host      — full base URL including scheme
-#   notifications.topic     — topic to publish to (default: homelab)
-#   notifications.token     — optional publish token; Ntfy ships closed since slice
-#                             401, but an older open server has no token recorded
-#                             and the POST goes out unauthenticated
+# Reads homelabinfra_infra.notifications (Shape B, see ansible/vars/CONTRACT.md §3);
+# `provider` names the folder under providers/notifications/ that does the publishing.
 #
-# Silent no-op when the provider is not ntfy or the registry has no notifications
-# key — a lab that chose `none`, or a pre-bootstrap run, must not fail here.
+# While notifications.next is set it also publishes through that provider (see below).
 #
-# The enabled check comes FIRST and the input assert is gated on it, because callers
-# build notify_message from homelabinfra_infra — "deployed at {{ ... .domain }}" is the
-# house style. Asserting first would template that message on the no-op path and fail
-# the deploy on an undefined fact, which is precisely the bootstrap-step-1 case this
-# no-op exists for: Ntfy is step 2, so nothing is registered when Vaultwarden calls in.
+# Silent no-op when the provider is none or the registry has no notifications key — a lab
+# that chose `none`, or a pre-bootstrap run, must not fail here. A provider that has
+# nothing to publish to yet (ntfy before bootstrap step 2) reports notify_attempted false.
+# The provider's publish.yml checks that before asserting the inputs, because callers
+# build notify_message from homelabinfra_infra: asserting first would template an
+# undefined fact on the bootstrap-step-1 no-op path.
 
-- name: Notify | Resolve whether a publisher is configured
-  ansible.builtin.set_fact:
-    _notify_enabled: >-
-      {{ _notify_cfg.provider | default('none') == 'ntfy'
-         and _notify_cfg.host | default('') | length > 0 }}
+- name: Notify | Publish through the provider
+  ansible.builtin.include_tasks: providers/notifications.yml
   vars:
-    _notify_cfg: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    notifications_operation: publish
 
-- name: Notify | Assert inputs
-  ansible.builtin.assert:
-    that:
-      - notify_title is defined and notify_title | length > 0
-      - notify_message is defined and notify_message | length > 0
-    fail_msg: "notify.yml requires notify_title and notify_message."
-  when: _notify_enabled | bool
+# While a provider switch is pending (notifications.next), the next provider also gets
+# every notification so the move is proven before it happens. Only the current provider's
+# outcome decides delivery: the next one's result is dropped and never reported.
+- name: Notify | Note whether a provider switch is pending
+  ansible.builtin.set_fact:
+    _notify_switch_pending: "{{ ((homelabinfra_infra | default({})).notifications | default({})).next is defined }}"
 
-- name: Notify | Publish to Ntfy
-  ansible.builtin.uri:
-    url: "{{ homelabinfra_infra.notifications.host }}/{{ homelabinfra_infra.notifications.topic | default('homelab') }}"
-    method: POST
-    headers: >-
-      {{ {'Title': notify_title, 'Priority': notify_priority | default('default')}
-         | combine({'Authorization': 'Bearer ' ~ homelabinfra_infra.notifications.token}
-                   if homelabinfra_infra.notifications.token | default('') | length > 0
-                   else {}) }}
-    body: "{{ notify_message }}"
-    body_format: raw
-    status_code: 200
-  # Suppressed here so the publish never aborts the play mid-way; the outcome is judged
-  # below and failed on at the end. Until 2026-08-10 the result was not even registered, so
-  # a silently undelivered notification was indistinguishable from a delivered one. Every
-  # day-2 promise in this repo (Watchtower updates, Kuma DOWN alerts, rollback hints)
-  # arrives through here, so "we will tell you" was resting on a call whose outcome nobody
-  # looked at.
-  failed_when: false
-  changed_when: false
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  register: _notify_result
-  when: _notify_enabled | bool
+# The condition is a fact taken before publishing: a `when` on a block reaches every task
+# it includes, and the dispatcher swaps the registry while it runs.
+- name: Notify | Also publish through the next provider
+  when: _notify_switch_pending | bool
+  block:
+    - name: Notify | Hold the current provider's outcome
+      ansible.builtin.set_fact:
+        _notify_current:
+          attempted: "{{ notify_attempted }}"
+          delivered: "{{ notify_delivered }}"
+          detail: "{{ notify_detail }}"
 
-# Fatal. The first pass here recorded this non-fatally, reasoning that the deploy had
-# succeeded and marking the job red would punish a working run. That reasoning is what the
-# ledger exists to retire: the gate is the LAST task of the play, so every task including
-# this one has already done its work by the time anything fails. Nothing is aborted and
-# nothing is half-done — the job simply refuses to report green when the operator was
-# supposed to be told something and was not.
-#
-# The old comment above ("a notification must never fail a successful deploy") was written
-# when failing meant aborting. It no longer does. An undelivered notification is a real
-# failure of a thing this platform promises, and the whole point of catching it is that
-# nobody discovers months later that alerts were never arriving.
+    - name: Notify | Publish through the next provider
+      ansible.builtin.include_tasks: providers/notifications.yml
+      vars:
+        notifications_operation: publish
+        notifications_target: next
+  always:
+    - name: Notify | Keep the current provider's outcome
+      ansible.builtin.set_fact:
+        notify_attempted: "{{ _notify_current.attempted | bool }}"
+        notify_delivered: "{{ _notify_current.delivered | bool }}"
+        notify_detail: "{{ _notify_current.detail }}"
+      when: _notify_current is defined
+
+# Fatal. An undelivered notification is a real failure of a thing this platform promises,
+# and the whole point of catching it is that nobody discovers months later that alerts
+# were never arriving. The gate is the LAST task of the play, so nothing is aborted or
+# half-done — the job simply refuses to report green when the operator was supposed to be
+# told something and was not.
 - name: Notify | Record an undelivered notification
   ansible.builtin.include_tasks: report-degradation.yml
   vars:
@@ -85,10 +71,9 @@
     degradation_reason: >-
       The notification could not be published to
       {{ homelabinfra_infra.notifications.provider | default('the notification provider') }}
-      (HTTP {{ _notify_result.status | default('no response') }}). The work this run did was
+      (HTTP {{ notify_detail | default('no response') }}). The work this run did was
       completed — but nothing was sent, so nobody was told. Fix the notification provider
       and re-run; re-running is the update path and is idempotent.
   when:
-    - _notify_enabled | bool
-    - _notify_result is not skipped
-    - _notify_result.status | default(0) not in [200, 201, 202, 204]
+    - notify_attempted | default(false) | bool
+    - not (notify_delivered | default(false) | bool)

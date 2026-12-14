@@ -1,7 +1,8 @@
 # Platform providers
 
 Each migrated slot has a directory and a README defining its operations, inputs and
-results: [DNS](dns/README.md) and [firewall](firewall/README.md). Other slots still use
+results: [DNS](dns/README.md), [firewall](firewall/README.md) and
+[notifications](notifications/README.md). Other slots still use
 wiring/unwiring.
 
 A provider lives in `<slot>/<provider>/`. Every provider in a slot supplies the same
@@ -23,7 +24,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns` and `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) and `slot=notifications` (see [notifications](#switching-the-notifications-slot)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
@@ -60,3 +61,26 @@ An instance with no rules left on the current provider is not compared, so a rep
 after a complete move succeeds. Access a role's deploy hook computes at Deploy time is
 not replayed, so such an instance refuses. The current provider's base rules and node
 alias stay; retire them with the old firewall, then promote `next` as for DNS.
+
+### Switching the notifications slot
+
+Set `notifications.next` to the second provider with its `instance`, deploy that
+instance (its Deploy records host and topic under `notifications.next` and leaves
+`notifications` alone), and store its publish credentials in
+`homelab-infra/notifications-next`. While `next` is set, `notify.yml` also publishes
+through it; only the current provider's result decides whether a notification was
+delivered. The job runs in three plays (`switch-notifications.yml`; its per-consumer steps are the
+files in `switch-consumers/`):
+
+1. It refuses unless the next provider can render a guest command, adds the next
+   provider's channel to Uptime Kuma and its target to PBS beside the current ones, and
+   publishes one test through the next provider's `publish.yml`. An undelivered test
+   fails the job here; guests, Watchtower and the Jobs have not been touched.
+2. On each `lab_managed` guest it rewrites `lab-notify` and, on a Docker host, Watchtower's
+   notification URL (schedule kept), both through the shared tasks with the next endpoint.
+3. It rewrites the command in each Kubernetes backup Secret that has one, then removes the
+   current provider's channel from Uptime Kuma and its target from PBS.
+
+Every step converges, so a repeat after a partial or complete move is safe. Promote
+`next` as for DNS; the registry is not edited. Jobs that were scheduled without a
+command (provider `none` at the time) are not given one: Deploy their app again.

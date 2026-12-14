@@ -1,0 +1,80 @@
+---
+# Switch Provider, notifications slot: Uptime Kuma's notification channel. switch_action
+# is apply (add the next provider's channel, attached to every monitor) or remove (delete
+# the current provider's channel). Each endpoint has its own channel name (vars/uptime-kuma.yml).
+# A lab without Uptime Kuma credentials is skipped; one that has them but cannot be signed
+# in to refuses, so a switch never proceeds past a channel it could not move.
+- name: Switch Provider | Uptime Kuma notification channel
+  when:
+    - homelabinfra_infra.monitoring.provider | default('none') == 'uptime_kuma'
+    - homelabinfra_infra.monitoring.host | default('') | length > 0
+    - homelabinfra_infra.monitoring.admin_user | default('') | length > 0
+    - homelabinfra_infra.monitoring.admin_password | default('') | length > 0
+  vars:
+    uptime_kuma_notification_endpoint: "{{ _switch_notify_next if switch_action == 'apply' else _switch_notify_current }}"
+  block:
+    - name: Switch Provider | Load the Uptime Kuma object names
+      ansible.builtin.include_vars:
+        file: >-
+          {{ lookup('ansible.builtin.first_found', {
+               'files': ['uptime-kuma.yml'],
+               'paths': [playbook_dir ~ '/../vars', playbook_dir ~ '/../../vars', playbook_dir ~ '/../../../vars']
+             }) }}
+
+    - name: Switch Provider | Open an authenticated socket
+      ansible.builtin.include_tasks: ../../kuma/open-session.yml
+      vars:
+        kuma_base: "{{ homelabinfra_infra.monitoring.host }}"
+        kuma_user: "{{ homelabinfra_infra.monitoring.admin_user }}"
+        kuma_password: "{{ homelabinfra_infra.monitoring.admin_password }}"
+
+    - name: Switch Provider | Require a signed-in session
+      ansible.builtin.assert:
+        that: kuma_session_ready | bool
+        fail_msg: >-
+          Could not sign in to Uptime Kuma ({{ kuma_session_reason | default('no detail') | trim }}); the
+          notification channel was not changed.
+
+    - name: Switch Provider | Find this endpoint's channel
+      ansible.builtin.set_fact:
+        _switch_kuma_existing: >-
+          {{ ((kuma_session_frames | select('match', '42\["notificationList",') | list
+               | last | default('42["notificationList",[]]'))
+              | regex_replace('^42', '') | from_json | last)
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', uptime_kuma_notification_name)
+             | list | first | default({}) }}
+
+    - name: Switch Provider | Add the next provider's channel
+      when: switch_action == 'apply'
+      block:
+        - name: Switch Provider | Read the next provider's Uptime Kuma settings
+          ansible.builtin.include_tasks: ../notifications.yml
+          vars:
+            notifications_operation: uptime-kuma
+            notifications_target: next
+
+        - name: Switch Provider | Save the channel
+          ansible.builtin.include_tasks: ../../kuma/call.yml
+          vars:
+            kuma_call_event: addNotification
+            kuma_call_args:
+              - "{{ {'name': uptime_kuma_notification_name, 'isDefault': true, 'applyExisting': true} | combine(notify_kuma_settings) }}"
+              - "{{ _switch_kuma_existing.id | default(None) }}"
+            kuma_call_ack_id: 1
+            kuma_call_secret: true
+
+        - name: Switch Provider | Require Uptime Kuma to accept the channel
+          ansible.builtin.assert:
+            that: kuma_call_ok | bool
+            fail_msg: "Uptime Kuma refused the '{{ uptime_kuma_notification_name }}' channel ({{ kuma_call_reason | default('no detail') | trim }})."
+
+    - name: Switch Provider | Delete the current provider's channel
+      ansible.builtin.include_tasks: ../../kuma/call.yml
+      vars:
+        kuma_call_event: deleteNotification
+        kuma_call_args: ["{{ _switch_kuma_existing.id }}"]
+        kuma_call_ack_id: 1
+      when:
+        - switch_action == 'remove'
+        - _switch_kuma_existing.id | default('') | string | length > 0

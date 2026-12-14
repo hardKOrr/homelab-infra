@@ -1,0 +1,51 @@
+---
+# Publish one notification to ntfy.
+# Inputs: notify_title, notify_message, notify_priority (min | low | default | high | max,
+# default 'default'). Reads homelabinfra_infra.notifications: host (full base URL), topic
+# (default homelab) and the optional publish token — an older open server has none and
+# the POST goes out unauthenticated.
+# Results: notify_attempted (false when no host is recorded yet, as before bootstrap step
+# 2), notify_delivered and notify_detail (the HTTP status, or 'no response').
+- name: ntfy publish | Resolve the endpoint
+  ansible.builtin.set_fact:
+    notify_attempted: false
+    notify_delivered: false
+    notify_detail: ''
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+
+# The host check comes before the input assert because callers build notify_message from
+# homelabinfra_infra; asserting first would template an undefined fact on the
+# no-op path (bootstrap step 1, before ntfy exists).
+- name: ntfy publish | Assert inputs
+  ansible.builtin.assert:
+    that:
+      - notify_title is defined and notify_title | length > 0
+      - notify_message is defined and notify_message | length > 0
+    fail_msg: "notify.yml requires notify_title and notify_message."
+  when: _ntfy_endpoint.host | default('') | length > 0
+
+- name: ntfy publish | Publish to ntfy
+  ansible.builtin.uri:
+    url: "{{ _ntfy_endpoint.host }}/{{ _ntfy_endpoint.topic | default('homelab') }}"
+    method: POST
+    headers: >-
+      {{ {'Title': notify_title, 'Priority': notify_priority | default('default')}
+         | combine({'Authorization': 'Bearer ' ~ _ntfy_endpoint.token}
+                   if _ntfy_endpoint.token | default('') | length > 0
+                   else {}) }}
+    body: "{{ notify_message }}"
+    body_format: raw
+    status_code: 200
+  # The outcome is judged by the caller, so a failed publish never aborts the play here.
+  failed_when: false
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  register: _ntfy_result
+  when: _ntfy_endpoint.host | default('') | length > 0
+
+- name: ntfy publish | Report the outcome
+  ansible.builtin.set_fact:
+    notify_attempted: true
+    notify_delivered: "{{ _ntfy_result.status | default(0) in [200, 201, 202, 204] }}"
+    notify_detail: "{{ _ntfy_result.status | default('no response') }}"
+  when: _ntfy_endpoint.host | default('') | length > 0

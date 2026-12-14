@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove a dump-container restart failure notifies and keeps the helper nonzero."""
+"""Prove a dump-container restart failure runs the provider's notify command and keeps the helper nonzero."""
 
 import runpy
 import sys
@@ -13,20 +13,23 @@ from repo_root import ROOT
 notifications = []
 
 
-def request_failed_or_notify(request, **kwargs):
-    if request.full_url.startswith("https://notify.example.test/"):
-        notifications.append(request)
-        return MagicMock()
+def restart_api_unavailable(request, **kwargs):
     raise RuntimeError("restart API unavailable")
+
+
+def notify_command(argv, **kwargs):
+    notifications.append(argv)
+    return MagicMock()
 
 
 with patch.dict("os.environ", {"POD_NAMESPACE": "app-test",
                               "K8S_RECOVERY_DEPLOYMENTS": '["app", "worker"]',
-                              "NTFY_URL": "https://notify.example.test/topic"}), \
+                              "NOTIFY_COMMAND": "provider-command"}), \
         patch.object(sys, "argv", ["kubernetes-recovery-scale.py", "start"]), \
         patch("builtins.open", mock_open(read_data="fixture-token")), \
         patch("ssl.create_default_context"), \
-        patch("urllib.request.urlopen", side_effect=request_failed_or_notify):
+        patch("subprocess.run", side_effect=notify_command), \
+        patch("urllib.request.urlopen", side_effect=restart_api_unavailable):
     try:
         runpy.run_path(str(ROOT / "ansible/scripts/kubernetes-recovery-scale.py"),
                        run_name="__main__")
@@ -35,6 +38,7 @@ with patch.dict("os.environ", {"POD_NAMESPACE": "app-test",
     else:
         raise AssertionError("Restart failure must exit nonzero")
 assert len(notifications) == 1
-assert b"app, worker" in notifications[0].data
-assert b"restart API unavailable" in notifications[0].data
-print("Dump restart failure: nonzero exit and notification naming Deployments")
+argv = notifications[0]
+assert argv[:4] == ["sh", "-c", "provider-command", "lab-notify"]
+assert "app, worker" in argv[5] and "restart API unavailable" in argv[5]
+print("Dump restart failure: nonzero exit and notify command naming Deployments")
