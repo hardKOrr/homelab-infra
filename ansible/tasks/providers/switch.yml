@@ -4,13 +4,17 @@
 - name: Switch Provider | Require a supported slot and its next endpoint
   ansible.builtin.assert:
     that:
-      - slot | default('') in ['dns', 'reverse_proxy', 'firewall', 'notifications', 'monitoring', 'sso']
+      - slot | default('') in ['dns', 'reverse_proxy', 'firewall', 'notifications', 'monitoring', 'sso', 'mail']
       - (homelabinfra_infra[slot | default('')] | default({})).next is defined
-    fail_msg: Switch Provider requires slot=dns, reverse_proxy, firewall, notifications, monitoring or sso and its <slot>.next (dns.next, reverse_proxy.next, firewall.next, notifications.next, monitoring.next, sso.next); no provider was changed.
+    fail_msg: Switch Provider requires slot=dns, reverse_proxy, firewall, notifications, monitoring, sso or mail and its <slot>.next (dns.next, reverse_proxy.next, firewall.next, notifications.next, monitoring.next, sso.next, mail.next); no provider was changed.
 
 - name: Switch Provider | Switch the firewall slot
   ansible.builtin.include_tasks: switch-firewall.yml
   when: slot == 'firewall'
+
+- name: Switch Provider | Switch the mail slot
+  ansible.builtin.include_tasks: switch-mail.yml
+  when: slot == 'mail'
 
 - name: Switch Provider | Switch a routing slot
   when: slot in ['dns', 'reverse_proxy', 'monitoring', 'sso']

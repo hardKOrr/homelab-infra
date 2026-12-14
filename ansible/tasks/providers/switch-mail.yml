@@ -1,0 +1,49 @@
+---
+# Mail slot of switch.yml. An app sends through one relay at a time, so there is no
+# "both" period: while mail.next is set every Deploy resolves from the current provider.
+# This redeploys each deployed instance whose app defaults set firewall.sends_mail with
+# mail_target=next, so resolve-mail.yml (and the egress rule) use `mail.next` for that
+# run. Each redeploy is a nested lab-run of the app's own Deploy playbook. An instance
+# that fails does not stop the others; the job then fails naming each one that did not
+# move. A repeat run redeploys all of them again, which converges. Promote `mail.next`
+# afterwards as for DNS and move homelab-infra/mail-next to homelab-infra/mail.
+- name: Switch Provider | Validate the provider configuration
+  ansible.builtin.include_tasks: ../validate-providers.yml
+  vars:
+    provider_services: "{{ homelabinfra_infra }}"
+
+- name: Switch Provider | Discover deployed instances and load their config
+  ansible.builtin.include_tasks: ../wiring/load-caddy-route-configs.yml
+
+- name: Switch Provider | Choose the mail-sending instances
+  ansible.builtin.set_fact:
+    _switch_mail_instances: >-
+      {%- set found = [] -%}
+      {%- for name in _caddy_rebuild_instances if name in _caddy_rebuild_configs -%}
+      {%- if (((_caddy_rebuild_configs[name].firewall | default({})).sends_mail) | default(false)) | bool -%}
+      {%- set _ = found.append(name) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ found }}
+    _switch_mail_failed: []
+
+- name: Switch Provider | Redeploy each instance with the next mail provider
+  ansible.builtin.include_tasks: switch-mail-instance.yml
+  loop: "{{ _switch_mail_instances }}"
+  loop_control:
+    loop_var: switch_mail_instance
+
+- name: Switch Provider | Require every mail-sending instance to have moved
+  ansible.builtin.assert:
+    that: _switch_mail_failed | length == 0
+    fail_msg: >-
+      Mail switch incomplete; these instances still send through the current provider:
+      {{ _switch_mail_failed | join(', ') }}. Repair the cause and run Switch Provider again.
+
+- name: Switch Provider | Print the promotion
+  ansible.builtin.debug:
+    msg: >-
+      {{ _switch_mail_instances | length }} instance(s) now send through mail.next
+      ({{ homelabinfra_infra.mail.next.provider }}). Promote mail.next in
+      infrastructure.yml (remove next) and move homelab-infra/mail-next to
+      homelab-infra/mail before the next operation.

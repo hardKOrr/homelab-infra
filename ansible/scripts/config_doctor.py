@@ -63,6 +63,11 @@ FIREWALL_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(FIREWALL_PROVIDER_DIR)
     if os.path.isdir(os.path.join(FIREWALL_PROVIDER_DIR, name)))
 
+MAIL_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/mail')
+MAIL_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(MAIL_PROVIDER_DIR)
+    if os.path.isdir(os.path.join(MAIL_PROVIDER_DIR, name)))
+
 sys.path.insert(0, os.path.join(REPO_ROOT, "ansible", "scripts"))
 
 from device_mode_validation import validate_device_modes
@@ -163,9 +168,9 @@ def validate_mail_block(block, where, path_prefix, inherited=None, require_ident
     effective = dict(inherited or {})
     effective.update(block)
     provider = effective.get("provider") or "none"
-    if "provider" in block and provider not in ("smtp", "none"):
+    if "provider" in block and provider not in MAIL_PROVIDERS:
         report("ERROR", where, path_prefix + ".provider",
-               "%r is not recognised -- one of smtp | none" % provider)
+               "%r is not recognised -- one of %s" % (provider, " | ".join(MAIL_PROVIDERS)))
 
     if provider != "none":
         for field in ("host", "port", "from_address"):
@@ -517,6 +522,7 @@ else:
     next_choices["notifications"] = NOTIFICATIONS_PROVIDERS
     next_choices["monitoring"] = MONITORING_PROVIDERS
     next_choices["sso"] = SSO_PROVIDERS
+    next_choices["mail"] = MAIL_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
         if not isinstance(current, dict) or "next" not in current:
@@ -536,7 +542,7 @@ else:
             external = (slot == "reverse_proxy" and selected in choices
                         and metadata.is_file()
                         and (yaml.safe_load(metadata.read_text()) or {}).get("app") == "none")
-            if slot not in ("dns", "firewall") and not pending.get("instance") \
+            if slot not in ("dns", "firewall", "mail") and not pending.get("instance") \
                     and not (external and pending.get("host")):
                 report("ERROR", "infrastructure.yml", field + ".instance", "is required")
         identity = lambda block: (block.get("provider", "none"),
@@ -740,6 +746,8 @@ else:
     # already treats an absent provider as `enabled: false`.
     global_mail = infra.get("mail")
     validate_mail_block(global_mail, "infrastructure.yml", "mail")
+    if isinstance(global_mail, dict) and isinstance(global_mail.get("next"), dict):
+        validate_mail_block(global_mail["next"], "infrastructure.yml", "mail.next")
 
     need(infra, "infrastructure.yml", "backups.datastore_path")
 

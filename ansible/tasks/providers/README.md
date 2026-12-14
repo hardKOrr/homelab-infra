@@ -3,7 +3,7 @@
 Each migrated slot has a directory and a README defining its operations, inputs and
 results: [DNS](dns/README.md), [firewall](firewall/README.md),
 [reverse proxy](reverse_proxy/README.md), [notifications](notifications/README.md),
-[monitoring](monitoring/README.md) and [SSO](sso/README.md).
+[monitoring](monitoring/README.md), [SSO](sso/README.md) and [mail](mail/README.md).
 Other slots still use wiring/unwiring. [Database engines](database/README.md) use the same
 folder layout, chosen per app by `app.database` rather than by the infrastructure config.
 
@@ -26,7 +26,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)) and `slot=sso` (see [SSO](#switching-the-sso-slot)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)) `slot=sso` (see [SSO](#switching-the-sso-slot)) and `slot=mail` (see [mail](mail/README.md#switching)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.

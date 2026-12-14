@@ -1,0 +1,36 @@
+---
+# Mail provider operation `resolve` for the external SMTP relay (app: none). Reads the
+# registry entry `homelabinfra_infra.mail` (providers/mail.yml publishes `mail.next`
+# there when mail_target is next) and sets `wiring_mail`; see providers/mail/README.md.
+# The password is never authored (config-doctor.sh rejects it) and never in generated
+# facts: it comes from the in-memory Vaultwarden overlay or, before cutover, from
+# LAB_MAIL_PASSWORD (tasks/load-user-vars.yml). no_log keeps it out of logs and --check diffs.
+
+- name: Resolve the SMTP relay into the outbound-mail contract
+  ansible.builtin.set_fact:
+    wiring_mail:
+      enabled: "{{ homelabinfra_infra.mail.provider | default('none') != 'none' }}"
+      provider: "{{ homelabinfra_infra.mail.provider | default('none') }}"
+      host: "{{ homelabinfra_infra.mail.host | default('') }}"
+      port: "{{ homelabinfra_infra.mail.port | default('') }}"
+      encryption: "{{ homelabinfra_infra.mail.encryption | default('starttls') }}"
+      from_address: "{{ homelabinfra_infra.mail.from_address | default('') }}"
+      from_name: "{{ homelabinfra_infra.mail.from_name | default('') }}"
+      username: "{{ homelabinfra_infra.mail.username | default('') }}"
+      password: "{{ homelabinfra_infra.mail.password | default('') }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Assert a configured mail provider carries a usable credential
+  ansible.builtin.assert:
+    that:
+      - wiring_mail.host | length > 0
+      - wiring_mail.port | string | length > 0
+      - wiring_mail.from_address | length > 0
+      - wiring_mail.password | length > 0
+    fail_msg: >-
+      infrastructure.yml declares mail.provider={{ wiring_mail.provider }} but
+      homelabinfra_infra.mail is incomplete (host/port/from_address) or the credential
+      has not been imported into homelab-infra/mail yet (or LAB_MAIL_PASSWORD, before
+      cutover). A configured mail provider that cannot authenticate is a failure by
+      contract, not a silent no-op.
+  when: wiring_mail.enabled

@@ -234,8 +234,8 @@ Do not use the superseded pre-built `notifications.ntfy_url` shape. The registry
 
 **`mail` — the platform outbound-mail contract.** Always an external relay: this platform
 never runs an SMTP server, so `mail.host` is a bare hostname like `dns.host` and is never
-resolved from the Proxmox inventory. `mail.provider` is `smtp` (a generic SMTP relay — the
-only shape implemented so far) or `none`. A provider-specific extension (an API-based
+resolved from the Proxmox inventory. `mail.provider` is `none` or a folder under
+`ansible/tasks/providers/mail/` (`smtp`, a generic SMTP relay, today). A provider-specific extension (an API-based
 sending service such as Mailgun or SES) adds its own optional fields to this same block
 the way `dns` adds `api_secret` for OPNsense, rather than inventing a second mail role key.
 

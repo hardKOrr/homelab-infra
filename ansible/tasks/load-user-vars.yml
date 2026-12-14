@@ -315,6 +315,16 @@
   when: ((_config_infrastructure | default({})).mail | default({}, true)) | length > 0
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# A pending mail endpoint reads its credentials from homelab-infra/mail-next, never from
+# the current relay's homelab-infra/mail item.
+- name: Overlay the next mail credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'mail': {'next': homelabinfra_vault['mail-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.mail.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 # Same Seed-mode shape as the DNS record-wiring credential above: mail is always an
 # external relay, so there is nothing for a baseline-service bootstrap play to write,
 # and a lab that declares mail.provider before cutover still needs a credential the

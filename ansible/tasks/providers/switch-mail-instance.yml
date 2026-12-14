@@ -1,0 +1,35 @@
+---
+# One instance of the mail slot's switch: redeploy it with mail_target=next. Input:
+# switch_mail_instance. Records a failure instead of stopping the loop. The app is the
+# longest catalog slug that is the instance name or its prefix before a hyphen.
+- name: Switch Provider | Redeploy the instance
+  block:
+    - name: Switch Provider | Find the instance's app
+      ansible.builtin.set_fact:
+        _switch_mail_app: >-
+          {%- set ns = namespace(app='') -%}
+          {%- for slug in _caddy_rebuild_app_slugs | sort(reverse=true) -%}
+          {%- if not ns.app and (switch_mail_instance == slug or switch_mail_instance.startswith(slug ~ '-')) -%}
+          {%- set ns.app = slug -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ ns.app }}
+
+    - name: Switch Provider | Run the app's Deploy with the next mail provider
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../scripts/lab-run.sh"
+          - "playbooks/apps/{{ _switch_mail_app }}.yml"
+          - --instance-option
+          - instance
+          - "{{ switch_mail_instance }}"
+          - --option
+          - mail_target
+          - next
+        chdir: "{{ playbook_dir }}/.."
+      register: _switch_mail_run
+      changed_when: true
+  rescue:
+    - name: Switch Provider | Record the instance that did not move
+      ansible.builtin.set_fact:
+        _switch_mail_failed: "{{ _switch_mail_failed + [switch_mail_instance] }}"

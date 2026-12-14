@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Run resolve-mail.yml and the egress operation through the smtp provider and a fake one.
+
+Guards against: resolve-mail.yml building wiring_mail itself instead of through the
+provider's resolve.yml, smtp behavior changing, mail.next being used before a switch, and
+a provider that lacks an operation passing silently. Needs the Ansible venv.
+"""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+import yaml
+
+from repo_root import ROOT
+
+ANSIBLE = Path.home() / '.venvs/homelab-ansible/bin/ansible-playbook'
+ENV = {**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')}
+RESOLVE = str(ROOT / 'ansible/tasks/mail/resolve-mail.yml')
+MAIL = str(ROOT / 'ansible/tasks/providers/mail.yml')
+
+SMTP = {'provider': 'smtp', 'host': 'relay.example.test', 'port': 587, 'encryption': 'starttls',
+        'from_address': 'lab@example.test', 'from_name': 'Lab', 'username': 'lab',
+        'password': 'placeholder'}
+
+
+def run(work, name, infra, tasks, extra=None, success=True):
+    playbook = work / (name + '.yml')
+    playbook.write_text(yaml.safe_dump([{
+        'hosts': 'localhost', 'gather_facts': False,
+        'vars': {'homelabinfra_infra': {'domain': 'example.test', **infra},
+                 'homelabinfra_no_log': False} | (extra or {}),
+        'tasks': tasks}]))
+    result = subprocess.run([str(ANSIBLE), '-i', 'localhost,', '-c', 'local', str(playbook)],
+                            env=ENV, text=True, capture_output=True)
+    assert (result.returncode == 0) == success, result.stdout + result.stderr
+    return result.stdout
+
+
+def check(*conditions):
+    return {'ansible.builtin.assert': {'that': list(conditions)}}
+
+
+resolve = {'ansible.builtin.include_tasks': RESOLVE}
+egress = {'ansible.builtin.include_tasks': MAIL, 'vars': {'mail_operation': 'egress'}}
+
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    # smtp alone: the real provider resolves, then names its egress.
+    run(work, 'smtp', {'mail': SMTP}, [resolve, egress, check(
+        'wiring_mail.enabled', "wiring_mail.provider == 'smtp'",
+        "wiring_mail.host == 'relay.example.test'", "wiring_mail.port | string == '587'",
+        "wiring_mail.encryption == 'starttls'", "wiring_mail.from_name == 'Lab'",
+        "wiring_mail.password == 'placeholder'",
+        "mail_egress.address == 'relay.example.test'", "mail_egress.port == '587'")])
+    run(work, 'smtp-incomplete', {'mail': {**SMTP, 'password': ''}}, [resolve], success=False)
+    run(work, 'none', {'mail': {'provider': 'none', 'host': 'ignored'}},
+        [resolve, check('not wiring_mail.enabled', "wiring_mail.provider == 'none'")])
+    run(work, 'absent', {}, [resolve, check('not wiring_mail.enabled')])
+    # mail.next is ignored until a switch run asks for it.
+    pending = {'mail': {**SMTP, 'next': {**SMTP, 'host': 'next.example.test'}}}
+    run(work, 'next-ignored', pending, [resolve, check("wiring_mail.host == 'relay.example.test'")])
+    run(work, 'next-used', pending, [resolve, check("wiring_mail.host == 'next.example.test'"),
+        check("homelabinfra_infra.mail.host == 'relay.example.test'")],
+        extra={'mail_target': 'next'})
+
+    # A fake provider alone: resolve.yml is the only thing that sets wiring_mail.
+    providers = work / 'providers'
+    (providers / 'fake').mkdir(parents=True)
+    (providers / 'fake' / 'provider.yml').write_text('app: none\n')
+    (providers / 'fake' / 'resolve.yml').write_text(yaml.safe_dump([{'ansible.builtin.set_fact': {
+        'wiring_mail': {'enabled': True, 'provider': 'fake', 'host': 'fake-host', 'port': 25,
+                        'encryption': 'none', 'from_address': 'a@b', 'from_name': 'F',
+                        'username': '', 'password': ''}}}]))
+    fake = {'homelabinfra_mail_provider_dir': str(providers)}
+    run(work, 'fake', {'mail': {'provider': 'fake'}},
+        [resolve, check("wiring_mail.provider == 'fake'", "wiring_mail.host == 'fake-host'")],
+        extra=fake)
+    # It supplies no egress.yml, so asking for one fails naming the file.
+    out = run(work, 'fake-egress', {'mail': {'provider': 'fake'}}, [resolve, egress],
+              extra=fake, success=False)
+    assert "no\n      'egress.yml'" in out or "egress.yml" in out, out
+print('mail-provider: resolve and egress go through the selected provider')
