@@ -80,4 +80,15 @@ with tempfile.TemporaryDirectory() as directory:
     out = run(work, 'fake-egress', {'mail': {'provider': 'fake'}}, [resolve, egress],
               extra=fake, success=False)
     assert "no\n      'egress.yml'" in out or "egress.yml" in out, out
+
+# The redeploy runs the repository's own lab-run from the root that load-caddy-route-configs
+# discovers from the maintenance playbook's location.
+task = yaml.safe_load((ROOT / 'ansible/tasks/providers/switch-mail-instance.yml').read_text())[0]
+command = next(t for t in task['block'] if 'ansible.builtin.command' in t)['ansible.builtin.command']
+for value in (command['argv'][0], command['chdir']):
+    assert value.startswith('{{ _caddy_rebuild_repo_root }}/ansible'), value
+    path = ROOT / value.replace('{{ _caddy_rebuild_repo_root }}/', '')
+    assert path.exists(), path
+playbook = ROOT / 'ansible/playbooks/maintenance/switch-provider.yml'
+assert (playbook.parent / '../../scripts/lab-run.sh').resolve() == ROOT / 'ansible/scripts/lab-run.sh'
 print('mail-provider: resolve and egress go through the selected provider')

@@ -18,7 +18,7 @@
     - name: Switch Provider | Run the app's Deploy with the next mail provider
       ansible.builtin.command:
         argv:
-          - "{{ playbook_dir }}/../scripts/lab-run.sh"
+          - "{{ _caddy_rebuild_repo_root }}/ansible/scripts/lab-run.sh"
           - "playbooks/apps/{{ _switch_mail_app }}.yml"
           - --instance-option
           - instance
@@ -26,7 +26,7 @@
           - --option
           - mail_target
           - next
-        chdir: "{{ playbook_dir }}/.."
+        chdir: "{{ _caddy_rebuild_repo_root }}/ansible"
       register: _switch_mail_run
       changed_when: true
   rescue:
