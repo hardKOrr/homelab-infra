@@ -26,7 +26,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)) `slot=sso` (see [SSO](#switching-the-sso-slot)) and `slot=mail` (see [mail](mail/README.md#switching)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)), `slot=notifications` (see [notifications](#switching-the-notifications-slot)), `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)), `slot=sso` (see [SSO](#switching-the-sso-slot)) and `slot=mail` (see [mail](mail/README.md#switching)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
