@@ -54,7 +54,7 @@ def main():
             "caddy": "ansible/tasks/providers/reverse_proxy/caddy/wire.yml",
             "dns": "ansible/tasks/providers/dns/opnsense/wire.yml",
             "authentik": "ansible/tasks/wiring/authentik.yml",
-            "kuma": "ansible/tasks/wiring/uptime-kuma.yml",
+            "kuma": "ansible/tasks/providers/monitoring/uptime_kuma/wire.yml",
         }.items()
     }
 

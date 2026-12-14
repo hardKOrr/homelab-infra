@@ -59,7 +59,7 @@ def check_deploy_unrouted():
     assert block["when"] == "_deploy_routed | bool"
     wired = {str(t.get("ansible.builtin.include_tasks")) for t in block["block"]}
     assert any("wiring/authentik.yml" in w for w in wired)
-    assert any("wiring/uptime-kuma.yml" in w for w in wired)
+    assert any("providers/monitoring/" in w for w in wired)
     assert any("dns.provider" in w for w in wired) and any("reverse_proxy.provider" in w for w in wired)
     outside = [str(t.get("ansible.builtin.include_tasks", "")) for t in wire["tasks"] if "block" not in t]
     assert not any("tasks/wiring/" in o for o in outside), outside

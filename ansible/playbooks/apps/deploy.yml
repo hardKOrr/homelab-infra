@@ -296,8 +296,9 @@
 
     # Direct services can request monitoring without publishing a web endpoint.
     - name: Monitor an unrouted service
-      ansible.builtin.include_tasks: ../../tasks/wiring/uptime-kuma.yml
+      ansible.builtin.include_tasks: ../../tasks/providers/monitoring.yml
       vars:
+        monitoring_operation: wire
         wiring_monitor_type: "{{ app_config.routing.monitor_type }}"
         wiring_monitor_url: >-
           {{ wiring_upstream_host if app_config.routing.monitor_type == 'port'
@@ -307,7 +308,7 @@
       when:
         - not (_deploy_routed | bool)
         - app_config.routing.monitor_type | default('') in ['port', 'http']
-        - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none'
+        - ((homelabinfra_infra | default({})).monitoring | default({})).provider | default('none') != 'none' or ((homelabinfra_infra | default({})).monitoring | default({})).next is defined
 
     - name: Record the app on its stack host, its own guest or every node of its cluster
       ansible.builtin.include_tasks: ../../tasks/proxmox/record-app-on-guest.yml

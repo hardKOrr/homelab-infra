@@ -5,15 +5,28 @@
 # The names of the objects this role creates in Uptime Kuma are NOT here: the wiring
 # tasks need them too and a role default is invisible to them, so they live in
 # ansible/vars/uptime-kuma.yml, which this role includes as its first task.
-# Monitoring is one lab-wide service: the instance named `uptime-kuma` keeps its account in
+# Monitoring is one lab-wide service: the instance `monitoring.instance` names (default
+# `uptime-kuma`), read from the authored config like bootstrap does, keeps its account in
 # the shared homelab-infra/monitoring item and records the `monitoring` registry key. Any
 # other Kuma (a test copy, another estate's) keeps its own in homelab-infra/apps/<instance>,
 # which config loading overlays onto app_config.app, and never touches the shared ones.
-uptime_kuma_platform: "{{ instance == 'uptime-kuma' }}"
+uptime_kuma_platform: >-
+  {{ instance == ((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
+                      | default({})).monitoring | default({})).instance) | default('uptime-kuma', true)) }}
+# While `monitoring.next` names an instance (a pending provider switch) that instance is the
+# next provider: it keeps its account in homelab-infra/monitoring-next and records the
+# registry entry under `monitoring.next`, leaving `monitoring` as it is.
+uptime_kuma_next: >-
+  {{ instance == (((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
+                      | default({})).monitoring | default({})).next | default({})).instance) | default('', true)) }}
 uptime_kuma_vault_item: >-
-  {{ 'homelab-infra/monitoring' if uptime_kuma_platform | bool else 'homelab-infra/apps/' ~ instance }}
+  {{ 'homelab-infra/monitoring-next' if uptime_kuma_next | bool
+     else 'homelab-infra/monitoring' if uptime_kuma_platform | bool
+     else 'homelab-infra/apps/' ~ instance }}
 uptime_kuma_stored: >-
-  {{ ((homelabinfra_infra | default({})).monitoring | default({}))
+  {{ (((homelabinfra_infra | default({})).monitoring | default({})).next | default({}))
+     if uptime_kuma_next | bool
+     else ((homelabinfra_infra | default({})).monitoring | default({}))
      if uptime_kuma_platform | bool else app_config.app }}
 
 uptime_kuma_project_dir: "/opt/{{ instance }}"

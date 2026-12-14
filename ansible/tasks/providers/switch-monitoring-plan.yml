@@ -1,0 +1,61 @@
+---
+# One deployed instance: resolve its route as Deploy would, and record the monitor Deploy
+# would register: the routed URL, or for an unrouted service with routing.monitor_type
+# port or http its direct upstream (playbooks/apps/deploy.yml, "Monitor an unrouted service").
+- name: Switch Provider | Resolve the deployed routing contract
+  ansible.builtin.include_tasks: ../wiring/resolve-deployed-route.yml
+
+- name: Switch Provider | Decide whether the instance is monitored directly
+  ansible.builtin.set_fact:
+    _switch_direct: >-
+      {{ not (_caddy_rebuild_route_enabled | bool)
+         and (_caddy_rebuild_app_config.routing | default({})).monitor_type | default('') in ['port', 'http']
+         and not (_caddy_rebuild_app_config is iso_appliance) }}
+
+- name: Switch Provider | Resolve a direct service's guest
+  ansible.builtin.include_tasks: ../proxmox/tag-group.yml
+  vars:
+    tag_group_tag: "_{{ caddy_rebuild_instance }}"
+  when:
+    - _switch_direct | bool
+    - (_caddy_rebuild_app_config.hosting.method | default('')) != 'kubernetes'
+
+- name: Switch Provider | Require one address for a direct service
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_caddy_rebuild_app_config.hosting.method | default('')) == 'kubernetes'
+        and (homelabinfra_infra.kubernetes | default({})).ingress_vip | default('') | length > 0
+        or (_caddy_rebuild_app_config.hosting.method | default('')) != 'kubernetes'
+        and tag_group_hosts | length == 1
+        and hostvars[tag_group_hosts[0]].ansible_host | default('') | length > 0
+    fail_msg: >-
+      Cannot resolve where {{ caddy_rebuild_instance }}'s monitor points: it needs one owned
+      guest with an address, or the Kubernetes ingress VIP.
+  when: _switch_direct | bool
+
+- name: Switch Provider | Record the instance's monitor plan
+  ansible.builtin.set_fact:
+    _switch_records: >-
+      {{ _switch_records + [{'instance': caddy_rebuild_instance,
+           'monitored': (_caddy_rebuild_route_enabled | bool) or (_switch_direct | bool),
+           'type': (_caddy_rebuild_app_config.routing.monitor_type | default('http')) if _switch_direct | bool else 'http',
+           'port': (_caddy_rebuild_app_config.app.port | default('')) if _switch_direct | bool else '',
+           'url': _switch_url}] }}
+  vars:
+    _switch_k8s: "{{ (_caddy_rebuild_app_config.hosting.method | default('')) == 'kubernetes' }}"
+    _switch_host: >-
+      {{ (homelabinfra_infra.kubernetes.ingress_vip if _switch_k8s | bool
+          else hostvars[tag_group_hosts[0]].ansible_host) if _switch_direct | bool else '' }}
+    _switch_port: >-
+      {{ 80 if _switch_k8s | bool
+              and (_caddy_rebuild_app_config.deploy | default({})).kubernetes_upstream_port | default('ingress') != 'app'
+         else _caddy_rebuild_app_config.app.port | default('') }}
+    _switch_url: >-
+      {% if _caddy_rebuild_route_enabled | bool -%}
+      https://{{ (_caddy_rebuild_app_config.routing.subdomain | default(caddy_rebuild_instance, true)) }}.{{ homelabinfra_infra.domain }}{{ _caddy_rebuild_app_config.routing.monitor_path | default('/') }}
+      {%- elif _switch_direct | bool and _caddy_rebuild_app_config.routing.monitor_type == 'port' -%}
+      {{ _switch_host }}
+      {%- elif _switch_direct | bool -%}
+      {{ (_caddy_rebuild_app_config.deploy | default({})).upstream_scheme | default('http') }}://{{ _switch_host }}:{{ _switch_port }}{{ _caddy_rebuild_app_config.routing.monitor_path | default('/') }}
+      {%- endif %}

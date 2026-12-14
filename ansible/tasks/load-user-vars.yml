@@ -256,6 +256,16 @@
     - homelabinfra_infra.notifications.next is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# A pending monitoring endpoint reads its admin account from homelab-infra/monitoring-next,
+# never from the current endpoint's homelab-infra/monitoring item.
+- name: Overlay the next monitoring credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'monitoring': {'next': homelabinfra_vault['monitoring-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.monitoring.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Overlay the authored mail provider onto the registry
   ansible.builtin.set_fact:
     homelabinfra_infra: >-

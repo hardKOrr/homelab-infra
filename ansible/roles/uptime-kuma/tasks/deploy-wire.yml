@@ -13,10 +13,10 @@
       ansible.builtin.include_tasks: record-facts.yml
       vars:
         uptime_kuma_exports: "{{ hostvars['localhost'] }}"
-      when: instance == 'uptime-kuma'   # only the platform Kuma owns the key (deploy-record.yml)
+      when: uptime_kuma_platform | bool or uptime_kuma_next | bool   # only the platform Kuma owns the key (deploy-record.yml)
 
     - name: Uptime Kuma | Register Kuma's own monitor
-      ansible.builtin.include_tasks: ../../../tasks/wiring/uptime-kuma.yml
+      ansible.builtin.include_tasks: ../../../tasks/providers/monitoring/uptime_kuma/wire.yml
       when:
         - _kuma_k8s_route_reachable | default(true) | bool
         - _deploy_routed | bool

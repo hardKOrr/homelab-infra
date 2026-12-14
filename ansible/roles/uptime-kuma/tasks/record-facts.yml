@@ -8,7 +8,8 @@
   vars:
     generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
     generated_facts_service: monitoring
-    generated_facts_data: >-
+    generated_facts_data: "{{ {'next': _kuma_entry} if uptime_kuma_next | bool else _kuma_entry }}"
+    _kuma_entry: >-
       {{ {
            'provider': 'uptime_kuma',
            'instance': instance,
@@ -28,5 +29,5 @@
   ansible.builtin.set_fact:
     deploy_notify_note: >-
       Signed in as {{ uptime_kuma_exports.kuma_admin_username }} (password in Vaultwarden
-      item homelab-infra/monitoring). Apps register their monitors automatically from
+      item {{ uptime_kuma_vault_item }}). Apps register their monitors automatically from
       their next deploy onward.

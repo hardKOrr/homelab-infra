@@ -29,10 +29,13 @@
     - not ((app | default(instance)) is match('^authentik(?:-|$)'))
 
 - name: Unregister uptime monitor
-  ansible.builtin.include_tasks: ../unwiring/uptime-kuma.yml
+  ansible.builtin.include_tasks: ../providers/monitoring.yml
+  vars:
+    monitoring_operation: unwire
   when:
     - homelabinfra_infra is defined
     - homelabinfra_infra.monitoring is defined
+    - homelabinfra_infra.monitoring.provider | default('none') != 'none' or homelabinfra_infra.monitoring.next is defined
 
 - name: Unwire DNS
   ansible.builtin.include_tasks: ../providers/dns.yml

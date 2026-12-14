@@ -837,6 +837,8 @@ def fixture_layers_and_provider_gates():
                 if filename in ("pihole.yml", "opnsense.yml")
                 else repo / "ansible/tasks/providers/reverse_proxy" / filename.removesuffix(".yml") / "wire.yml"
                 if filename in ("caddy.yml", "nginx.yml")
+                else repo / "ansible/tasks/providers/monitoring/uptime_kuma/wire.yml"
+                if filename == "uptime-kuma.yml"
                 else repo / "ansible/tasks/wiring" / filename)
         wiring_tasks = yaml.safe_load(path.read_text(encoding="utf-8"))
         gated = [t for t in wiring_tasks if t.get("when") is not None]
@@ -1025,7 +1027,7 @@ def fixture_layers_and_provider_gates():
             True,
         )
     kuma_tasks = yaml.safe_load(
-        (repo / "ansible" / "tasks" / "wiring" / "uptime-kuma.yml").read_text(
+        (repo / "ansible" / "tasks" / "providers" / "monitoring" / "uptime_kuma" / "wire.yml").read_text(
             encoding="utf-8"
         )
     )

@@ -16,6 +16,8 @@
 | `notifications.provider` | required | `none` or a folder name under [`tasks/providers/notifications/`](../../tasks/providers/notifications/README.md) |
 | `notifications.instance` | required unless provider `none` | |
 | `notifications.topic` | optional | |
+| `monitoring.provider` | optional, default `uptime_kuma` | `none` or a folder under [`tasks/providers/monitoring/`](../../tasks/providers/monitoring/README.md) |
+| `monitoring.instance` | optional, default `uptime-kuma` | The instance whose Deploy records the `monitoring` registry entry |
 | `dns.provider` | required | `none` or a [DNS provider folder](../../tasks/providers/dns/README.md) |
 | `dns.host` | required for external providers | not in Proxmox inventory |
 | `dns.api_key` | optional | |

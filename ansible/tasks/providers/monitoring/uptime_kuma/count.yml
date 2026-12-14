@@ -1,0 +1,34 @@
+---
+# Count the Uptime Kuma monitors named wiring_app_name, read-only. Included by
+# tasks/maintenance/count-wiring.yml with the mapping `_cw_counts`; sets
+# `_cw_counts.monitor` to the match count, or -1 when Kuma cannot be read (not signed in,
+# or no monitorList answered).
+- name: Count Uptime Kuma | Open a session
+  ansible.builtin.include_tasks: ../../../kuma/open-session.yml
+  vars:
+    kuma_base: "{{ homelabinfra_infra.monitoring.host | default('') }}"
+    kuma_user: "{{ homelabinfra_infra.monitoring.admin_user | default('') }}"
+    kuma_password: "{{ homelabinfra_infra.monitoring.admin_password | default('') }}"
+
+- name: Count Uptime Kuma | Ask for the monitors
+  ansible.builtin.include_tasks: ../../../kuma/call.yml
+  vars:
+    kuma_call_event: getMonitorList
+    kuma_call_ack_id: 1
+  when: kuma_session_ready | default(false) | bool
+
+- name: Count Uptime Kuma | Count the monitors
+  ansible.builtin.set_fact:
+    _cw_counts: >-
+      {{ _cw_counts | combine({'monitor':
+           (((kuma_session_frames | select('match', '42\["monitorList",') | list
+              | last | default('42["monitorList",{}]'))
+             | regex_replace('^42', '') | from_json | last).values() | list
+            | selectattr('name', 'defined')
+            | selectattr('name', 'equalto', wiring_app_name) | list | length)
+           if kuma_session_ready | default(false) | bool and _cw_listed | bool else -1}) }}
+  vars:
+    # Signed in is not answered: without a monitorList frame the count is unknown.
+    _cw_listed: >-
+      {{ (kuma_call_ok | default(false) | bool)
+         and (kuma_session_frames | default([]) | select('match', '42\["monitorList",') | list | length > 0) }}

@@ -16,7 +16,7 @@
 #   6. OPNsense base rules — when firewall.base.enabled
 #   7. Ntfy — notification hub
 #   8. Authentik — SSO (if infrastructure.sso.provider: authentik)
-#   9. Uptime Kuma — uptime monitoring
+#   9. Monitoring — the monitoring provider's app (Uptime Kuma by default)
 #   10. Prometheus + Grafana — metrics
 #   11. PBS — Proxmox Backup Server (VM)
 #
@@ -222,13 +222,13 @@
   when: hostvars['localhost'].homelabinfra_config.infrastructure.sso.provider | default('none') == 'authentik'
 
 
-# ── Step 9: Uptime Kuma — uptime monitoring ───────────────────────────────────
-# Records `monitoring` itself, so every app deployed after this point
-# auto-registers a monitor.
-- import_playbook: apps/uptime-kuma.yml
+# ── Step 9: Monitoring — uptime monitor ───────────────────────────────────────
+# The monitoring provider's app records `monitoring` itself, so every app deployed after
+# this point auto-registers a monitor. Without a `monitoring` block this is Uptime Kuma.
+- import_playbook: provider.yml
   vars:
-    instance: uptime-kuma
-  when: hostvars['localhost'].homelabinfra_config.infrastructure.monitoring.provider | default('uptime_kuma') == 'uptime_kuma'
+    provider_slot: monitoring
+    provider_defaults: {provider: uptime_kuma, instance: uptime-kuma}
 
 
 # ── Step 10: Prometheus + Grafana — metrics ───────────────────────────────────

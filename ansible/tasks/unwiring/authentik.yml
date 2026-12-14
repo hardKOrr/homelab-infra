@@ -27,7 +27,7 @@
 # the SSO provider itself, or removing anything after it, aborted between unwire and stop
 # and stranded every removal queued behind it. A stale application on an Authentik that is
 # gone is a smaller problem than a removal that cannot proceed. Same stance, same reason,
-# as unwiring/uptime-kuma.yml.
+# as providers/monitoring/uptime_kuma/unwire.yml.
 
 - name: Unwire Authentik | Remove application and provider
   when: homelabinfra_infra.sso.provider | default('none') == 'authentik'

@@ -149,7 +149,7 @@ notifications:
 # Deploy and Remove use both DNS endpoints until the operator promotes next.
 # Store pending DNS credentials in homelab-infra/dns-next (same fields as dns); the
 # firewall slot reads homelab-infra/firewall-next the same way, and the notifications slot
-# reads homelab-infra/notifications-next.
+# reads homelab-infra/notifications-next and the monitoring slot homelab-infra/monitoring-next.
 dns:
   # next:
   #   provider: pihole
@@ -417,9 +417,11 @@ mail:
 # ── Optional bootstrap services ───────────────────────────────────────────────
 # Vaultwarden is the one service every lab deploys. Omitting these providers keeps
 # the defaults below; `none` skips deployment and preserves existing guests/records.
-# Allowed choices: ansible/vars/providers.yml. Bootstrap reports each skipped switch.
+# Allowed choices: ansible/vars/providers.yml, and for `monitoring` the folders under
+# ansible/tasks/providers/monitoring/. Bootstrap reports each skipped switch.
 monitoring:
   provider: uptime_kuma
+  instance: uptime-kuma
 metrics:
   provider: prometheus_grafana
 

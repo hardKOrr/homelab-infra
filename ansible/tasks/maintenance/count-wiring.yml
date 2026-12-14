@@ -37,14 +37,6 @@
           | map(attribute='key') | list)
          if wiring_removed | default(false) | bool else [] }}
 
-- name: Count wiring | Unsupported providers count as unknown
-  ansible.builtin.set_fact:
-    _cw_counts: >-
-      {{ _cw_counts | combine(
-           ({'monitor': -1} if _cw_monitor not in ['none', 'uptime_kuma'] else {})
-           | combine({'sso_application': -1, 'sso_provider': -1}
-                     if _cw_sso not in ['none', 'authentik'] else {})) }}
-
 - name: Count wiring | Count routes through the selected reverse proxy
   ansible.builtin.include_tasks: "../providers/reverse_proxy/{{ _cw_proxy }}/count.yml"
   when: _cw_proxy != 'none'
@@ -62,39 +54,9 @@
       ansible.builtin.set_fact:
         _cw_counts: "{{ _cw_counts | combine({'dns': -1}) }}"
 
-- name: Count wiring | Open an Uptime Kuma session
-  ansible.builtin.include_tasks: ../kuma/open-session.yml
-  vars:
-    kuma_base: "{{ homelabinfra_infra.monitoring.host | default('') }}"
-    kuma_user: "{{ homelabinfra_infra.monitoring.admin_user | default('') }}"
-    kuma_password: "{{ homelabinfra_infra.monitoring.admin_password | default('') }}"
-  when: _cw_monitor == 'uptime_kuma'
-
-- name: Count wiring | Ask Uptime Kuma for its monitors
-  ansible.builtin.include_tasks: ../kuma/call.yml
-  vars:
-    kuma_call_event: getMonitorList
-    kuma_call_ack_id: 1
-  when:
-    - _cw_monitor == 'uptime_kuma'
-    - kuma_session_ready | default(false) | bool
-
-- name: Count wiring | Count Uptime Kuma monitors
-  ansible.builtin.set_fact:
-    _cw_counts: >-
-      {{ _cw_counts | combine({'monitor':
-           (((kuma_session_frames | select('match', '42\["monitorList",') | list
-              | last | default('42["monitorList",{}]'))
-             | regex_replace('^42', '') | from_json | last).values() | list
-            | selectattr('name', 'defined')
-            | selectattr('name', 'equalto', wiring_app_name) | list | length)
-           if kuma_session_ready | default(false) | bool and _cw_listed | bool else -1}) }}
-  vars:
-    # Signed in is not answered: without a monitorList frame the count is unknown.
-    _cw_listed: >-
-      {{ (kuma_call_ok | default(false) | bool)
-         and (kuma_session_frames | default([]) | select('match', '42\["monitorList",') | list | length > 0) }}
-  when: _cw_monitor == 'uptime_kuma'
+- name: Count wiring | Count monitors through the selected monitoring provider
+  ansible.builtin.include_tasks: "../providers/monitoring/{{ _cw_monitor }}/count.yml"
+  when: _cw_monitor != 'none'
 
 - name: Count wiring | Read Authentik
   ansible.builtin.uri:

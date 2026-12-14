@@ -19,7 +19,7 @@
 # the reverse proxy itself, or removing anything after it, aborted between unwire and stop
 # and stranded every removal queued behind it. A stale route on a proxy that is gone is a
 # smaller problem than a removal that cannot proceed. Same stance, same reason, as
-# unwiring/uptime-kuma.yml.
+# providers/monitoring/uptime_kuma/unwire.yml.
 
 - name: Unwire Caddy | Remove route
   when: homelabinfra_infra.reverse_proxy.provider | default('none') == 'caddy'

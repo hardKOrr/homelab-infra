@@ -1,6 +1,6 @@
 ---
 # Remove an app monitor from Uptime Kuma over socket.io.
-# Inverse of tasks/wiring/uptime-kuma.yml. Called by playbooks/apps/remove.yml.
+# Inverse of tasks/providers/monitoring/uptime_kuma/wire.yml. Called by playbooks/apps/remove.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:  app instance name — matches the monitor's friendly name
@@ -30,7 +30,7 @@
       ansible.builtin.assert:
         that:
           - wiring_app_name is defined and wiring_app_name | length > 0
-        fail_msg: "unwiring/uptime-kuma.yml needs wiring_app_name to identify the monitor."
+        fail_msg: "providers/monitoring/uptime_kuma/unwire.yml needs wiring_app_name to identify the monitor."
 
     - name: Unwire Uptime Kuma | Record what the registry supplies
       ansible.builtin.set_fact:
@@ -41,7 +41,7 @@
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Unwire Uptime Kuma | Open an authenticated socket
-      ansible.builtin.include_tasks: ../kuma/open-session.yml
+      ansible.builtin.include_tasks: ../../../kuma/open-session.yml
       vars:
         kuma_base: "{{ homelabinfra_infra.monitoring.host }}"
         kuma_user: "{{ homelabinfra_infra.monitoring.admin_user }}"
@@ -67,7 +67,7 @@
       when: kuma_session_ready | default(false) | bool
       block:
         - name: Unwire Uptime Kuma | Ask for the monitor list
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: getMonitorList
             kuma_call_ack_id: 1
@@ -86,7 +86,7 @@
         # relying on the handler's backward-compatible two-argument form keeps the intent
         # in the payload: never cascade into monitors this platform did not create.
         - name: Unwire Uptime Kuma | Delete the monitor
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: deleteMonitor
             kuma_call_args: ["{{ _kuma_existing.id | int }}", false]
@@ -116,7 +116,7 @@
           changed_when: true
 
         - name: Unwire Uptime Kuma | Ask for the monitor list again
-          ansible.builtin.include_tasks: ../kuma/call.yml
+          ansible.builtin.include_tasks: ../../../kuma/call.yml
           vars:
             kuma_call_event: getMonitorList
             kuma_call_ack_id: 3

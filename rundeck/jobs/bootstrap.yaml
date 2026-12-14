@@ -22,7 +22,7 @@
     6. OPNsense base rules — when firewall.base.enabled
     7. Ntfy — notification hub
     8. Authentik — SSO (if infrastructure.sso.provider: authentik)
-    9. Uptime Kuma — uptime monitoring
+    9. Monitoring — the monitoring provider's app (Uptime Kuma by default)
     10. Prometheus + Grafana — metrics
     11. PBS — Proxmox Backup Server (VM)
 
