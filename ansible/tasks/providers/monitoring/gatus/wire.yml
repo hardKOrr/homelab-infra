@@ -46,6 +46,9 @@
 
     - name: Wire Gatus | Write the endpoint
       delegate_to: gatus_config_guest
+      ignore_unreachable: true
+      ignore_errors: true
+      register: _gatus_write
       ansible.builtin.copy:
         dest: "{{ gatus_config_dir }}/{{ wiring_app_name }}.yaml"
         content: |
@@ -76,3 +79,17 @@
           {{ (notify_gatus_alerting | default({})).keys() | list | first | default('')
              if (homelabinfra_infra.notifications | default({})).provider | default('none') != 'none' else '' }}
       when: gatus_guest_ready | bool
+
+    # A powered-off guest or a stale address is recorded, not raised, so the remaining
+    # wiring runs; Deploy still ends red through assert-no-degradations.
+    - name: Wire Gatus | Record an unusable Gatus guest
+      ansible.builtin.include_tasks: ../../../report-degradation.yml
+      vars:
+        degradation_component: "{{ wiring_app_name }} → uptime monitor"
+        degradation_reason: >-
+          The Gatus guest at {{ homelabinfra_infra.monitoring.address }} could not take the
+          endpoint file ({{ (_gatus_write.msg | default('no detail')) | trim }}). Start the
+          guest, then re-run this deploy.
+      when:
+        - gatus_guest_ready | bool
+        - _gatus_write is unreachable or _gatus_write is failed

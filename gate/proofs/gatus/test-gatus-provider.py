@@ -106,6 +106,67 @@ with tempfile.TemporaryDirectory() as tmpdir:
     # Another provider's registry entry is left alone.
     result = run(tmp, 'wire', op('wire', **wire), dict(infra, monitoring={'provider': 'uptime_kuma'}))
     assert result.returncode == 0 and not (config / 'radarr.yaml').exists()
+# An address that is recorded but unavailable: wire records a degradation, unwire only warns,
+# count answers -1; nothing aborts the run.
+down = dict(infra, monitoring=dict(monitoring, address='127.0.0.1'))
+os.environ['ANSIBLE_SSH_COMMON_ARGS'] = '-p 1 -o ConnectTimeout=3 -o BatchMode=yes'
+def run_ssh(name, tasks):
+    # gatus_guest_connection stays ssh: only the unreachable branch is under test.
+    file = PROVIDER / f'_{name}.yml'
+    file.write_text(yaml.safe_dump([{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
+                                     'vars': {'homelabinfra_infra': down, 'homelabinfra_no_log': False},
+                                     'tasks': tasks}], sort_keys=False))
+    env = dict(os.environ, ANSIBLE_NOCOLOR='1', ANSIBLE_CONFIG=str(tmp / 'ansible.cfg'))
+    try:
+        return subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
+    finally:
+        file.unlink()
+with tempfile.TemporaryDirectory() as tmpdir2:
+    tmp = Path(tmpdir2)
+    (tmp / 'ansible.cfg').write_text('[defaults]\n')
+    result = run_ssh('wire', op('wire', **wire) + [{'ansible.builtin.debug': {'var': 'homelabinfra_degradations'}}])
+    assert result.returncode == 0 and 'could not take the' in result.stdout, result.stdout + result.stderr
+    result = run_ssh('unwire', op('unwire', wiring_app_name='radarr'))
+    assert result.returncode == 0 and 'was left in place' in result.stdout, result.stdout + result.stderr
+    result = run_ssh('count', [{'ansible.builtin.set_fact': {'_cw_counts': {'monitor': 0}}}] + op('count', wiring_app_name='radarr') + [
+        {'ansible.builtin.debug': {'msg': 'COUNT={{ _cw_counts.monitor }}'}}])
+    assert result.returncode == 0 and 'COUNT=-1' in result.stdout, result.stdout + result.stderr
+assert 'touch' in (PROVIDER / 'unwire.yml').read_text()
+
+# Switch Provider's Gatus consumer: apply keeps both alert types, remove leaves only the
+# next one and rewrites every endpoint file, with no Deploy of any app.
+CONSUMER = PROVIDERS / 'switch-consumers/gatus.yml'
+with tempfile.TemporaryDirectory() as tmpdir3:
+    tmp = Path(tmpdir3)
+    (tmp / 'ansible.cfg').write_text('[defaults]\n')
+    cfg = tmp / 'config'
+    cfg.mkdir()
+    sw_infra = {'monitoring': dict(monitoring, config_dir=str(cfg)),
+                'notifications': {'provider': 'ntfy', 'host': 'http://ntfy.example', 'topic': 'lab', 'token': 'tk_old',
+                                  'next': {'provider': 'gotify', 'host': 'http://gotify.example', 'token': 'tk_new'}}}
+    (cfg / 'app.yaml').write_text('endpoints:\n  - name: "app"\n    url: https://a.example/\n    alerts:\n      - type: "ntfy"\n')
+    for action in ('apply', 'remove', 'remove'):
+        file = PROVIDERS / '_switch.yml'
+        file.write_text(yaml.safe_dump([{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
+                                         'vars': {'homelabinfra_infra': sw_infra, 'homelabinfra_no_log': False,
+                                                  'gatus_guest_connection': 'local', 'switch_action': action},
+                                         'tasks': [{'ansible.builtin.include_tasks': 'switch-consumers/gatus.yml'}]}]))
+        env = dict(os.environ, ANSIBLE_NOCOLOR='1', ANSIBLE_CONFIG=str(tmp / 'ansible.cfg'))
+        try:
+            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
+        finally:
+            file.unlink()
+        assert result.returncode == 0, result.stdout + result.stderr
+        alerting = yaml.safe_load((cfg / 'alerting.yaml').read_text())['alerting']
+        endpoint = yaml.safe_load((cfg / 'app.yaml').read_text())['endpoints'][0]
+        if action == 'apply':
+            assert sorted(alerting) == ['gotify', 'ntfy'] and endpoint['alerts'] == [{'type': 'ntfy'}], alerting
+        elif alerting.keys() == {'gotify'}:
+            assert endpoint['alerts'] == [{'type': 'gotify'}] and alerting['gotify']['token'] == 'tk_new'
+        else:
+            raise AssertionError(alerting)
+    assert 'changed=0' in result.stdout, 'a second remove changes nothing'
+
 # History is SQLite on the mounted data path, which is the backed-up recovery unit.
 role = ROOT / 'ansible/roles/gatus'
 storage = yaml.safe_load((role / 'templates/storage.yaml.j2').read_text())['storage']

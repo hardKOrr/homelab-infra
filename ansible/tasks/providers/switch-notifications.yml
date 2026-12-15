@@ -54,11 +54,11 @@
           Notifications switch refused: {{ _switch_notify_next.provider }} cannot publish yet (its
           guest command is empty). The current provider is unchanged.
 
-    - name: Switch Provider | Add the next provider to Uptime Kuma and PBS
+    - name: Switch Provider | Add the next provider to Uptime Kuma, PBS and Gatus
       ansible.builtin.include_tasks: "{{ _switch_consumers }}/{{ item }}.yml"
       vars:
         switch_action: apply
-      loop: [kuma, pbs]
+      loop: [kuma, pbs, gatus]
 
     - name: Switch Provider | Publish a test notification through the next provider
       ansible.builtin.include_tasks: notifications.yml
@@ -140,11 +140,11 @@
     - name: Switch Provider | Move the Kubernetes backup Jobs
       ansible.builtin.include_tasks: "{{ _switch_consumers }}/kubernetes.yml"
 
-    - name: Switch Provider | Remove the current provider from Uptime Kuma and PBS
+    - name: Switch Provider | Remove the current provider from Uptime Kuma, PBS and Gatus
       ansible.builtin.include_tasks: "{{ _switch_consumers }}/{{ item }}.yml"
       vars:
         switch_action: remove
-      loop: [kuma, pbs]
+      loop: [kuma, pbs, gatus]
 
     - name: Switch Provider | Print the promotion to apply to infrastructure.yml
       ansible.builtin.debug:
