@@ -1,0 +1,7 @@
+# Managed by homelab-infra: Gatus watching itself, so it starts before any app endpoint exists.
+endpoints:
+  - name: {{ (instance ~ '-local') | to_json }}
+    url: "http://localhost:8080/health"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"

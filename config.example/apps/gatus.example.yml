@@ -1,0 +1,23 @@
+# Gatus instance config.
+# Copy to config/apps/gatus.yml. Only set values that differ from defaults in
+# vars/app-defaults/gatus.yml. This file persists after removal.
+#
+# Gatus has no login of its own: the dashboard sits behind the lab's SSO. To use Gatus for
+# monitoring, name this instance in infrastructure.yml: `monitoring.provider: gatus` and
+# `monitoring.instance` (or `monitoring.next` while moving from another provider with
+# Switch Provider). Each app's Deploy then writes its endpoint file to the config/ directory
+# under data_path, and Gatus sends down and up alerts through the notifications provider.
+
+app:
+  # port: 8071                       # host port published for the container
+  data_path: "/opt/gatus/data"       # history and endpoint files: the recovery unit
+
+routing:
+  access: internal
+  identity: forward_auth
+  # estate: <name>                   # required in a multi-estate lab
+
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14

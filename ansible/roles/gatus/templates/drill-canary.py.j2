@@ -1,0 +1,52 @@
+# Invoked by drill-canary.yml on the guest; the snapshot stays private to root.
+import json
+import os
+from pathlib import Path
+import time
+import urllib.request
+
+base = {{ drill_app_url | to_json }}
+config = Path({{ gatus_config_dir | to_json }})
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('lab-drill-gatus-' ~ drill_canary_id) | to_json }}
+file = config / (name + '.yaml')
+snapshot = Path('/tmp/' + name + '.json')
+content = 'endpoints:\n  - name: "%s"\n    url: "http://localhost:8080/health"\n    interval: 60s\n    conditions:\n      - "[STATUS] == 200"\n' % name
+
+
+def reported():
+    with urllib.request.urlopen(base + '/api/v1/endpoints/statuses', timeout=60) as response:
+        return [item['name'] for item in json.load(response) if item['name'] == name]
+
+
+def wait(present):
+    # Gatus reloads its directory on change; the endpoint appears or goes within a minute.
+    for _ in range(40):
+        if bool(reported()) == present:
+            return
+        time.sleep(3)
+    raise AssertionError('Gatus did not %s the canary endpoint' % ('load' if present else 'drop'))
+
+
+if action == 'fresh':
+    assert not file.exists() and not reported(), 'Canary survived Remove'
+    print('Fresh instance: canary endpoint absent')
+elif action in ('create', 'verify'):
+    if action == 'create':
+        assert not file.exists(), 'Refusing to replace an existing canary'
+        file.write_text(content)
+        wait(True)
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump({'file': file.read_text(), 'endpoints': reported()}, stream, sort_keys=True)
+    recorded = json.loads(snapshot.read_text())
+    wait(True)
+    assert file.read_text() == recorded['file'] and reported() == recorded['endpoints'], 'Recovered endpoint differs'
+    print('Canary endpoint file and Gatus report match recorded recovery state exactly')
+    if final:
+        file.unlink()
+        wait(False)
+        snapshot.unlink()
+else:
+    raise AssertionError('Unknown canary action')

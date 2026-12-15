@@ -1,0 +1,31 @@
+---
+# Count the Gatus endpoints named wiring_app_name, read-only. Included by
+# tasks/maintenance/count-wiring.yml with the mapping `_cw_counts`; sets `_cw_counts.monitor`
+# to the number of `- name:` lines in the configuration directory that match, or -1 when the
+# directory cannot be read.
+- name: Count Gatus | Reach the guest
+  ansible.builtin.include_tasks: guest.yml
+
+- name: Count Gatus | Count the endpoints
+  delegate_to: gatus_config_guest
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - |
+        test -d "$2" || exit 3
+        find "$2" -name '*.yaml' -exec grep -hxF -- "$1" {} + | wc -l
+      - count-gatus
+      - "  - name: {{ wiring_app_name | to_json }}"
+      - "{{ gatus_config_dir }}"
+  register: _gatus_count
+  changed_when: false
+  failed_when: false
+  when: gatus_guest_ready | bool
+
+- name: Count Gatus | Record the count
+  ansible.builtin.set_fact:
+    _cw_counts: >-
+      {{ _cw_counts | combine({'monitor':
+           (_gatus_count.stdout | trim | int)
+           if gatus_guest_ready | bool and _gatus_count.rc | default(1) == 0 else -1}) }}

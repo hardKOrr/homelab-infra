@@ -1,0 +1,22 @@
+---
+# Read the endpoints for Lab Status (playbooks/maintenance/status.yml), read-only. Sets
+# `_st_monitors` to one object per endpoint (`name`, `active`, `type`), an empty list where
+# Gatus has no recorded host or cannot be reached.
+- name: Status Gatus | Start with no monitors
+  ansible.builtin.set_fact:
+    _st_monitors: []
+
+- name: Status Gatus | Read the endpoint statuses
+  ansible.builtin.uri:
+    url: "{{ homelabinfra_infra.monitoring.host }}/api/v1/endpoints/statuses"
+  register: _gatus_statuses
+  failed_when: false
+  changed_when: false
+  when: homelabinfra_infra.monitoring.host | default('') | length > 0
+
+- name: Status Gatus | Normalise the endpoints
+  ansible.builtin.set_fact:
+    _st_monitors: >-
+      {{ _gatus_statuses.json | default([])
+         | map('combine', {'active': true, 'type': 'http'}) | list }}
+  when: _gatus_statuses.status | default(0) == 200
