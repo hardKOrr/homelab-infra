@@ -1,0 +1,62 @@
+# Invoked by drill-canary.yml on the guest; credentials travel on stdin, snapshots stay private.
+import base64
+import json
+import os
+from pathlib import Path
+import urllib.request
+
+base = {{ drill_app_url | to_json }}
+login = {{ homelabinfra_vault.apps[instance] | to_json }}
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('lab-drill-gotify-' ~ drill_canary_id) | to_json }}
+snapshot = Path('/tmp/' + name + '.json')
+auth = 'Basic ' + base64.b64encode((login['admin_user'] + ':' + login['admin_password']).encode()).decode()
+message = {'title': name, 'message': 'recovery drill canary', 'priority': 5}
+
+
+def api(path, data=None, method=None, key=None):
+    headers = {'Authorization': auth, 'Content-Type': 'application/json'}
+    if key:
+        headers = {'X-Gotify-Key': key, 'Content-Type': 'application/json'}
+    request = urllib.request.Request(base + '/' + path, headers=headers, method=method,
+                                     data=json.dumps(data).encode() if data is not None else None)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        body = response.read()
+        return json.loads(body) if body else None
+
+
+def canary_app():
+    return [item for item in api('application') if item['name'] == name]
+
+
+def read():
+    apps = canary_app()
+    messages = api('application/%d/message' % apps[0]['id'])['messages'] if apps else []
+    return {'applications': [{'name': item['name'], 'description': item['description']} for item in apps],
+            'messages': [{key: item[key] for key in message} for item in messages]}
+
+
+api('current/user')  # Require the canonical login on every phase, including after Restore.
+empty = {'applications': [], 'messages': []}
+if action == 'fresh':
+    assert read() == empty, 'Canaries survived Remove'
+    print('Fresh instance: application and message canaries absent')
+elif action in ('create', 'verify'):
+    if action == 'create':
+        assert read() == empty, 'Refusing to replace existing canaries'
+        created = api('application', {'name': name, 'description': 'recovery drill canary'})
+        api('message', message, key=created['token'])
+        state = read()
+        assert len(state['applications']) == 1 and state['messages'] == [message], 'Canary readback differs'
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(state, stream, sort_keys=True)
+    assert read() == json.loads(snapshot.read_text()), 'Recovered application or message differs'
+    print('Application and message match recorded recovery state exactly; canonical login accepted')
+    if final:
+        api('application/%d' % canary_app()[0]['id'], method='DELETE')
+        assert read() == empty, 'Canary cleanup failed'
+        snapshot.unlink()
+else:
+    raise AssertionError('Unknown canary action')

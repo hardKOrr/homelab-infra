@@ -678,3 +678,11 @@ applications:
     category: Network
     # One resolver serves all estate networks.
     scope: lab
+
+  gotify:
+    name: Gotify
+    summary: a notifications provider and push server; the admin login and publish token are stored in Vaultwarden.
+    deploy_uuid: 295394b6-4311-4bf8-97bc-4c85550cd4d6
+    root: Platform
+    category: Monitoring and Notifications
+    scope: lab                          # one notification hub for the whole lab

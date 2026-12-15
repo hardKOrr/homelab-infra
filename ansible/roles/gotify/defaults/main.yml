@@ -1,0 +1,9 @@
+---
+# Role-internal defaults. User-facing knobs live in vars/app-defaults/gotify.yml.
+gotify_project_dir: "/opt/{{ instance }}"
+gotify_api_url: "http://localhost:{{ app_config.app.port }}"
+# Gotify's documented first-run administrator; Deploy replaces its password.
+gotify_default_user: admin
+gotify_default_password: admin
+gotify_app_name: homelab-infra
+gotify_vault_item: "homelab-infra/apps/{{ instance }}"

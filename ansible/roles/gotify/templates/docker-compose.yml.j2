@@ -1,0 +1,13 @@
+{{ ansible_managed | comment }}
+services:
+  gotify:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-gotify"
+    restart: unless-stopped
+    ports:
+      - "{{ app_config.app.port }}:80"
+    environment:
+      TZ: {{ homelabinfra_config.timezone | default('UTC') | to_json }}
+    volumes:
+      # Gotify keeps its SQLite database, images and plugins below /app/data.
+      - {{ (app_config.app.data_path ~ ':/app/data') | replace('$', '$$') | to_json }}

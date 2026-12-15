@@ -1,0 +1,22 @@
+---
+# PBS's webhook notification target for Gotify.
+# Names are `gotify` and `homelab-infra-gotify`, plus `-<instance>` for an instance not
+# named gotify.
+# Result: notify_pbs_target — name, matcher, url, body_b64 (the handlebars JSON body, already
+# base64-encoded; `json` escapes title and message), authorization (the Authorization
+# header value; Gotify accepts the application token as a bearer token) and headers (extra
+# header name to value (plain; the PBS task encodes them), here the JSON Content-Type Gotify needs to read the body).
+- name: Gotify PBS target | Build the webhook target
+  ansible.builtin.set_fact:
+    notify_pbs_target:
+      name: "gotify{{ _gotify_suffix }}"
+      matcher: "homelab-infra-gotify{{ _gotify_suffix }}"
+      url: "{{ _gotify_endpoint.host }}/message"
+      body_b64: "{{ '{\"title\":{{ json title }},\"message\":{{ json message }},\"priority\":5}' | b64encode }}"
+      authorization: "{{ ('Bearer ' ~ _gotify_endpoint.token) if _gotify_endpoint.token | default('') | length > 0 else '' }}"
+      headers:
+        Content-Type: application/json
+  vars:
+    _gotify_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    _gotify_suffix: "{{ ('-' ~ _gotify_endpoint.instance) if _gotify_endpoint.instance | default('') not in ['', 'gotify'] else '' }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

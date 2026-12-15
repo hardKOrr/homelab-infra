@@ -1,0 +1,30 @@
+---
+# Switch notifications on a restricted PBS guest without opening general private egress.
+# This controller-only operation reuses PBS's policy and the owned-guest reconciler.
+- name: Switch Provider | Resolve the PBS guest
+  ansible.builtin.include_tasks: ../../maintenance/resolve-app-target.yml
+  vars:
+    app: pbs
+    instance: "{{ homelabinfra_infra.backups.instance | default('pbs') }}"
+    resolve_app_target_register: false
+    resolve_app_target_kinds: [native, docker, kubernetes]
+
+- name: Switch Provider | Resolve the PBS network
+  ansible.builtin.include_tasks: ../../network/resolve-network.yml
+  vars:
+    resolve_network_app: pbs
+    resolve_network_estate: "{{ app_config.routing.estate | default('') }}"
+    resolve_network_requested: "{{ app_config.proxmox.network | default('') }}"
+  when: _rat_kind != 'kubernetes'
+
+- name: Switch Provider | Refresh PBS notification egress
+  ansible.builtin.include_role:
+    name: pbs
+    tasks_from: network-filter
+  vars:
+    pbs_filter_vmid: "{{ hostvars[_rat_host].proxmox_vmid }}"
+    pbs_filter_node: "{{ hostvars[_rat_host].proxmox_node }}"
+    pbs_filter_type: "{{ hostvars[_rat_host].proxmox_vmtype | default('qemu') }}"
+    pbs_filter_address: "{{ hostvars[_rat_host].ansible_host }}"
+    pbs_filter_stack_tags: "{{ hostvars[_rat_host].proxmox_tags_parsed | default([]) }}"
+  when: _rat_kind != 'kubernetes'

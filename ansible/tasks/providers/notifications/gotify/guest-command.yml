@@ -1,0 +1,28 @@
+---
+# Render the shell command a guest hook, guest timer or Kubernetes Job runs to publish.
+# Result: notify_guest_command — a POSIX sh script body, empty when no host or token is
+# recorded. Run it as `sh -c "$notify_guest_command" lab-notify <title> <message> <priority>`;
+# its exit status is 0 only when Gotify accepted the message. It carries the application
+# token, so store it root-only (0600/0700) or in a Secret.
+- name: Gotify guest command | Render the command
+  ansible.builtin.set_fact:
+    notify_guest_command: >-
+      {{ _gotify_template
+         if _gotify_endpoint.host | default('') | length > 0 and _gotify_endpoint.token | default('') | length > 0
+         else '' }}
+  vars:
+    _gotify_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    _gotify_template: |
+      NOTIFY_URL={{ (_gotify_endpoint.host ~ '/message') | quote }}
+      NOTIFY_TOKEN={{ _gotify_endpoint.token | quote }}
+      case "${3:-default}" in
+        min) PRIORITY=0 ;;
+        low) PRIORITY=2 ;;
+        high) PRIORITY=8 ;;
+        max) PRIORITY=10 ;;
+        *) PRIORITY=5 ;;
+      esac
+      exec curl -fsS -m 15 -X POST -H "X-Gotify-Key: $NOTIFY_TOKEN" \
+        --data-urlencode "title=${1:-}" --data-urlencode "message=${2:-}" \
+        --data-urlencode "priority=$PRIORITY" "$NOTIFY_URL" >/dev/null
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

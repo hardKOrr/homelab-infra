@@ -150,5 +150,8 @@
       ansible.builtin.debug:
         msg: >-
           Promote notifications.next to notifications and remove next in infrastructure.yml,
-          retaining the next endpoint's other settings, and move its credentials from
-          homelab-infra/notifications-next to homelab-infra/notifications before the next operation.
+          retaining the next endpoint's other settings.
+          {{ 'Deploy the promoted Gotify instance to record its token in homelab-infra/notifications'
+             if _switch_notify_next.provider == 'gotify' else
+             'Move its credentials from homelab-infra/notifications-next to homelab-infra/notifications' }}
+          before the next operation.

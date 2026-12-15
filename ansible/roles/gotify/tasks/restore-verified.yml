@@ -1,0 +1,63 @@
+---
+# restore-swap.yml verified hook. The restored database carries the source's administrator
+# and application; validate the source login before reconciling its publish token.
+# A fresh Deploy can have replaced the Vault token since the recovery point was made.
+- name: Gotify restore | Resolve the source login
+  ansible.builtin.set_fact:
+    _gotify_restore_login: "{{ (homelabinfra_vault.apps | default({})).get(restore_source_instance | default(instance), {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify restore | Require the source credential
+  ansible.builtin.assert:
+    that:
+      - _gotify_restore_login.admin_user | default('') | length > 0
+      - _gotify_restore_login.admin_password | default('') | length > 0
+    fail_msg: Gotify restore requires the source admin login in Vaultwarden.
+
+# The list blanks every token, so authenticate the stored one instead: an empty message is
+# refused with 400 when the key is valid and 401 when it is not, and sends nothing.
+- name: Gotify restore | Verify the admin login on the restored database
+  ansible.builtin.uri:
+    url: "{{ gotify_api_url }}/current/user"
+    url_username: "{{ _gotify_restore_login.admin_user }}"
+    url_password: "{{ _gotify_restore_login.admin_password }}"
+    force_basic_auth: true
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify restore | List the restored applications
+  ansible.builtin.uri:
+    url: "{{ gotify_api_url }}/application"
+    url_username: "{{ _gotify_restore_login.admin_user }}"
+    url_password: "{{ _gotify_restore_login.admin_password }}"
+    force_basic_auth: true
+  register: _gotify_restore_apps
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify restore | Require the homelab-infra application
+  ansible.builtin.assert:
+    that: _gotify_restore_apps.json | selectattr('name', 'equalto', gotify_app_name) | list | length == 1
+    fail_msg: The restored Gotify holds no homelab-infra application.
+
+- name: Gotify restore | Reconcile the restored application's token
+  ansible.builtin.include_tasks: application.yml
+  vars:
+    _gotify_stored: "{{ _gotify_restore_login }}"
+    _gotify_user: "{{ _gotify_restore_login.admin_user }}"
+    _gotify_password: "{{ _gotify_restore_login.admin_password }}"
+
+- name: Gotify restore | Record the verified login on the target
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "{{ gotify_vault_item }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: gotify
+      instance: "{{ instance }}"
+      admin_user: "{{ _gotify_restore_login.admin_user }}"
+      admin_password: "{{ _gotify_restore_login.admin_password }}"
+      token: "{{ _gotify_token }}"
+      data_path: "{{ app_config.app.data_path }}"
+    vault_item_secret_fields: [admin_password, token]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

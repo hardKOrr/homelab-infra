@@ -1,0 +1,51 @@
+---
+# Default configuration for Gotify, a notifications provider and its own push server.
+# Docker on a stack host is the supported method; other forms are possible upstream but
+# not implemented. Users override values in config/apps/<instance>.yml.
+# This file is git-managed — git pull may update these defaults.
+gotify_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Gotify is one Go binary with a SQLite database; nothing prevents any hosting form.
+    impossible: {}
+  stack: monitoring
+
+  app:
+    image: gotify/server:3.2.0
+    port: 8070                   # host port published for the container's 80
+    service_name: gotify         # the Compose service Backup and Restore stop
+    data_path: "/opt/{{ instance }}/data"   # SQLite database, images, plugins
+
+  deploy:
+    notify_note: >-
+      It is a notifications provider; publishing needs the homelab-infra application
+      token stored in its Vaultwarden item.
+
+  routing:
+    subdomain: gotify
+    proxy: internal
+    access: internal
+    identity: catalog            # Gotify has its own login and application tokens;
+                                 # forward_auth would break every publisher's token POST
+    monitor_path: /health        # anonymous
+
+  # The database holds the administrator, applications and their tokens, and the message
+  # history, so one archive of the stopped service is one recovery point.
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

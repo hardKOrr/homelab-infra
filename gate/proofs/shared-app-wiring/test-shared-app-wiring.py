@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert slot not in choices
         choices[slot] = ['none'] + sorted(
             p.name for p in (ROOT / f'ansible/tasks/providers/{slot}').iterdir() if p.is_dir())
-    assert choices['notifications'] == ['none', 'ntfy']
+    assert choices['notifications'] == ['none', 'gotify', 'ntfy']
     assert choices['reverse_proxy'] == ['none', 'caddy', 'nginx']
     bootstrap = (ROOT / 'rundeck/bootstrap-rundeck.sh').read_text()
     assert 'Notifications ($(notifications_provider_choices))' in bootstrap
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'tasks/validate-providers.yml' in (ROOT / path).read_text() or '../validate-providers.yml' in (ROOT / path).read_text()
     validate({'reverse_proxy': {'provider': 'nginx'}})
     for service, value in [('dns', 'unknown'),
-                           ('notifications', 'gotify'), ('notifications', 'discord'),
+                           ('notifications', 'discord'),
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)
         assert f'Unrecognized {service} provider. Allowed values:' in output

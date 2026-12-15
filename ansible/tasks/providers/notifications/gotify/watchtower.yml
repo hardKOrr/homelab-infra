@@ -1,0 +1,13 @@
+---
+# Watchtower's notification URL for Gotify.
+# Result: notify_watchtower_url — a shoutrrr URL: gotify://<host>/<token>, with
+# disabletls=yes for an http host (shoutrrr wants a bare host, not a scheme).
+- name: Gotify Watchtower URL | Derive the shoutrrr URL
+  ansible.builtin.set_fact:
+    notify_watchtower_url: >-
+      gotify://{{ _gotify_endpoint.host | regex_replace('^https?://', '') }}/{{
+        _gotify_endpoint.token | default('') | urlencode
+      }}{{ '?disabletls=yes' if _gotify_endpoint.host is match('^http://') else '' }}
+  vars:
+    _gotify_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

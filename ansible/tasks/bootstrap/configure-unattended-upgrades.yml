@@ -107,13 +107,15 @@
 # The credential is kept OUT of the 0755 notify script (world-readable on the guest) and
 # in the root-only command it calls. See this file's header for why a guest holds a
 # publish credential at all.
+# Shared with the runner: keep its env and Vault-mode state traversable.
+# The credential-bearing lab-notify command below is root-only itself.
 - name: Create homelab-infra credential directory
   ansible.builtin.file:
     path: /etc/homelab-infra
     state: directory
     owner: root
     group: root
-    mode: "0700"
+    mode: "0755"
   when:
     - _guest_notifications_enabled | bool
 

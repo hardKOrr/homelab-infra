@@ -149,6 +149,7 @@ PLAY = """- hosts: localhost
     pbs_filter_stack_tags: %(tags)s
     homelabinfra_config: {proxmox: {nodes: {pve-a: 192.0.2.11, pve-b: 192.0.2.12}}}
     homelabinfra_infra:
+      notifications: %(notifications)s
       runner: {host: "http://192.0.2.30:4440"}
       reverse_proxy: {host: "http://192.0.2.40"}
   tasks:
@@ -161,13 +162,13 @@ PLAY = """- hosts: localhost
 """
 
 
-def render(method="native", enabled="true", tags="[]", extra=0, seed="0"):
+def render(method="native", enabled="true", tags="[]", extra=0, seed="0", notifications=None):
     ansible = os.environ.get("GATE_ANSIBLE_PLAYBOOK") or shutil.which("ansible-playbook")
     with tempfile.TemporaryDirectory(prefix="pbs-fw-render.") as tmp:
         out = Path(tmp) / "out.json"
         play = Path(tmp) / "play.yml"
         play.write_text(PLAY % {"method": method, "enabled": enabled, "tags": tags, "extra": extra, "order": "reverse" if seed == "2" else "list", "out": out,
-                                "path": ROOT / "ansible/roles/pbs/tasks/network-filter-rules.yml"})
+                                "path": ROOT / "ansible/roles/pbs/tasks/network-filter-rules.yml", "notifications": json.dumps(notifications or {})})
         env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"), PYTHONHASHSEED=seed)
         done = subprocess.run([ansible, "-i", "localhost,", "-c", "local", str(play)], capture_output=True, text=True, env=env,
                               cwd=tmp, check=False)
@@ -190,6 +191,17 @@ def test_rules():
     assert {(r["proto"], r.get("dport", "")) for r in accepts_before} == {
         ("tcp", "53"), ("udp", "53"), ("udp", "123"), ("icmp", "")}
     assert "100.64.0.0/10" in out[drops[0]]["dest"] and "169.254.0.0/16" in out[drops[0]]["dest"]
+    # Live regression: PBS webhook tests timed out because private-network DROP
+    # preceded any exception for the notification destination.
+    endpoints = {'provider': 'ntfy', 'host': 'http://127.0.0.1:8070',
+                 'next': {'provider': 'gotify', 'host': 'https://127.0.0.2:8443'}}
+    notified = render(notifications=endpoints)['rules']
+    notification_rules = [r for r in notified if r['comment'].endswith('notifications')]
+    assert {(r['dest'], r['dport']) for r in notification_rules} == {
+        ('127.0.0.1', '8070'), ('127.0.0.2', '8443')}
+    first_drop = next(i for i, r in enumerate(notified) if r['action'] == 'DROP')
+    assert all(notified.index(r) < first_drop for r in notification_rules)
+    assert all(r['type'] == 'out' and r['proto'] == 'tcp' for r in notification_rules)
     # The reconcile compares rules exactly, so the rendered order may not depend on hash order.
     assert render(extra=40, seed="1") == render(extra=40, seed="2") == render(extra=40, seed="3")
     many = [r for r in render(extra=40)["rules"] if r["comment"].endswith("api")]

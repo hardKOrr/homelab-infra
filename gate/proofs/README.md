@@ -113,3 +113,8 @@ operation and its bootstrap properties, and that no old wiring file remains.
 
 The `monitoring-provider-seam/` proof checks that the Uptime Kuma provider folder has every monitoring
 operation, that no `monitoring` list remains in `providers.yml`, and that shared callers include the provider folder.
+
+The `gotify/` proof executes administrator and `homelab-infra` application reconciliation
+against a fake API, including a restored database whose token differs from Vaultwarden,
+and renders the Compose file and shared recovery inputs. Its configuration proof runs
+the loader through staging, promotion, cancellation and disabled notifications twice.
