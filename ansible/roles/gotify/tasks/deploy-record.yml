@@ -1,0 +1,50 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml play 4, before wiring): record the `notifications`
+# registry key (ansible/vars/CONTRACT.md §3) when this instance is the one
+# `notifications.instance` names, or the same fields under `notifications.next` (leaving
+# `notifications` as it is) when it is the one `notifications.next.instance` names. The
+# registry stores topology; the publish token goes to the Vaultwarden item that config
+# loading overlays onto that key: homelab-infra/notifications, or
+# homelab-infra/notifications-next while a provider switch is pending.
+# Upsert publishes the stored item's legacy fields into the live registry. Freeze
+# the selected slot before that write so its provider cannot change this block's guard.
+- name: Gotify | Snapshot the selected notifications slot
+  ansible.builtin.set_fact:
+    _gotify_is_current: "{{ _gotify_notifications.instance | default('') == instance }}"
+    _gotify_is_next: "{{ (_gotify_notifications.next | default({})).instance | default('') == instance }}"
+  vars:
+    _gotify_notifications: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+
+- name: Gotify | Record the notifications registry key
+  when:
+    - _gotify_is_current | bool or _gotify_is_next | bool
+    - not (recovery_isolated | default(false) | bool)
+  vars:
+    _gotify_notifications: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+    _gotify_exports: "{{ hostvars[groups['deploy_' ~ instance][0]] }}"
+    _gotify_endpoint: >-
+      {{ {'provider': 'gotify', 'instance': instance, 'host': _gotify_exports.gotify_publish_host} }}
+  block:
+    - name: Gotify | Store the publish token where the registry overlay reads it
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "{{ 'homelab-infra/notifications' if _gotify_is_current | bool else 'homelab-infra/notifications-next' }}"
+        # Topology belongs in generated facts, not in the credential overlay.
+        # Retaining a previous provider's host would redirect Gotify publishes.
+        vault_item_merge: false
+        vault_item_fields:
+          token: "{{ _gotify_exports.gotify_publish_token }}"
+        vault_item_secret_fields: [token]
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Gotify | Record the notifications registry key
+      ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+      vars:
+        generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+        generated_facts_service: notifications
+        generated_facts_data: "{{ _gotify_endpoint if _gotify_is_current | bool else {'next': _gotify_endpoint} }}"
+
+    - name: Gotify | Resolve the estate with the new key
+      ansible.builtin.include_tasks: ../../../tasks/resolve-estate.yml
+      vars:
+        resolve_estate_name: "{{ app_config.routing.estate | default('') }}"

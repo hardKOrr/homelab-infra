@@ -1,0 +1,83 @@
+---
+# Reconcile the publish application after the caller authenticates the administrator.
+# Inputs: _gotify_stored, _gotify_user, _gotify_password; output: _gotify_token.
+# GET /application returns every token blank, so the stored private token is the only copy:
+# it is validated, never read back from the list. POST /message with an empty body is
+# refused with 400 once the key authenticates and 401 when it does not, and sends nothing.
+- name: Gotify | Try the stored application token
+  ansible.builtin.uri:
+    url: "{{ gotify_api_url }}/message"
+    method: POST
+    headers:
+      X-Gotify-Key: "{{ _gotify_stored.token }}"
+    body_format: json
+    body: {}
+    status_code: [400, 401]
+  register: _gotify_token_check
+  changed_when: false
+  when: _gotify_stored.token | default('') | length > 0
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Gotify | Replace a missing or rejected publish application
+  when: _gotify_token_check.status | default(0) != 400
+  block:
+    - name: Gotify | List the applications
+      ansible.builtin.uri:
+        url: "{{ gotify_api_url }}/application"
+        url_username: "{{ _gotify_user }}"
+        url_password: "{{ _gotify_password }}"
+        force_basic_auth: true
+      register: _gotify_apps
+      changed_when: false
+
+    - name: Gotify | Create the publish application when absent
+      ansible.builtin.uri:
+        url: "{{ gotify_api_url }}/application"
+        method: POST
+        url_username: "{{ _gotify_user }}"
+        url_password: "{{ _gotify_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          name: "{{ gotify_app_name }}"
+          description: Platform notifications published by homelab-infra
+      register: _gotify_app_created
+      changed_when: true
+      when: _gotify_apps.json | selectattr('name', 'equalto', gotify_app_name) | list | length == 0
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    # The private token of an existing application cannot be read back, so it is
+    # regenerated in place: the application and its messages stay.
+    - name: Gotify | Regenerate the token of the existing application
+      ansible.builtin.uri:
+        url: "{{ gotify_api_url }}/application/{{ (_gotify_apps.json | selectattr('name', 'equalto', gotify_app_name) | first).id }}/security"
+        method: PUT
+        url_username: "{{ _gotify_user }}"
+        url_password: "{{ _gotify_password }}"
+        force_basic_auth: true
+        body_format: json
+        body: {regenerateToken: true}
+      register: _gotify_app_regenerated
+      changed_when: true
+      when: _gotify_app_created is skipped
+      no_log: true  # registered after: the response carries the new token
+
+    - name: Gotify | Register the new token for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: ["{{ _gotify_new_token }}"]
+  vars:
+    _gotify_new_token: >-
+      {{ _gotify_app_created.json.token | default(
+         (_gotify_app_regenerated.json | default({})).regenerateToken.token | default(''), true) }}
+
+- name: Gotify | Select the publish token
+  ansible.builtin.set_fact:
+    _gotify_token: >-
+      {{ _gotify_app_created.json.token
+         if _gotify_app_created is defined and _gotify_app_created is not skipped
+         else (_gotify_app_regenerated.json.regenerateToken.token
+               if _gotify_app_regenerated is defined and _gotify_app_regenerated is not skipped
+               else _gotify_stored.token) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+

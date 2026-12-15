@@ -20,6 +20,18 @@
                       | select('match', '^_[A-Za-z0-9]')
                       | reject('equalto', '_' ~ instance) | list | length == 0)) }}
 
+# Webhooks are the only additional private-network egress: exact configured
+# destinations and ports, including next while a provider switch is pending.
+- name: PBS network filter | Resolve notification destinations
+  ansible.builtin.getent:
+    database: ahosts
+    key: "{{ item.host | urlsplit('hostname') }}"
+  loop: "{{ [homelabinfra_infra.notifications | default({}), (homelabinfra_infra.notifications | default({})).next | default({})] | selectattr('host', 'defined') | list }}"
+  loop_control:
+    label: notification endpoint
+  register: _pbs_notify_addresses
+  when: _pbs_filter_applies | bool
+
 - name: PBS network filter | Resolve the rule list
   ansible.builtin.set_fact:
     pbs_network_filter: "{{ {'rules': _pbs_filter_rules} if _pbs_filter_applies | bool else {} }}"
@@ -62,8 +74,19 @@
     _pbs_fw_admin_sources: "{{ (_pbs_fw_runner + _pbs_fw_operators) | unique | sort | join(',') }}"
     _pbs_fw_resolvers_text: "{{ _pbs_fw_resolvers | unique | join(',') }}"
     _pbs_fw_c: "homelab-infra: pbs "
+    _pbs_fw_notifications: >-
+      {%- set rules = [] -%}
+      {%- for lookup in _pbs_notify_addresses.results | default([]) if not lookup.skipped | default(false) -%}
+      {%- set endpoint = lookup.item.host -%}
+      {%- set port = endpoint | urlsplit('port') | default(443 if endpoint | urlsplit('scheme') == 'https' else 80, true) -%}
+      {%- for address in lookup.ansible_facts.getent_ahosts | sort -%}
+      {%- set _ = rules.append({'type': 'out', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': port | string,
+           'dest': address, 'comment': _pbs_fw_c ~ 'notifications'}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ rules | unique | list }}
     _pbs_filter_rules: >-
-      {{ _pbs_fw_api_rules + [{'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '22,8007',
+      {{ _pbs_fw_api_rules + _pbs_fw_notifications + [{'type': 'in', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '22,8007',
            'source': _pbs_fw_admin_sources, 'comment': _pbs_fw_c ~ 'admin'},
           {'type': 'out', 'action': 'ACCEPT', 'proto': 'tcp', 'dport': '53',
            'dest': _pbs_fw_resolvers_text, 'comment': _pbs_fw_c ~ 'dns-tcp'},

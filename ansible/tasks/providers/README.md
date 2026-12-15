@@ -85,7 +85,7 @@ reports unknown (Nginx Proxy Manager) refuses as the next proxy.
 Set `notifications.next` to the second provider with its `instance`, deploy that
 instance (its Deploy records host and topic under `notifications.next` and leaves
 `notifications` alone), and store its publish credentials in
-`homelab-infra/notifications-next`. While `next` is set, `notify.yml` also publishes
+`homelab-infra/notifications-next` (Gotify's Deploy stores its token there). While `next` is set, `notify.yml` also publishes
 through it; only the current provider's result decides whether a notification was
 delivered. The job runs in three plays (`switch-notifications.yml`; its per-consumer steps are the
 files in `switch-consumers/`):
@@ -100,7 +100,9 @@ files in `switch-consumers/`):
    current provider's channel from Uptime Kuma and its target from PBS.
 
 Every step converges, so a repeat after a partial or complete move is safe. Promote
-`next` as for DNS; the registry is not edited. Jobs that were scheduled without a
+`next` as for DNS; the registry is not edited. For Gotify, Deploy the promoted instance
+to record its token in `homelab-infra/notifications` instead of moving credentials
+manually. Jobs that were scheduled without a
 command (provider `none` at the time) are not given one: Deploy their app again.
 
 ### Switching the monitoring slot

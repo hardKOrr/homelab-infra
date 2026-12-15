@@ -1362,7 +1362,7 @@ def doctor_and_secret_shape():
         hosting_file.unlink()
     # Unimplemented providers must fail before deploy, including estate overrides.
     for field, rejected, accepted in (
-        ("notifications.provider", ("gotify", "discord"), ("ntfy", "none")),
+        ("notifications.provider", ("discord",), ("ntfy", "gotify", "none")),
         ("dns.provider", ("unknown",), ("adguard", "pihole", "opnsense", "none")),
         ("domains.personal.dns.provider", ("unknown",), ("adguard", "pihole", "opnsense", "none")),
     ):

@@ -11,7 +11,7 @@
     - homelabinfra_infra.monitoring.admin_user | default('') | length > 0
     - homelabinfra_infra.monitoring.admin_password | default('') | length > 0
   vars:
-    uptime_kuma_notification_endpoint: "{{ _switch_notify_next if switch_action == 'apply' else _switch_notify_current }}"
+    uptime_kuma_notification_endpoint_override: "{{ _switch_notify_next if switch_action == 'apply' else _switch_notify_current }}"
   block:
     - name: Switch Provider | Load the Uptime Kuma object names
       ansible.builtin.include_vars:
