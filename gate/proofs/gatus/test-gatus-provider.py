@@ -208,3 +208,27 @@ with tempfile.TemporaryDirectory() as tmpdir:
                      '(' + defaults['gatus_next'][2:-2] + ') | bool == ' + str(pending).lower()]}}]
         result = run(tmp, 'selection', tasks, {})
         assert result.returncode == 0, result.stdout + result.stderr
+
+# Exercise reload interruptions without treating an unreachable API as absence.
+import ast
+source = (ROOT / 'ansible/roles/gatus/templates/drill-canary.py.j2').read_text()
+wait_source = source[source.index('def wait('):source.index("if action == 'fresh':")]
+calls = iter([ConnectionResetError('reload'), ['canary']])
+def reported_fixture():
+    value = next(calls)
+    if isinstance(value, Exception):
+        raise value
+    return value
+import urllib.error
+from types import SimpleNamespace
+namespace = {'reported': reported_fixture, 'urllib': urllib,
+             'time': SimpleNamespace(sleep=lambda _: None)}
+exec(compile(ast.parse(wait_source), '<gatus-wait>', 'exec'), namespace)
+namespace['wait'](True)
+namespace['reported'] = lambda: (_ for _ in ()).throw(ConnectionResetError('reload'))
+try:
+    namespace['wait'](False)
+except AssertionError:
+    pass
+else:
+    raise AssertionError('An unavailable API must not prove endpoint absence')

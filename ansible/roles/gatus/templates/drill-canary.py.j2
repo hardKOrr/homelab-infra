@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import time
+import urllib.error
 import urllib.request
 
 base = {{ drill_app_url | to_json }}
@@ -23,8 +24,13 @@ def reported():
 def wait(present):
     # Gatus reloads its directory on change; the endpoint appears or goes within a minute.
     for _ in range(40):
-        if bool(reported()) == present:
-            return
+        try:
+            if bool(reported()) == present:
+                return
+        except (urllib.error.URLError, OSError):
+            # Directory reload briefly stops Gatus's HTTP server. A connection failure
+            # is never evidence of absence; retry until a successful API response.
+            pass
         time.sleep(3)
     raise AssertionError('Gatus did not %s the canary endpoint' % ('load' if present else 'drop'))
 
