@@ -21,23 +21,25 @@
 #                          asserted below.
 #   wiring_identity_mode:  catalog | oidc | forward_auth | none (default: catalog).
 #                          Only `forward_auth` changes this file's output — that mode
-#                          fronts the app with the Authentik outpost (see below).
+#                          fronts the app with the SSO provider's verify endpoint.
 #
 # Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
 #   reverse_proxy      — Caddy registry entry consumed by tasks/caddy/admin.yml
-#   sso.provider, sso.host — forward_auth only: the Authentik the outpost runs in.
-#                          host is the direct LAN URL with scheme; the app's estate is
-#                          already resolved into these keys by tasks/resolve-estate.yml.
+#   sso.provider, sso.host — forward_auth only: the provider whose forward-auth.yml sets
+#                          the `sso_forward_auth` fact this file builds the route from
+#                          (providers/sso/README.md). The app's estate is already resolved
+#                          into these keys by tasks/resolve-estate.yml.
 #
-# forward_auth mode (slice 306). The route becomes a subroute of:
-#   1. /outpost.goauthentik.io/* → the outpost (its sign-in callback endpoints)
-#   2. a forward_auth probe: reverse_proxy to the outpost rewritten to
-#      /outpost.goauthentik.io/auth/caddy. On 2xx, each X-Authentik-* response header
-#      is copied onto the request — guarded per header, because an unguarded copy
-#      forwards the literal placeholder text for headers the outpost did not return.
-#      Non-2xx responses are copied to the client untouched, which is what turns an
-#      unauthenticated request into the 302 to the Authentik login flow.
+# forward_auth mode. The route becomes a subroute of:
+#   1. the provider's pass-through paths → the provider (its sign-in endpoints)
+#   2. a forward_auth probe: reverse_proxy to the provider rewritten to its verify path.
+#      On 2xx, each listed response header is copied onto the request — guarded per
+#      header, because an unguarded copy forwards the literal placeholder text for
+#      headers the provider did not return. Non-2xx responses are copied to the client
+#      untouched, which turns an unauthenticated request into the provider's sign-in
+#      redirect.
 #   3. the app's own reverse_proxy
+# The provider's delete_headers are removed from every client request first.
 # This is the JSON `caddy adapt` produces for the `forward_auth` Caddyfile directive
 # (verified against Caddy 2.10.2 + Authentik 2026.5.6). Every other identity mode
 # keeps the plain single-handler route, byte-identical to what it was before.
@@ -65,11 +67,12 @@
          | combine({'remote_ip': {'ranges': _caddy_internal_cidrs}}
                    if _caddy_access == 'internal' else {}) }}
 
-    # Enforce at the proxy only for forward_auth apps backed by an Authentik.
-    # Any other identity mode, or no SSO provider, keeps the plain route.
+    # Enforce at the proxy only for forward_auth apps with an SSO provider, using the
+    # `sso_forward_auth` fact its forward-auth.yml sets. Any other identity mode, or no
+    # SSO provider, keeps the plain route.
     _caddy_forward_auth: >-
       {{ (wiring_identity_mode | default('catalog')) == 'forward_auth'
-         and (homelabinfra_infra.sso.provider | default('none')) == 'authentik' }}
+         and (homelabinfra_infra.sso.provider | default('none')) != 'none' }}
 
     _caddy_app_transport: >-
       {{ {'transport': {'protocol': 'http',
@@ -81,29 +84,20 @@
           'upstreams': [{'dial': wiring_upstream_host ~ ':' ~ wiring_upstream_port}]}
          | combine(_caddy_app_transport, recursive=True) }}
 
-    # sso.host is a full base URL; Caddy dials host:port, and needs an explicit TLS
-    # transport when that URL is https (lab Authentiks serve their own certificate,
-    # matching internal_host_ssl_validation: false on the Authentik side).
+    # The provider's upstream is a full base URL; Caddy dials host:port, and needs an
+    # explicit TLS transport when that URL is https (lab providers serve their own
+    # certificate).
     _caddy_outpost_upstream:
-      dial: "{{ homelabinfra_infra.sso.host | default('') | urlsplit('netloc') }}"
+      dial: "{{ sso_forward_auth.upstream | default('') | urlsplit('netloc') }}"
     _caddy_outpost_transport: >-
       {{ {'transport': {'protocol': 'http', 'tls': {'insecure_skip_verify': true}}}
-         if (homelabinfra_infra.sso.host | default('') | urlsplit('scheme')) == 'https'
+         if (sso_forward_auth.upstream | default('') | urlsplit('scheme')) == 'https'
          else {} }}
 
-    # The identity headers the outpost returns and the app consumes.
-    _caddy_authentik_headers:
-      - X-Authentik-Username
-      - X-Authentik-Groups
-      - X-Authentik-Email
-      - X-Authentik-Name
-      - X-Authentik-Uid
-      - X-Authentik-Jwt
-      - X-Authentik-Meta-Jwks
-      - X-Authentik-Meta-Outpost
-      - X-Authentik-Meta-Provider
-      - X-Authentik-Meta-App
-      - X-Authentik-Meta-Version
+    # The identity headers the provider returns and the app consumes, and the client
+    # headers deleted from every request.
+    _caddy_copy_headers: "{{ (sso_forward_auth.copy_headers | default({})).caddy | default([]) }}"
+    _caddy_delete_headers: "{{ sso_forward_auth.delete_headers | default([]) }}"
 
     # One copy route per header, each gated on the outpost having actually returned
     # it — this is what the `copy_headers` Caddyfile directive expands to, and the
@@ -112,7 +106,7 @@
     # from_json so ints/bools/strings keep their types.
     _caddy_copy_header_routes_json: >-
       {%- set _routes = [] -%}
-      {%- for _header in _caddy_authentik_headers -%}
+      {%- for _header in _caddy_copy_headers -%}
       {%-   set _placeholder = '{http.reverse_proxy.header.' ~ _header ~ '}' -%}
       {%-   set _ = _routes.append({
               'match': [{'not': [{'vars': {_placeholder: ['']}}]}],
@@ -126,7 +120,7 @@
       {{ {
            'handler': 'reverse_proxy',
            'upstreams': [_caddy_outpost_upstream],
-           'rewrite': {'method': 'GET', 'uri': '/outpost.goauthentik.io/auth/caddy'},
+           'rewrite': {'method': 'GET', 'uri': sso_forward_auth.verify_path.caddy},
            'headers': {'request': {'set': {
              'X-Forwarded-Method': ['{http.request.method}'],
              'X-Forwarded-Uri': ['{http.request.uri}'],
@@ -137,10 +131,10 @@
 
     _caddy_handle: >-
       {{ [{'handler': 'headers',
-           'request': {'delete': _caddy_authentik_headers}},
+           'request': {'delete': _caddy_delete_headers}},
           {'handler': 'subroute',
            'routes': [
-             {'match': [{'path': ['/outpost.goauthentik.io/*']}],
+             {'match': [{'path': sso_forward_auth.passthrough_paths | map('regex_replace', '$', '/*') | list}],
               'handle': [{'handler': 'reverse_proxy',
                           'upstreams': [_caddy_outpost_upstream]}
                          | combine(_caddy_outpost_transport)]},
@@ -207,16 +201,20 @@
           the app), or declare routing.access: public if the app is genuinely open.
       when: _caddy_access == 'authenticated'
 
-    # forward_auth without a reachable outpost would produce a route that proxies
+    - name: Wire Caddy | Read the SSO provider's forward-auth fact
+      ansible.builtin.include_tasks: "../../sso/{{ homelabinfra_infra.sso.provider }}/forward-auth.yml"
+      when: _caddy_forward_auth | bool
+
+    # forward_auth without a reachable provider would produce a route that proxies
     # every request to nothing — fail the deploy instead of publishing it.
-    - name: Wire Caddy | Assert the outpost is known for forward_auth apps
+    - name: Wire Caddy | Assert the SSO provider is known for forward_auth apps
       ansible.builtin.assert:
         that:
-          - homelabinfra_infra.sso.host | default('') | urlsplit('netloc') | length > 0
+          - sso_forward_auth.upstream | default('') | urlsplit('netloc') | length > 0
         fail_msg: >-
           {{ wiring_app_name }} declares routing.identity: forward_auth, but
           sso.host is missing from config/.generated/facts.yml — Caddy has no
-          Authentik outpost to enforce against. Deploy Authentik first, or set
+          SSO provider to enforce against. Deploy the SSO provider first, or set
           routing.identity to catalog.
       when: _caddy_forward_auth | bool
 

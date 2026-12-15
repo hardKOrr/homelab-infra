@@ -303,8 +303,12 @@ def check_backup_and_restore_contract():
     remove = load_playbook(ROOT / "ansible/playbooks/apps/remove.yml")
     remove_tasks = list(tasks_recursive(remove))
     unwire = task_named(remove_tasks, "Unwire SSO")
-    assert "is match('^authentik(?:-|$)')" in str(unwire["when"]), (
-        "removing an Authentik instance must not query or mutate another SSO provider")
+    assert unwire["vars"]["sso_unwire_optional"] is True
+    provider_unwire = str(task_named(
+        list(tasks_recursive(read_yaml(ROOT / "ansible/tasks/providers/sso/authentik/unwire.yml"))),
+        "Unwire Authentik | Remove application and provider")["when"])
+    assert "is match('^authentik(?:-|$)')" in provider_unwire, (
+        "removing an Authentik instance must not query or mutate its own SSO provider")
 
     target = read_yaml(ROOT / "ansible/tasks/maintenance/resolve-app-target.yml")
     target_tasks = list(tasks_recursive(target))

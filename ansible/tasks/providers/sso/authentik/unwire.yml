@@ -3,7 +3,7 @@
 # shape its identity mode created (catalog: application only; oidc: OAuth2
 # provider; forward_auth: proxy provider + outpost membership). Every lookup
 # tolerates absence, so one pass covers all modes and mode changes between runs.
-# Inverse of tasks/wiring/authentik.yml. Called by playbooks/apps/remove.yml.
+# Inverse of providers/sso/authentik/wire.yml. Called by playbooks/apps/remove.yml.
 #
 # Wiring contract (vars supplied by the calling playbook):
 #   wiring_app_name:  app instance name — the Authentik application slug and provider name
@@ -19,7 +19,7 @@
 # Teardown order is the inverse of wiring: detach the proxy provider from the outpost,
 # delete the application (which takes its policy bindings with it), then delete
 # whichever provider exists. Idempotent: every step is skipped when its object is
-# already gone. Silent no-op when the configured SSO provider is not authentik.
+# already gone. Callers include it only for the authentik provider.
 #
 # An unreachable Authentik warns and skips rather than failing the removal. remove.yml
 # unwires BEFORE it stops the app, precisely so a half-removed app is never left serving
@@ -30,7 +30,12 @@
 # as providers/monitoring/uptime_kuma/unwire.yml.
 
 - name: Unwire Authentik | Remove application and provider
-  when: homelabinfra_infra.sso.provider | default('none') == 'authentik'
+  # sso_unwire_optional (Remove callers): skip without a token, and never send the SSO app's
+  # own slug to the API, where an unrelated same-named application could be deleted.
+  when: >-
+    not (sso_unwire_optional | default(false) | bool)
+    or (homelabinfra_infra.sso.token | default('') | length > 0
+        and not ((app | default(instance)) is match('^authentik(?:-|$)')))
   vars:
     _ak_api: "{{ homelabinfra_infra.sso.host }}/api/v3"
     _ak_headers:
@@ -45,7 +50,7 @@
           - homelabinfra_infra.sso.host | default('') | length > 0
           - homelabinfra_infra.sso.token | default('') | length > 0
         fail_msg: >-
-          unwiring/authentik.yml needs wiring_app_name, plus sso.host + sso.token in
+          providers/sso/authentik/unwire.yml needs wiring_app_name, plus sso.host + sso.token in
           config/.generated/facts.yml.
 
     # `status` is absent entirely on a connection error, which is what distinguishes an
@@ -62,6 +67,10 @@
       failed_when: false
       changed_when: false
       no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Unwire Authentik | Record whether Authentik answered
+      ansible.builtin.set_fact:
+        sso_unwire_answered: "{{ _ak_probe.status | default(0) == 200 }}"
 
     # DEGRADATION BY DESIGN — reports instead of failing, and that is correct here. Reason
     # in the file header: removal unwires before it stops the app, so a hard failure here

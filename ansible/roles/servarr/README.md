@@ -48,7 +48,7 @@ canaries through HTTPS. Use `?drill=create`, then `fresh` before Restore and `ve
 afterwards; it compares the tag, disabled Nyaa.si indexer, UI settings and API key
 against private runner scratch. Run it with the browser check and instance
 `prowlarr-drill-owner`. That Authentik login and its
-Vaultwarden item come from `tasks/drill/sso-owner.yml`, which the recovery drill runs first.
+Vaultwarden item come from `tasks/providers/sso/<provider>/drill-owner.yml`, which the recovery drill runs first.
 
 `browser/radarr-recovery.js` uses the same three modes with `radarr-drill-owner`.
 It checks an unmonitored The Matrix movie, its tag and profile associations, the

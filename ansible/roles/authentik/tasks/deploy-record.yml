@@ -6,7 +6,7 @@
 # never takes over the key.
 #
 # The role exports on the stack host (Docker) or on localhost (Kubernetes). `host` is the
-# direct LAN URL with its scheme; tasks/wiring/authentik.yml appends /api/v3.
+# direct LAN URL with its scheme; tasks/providers/sso/authentik/wire.yml appends /api/v3.
 - name: Authentik | Record the sso registry key and the notification note
   when: not (recovery_isolated | default(false) | bool)
   vars:

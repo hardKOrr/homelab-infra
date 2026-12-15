@@ -8,7 +8,7 @@
 #   AUTHENTIK_SECRET_KEY        session/cookie signing key
 #   AUTHENTIK_BOOTSTRAP_PASSWORD  akadmin's password (first start only)
 #   AUTHENTIK_BOOTSTRAP_TOKEN     akadmin's API token (first start only) — this is
-#                                 what tasks/wiring/authentik.yml authenticates with
+#                                 what tasks/providers/sso/authentik/wire.yml authenticates with
 #
 # The role deploys Authentik and hands back its endpoint and API token, then applies
 # the identity surface declared in config/apps/<instance>.yml: groups and accounts

@@ -11,7 +11,7 @@
 # Inputs: instance, app_config and _rat_app from drill-canary.yml. Every request carries
 # the Authentik token, so each is hidden and an assert after it prints its status.
 - name: Drill SSO owner | Use the instance's estate Authentik
-  ansible.builtin.include_tasks: ../resolve-estate.yml
+  ansible.builtin.include_tasks: ../../../resolve-estate.yml
   vars:
     resolve_estate_name: "{{ (app_config.routing | default({})).estate | default('') }}"
 
@@ -24,11 +24,10 @@
       Authorization: "Bearer {{ (homelabinfra_infra.sso | default({})).token | default('') }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
-- name: Drill SSO owner | Require Authentik as the SSO provider
+- name: Drill SSO owner | Require a forward_auth route
   ansible.builtin.assert:
     that:
       - (app_config.routing | default({})).identity | default('') == 'forward_auth'
-      - (homelabinfra_infra.sso | default({})).provider | default('none') == 'authentik'
       - _dso_api is match('^https?://')
     fail_msg: >-
       The drill owner is an Authentik account for a forward_auth route: {{ instance }}'s
@@ -36,7 +35,7 @@
       estate's SSO provider '{{ (homelabinfra_infra.sso | default({})).provider | default('none') }}'.
 
 - name: Drill SSO owner | Store a new drill owner
-  ansible.builtin.include_tasks: ../bitwarden/upsert-item.yml
+  ansible.builtin.include_tasks: ../../../bitwarden/upsert-item.yml
   vars:
     vault_item_name: "homelab-infra/apps/{{ _dso_item }}"
     vault_item_fields:

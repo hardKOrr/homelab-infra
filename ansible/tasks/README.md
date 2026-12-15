@@ -14,7 +14,7 @@ role must use for each common operation.
 | `bootstrap/` | One-time platform setup: PBS, its second copy, unattended upgrades, generated facts |
 | `config/` | Config Doctor run and writing user config files |
 | `database/` | Database backends, per-app provisioning, dump, restore, drop and the drill canary (`database/scripts/`) |
-| `drill/` | Recovery drill canary helpers: a command in the app's runtime, the app's URL from the runner, a marker file inside a pod, the Authentik drill owner a browser canary signs in as |
+| `drill/` | Recovery drill canary helpers: a command in the app's runtime, the app's URL from the runner, a marker file inside a pod, the SSO drill owner a browser canary signs in as |
 | `decommission/` | Whole-lab decommission phases |
 | `firewall/` | The shared per-app access step (`open-app-access.yml`) and the router's DHCP reservation; provider operations are in `providers/firewall/` |
 | `hosting/` | Hosting-method validation against an app's declared support |

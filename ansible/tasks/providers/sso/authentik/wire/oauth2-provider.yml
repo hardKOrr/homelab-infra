@@ -18,7 +18,7 @@
       no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
 
     - name: Wire Authentik | Register the client secret in the existing list for masking
-      ansible.builtin.include_tasks: ../../register-secret.yml
+      ansible.builtin.include_tasks: ../../../../register-secret.yml
       vars:
         register_secret_values: >-
           {{ (_ak_oauth_list.json | default({})).results | default([]) | selectattr('client_secret', 'defined') | map(attribute='client_secret') | list }}
@@ -99,7 +99,7 @@
       no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
 
     - name: Wire Authentik | Register the client secret on create for masking
-      ansible.builtin.include_tasks: ../../register-secret.yml
+      ansible.builtin.include_tasks: ../../../../register-secret.yml
       vars:
         register_secret_values: >-
           {{ (_ak_oauth_create.json | default({})).client_secret | default('') }}
@@ -133,7 +133,7 @@
       no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
 
     - name: Wire Authentik | Register the client secret on update for masking
-      ansible.builtin.include_tasks: ../../register-secret.yml
+      ansible.builtin.include_tasks: ../../../../register-secret.yml
       vars:
         register_secret_values: >-
           {{ (_ak_oauth_update.json | default({})).client_secret | default('') }}
@@ -159,7 +159,7 @@
       no_log: true  # registered after: the response can hold the provider's client_secret; the next task registers it
 
     - name: Wire Authentik | Register the client secret after reconciliation for masking
-      ansible.builtin.include_tasks: ../../register-secret.yml
+      ansible.builtin.include_tasks: ../../../../register-secret.yml
       vars:
         register_secret_values: >-
           {{ (_ak_oauth_verify.json | default({})).results | default([]) | selectattr('client_secret', 'defined') | map(attribute='client_secret') | list }}
@@ -204,7 +204,7 @@
       no_log: true  # registered after: the result can hold the provider's client_secret, unknown to masking until it is registered below
 
     - name: Wire Authentik | Register the client secret for masking
-      ansible.builtin.include_tasks: ../../register-secret.yml
+      ansible.builtin.include_tasks: ../../../../register-secret.yml
       vars:
         register_secret_values: "{{ _ak_oauth_detail.json.client_secret | default('') }}"
 
@@ -215,7 +215,7 @@
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: Wire Authentik | Store OAuth2 client credentials immediately
-      ansible.builtin.include_tasks: ../../bitwarden/upsert-item.yml
+      ansible.builtin.include_tasks: ../../../../bitwarden/upsert-item.yml
       vars:
         vault_item_name: "homelab-infra/apps/{{ wiring_app_name }}"
         vault_item_fields:

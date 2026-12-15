@@ -20,7 +20,7 @@ import task_parts
 ROOT = Path(__file__).resolve().parents[1]
 ANSIBLE = Path.home() / ".venvs/homelab-ansible/bin/ansible-playbook"
 DEPLOY = [t for f in ("main", "configure") for t in yaml.safe_load((ROOT / f"ansible/roles/deemix/tasks/{f}.yml").read_text())]
-AUTHENTIK = task_parts.inline(ROOT / "ansible/tasks/wiring/authentik.yml")
+AUTHENTIK = task_parts.inline(ROOT / "ansible/tasks/providers/sso/authentik/wire.yml")
 
 
 def task(name, tasks=DEPLOY):

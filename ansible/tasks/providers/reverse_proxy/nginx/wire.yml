@@ -11,14 +11,15 @@
 #   wiring_identity_mode:  catalog | oidc | forward_auth | none (default: catalog).
 #                          Only `forward_auth` changes this file's output.
 #
-# forward_auth mode (slice 306). NPM has no Authentik integration of its own, so the
-# enforcement lives in the proxy host's advanced_config: Authentik's documented nginx
-# snippet — an `auth_request` against the outpost's /outpost.goauthentik.io/auth/nginx,
-# a 401 handler that redirects to the outpost's sign-in start, and auth_request_set
-# lines that lift the X-Authentik-* response headers onto the upstream request. The
-# snippet's `location /` replaces NPM's own generated one, so it carries the
-# proxy_pass to the app; NPM keeps serving the certificate and the domain matching.
-# Every other identity mode leaves advanced_config empty, exactly as before.
+# forward_auth mode. NPM has no SSO integration of its own, so the enforcement lives in
+# the proxy host's advanced_config, built from the `sso_forward_auth` fact the SSO
+# provider's forward-auth.yml sets (providers/sso/README.md): an `auth_request` against
+# its verify path, a 401 handler that redirects to its sign-in path, auth_request_set
+# lines that lift the listed response headers onto the upstream request, and a blank
+# value for every other deleted header. The snippet's `location /` replaces NPM's own
+# generated one, so it carries the proxy_pass to the app; NPM keeps serving the
+# certificate and the domain matching. Every other identity mode leaves advanced_config
+# empty, exactly as before.
 #
 # Reads from homelabinfra_infra (Shape B, see ansible/vars/CONTRACT.md §3):
 #   reverse_proxy.host              — full base URL including scheme (e.g. http://192.168.1.11)
@@ -49,18 +50,22 @@
          homelabinfra_infra.reverse_proxy.port | default(81) }}/api
     _npm_le_email: "{{ homelabinfra_infra.reverse_proxy.letsencrypt_email | default('') }}"
 
+    # Enforce at the proxy only for forward_auth apps with an SSO provider, using the
+    # `sso_forward_auth` fact its forward-auth.yml sets.
     _npm_forward_auth: >-
       {{ (wiring_identity_mode | default('catalog')) == 'forward_auth'
-         and (homelabinfra_infra.sso.provider | default('none')) == 'authentik' }}
-    _npm_outpost: "{{ homelabinfra_infra.sso.host | default('') }}"
+         and (homelabinfra_infra.sso.provider | default('none')) != 'none' }}
+    _npm_outpost: "{{ sso_forward_auth.upstream | default('') }}"
+    _npm_copy_headers: "{{ (sso_forward_auth.copy_headers | default({})).nginx | default([]) }}"
 
-    # Authentik's documented nginx forward-auth snippet, rendered for this app.
-    # Kept inline rather than in a template file so this task stays self-contained
-    # wherever it is included from. nginx variables ($host, $auth_cookie, …) are
-    # literal here — only the {{ }} expressions are Ansible's.
+    # The forward-auth snippet, rendered for this app from the provider's fact. nginx
+    # variables ($host, $auth_cookie, ...) are literal here; only the {{ }} expressions
+    # are Ansible's. Kept inline so this task stays self-contained wherever it is
+    # included from.
     _npm_forward_auth_config: |
-      location /outpost.goauthentik.io {
-          proxy_pass              {{ _npm_outpost }}/outpost.goauthentik.io;
+      {% for _path in sso_forward_auth.passthrough_paths | default([]) %}
+      location {{ _path }} {
+          proxy_pass              {{ _npm_outpost }}{{ _path }};
           proxy_set_header        Host $host;
           proxy_set_header        X-Original-URL $scheme://$http_host$request_uri;
           add_header              Set-Cookie $auth_cookie;
@@ -69,30 +74,22 @@
           proxy_set_header        Content-Length "";
       }
 
+      {% endfor %}
       location / {
-          auth_request     /outpost.goauthentik.io/auth/nginx;
-          error_page       401 = @goauthentik_proxy_signin;
+          auth_request     {{ sso_forward_auth.verify_path.nginx | default('') }};
+          error_page       401 = @sso_forward_auth_signin;
           auth_request_set $auth_cookie $upstream_http_set_cookie;
           add_header       Set-Cookie $auth_cookie;
 
-          auth_request_set $authentik_username $upstream_http_x_authentik_username;
-          auth_request_set $authentik_groups $upstream_http_x_authentik_groups;
-          auth_request_set $authentik_email $upstream_http_x_authentik_email;
-          auth_request_set $authentik_name $upstream_http_x_authentik_name;
-          auth_request_set $authentik_uid $upstream_http_x_authentik_uid;
-          proxy_set_header X-authentik-username $authentik_username;
-          proxy_set_header X-authentik-groups $authentik_groups;
-          proxy_set_header X-authentik-email $authentik_email;
-          proxy_set_header X-authentik-name $authentik_name;
-          proxy_set_header X-authentik-uid $authentik_uid;
+      {% for _header in _npm_copy_headers %}
+          auth_request_set $sso_fa_{{ loop.index }} $upstream_http_{{ _header | lower | replace('-', '_') }};
+          proxy_set_header {{ _header }} $sso_fa_{{ loop.index }};
+      {% endfor %}
 
-          # Headers not lifted from the outpost must never retain a client value.
-          proxy_set_header X-authentik-jwt "";
-          proxy_set_header X-authentik-meta-jwks "";
-          proxy_set_header X-authentik-meta-outpost "";
-          proxy_set_header X-authentik-meta-provider "";
-          proxy_set_header X-authentik-meta-app "";
-          proxy_set_header X-authentik-meta-version "";
+          # Headers not lifted from the provider must never retain a client value.
+      {% for _header in sso_forward_auth.delete_headers | default([]) | reject('in', _npm_copy_headers) %}
+          proxy_set_header {{ _header }} "";
+      {% endfor %}
 
           proxy_set_header Host $host;
           proxy_set_header X-Real-IP $remote_addr;
@@ -104,10 +101,10 @@
           proxy_pass http://{{ wiring_upstream_host }}:{{ wiring_upstream_port }};
       }
 
-      location @goauthentik_proxy_signin {
+      location @sso_forward_auth_signin {
           internal;
           add_header Set-Cookie $auth_cookie;
-          return 302 /outpost.goauthentik.io/start?rd=$request_uri;
+          return 302 {{ sso_forward_auth.signin_path | default('') }}?rd=$request_uri;
       }
     _npm_advanced_config: "{{ _npm_forward_auth_config if _npm_forward_auth | bool else '' }}"
   block:
@@ -134,16 +131,20 @@
           reverse_proxy.admin_user + reverse_proxy.admin_password, in
           config/.generated/facts.yml.
 
-    # Same reasoning as the Caddy path: a forward_auth app with no known outpost
-    # would be published with an auth_request pointing at nothing.
-    - name: Wire Nginx | Assert the outpost is known for forward_auth apps
+    - name: Wire Nginx | Read the SSO provider's forward-auth fact
+      ansible.builtin.include_tasks: "../../sso/{{ homelabinfra_infra.sso.provider }}/forward-auth.yml"
+      when: _npm_forward_auth | bool
+
+    # Same reasoning as the Caddy path: a forward_auth app with no known SSO provider
+    # endpoint would be published with an auth_request pointing at nothing.
+    - name: Wire Nginx | Assert the SSO provider is known for forward_auth apps
       ansible.builtin.assert:
         that:
           - _npm_outpost | length > 0
         fail_msg: >-
           {{ wiring_app_name }} declares routing.identity: forward_auth, but
           sso.host is missing from config/.generated/facts.yml — Nginx Proxy Manager
-          has no Authentik outpost to enforce against. Deploy Authentik first, or set
+          has no SSO provider to enforce against. Deploy the SSO provider first, or set
           routing.identity to catalog.
       when: _npm_forward_auth | bool
 

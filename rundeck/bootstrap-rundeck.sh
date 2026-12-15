@@ -443,6 +443,23 @@ print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).ite
 PYN
 }
 
+# SSO providers are discovered the same way; an unknown name is kept for early validation.
+sso_provider_app() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/sso" "$LAB_SSO" <<'PYS'
+import pathlib, sys, yaml
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    print(yaml.safe_load((root / name / 'provider.yml').read_text())['app'])
+PYS
+}
+
+sso_provider_choices() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/sso" <<'PYS'
+import pathlib, sys
+print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_dir())))
+PYS
+}
+
 ask_dns_credential() {
   [ "$(dns_provider_app)" = "none" ] || return 0
   ask_secret LAB_DNS_API_KEY "DNS API key or password (record wiring — not the ACME credential)"
@@ -1357,7 +1374,8 @@ else
     info "$LAB_REVERSE_PROXY ACME DNS provider = $LAB_ACME_DNS_PROVIDER"
     ask_secret CLOUDFLARE_API_TOKEN "Cloudflare API token (Zone Read + DNS Edit for the lab zone)"
   fi
-  ask LAB_SSO           "SSO (authentik | none)"                              "authentik"
+  ask LAB_SSO           "SSO ($(sso_provider_choices))"                      "authentik"
+  LAB_SSO_APP="$(sso_provider_app)"
   ask LAB_NOTIFICATIONS "Notifications ($(notifications_provider_choices))" "ntfy"
   LAB_NOTIFICATIONS_APP="$(notifications_provider_app)"
   ask LAB_DNS           "DNS provider ($(dns_provider_choices))"   "none"
@@ -1565,7 +1583,7 @@ EOF
 sso:
   provider: $LAB_SSO
 EOF
-    [ "$LAB_SSO" != "none" ] && echo "  instance: $LAB_SSO"
+    [ -z "$LAB_SSO_APP" ] || [ "$LAB_SSO_APP" = "none" ] || echo "  instance: $LAB_SSO_APP"
     cat <<EOF
 
 notifications:

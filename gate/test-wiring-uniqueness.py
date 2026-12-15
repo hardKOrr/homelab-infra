@@ -53,7 +53,7 @@ def main():
         for name, path in {
             "caddy": "ansible/tasks/providers/reverse_proxy/caddy/wire.yml",
             "dns": "ansible/tasks/providers/dns/opnsense/wire.yml",
-            "authentik": "ansible/tasks/wiring/authentik.yml",
+            "authentik": "ansible/tasks/providers/sso/authentik/wire.yml",
             "kuma": "ansible/tasks/providers/monitoring/uptime_kuma/wire.yml",
         }.items()
     }
