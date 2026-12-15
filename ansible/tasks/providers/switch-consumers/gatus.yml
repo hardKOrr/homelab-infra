@@ -1,7 +1,8 @@
 ---
 # Switch Provider, notifications slot: Gatus's alerts. switch_action is apply (alerting.yaml
 # holds the current and the next provider's alert settings, so every endpoint keeps alerting
-# while the next one is proven) or remove (alerting.yaml holds only the next provider's
+# while the next one is proven; a next provider of the same type, such as another ntfy
+# instance, shares the key, so the current settings stay until remove) or remove (alerting.yaml holds only the next provider's
 # settings and every endpoint file's alert type names it). Gatus reloads on the changed files.
 # A lab without Gatus is skipped; a Gatus whose guest cannot be written refuses, so a switch
 # never proceeds past an alert path it could not move.
@@ -38,7 +39,7 @@
         mode: "0600"
       vars:
         _switch_gatus_alerting: >-
-          {{ (notify_gatus_alerting | default({}) | combine(_switch_gatus_next))
+          {{ (_switch_gatus_next | combine(notify_gatus_alerting | default({})))
              if switch_action == 'apply' else _switch_gatus_next }}
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 

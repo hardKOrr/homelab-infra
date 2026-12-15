@@ -167,6 +167,23 @@ with tempfile.TemporaryDirectory() as tmpdir3:
             raise AssertionError(alerting)
     assert 'changed=0' in result.stdout, 'a second remove changes nothing'
 
+    # Same provider, another instance: prepare (apply) keeps the current settings, so a failed
+    # test leaves Gatus on the current endpoint; only remove, after proof, moves to the next.
+    same = dict(sw_infra, notifications={'provider': 'ntfy', 'host': 'http://a.example', 'topic': 'lab', 'token': 'tk_a',
+                                         'next': {'provider': 'ntfy', 'host': 'http://b.example', 'topic': 'lab', 'token': 'tk_b'}})
+    for action, expected in (('apply', 'http://a.example'), ('remove', 'http://b.example')):
+        file = PROVIDERS / '_switch.yml'
+        file.write_text(yaml.safe_dump([{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
+                                         'vars': {'homelabinfra_infra': same, 'homelabinfra_no_log': False,
+                                                  'gatus_guest_connection': 'local', 'switch_action': action},
+                                         'tasks': [{'ansible.builtin.include_tasks': 'switch-consumers/gatus.yml'}]}]))
+        try:
+            result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(file)], capture_output=True, text=True, env=env)
+        finally:
+            file.unlink()
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert yaml.safe_load((cfg / 'alerting.yaml').read_text())['alerting']['ntfy']['url'] == expected, action
+
 # History is SQLite on the mounted data path, which is the backed-up recovery unit.
 role = ROOT / 'ansible/roles/gatus'
 storage = yaml.safe_load((role / 'templates/storage.yaml.j2').read_text())['storage']
