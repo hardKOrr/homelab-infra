@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as temporary:
     for task in tasks[-1]['block']:
         include = task['ansible.builtin.include_tasks']
         if include.endswith('upsert-item.yml'):
+            assert task['vars']['vault_item_merge'] is False, 'legacy provider topology must not survive in the credential item'
             stub = [{'ansible.builtin.set_fact': {'homelabinfra_infra': "{{ homelabinfra_infra | combine({'notifications': {'provider': 'ntfy', 'instance': 'ntfy'}}, recursive=True) }}"}}]
         elif include.endswith('write-generated-facts.yml'):
             stub = [{'ansible.builtin.set_fact': {'recorded': '{{ generated_facts_data }}', 'homelabinfra_infra': '{{ homelabinfra_infra | combine({generated_facts_service: generated_facts_data}, recursive=True) }}'}}]

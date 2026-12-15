@@ -29,7 +29,9 @@
       ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
       vars:
         vault_item_name: "{{ 'homelab-infra/notifications' if _gotify_is_current | bool else 'homelab-infra/notifications-next' }}"
-        vault_item_merge: true
+        # Topology belongs in generated facts, not in the credential overlay.
+        # Retaining a previous provider's host would redirect Gotify publishes.
+        vault_item_merge: false
         vault_item_fields:
           token: "{{ _gotify_exports.gotify_publish_token }}"
         vault_item_secret_fields: [token]
