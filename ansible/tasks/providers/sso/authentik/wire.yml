@@ -101,19 +101,19 @@
           wiring_upstream_port, and sso.host + sso.token in config/.generated/facts.yml.
 
     - name: Wire Authentik | Look up the provider flows
-      ansible.builtin.import_tasks: wire/flows.yml
+      ansible.builtin.include_tasks: wire/flows.yml
 
     - name: Wire Authentik | Ensure the proxy provider
-      ansible.builtin.import_tasks: wire/proxy-provider.yml
+      ansible.builtin.include_tasks: wire/proxy-provider.yml
 
     - name: Wire Authentik | Ensure the OAuth2 provider
-      ansible.builtin.import_tasks: wire/oauth2-provider.yml
+      ansible.builtin.include_tasks: wire/oauth2-provider.yml
 
     - name: Wire Authentik | Ensure the application
-      ansible.builtin.import_tasks: wire/application.yml
+      ansible.builtin.include_tasks: wire/application.yml
 
     - name: Wire Authentik | Bind the access group and users
-      ansible.builtin.import_tasks: wire/access.yml
+      ansible.builtin.include_tasks: wire/access.yml
 
     - name: Wire Authentik | Ensure outpost membership
-      ansible.builtin.import_tasks: wire/outpost.yml
+      ansible.builtin.include_tasks: wire/outpost.yml

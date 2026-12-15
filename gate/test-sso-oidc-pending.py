@@ -96,7 +96,10 @@ with tempfile.TemporaryDirectory() as directory:
         'next': {'provider': 'authentik', 'instance': 'ak-b', 'host': f'http://127.0.0.1:{new.server_port}', 'token': 'new-token'}}}
     playbook = work / 'play.yml'
     playbook.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'vars': {
-        'homelabinfra_infra': infra, 'homelabinfra_no_log': False, 'vault': {}}, 'tasks': [
+        'homelabinfra_no_log': False, 'vault': {}}, 'tasks': [
+        # Production loads the registry at runtime; play vars mask static imports
+        # beneath the provider path and cannot exercise that include failure.
+        {'ansible.builtin.set_fact': {'homelabinfra_infra': infra}},
         {'ansible.builtin.include_tasks': str(work / 'ansible/tasks/wiring/app.yml'), 'vars': {
             'wiring_app_name': 'grafana', 'wiring_identity_mode': 'oidc', 'wiring_domain': 'grafana.example.test',
             'wiring_upstream_host': '192.0.2.25', 'wiring_upstream_port': 3000, 'wiring_skip_reverse_proxy': True,
