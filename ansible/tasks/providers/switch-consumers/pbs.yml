@@ -7,6 +7,10 @@
     - homelabinfra_infra.backups.host | default('') | length > 0
     - homelabinfra_infra.backups.admin_token_secret | default('') | length > 0
   block:
+    - name: Switch Provider | Refresh the PBS network policy
+      ansible.builtin.include_tasks: pbs-network.yml
+      when: switch_action == 'apply'
+
     - name: Switch Provider | Resolve the PBS API
       ansible.builtin.set_fact:
         _pbs_url: "{{ homelabinfra_infra.backups.host }}/api2/json"
