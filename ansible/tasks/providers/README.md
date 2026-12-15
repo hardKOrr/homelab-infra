@@ -112,7 +112,7 @@ alone; its admin account lives in `homelab-infra/monitoring-next`. While `next` 
 `slot=monitoring` then wires a monitor on the next provider for every deployed instance
 with a route, counts each there with `count.yml`, and refuses naming every instance
 that does not count exactly one, leaving the current provider untouched. Otherwise it
-runs the current provider's `unwire.yml` for every instance and prints the promotion.
+runs the current provider's `unwire.yml` for every instance and prints the promotion. An `oidc` app's next client is kept in `homelab-infra/apps/<app>-sso-next` and never replaces its current credentials; Deploy the app again after promotion to store the promoted client.
 
 ### Switching the SSO slot
 

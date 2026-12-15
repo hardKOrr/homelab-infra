@@ -18,6 +18,7 @@
   vars:
     sso_operation: "{{ switch_operation }}"
     sso_dispatch_targets: [current]
+    sso_pending_endpoint: "{{ switch_operation in ['wire', 'count'] }}"
     wiring_app_name: "{{ switch_record.instance }}"
     wiring_app_display: "{{ switch_record.instance }}"
     wiring_domain: "{{ switch_record.domain }}"

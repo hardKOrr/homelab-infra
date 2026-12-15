@@ -25,7 +25,9 @@
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
     - name: SSO | Call the provider-owned operation
-      ansible.builtin.include_tasks: "{{ (homelabinfra_sso_provider_dir ~ '/') if homelabinfra_sso_provider_dir is defined else 'sso/' }}{{ _sso_selected.provider }}/{{ sso_operation }}.yml"
+      vars:
+        wiring_credentials_pending: "{{ sso_dispatch_target == 'next' or sso_pending_endpoint | default(false) | bool }}"
+      ansible.builtin.include_tasks: "{{ (homelabinfra_sso_provider_dir ~ '/') if homelabinfra_sso_provider_dir is defined else 'sso/' }}{{ homelabinfra_infra.sso.provider }}/{{ sso_operation }}.yml"
 
     - name: SSO | Remember an endpoint that did not answer
       ansible.builtin.set_fact:

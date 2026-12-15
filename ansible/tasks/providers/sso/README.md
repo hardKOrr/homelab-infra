@@ -7,7 +7,7 @@ provider has these files:
 
 | File | Inputs | Result |
 | --- | --- | --- |
-| `wire.yml` | the `wiring_*` contract: `wiring_app_name`, `wiring_identity_mode` (`catalog`, `oidc`, `forward_auth`), `wiring_domain`, and the identity-mode inputs the provider documents | The app's SSO objects for its identity mode, safe to repeat; an `oidc` app also gets its client credentials as facts |
+| `wire.yml` | the `wiring_*` contract: `wiring_app_name`, `wiring_identity_mode` (`catalog`, `oidc`, `forward_auth`), `wiring_domain`, and the identity-mode inputs the provider documents | The app's SSO objects for its identity mode, safe to repeat; an `oidc` app also gets its client credentials as facts, unless `wiring_credentials_pending` is true (the next provider of a pending switch): then it keeps them in its own `homelab-infra/apps/<app>-sso-next` item and exports nothing, so the current provider's credentials stay in use until cutover |
 | `unwire.yml` | `wiring_app_name`; optional `sso_unwire_optional` | Delete the app's SSO objects whichever shape exists; absence succeeds. An unreachable provider reports instead of failing and sets `sso_unwire_answered`. With `sso_unwire_optional`, skip when the registry has no credential or the app is the SSO provider itself |
 | `count.yml` | `wiring_app_name`, existing `_cw_counts` mapping | Update `_cw_counts.sso_application` and `_cw_counts.sso_provider`, or -1 for both when unreadable |
 | `drill-owner.yml` | `instance`, `app_config`, `_rat_app` | The recovery drill's lab-only login in the route's access group, stored in `homelab-infra/apps/<app>-drill-owner` |

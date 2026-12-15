@@ -208,7 +208,11 @@
       vars:
         register_secret_values: "{{ _ak_oauth_detail.json.client_secret | default('') }}"
 
+    # wiring_credentials_pending: this is the next provider of a pending switch. Its client
+    # stays in its own item and is never exported, so the current provider's credentials
+    # remain what the app consumes until the cutover.
     - name: Wire Authentik | Export OAuth2 client credentials
+      when: not (wiring_credentials_pending | default(false) | bool)
       ansible.builtin.set_fact:
         authentik_oidc_client_id: "{{ _ak_oauth_detail.json.client_id }}"
         authentik_oidc_client_secret: "{{ _ak_oauth_detail.json.client_secret }}"
@@ -217,11 +221,11 @@
     - name: Wire Authentik | Store OAuth2 client credentials immediately
       ansible.builtin.include_tasks: ../../../../bitwarden/upsert-item.yml
       vars:
-        vault_item_name: "homelab-infra/apps/{{ wiring_app_name }}"
+        vault_item_name: "homelab-infra/apps/{{ wiring_app_name }}{{ '-sso-next' if wiring_credentials_pending | default(false) | bool else '' }}"
         vault_item_fields:
           identity_provider: authentik
-          oidc_client_id: "{{ authentik_oidc_client_id }}"
-          oidc_client_secret: "{{ authentik_oidc_client_secret }}"
+          oidc_client_id: "{{ _ak_oauth_detail.json.client_id }}"
+          oidc_client_secret: "{{ _ak_oauth_detail.json.client_secret }}"
         vault_item_secret_fields: [oidc_client_secret]
 
 - name: Wire Authentik | Assert provider pk resolved
