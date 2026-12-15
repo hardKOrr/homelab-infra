@@ -24,6 +24,9 @@
       - src: local.yaml.j2
         dest: "{{ gatus_config_dir }}/{{ instance }}-local.yaml"
         mode: "0644"
+      - src: storage.yaml.j2
+        dest: "{{ gatus_config_dir }}/storage.yaml"
+        mode: "0644"
       - src: alerting.yaml.j2
         dest: "{{ gatus_config_dir }}/alerting.yaml"
         mode: "0600"

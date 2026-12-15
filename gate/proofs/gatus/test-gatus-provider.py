@@ -106,4 +106,10 @@ with tempfile.TemporaryDirectory() as tmpdir:
     # Another provider's registry entry is left alone.
     result = run(tmp, 'wire', op('wire', **wire), dict(infra, monitoring={'provider': 'uptime_kuma'}))
     assert result.returncode == 0 and not (config / 'radarr.yaml').exists()
+# History is SQLite on the mounted data path, which is the backed-up recovery unit.
+role = ROOT / 'ansible/roles/gatus'
+storage = yaml.safe_load((role / 'templates/storage.yaml.j2').read_text())['storage']
+assert storage == {'type': 'sqlite', 'path': '/data/data.db'}
+assert ':/data' in (role / 'templates/docker-compose.yml.j2').read_text()
+assert 'storage.yaml.j2' in (role / 'tasks/main.yml').read_text()
 print('gatus provider: create, no change, count, delete')
