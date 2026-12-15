@@ -3,9 +3,9 @@
 [Provider layout](../README.md) defines discovery and metadata. `authentik/` (app
 `authentik`) is the only provider today; its `authentik/wire/` holds the phases `wire.yml` imports in run order. Callers include
 `providers/sso/<sso.provider>/<operation>.yml` when the provider is not `none`; every
-provider supplies:
+provider has these files:
 
-| Operation | Inputs | Result |
+| File | Inputs | Result |
 | --- | --- | --- |
 | `wire.yml` | the `wiring_*` contract: `wiring_app_name`, `wiring_identity_mode` (`catalog`, `oidc`, `forward_auth`), `wiring_domain`, and the identity-mode inputs the provider documents | The app's SSO objects for its identity mode, safe to repeat; an `oidc` app also gets its client credentials as facts |
 | `unwire.yml` | `wiring_app_name`; optional `sso_unwire_optional` | Delete the app's SSO objects whichever shape exists; absence succeeds. An unreachable provider reports instead of failing and sets `sso_unwire_answered`. With `sso_unwire_optional`, skip when the registry has no credential or the app is the SSO provider itself |
