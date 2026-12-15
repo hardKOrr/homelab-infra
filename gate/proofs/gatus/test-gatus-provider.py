@@ -232,3 +232,31 @@ except AssertionError:
     pass
 else:
     raise AssertionError('An unavailable API must not prove endpoint absence')
+
+# Legacy canonical credentials must not switch a Gatus deployment back to Kuma.
+loader = yaml.safe_load((ROOT / 'ansible/tasks/load-user-vars.yml').read_text())
+contract_task = next(t for t in loader if t.get('name') == 'Resolve the in-memory Vaultwarden contract')
+next_task = next(t for t in loader if t.get('name') == 'Overlay the next monitoring credential onto its endpoint')
+with tempfile.TemporaryDirectory() as tmpdir:
+    tmp = Path(tmpdir)
+    (tmp / 'ansible.cfg').write_text('[defaults]\n')
+    legacy = {'provider': 'uptime_kuma', 'instance': 'old', 'host': 'http://old.example',
+              'admin_user': 'admin', 'admin_password': 'fixture-password'}
+    tasks = [{'ansible.builtin.set_fact': {
+        '_luv_vault_snapshot': {'monitoring': legacy}, '_luv_vault_live': {},
+        '_luv_generated_facts': {'monitoring': {'provider': 'gatus', 'host': 'http://gatus.example'}}}},
+        {'ansible.builtin.set_fact': contract_task['ansible.builtin.set_fact'],
+         'vars': {k: v for k, v in contract_task['vars'].items() if k in ('_luv_vault_runtime', '_luv_vault_combined')}},
+        {'ansible.builtin.assert': {'that': [
+            "homelabinfra_infra.monitoring.provider == 'gatus'",
+            "homelabinfra_infra.monitoring.host == 'http://gatus.example'",
+            "homelabinfra_infra.monitoring.admin_password == 'fixture-password'"]}},
+        {'ansible.builtin.set_fact': {'homelabinfra_vault': {'monitoring-next': legacy},
+         'homelabinfra_infra': {'monitoring': {'next': {'provider': 'gatus', 'host': 'http://next.example'}}}}},
+        {'ansible.builtin.set_fact': next_task['ansible.builtin.set_fact']},
+        {'ansible.builtin.assert': {'that': [
+            "homelabinfra_infra.monitoring.next.provider == 'gatus'",
+            "homelabinfra_infra.monitoring.next.host == 'http://next.example'",
+            "homelabinfra_infra.monitoring.next.admin_user == 'admin'"]}}]
+    result = run(tmp, 'legacy', tasks, {})
+    assert result.returncode == 0, result.stdout + result.stderr
