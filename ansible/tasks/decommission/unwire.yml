@@ -102,10 +102,12 @@
         - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
 
     - name: Decommission | Unwire SSO
-      ansible.builtin.include_tasks: "../providers/sso/{{ homelabinfra_infra.sso.provider }}/unwire.yml"
+      ansible.builtin.include_tasks: ../providers/sso.yml
+      vars:
+        sso_operation: unwire
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.sso.provider | default('none') != 'none'
+        - homelabinfra_infra.sso.provider | default('none') != 'none' or homelabinfra_infra.sso.next is defined
 
     - name: Decommission | Require SSO unwiring observation
       ansible.builtin.assert:
@@ -113,7 +115,7 @@
         fail_msg: SSO unwiring degraded; final teardown handoff refused.
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.sso.provider | default('none') != 'none'
+        - homelabinfra_infra.sso.provider | default('none') != 'none' or homelabinfra_infra.sso.next is defined
 
     - name: Decommission | Unwire monitoring
       ansible.builtin.include_tasks: ../providers/monitoring.yml

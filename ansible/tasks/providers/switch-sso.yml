@@ -1,0 +1,85 @@
+---
+# SSO slot of switch.yml. Users and sessions belong to each provider and do not move: the
+# operator creates the users on the next provider first. Wire every routed instance whose
+# identity mode is not none on the next provider and count its SSO objects there against
+# what Deploy leaves (check-wiring.yml: one application, plus one provider for oidc and
+# forward_auth). A mismatch names the instances and stops with the current provider and
+# every route as they were. Otherwise every forward-auth route is rewired to enforce
+# through the next provider, and only then does the current provider's unwire.yml run.
+# Re-running after a complete move wires and counts again and unwires nothing left.
+- name: Switch Provider | Require sso.next
+  ansible.builtin.assert:
+    that:
+      - slot | default('') == 'sso'
+      - (homelabinfra_infra.sso | default({})).next is defined
+    fail_msg: Switch Provider requires slot=sso and sso.next; no provider was changed.
+
+- name: Switch Provider | Say what does not move
+  ansible.builtin.debug:
+    msg: >-
+      Users and their sessions do not move with the wiring. They belong to each provider and
+      must already exist on the next provider ({{ homelabinfra_infra.sso.next.provider }}).
+
+- name: Switch Provider | Plan each instance before changing providers
+  ansible.builtin.include_tasks: switch-sso-plan.yml
+  loop: "{{ _caddy_rebuild_instances }}"
+  loop_control:
+    loop_var: caddy_rebuild_instance
+
+- name: Switch Provider | Wire every application on the next provider
+  ansible.builtin.include_tasks: switch-sso-record.yml
+  vars:
+    switch_operation: wire
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Count every application on the next provider
+  ansible.builtin.include_tasks: switch-sso-record.yml
+  vars:
+    switch_operation: count
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Require the expected next SSO objects for every instance
+  ansible.builtin.assert:
+    that: _switch_failures | length == 0
+    fail_msg: "SSO switch refused; current provider and routes unchanged. Next-provider counts: {{ _switch_failures | join(', ') }}"
+
+- name: Switch Provider | Enforce every forward-auth route through the next provider
+  ansible.builtin.include_tasks: switch-sso-record.yml
+  vars:
+    switch_operation: route
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Remove every application from the current provider
+  ansible.builtin.include_tasks: switch-sso-record.yml
+  vars:
+    switch_operation: unwire
+  loop: "{{ _switch_records }}"
+  loop_control:
+    loop_var: switch_record
+    label: "{{ switch_record.instance }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Require the current provider to have answered for every instance
+  ansible.builtin.assert:
+    that: _switch_unanswered | length == 0
+    fail_msg: "The current SSO provider did not answer for: {{ _switch_unanswered | join(', ') }}. Routes already enforce through the next provider; rerun once it is reachable."
+
+- name: Switch Provider | Print the promotion to apply to infrastructure.yml
+  ansible.builtin.debug:
+    msg: >-
+      Promote sso.next to sso and remove next in infrastructure.yml, retaining the next
+      provider's other settings, and move its credentials from homelab-infra/sso-next to
+      homelab-infra/sso before the next operation. Deploy the promoted instance again to
+      record its registry entry.

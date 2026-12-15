@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
         target.write_text(yaml.safe_dump([
             {'ansible.builtin.set_fact': {'seen': '{{ seen + ["' + service + '"] }}'}}]))
     for file in ('dns.yml', 'dns-target.yml', 'reverse_proxy.yml', 'reverse_proxy-target.yml',
-                 'monitoring.yml', 'monitoring-target.yml'):
+                 'monitoring.yml', 'monitoring-target.yml', 'sso.yml', 'sso-target.yml'):
         shutil.copy(ROOT / 'ansible/tasks/providers' / file, directory / 'providers' / file)
     services = dict(reverse_proxy=dict(provider='caddy'), sso=dict(provider='authentik'),
                     monitoring=dict(provider='uptime_kuma'), dns=dict(provider='pihole'))

@@ -4,7 +4,7 @@
   name: Switch Provider
   group: Manage/Lab
   description: |-
-    Move the DNS, reverse-proxy, firewall, notifications or monitoring slot to its next endpoint. DNS: wire and count all deployed
+    Move the DNS, reverse-proxy, firewall, notifications, monitoring or SSO slot to its next endpoint. DNS: wire and count all deployed
     consumers on dns.next before removing current records. Reverse proxy: wire and count
     next routes, point DNS at the next proxy, then withdraw current routes. Firewall: open every
     deployed instance's declared access on firewall.next, compare rule counts, then
@@ -13,7 +13,7 @@
     to apply. Notifications: add notifications.next beside the current provider in Uptime
     Kuma and PBS, publish a test through it (not delivered: refuse, current unchanged),
     then move every guest, Watchtower and the Kubernetes backup Jobs and remove the
-    current provider from Uptime Kuma and PBS. Monitoring: wire a monitor for every routed instance on monitoring.next, count one each, then remove the current provider's monitors. No next means refusal before any changes.
+    current provider from Uptime Kuma and PBS. Monitoring: wire a monitor for every routed instance on monitoring.next, count one each, then remove the current provider's monitors. SSO: print that users and sessions do not move, wire every routed instance on sso.next, count one application (and one provider for OIDC and forward auth) each, refuse naming any that differ, then enforce forward auth through the next provider and remove the current provider's applications. No next means refusal before any changes.
   loglevel: INFO
   executionEnabled: true
   scheduleEnabled: false
@@ -21,9 +21,9 @@
   multipleExecutions: false
   options:
   - name: slot
-    description: Platform slot to switch; DNS, reverse proxy, firewall, notifications or monitoring.
+    description: Platform slot to switch; DNS, reverse proxy, firewall, notifications, monitoring or SSO.
     value: dns
-    values: [dns, reverse_proxy, firewall, notifications, monitoring]
+    values: [dns, reverse_proxy, firewall, notifications, monitoring, sso]
     enforced: true
     required: true
   sequence:

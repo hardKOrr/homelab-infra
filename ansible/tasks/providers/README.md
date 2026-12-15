@@ -25,7 +25,7 @@ Provider-specific credentials belong in the app's own Vaultwarden item.
 ## Switch Provider
 
 `playbooks/maintenance/switch-provider.yml` and the Rundeck **Switch Provider** job
-accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) and `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)). Set `dns.next` to a complete second endpoint first. A missing
+accept `slot=dns`, `slot=reverse_proxy`, `slot=firewall` (see [the firewall slot](#switching-the-firewall-slot)) `slot=notifications` (see [notifications](#switching-the-notifications-slot)) `slot=monitoring` (see [monitoring](#switching-the-monitoring-slot)) and `slot=sso` (see [SSO](#switching-the-sso-slot)). Set `dns.next` to a complete second endpoint first. A missing
 `next` refuses before inventory discovery or provider calls. `dns.yml` runs Deploy
 and Remove against both endpoints, using `dns-target.yml` to isolate credentials
 and resolve managed instance addresses through the owned inventory.
@@ -113,3 +113,18 @@ alone; its admin account lives in `homelab-infra/monitoring-next`. While `next` 
 with a route, counts each there with `count.yml`, and refuses naming every instance
 that does not count exactly one, leaving the current provider untouched. Otherwise it
 runs the current provider's `unwire.yml` for every instance and prints the promotion.
+
+### Switching the SSO slot
+
+Set `sso.next` to the second provider with its `instance` and deploy that instance: its
+Deploy records its endpoint under `sso.next` and leaves `sso` alone; its token lives in
+`homelab-infra/sso-next`. Users and sessions belong to each provider and do not move: create
+the users on the next provider first (the job prints this). While `next` is set,
+`sso.yml` runs `wire.yml` (Deploy) and `unwire.yml` (Remove) on both providers, and
+every reverse proxy keeps enforcing forward auth through `sso`, never `sso.next`.
+`slot=sso` wires every routed instance of the platform's SSO whose identity mode is not
+`none` on the next provider and counts there as `check-wiring.yml` expects (one
+application, plus one provider for `oidc` and `forward_auth`). It refuses naming each
+instance that differs, leaving the current provider and every route unchanged. Otherwise
+it rewires every forward-auth route through the next provider, then runs the current
+provider's `unwire.yml` for every instance and prints the promotion.

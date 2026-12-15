@@ -8,3 +8,10 @@ authentik_env_file: "/opt/{{ instance }}/.env"
 authentik_admin_user: akadmin
 authentik_postgres_user: authentik
 authentik_postgres_db: authentik
+# While `sso.next` names an instance (a pending provider switch) on the default estate, that
+# instance is the next provider: it keeps its credentials in homelab-infra/sso-next and
+# records the registry entry under `sso.next`, leaving `sso` as it is.
+authentik_next: >-
+  {{ instance == (((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
+                      | default({})).sso | default({})).next | default({})).instance) | default('', true))
+     and (app_config.routing.estate | default('', true) | length == 0) }}

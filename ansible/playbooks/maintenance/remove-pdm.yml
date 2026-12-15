@@ -84,13 +84,14 @@
         - homelabinfra_infra.reverse_proxy is defined
         - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
     - name: Unwire SSO
-      ansible.builtin.include_tasks: "../../tasks/providers/sso/{{ homelabinfra_infra.sso.provider }}/unwire.yml"
+      ansible.builtin.include_tasks: ../../tasks/providers/sso.yml
       vars:
+        sso_operation: unwire
         sso_unwire_optional: true
       when:
         - homelabinfra_infra is defined
         - homelabinfra_infra.sso is defined
-        - homelabinfra_infra.sso.provider | default('none') != 'none'
+        - homelabinfra_infra.sso.provider | default('none') != 'none' or homelabinfra_infra.sso.next is defined
     - name: Unregister uptime monitor
       ansible.builtin.include_tasks: ../../tasks/providers/monitoring.yml
       vars:
