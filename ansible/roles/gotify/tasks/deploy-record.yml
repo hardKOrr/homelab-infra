@@ -6,14 +6,21 @@
 # registry stores topology; the publish token goes to the Vaultwarden item that config
 # loading overlays onto that key: homelab-infra/notifications, or
 # homelab-infra/notifications-next while a provider switch is pending.
+# Upsert publishes the stored item's legacy fields into the live registry. Freeze
+# the selected slot before that write so its provider cannot change this block's guard.
+- name: Gotify | Snapshot the selected notifications slot
+  ansible.builtin.set_fact:
+    _gotify_is_current: "{{ _gotify_notifications.instance | default('') == instance }}"
+    _gotify_is_next: "{{ (_gotify_notifications.next | default({})).instance | default('') == instance }}"
+  vars:
+    _gotify_notifications: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+
 - name: Gotify | Record the notifications registry key
   when:
     - _gotify_is_current | bool or _gotify_is_next | bool
     - not (recovery_isolated | default(false) | bool)
   vars:
     _gotify_notifications: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
-    _gotify_is_current: "{{ _gotify_notifications.instance | default('') == instance }}"
-    _gotify_is_next: "{{ (_gotify_notifications.next | default({})).instance | default('') == instance }}"
     _gotify_exports: "{{ hostvars[groups['deploy_' ~ instance][0]] }}"
     _gotify_endpoint: >-
       {{ {'provider': 'gotify', 'instance': instance, 'host': _gotify_exports.gotify_publish_host} }}
