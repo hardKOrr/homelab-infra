@@ -47,9 +47,15 @@
       vars:
         resolve_app_target_kinds: [native, docker, kubernetes, appliance]
 
-    - name: Make the browser canary's Authentik login
+    - name: Make the browser canary's SSO login
       when: drill_action == 'owner'
       block:
+        # The estate's SSO provider decides the drill owner's provider file.
+        - name: Use the instance's estate SSO
+          ansible.builtin.include_tasks: ../../tasks/resolve-estate.yml
+          vars:
+            resolve_estate_name: "{{ (app_config.routing | default({})).estate | default('') }}"
+
         - name: Require an SSO provider
           ansible.builtin.assert:
             that: (homelabinfra_infra.sso | default({})).provider | default('none') != 'none'

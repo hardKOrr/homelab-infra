@@ -8,13 +8,9 @@
 # owner. A second run keeps the stored password and sets it again, so a fresh Authentik
 # (its own drill deletes its data) gets the account back.
 #
-# Inputs: instance, app_config and _rat_app from drill-canary.yml. Every request carries
+# Inputs: instance, app_config and _rat_app from drill-canary.yml, which has already
+# resolved the app's estate. Every request carries
 # the Authentik token, so each is hidden and an assert after it prints its status.
-- name: Drill SSO owner | Use the instance's estate Authentik
-  ansible.builtin.include_tasks: ../../../resolve-estate.yml
-  vars:
-    resolve_estate_name: "{{ (app_config.routing | default({})).estate | default('') }}"
-
 - name: Drill SSO owner | Name the owner and the Authentik API
   ansible.builtin.set_fact:
     _dso_item: "{{ _rat_app }}-drill-owner"
