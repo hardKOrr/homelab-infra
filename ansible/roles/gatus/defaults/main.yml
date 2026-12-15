@@ -5,11 +5,11 @@ gatus_url: "http://localhost:{{ app_config.app.port }}"
 # Gatus loads every YAML file below this directory and reloads on change: one file per
 # app endpoint (providers/monitoring/gatus/wire.yml) plus the files this role writes.
 gatus_config_dir: "{{ app_config.app.data_path }}/config"
-# Only the instance monitoring.instance (default `gatus`) records the `monitoring` key;
+# Only an explicitly selected monitoring.instance records the `monitoring` key;
 # the one monitoring.next names records `monitoring.next` instead.
 gatus_platform: >-
   {{ instance == ((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
-                      | default({})).monitoring | default({})).instance) | default('gatus', true)) }}
+                      | default({})).monitoring | default({})).instance) | default('uptime-kuma', true)) }}
 gatus_next: >-
   {{ instance == (((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
                       | default({})).monitoring | default({})).next | default({})).instance) | default('', true)) }}

@@ -191,3 +191,20 @@ assert storage == {'type': 'sqlite', 'path': '/data/data.db'}
 assert ':/data' in (role / 'templates/docker-compose.yml.j2').read_text()
 assert 'storage.yaml.j2' in (role / 'tasks/main.yml').read_text()
 print('gatus provider: create, no change, count, delete')
+
+# An unconfigured monitoring slot belongs to Uptime Kuma; merely deploying Gatus
+# must not replace its registry entry. Evaluate the real role defaults on localhost.
+with tempfile.TemporaryDirectory() as tmpdir:
+    tmp = Path(tmpdir)
+    (tmp / 'ansible.cfg').write_text('[defaults]\n')
+    defaults = yaml.safe_load((ROOT / 'ansible/roles/gatus/defaults/main.yml').read_text())
+    for config, platform, pending in (({}, False, False),
+            ({'monitoring': {'provider': 'gatus', 'instance': 'gatus'}}, True, False),
+            ({'monitoring': {'next': {'provider': 'gatus', 'instance': 'gatus'}}}, False, True)):
+        tasks = [{'ansible.builtin.set_fact': {'instance': 'gatus',
+                  'homelabinfra_config': {'infrastructure': config}}},
+                 {'ansible.builtin.assert': {'that': [
+                     '(' + defaults['gatus_platform'][2:-2] + ') | bool == ' + str(platform).lower(),
+                     '(' + defaults['gatus_next'][2:-2] + ') | bool == ' + str(pending).lower()]}}]
+        result = run(tmp, 'selection', tasks, {})
+        assert result.returncode == 0, result.stdout + result.stderr
