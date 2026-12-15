@@ -52,6 +52,9 @@ elif action in ('create', 'verify'):
     print('Canary endpoint file and Gatus report match recorded recovery state exactly')
     if final:
         file.unlink()
+        # Gatus watches file modification times; deletion alone does not reload it.
+        for remaining in config.rglob('*.yaml'):
+            remaining.touch()
         wait(False)
         snapshot.unlink()
 else:
