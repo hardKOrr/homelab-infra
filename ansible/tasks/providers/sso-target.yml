@@ -1,0 +1,40 @@
+---
+# One endpoint of sso.yml; the operation runs with that endpoint published as
+# homelabinfra_infra.sso, and the registry is restored afterwards. Deploy's wire
+# never targets the next provider's own instance: its token exists only after that Deploy.
+- name: SSO | Select the endpoint without inheriting the other's credentials
+  ansible.builtin.set_fact:
+    _sso_selected: >-
+      {{ (_sso_dispatch_saved.sso | default({})).next | default({})
+         if sso_dispatch_target == 'next'
+         else _sso_dispatch_saved.sso | default({}) | dict2items
+              | rejectattr('key', 'equalto', 'next') | items2dict }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: SSO | Isolate the selected provider operation
+  when:
+    - _sso_selected.provider | default('none') != 'none'
+    - sso_operation != 'wire' or sso_dispatch_target != 'next' or wiring_app_name | default('') != _sso_selected.instance | default('')
+  block:
+    - name: SSO | Publish the selected endpoint
+      ansible.builtin.set_fact:
+        homelabinfra_infra: >-
+          {{ _sso_dispatch_saved | dict2items | rejectattr('key', 'equalto', 'sso') | items2dict
+             | combine({'sso': _sso_selected}) }}
+        sso_unwire_answered: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: SSO | Call the provider-owned operation
+      vars:
+        wiring_credentials_pending: "{{ sso_dispatch_target == 'next' or sso_pending_endpoint | default(false) | bool }}"
+      ansible.builtin.include_tasks: "{{ (homelabinfra_sso_provider_dir ~ '/') if homelabinfra_sso_provider_dir is defined else 'sso/' }}{{ homelabinfra_infra.sso.provider }}/{{ sso_operation }}.yml"
+
+    - name: SSO | Remember an endpoint that did not answer
+      ansible.builtin.set_fact:
+        _sso_dispatch_answered: "{{ _sso_dispatch_answered | bool and sso_unwire_answered | default(false) | bool }}"
+      when: sso_operation == 'unwire'
+  always:
+    - name: SSO | Restore the estate registry
+      ansible.builtin.set_fact:
+        homelabinfra_infra: "{{ _sso_dispatch_saved }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -1,0 +1,61 @@
+---
+# One planned instance; switch_operation is `wire` or `count` (next provider), `route`
+# (re-enforce forward auth through the next provider) or `unwire` (current provider). The
+# next provider is published as `sso`, so every operation reads it as the lab's SSO.
+- name: Switch Provider | Select the planned estate
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | dict2items
+         | rejectattr('key', 'in', ['domain', 'sso', 'dns', 'mail', 'reverse_proxy']) | items2dict
+         | combine(switch_record.infra, recursive=True)
+         | combine({'sso': switch_record.infra.sso.next} if switch_operation != 'unwire' else {}) }}
+    _cw_counts: {sso_application: -1, sso_provider: -1}
+    sso_unwire_answered: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Switch Provider | Run the SSO operation
+  ansible.builtin.include_tasks: sso.yml
+  vars:
+    sso_operation: "{{ switch_operation }}"
+    sso_dispatch_targets: [current]
+    sso_pending_endpoint: "{{ switch_operation in ['wire', 'count'] }}"
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_app_display: "{{ switch_record.instance }}"
+    wiring_domain: "{{ switch_record.domain }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_upstream_port: "{{ switch_record.port }}"
+    wiring_upstream_scheme: "{{ switch_record.scheme }}"
+    wiring_identity_mode: "{{ switch_record.identity }}"
+    wiring_auth_group: "{{ switch_record.auth_group }}"
+    wiring_auth_users: "{{ switch_record.auth_users }}"
+  when: switch_operation in ['wire', 'count', 'unwire']
+
+- name: Switch Provider | Rewire the forward-auth route through the next provider
+  ansible.builtin.include_tasks: reverse_proxy.yml
+  vars:
+    reverse_proxy_operation: wire
+    wiring_app_name: "{{ switch_record.instance }}"
+    wiring_domain: "{{ switch_record.domain }}"
+    wiring_upstream_host: "{{ switch_record.upstream }}"
+    wiring_upstream_port: "{{ switch_record.port }}"
+    wiring_upstream_scheme: "{{ switch_record.scheme }}"
+    wiring_upstream_tls_insecure_skip_verify: "{{ switch_record.tls_skip }}"
+    wiring_identity_mode: "{{ switch_record.identity }}"
+    wiring_access: "{{ switch_record.access }}"
+  when:
+    - switch_operation == 'route'
+    - switch_record.identity == 'forward_auth'
+
+- name: Switch Provider | Collect every instance whose next count is not what Deploy leaves
+  ansible.builtin.set_fact:
+    _switch_failures: "{{ _switch_failures + [switch_record.instance ~ ': application=' ~ _cw_counts.sso_application ~ ' provider=' ~ _cw_counts.sso_provider] }}"
+  when:
+    - switch_operation == 'count'
+    - _cw_counts.sso_application | int != 1 or _cw_counts.sso_provider | int != (1 if switch_record.identity in ['oidc', 'forward_auth'] else 0)
+
+- name: Switch Provider | Collect every instance the current provider did not answer for
+  ansible.builtin.set_fact:
+    _switch_unanswered: "{{ _switch_unanswered + [switch_record.instance] }}"
+  when:
+    - switch_operation == 'unwire'
+    - not (sso_unwire_answered | default(false) | bool)

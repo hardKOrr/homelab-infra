@@ -53,6 +53,11 @@ MONITORING_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(MONITORING_PROVIDER_DIR)
     if os.path.isdir(os.path.join(MONITORING_PROVIDER_DIR, name)))
 
+SSO_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/sso')
+SSO_PROVIDERS = ['none'] + sorted(
+    name for name in os.listdir(SSO_PROVIDER_DIR)
+    if os.path.isdir(os.path.join(SSO_PROVIDER_DIR, name)))
+
 FIREWALL_PROVIDER_DIR = os.path.join(REPO_ROOT, 'ansible/tasks/providers/firewall')
 FIREWALL_PROVIDERS = ['none'] + sorted(
     name for name in os.listdir(FIREWALL_PROVIDER_DIR)
@@ -511,6 +516,7 @@ else:
     next_choices["reverse_proxy"] = REVERSE_PROXY_PROVIDERS
     next_choices["notifications"] = NOTIFICATIONS_PROVIDERS
     next_choices["monitoring"] = MONITORING_PROVIDERS
+    next_choices["sso"] = SSO_PROVIDERS
     for slot, choices in next_choices.items():
         current = infra.get(slot) or {}
         if not isinstance(current, dict) or "next" not in current:
@@ -544,8 +550,10 @@ else:
     if provider and provider != "none":
         need(infra, "infrastructure.yml", "reverse_proxy.instance")
 
-    provider = enum(infra, "infrastructure.yml", "sso.provider", ["authentik", "none"])
-    if provider == "authentik":
+    provider = enum(infra, "infrastructure.yml", "sso.provider", SSO_PROVIDERS)
+    if provider in SSO_PROVIDERS and provider != "none" and (
+            yaml.safe_load((Path(SSO_PROVIDER_DIR) / provider / "provider.yml").read_text())
+            or {}).get("app", "none") != "none":
         need(infra, "infrastructure.yml", "sso.instance")
 
     provider = enum(infra, "infrastructure.yml", "notifications.provider",

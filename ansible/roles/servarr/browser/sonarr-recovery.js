@@ -63,7 +63,9 @@ module.exports = async ({ page, step, url, secrets }) => {
     const series = allSeries.find(m => m.tvdbId === 73244);
     const state = { series: series && { id: series.id, tvdbId: series.tvdbId, title: series.title,
       path: series.path, monitored: series.monitored, qualityProfileId: series.qualityProfileId,
-      tags: series.tags, seasons: series.seasons }, tags: tags.filter(t => t.label === label), settings, key };
+      // Statistics are recalculated after startup; only season choices are persisted canaries.
+      tags: series.tags, seasons: series.seasons.map(({ seasonNumber, monitored }) =>
+        ({ seasonNumber, monitored })) }, tags: tags.filter(t => t.label === label), settings, key };
     if (!series || series.monitored || state.tags.length !== 1 ||
         !series.tags.includes(state.tags[0].id) || settings.recycleBinCleanupDays !== 17)
       throw new Error('Series, tag or media-management canary differs');

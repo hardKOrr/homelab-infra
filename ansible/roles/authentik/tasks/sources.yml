@@ -3,7 +3,7 @@
 #
 # A source is the inbound direction of SSO: Authentik as the CLIENT of somebody
 # else's identity provider, which is the mirror image of the providers that
-# tasks/wiring/authentik.yml creates for the lab's own apps.
+# tasks/providers/sso/authentik/wire.yml creates for the lab's own apps.
 #
 # WHAT IS DECLARED — config/apps/<instance>.yml, key `sources.oauth`:
 #

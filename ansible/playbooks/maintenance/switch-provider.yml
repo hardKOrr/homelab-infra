@@ -1,5 +1,5 @@
 ---
-# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns|reverse_proxy|firewall|notifications|monitoring
+# Usage: lab-run playbooks/maintenance/switch-provider.yml --option slot dns|reverse_proxy|firewall|notifications|monitoring|sso
 # slot=notifications also moves every guest (play 2 and the Kubernetes Jobs in play 3);
 # for the other slots plays 2 and 3 do nothing.
 - name: Switch Provider

@@ -1,0 +1,34 @@
+---
+# One deployed instance: resolve its route and the wiring contract Deploy passes to SSO
+# (playbooks/apps/deploy.yml), and record it when SSO applies: a routed instance of the
+# platform's SSO whose identity mode is not none. An instance of another estate keeps that
+# estate's own SSO, and an unrouted one has no application to move.
+- name: Switch Provider | Resolve the deployed routing contract
+  ansible.builtin.include_tasks: ../wiring/resolve-deployed-route.yml
+
+- name: Switch Provider | Record the instance's SSO plan
+  ansible.builtin.set_fact:
+    _switch_records: >-
+      {{ _switch_records + [{'instance': caddy_rebuild_instance,
+           'domain': (_caddy_rebuild_app_config.routing.subdomain | default(caddy_rebuild_instance, true)) ~ '.' ~ homelabinfra_infra.domain,
+           'upstream': _caddy_rebuild_upstream_host,
+           'port': _caddy_rebuild_upstream_port,
+           'scheme': (_caddy_rebuild_app_config.deploy | default({})).upstream_scheme | default('http'),
+           'tls_skip': (_caddy_rebuild_app_config.deploy | default({})).upstream_tls_insecure_skip_verify | default(false),
+           'identity': _switch_identity,
+           'access': (_caddy_rebuild_app_config.routing | default({})).access | default('internal'),
+           'auth_group': (_caddy_rebuild_app_config.routing | default({})).auth_group | default('homelab-users'),
+           'auth_users': _switch_users,
+           'infra': homelabinfra_infra}] }}
+  vars:
+    _switch_identity: "{{ (_caddy_rebuild_app_config.routing | default({})).identity | default('catalog') }}"
+    _switch_users: >-
+      {{ [homelabinfra_infra.sso.admin_user]
+         if (_caddy_rebuild_app_config.routing | default({})).auth_admin_only | default(false) | bool
+            and (homelabinfra_infra.sso | default({})).admin_user | default('') | length > 0
+         else [] }}
+  when:
+    - _caddy_rebuild_route_enabled | bool
+    - (homelabinfra_infra.sso | default({})).next is defined
+    - (_caddy_rebuild_app_config.routing | default({})).identity | default('catalog') != 'none'
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

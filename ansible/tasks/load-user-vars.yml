@@ -285,6 +285,16 @@
     - homelabinfra_infra.monitoring.next is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+# A pending SSO endpoint reads its token from homelab-infra/sso-next, never from the
+# current endpoint's homelab-infra/sso item.
+- name: Overlay the next SSO credential onto its endpoint
+  ansible.builtin.set_fact:
+    homelabinfra_infra: >-
+      {{ homelabinfra_infra | combine({'sso': {'next': homelabinfra_vault['sso-next'] | default({})}}, recursive=True) }}
+  when:
+    - homelabinfra_infra.sso.next is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Overlay the authored mail provider onto the registry
   ansible.builtin.set_fact:
     homelabinfra_infra: >-

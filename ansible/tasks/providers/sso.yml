@@ -1,0 +1,24 @@
+---
+# Run one SSO provider operation (wire, unwire or count, the file named under
+# providers/sso/<provider>/) on the current endpoint and, while sso.next is set, on the
+# next one too. Inputs: sso_operation, optionally sso_dispatch_targets (['current'],
+# ['next'] or both) and the operation's own inputs (see sso/README.md). An endpoint whose
+# provider is none is skipped. sso_unwire_answered is true only when every endpoint that
+# ran an unwire answered. The same snapshot and restore as monitoring.yml keeps one
+# endpoint's token from reaching the other.
+- name: SSO | Snapshot the selected estate
+  ansible.builtin.set_fact:
+    _sso_dispatch_saved: "{{ homelabinfra_infra }}"
+    _sso_dispatch_answered: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: SSO | Run the operation on each endpoint
+  ansible.builtin.include_tasks: sso-target.yml
+  loop: "{{ sso_dispatch_targets | default(['current', 'next'] if (homelabinfra_infra.sso | default({})).next is defined else ['current']) }}"
+  loop_control:
+    loop_var: sso_dispatch_target
+
+- name: SSO | Report whether every endpoint answered
+  ansible.builtin.set_fact:
+    sso_unwire_answered: "{{ _sso_dispatch_answered }}"
+  when: sso_operation == 'unwire'

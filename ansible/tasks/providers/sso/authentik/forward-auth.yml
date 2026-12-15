@@ -1,0 +1,34 @@
+---
+# Set `sso_forward_auth`, the one fact a reverse proxy reads to enforce forward auth
+# through Authentik's embedded outpost (see ../README.md for the shape). Reads
+# sso.host, the outpost's base URL with scheme, from homelabinfra_infra. The verify
+# paths and copied headers are keyed by the proxy provider that uses them.
+- name: Authentik forward auth | Describe the outpost for the proxy
+  ansible.builtin.set_fact:
+    sso_forward_auth:
+      upstream: "{{ homelabinfra_infra.sso.host | default('') }}"
+      verify_path:
+        caddy: /outpost.goauthentik.io/auth/caddy
+        nginx: /outpost.goauthentik.io/auth/nginx
+      passthrough_paths: [/outpost.goauthentik.io]
+      signin_path: /outpost.goauthentik.io/start
+      copy_headers:
+        caddy: &all_headers
+          - X-Authentik-Username
+          - X-Authentik-Groups
+          - X-Authentik-Email
+          - X-Authentik-Name
+          - X-Authentik-Uid
+          - X-Authentik-Jwt
+          - X-Authentik-Meta-Jwks
+          - X-Authentik-Meta-Outpost
+          - X-Authentik-Meta-Provider
+          - X-Authentik-Meta-App
+          - X-Authentik-Meta-Version
+        nginx:
+          - X-Authentik-Username
+          - X-Authentik-Groups
+          - X-Authentik-Email
+          - X-Authentik-Name
+          - X-Authentik-Uid
+      delete_headers: *all_headers

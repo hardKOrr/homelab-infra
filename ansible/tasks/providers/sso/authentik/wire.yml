@@ -1,6 +1,6 @@
 ---
 # Register an app with Authentik per its identity mode.
-# Inverse: tasks/unwiring/authentik.yml.
+# Inverse: providers/sso/authentik/unwire.yml.
 #
 # Identity modes (wiring_identity_mode, from routing.identity — vars/contract/app-layering.md):
 #   catalog       Application only: a launch tile in the Authentik user portal with
@@ -50,13 +50,11 @@
 #     so the canonical hostname is auth.<domain>. Override only if this lab moved it.
 #
 # Idempotent: provider, application, policy binding and outpost membership are each
-# located first and only created or patched when absent or drifted. Silent no-op when
-# the configured SSO provider is not authentik.
+# located first and only created or patched when absent or drifted.
 #
 # The API token is masked in run output, so a failed request shows its status and body.
 
 - name: Wire Authentik | Register application per identity mode
-  when: homelabinfra_infra.sso.provider | default('none') == 'authentik'
   vars:
     _ak_mode: "{{ wiring_identity_mode | default('forward_auth') }}"
     _ak_auth_usernames: "{{ wiring_auth_users | default([]) | unique | list }}"
@@ -98,24 +96,24 @@
           - homelabinfra_infra.sso.host | default('') | length > 0
           - homelabinfra_infra.sso.token | default('') | length > 0
         fail_msg: >-
-          wiring/authentik.yml needs wiring_identity_mode (catalog|oidc|forward_auth —
+          providers/sso/authentik/wire.yml needs wiring_identity_mode (catalog|oidc|forward_auth —
           got '{{ _ak_mode }}'), wiring_app_name, wiring_domain, wiring_upstream_host,
           wiring_upstream_port, and sso.host + sso.token in config/.generated/facts.yml.
 
     - name: Wire Authentik | Look up the provider flows
-      ansible.builtin.import_tasks: authentik/flows.yml
+      ansible.builtin.include_tasks: wire/flows.yml
 
     - name: Wire Authentik | Ensure the proxy provider
-      ansible.builtin.import_tasks: authentik/proxy-provider.yml
+      ansible.builtin.include_tasks: wire/proxy-provider.yml
 
     - name: Wire Authentik | Ensure the OAuth2 provider
-      ansible.builtin.import_tasks: authentik/oauth2-provider.yml
+      ansible.builtin.include_tasks: wire/oauth2-provider.yml
 
     - name: Wire Authentik | Ensure the application
-      ansible.builtin.import_tasks: authentik/application.yml
+      ansible.builtin.include_tasks: wire/application.yml
 
     - name: Wire Authentik | Bind the access group and users
-      ansible.builtin.import_tasks: authentik/access.yml
+      ansible.builtin.include_tasks: wire/access.yml
 
     - name: Wire Authentik | Ensure outpost membership
-      ansible.builtin.import_tasks: authentik/outpost.yml
+      ansible.builtin.include_tasks: wire/outpost.yml

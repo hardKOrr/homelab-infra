@@ -15,12 +15,6 @@ The API owns this source; Prometheus remains file-provisioned. Keeping Loki out 
 Grafana's provisioning files lets its Remove delete it without rewriting a peer's files.
 A matching name, URL and proxy access produces no write.
 
-## Authentik
-
-[`authentik.yml`](authentik.yml) checks the SSO wiring contract, then imports its phases
-from `authentik/` in run order: `flows.yml`, `proxy-provider.yml`, `oauth2-provider.yml`,
-`application.yml`, `access.yml` (access group and user bindings) and `outpost.yml`.
-
 ## DNS
 
 The [DNS provider contract](../providers/dns/README.md) owns record operations and

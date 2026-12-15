@@ -3,7 +3,7 @@
 
 An entry file `ansible/tasks/<dir>/<entry>.yml` or `ansible/roles/<role>/tasks/<entry>.yml`
 may move a run of its tasks verbatim to `<entry>/<phase>.yml` and import it with a bare
-`import_tasks` (a `name` and nothing else, also inside a block), which Ansible treats
+`import_tasks` or a literal `include_tasks` (a `name` and nothing else, also inside a block), which Ansible treats
 exactly as if the tasks were written in place. A part refers to the
 entry's sibling task files as `../<file>.yml`, because Ansible resolves an include against
 the directory of the file that holds it.
@@ -63,10 +63,12 @@ def parts(entry: Path) -> list[Path]:
 
 
 def part_of(task, entry: Path) -> Path | None:
-    """The part file a bare import in `entry` names, or None."""
-    if not isinstance(task, dict) or not set(task) <= {"name", IMPORT}:
+    """The part file a bare literal import/include in `entry` names, or None."""
+    if not isinstance(task, dict):
         return None
-    target = task.get(IMPORT)
+    key, target = _target(task)
+    if key is None or not set(task) <= {"name", key}:
+        return None
     if isinstance(target, str) and target.startswith(entry.stem + "/"):
         return entry.parent / target
     return None

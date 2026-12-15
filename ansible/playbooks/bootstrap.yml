@@ -15,7 +15,7 @@
 #   5. Proxmox host firewall — when proxmox.firewall.enabled
 #   6. OPNsense base rules — when firewall.base.enabled
 #   7. Ntfy — notification hub
-#   8. Authentik — SSO (if infrastructure.sso.provider: authentik)
+#   8. SSO provider app (if infrastructure.sso.provider names one)
 #   9. Monitoring — the monitoring provider's app (Uptime Kuma by default)
 #   10. Prometheus + Grafana — metrics
 #   11. PBS — Proxmox Backup Server (VM)
@@ -214,12 +214,11 @@
     provider_slot: notifications
 
 
-# ── Step 8: Authentik — SSO (optional) ────────────────────────────────────────
+# ── Step 8: SSO provider (optional) ───────────────────────────────────────────
 # Records `sso` itself (API base URL and the bootstrap token the wiring tasks use).
-- import_playbook: apps/authentik.yml
+- import_playbook: provider.yml
   vars:
-    instance: "{{ hostvars['localhost'].homelabinfra_config.infrastructure.sso.instance | default('authentik') }}"
-  when: hostvars['localhost'].homelabinfra_config.infrastructure.sso.provider | default('none') == 'authentik'
+    provider_slot: sso
 
 
 # ── Step 9: Monitoring — uptime monitor ───────────────────────────────────────

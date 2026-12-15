@@ -15,7 +15,7 @@
   ansible.builtin.set_fact:
     instance: "{{ decommission_app.instance }}"
     reverse_proxy_unwire_answered: false
-    _ak_probe: {}
+    sso_unwire_answered: false
     kuma_session_ready: false
     kuma_call_ok: false
   no_log: "{{ homelabinfra_no_log | default(true) }}"
@@ -101,19 +101,21 @@
         - decommission_unwire_phase == 'proxy'
         - homelabinfra_infra.reverse_proxy.provider | default('none') != 'none'
 
-    - name: Decommission | Unwire Authentik
-      ansible.builtin.include_tasks: ../unwiring/authentik.yml
+    - name: Decommission | Unwire SSO
+      ansible.builtin.include_tasks: ../providers/sso.yml
+      vars:
+        sso_operation: unwire
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.sso.provider | default('none') == 'authentik'
+        - homelabinfra_infra.sso.provider | default('none') != 'none' or homelabinfra_infra.sso.next is defined
 
     - name: Decommission | Require SSO unwiring observation
       ansible.builtin.assert:
-        that: _ak_probe.status | default(0) == 200
-        fail_msg: Authentik unwiring degraded; final teardown handoff refused.
+        that: sso_unwire_answered | default(false) | bool
+        fail_msg: SSO unwiring degraded; final teardown handoff refused.
       when:
         - decommission_unwire_phase == 'integrations'
-        - homelabinfra_infra.sso.provider | default('none') == 'authentik'
+        - homelabinfra_infra.sso.provider | default('none') != 'none' or homelabinfra_infra.sso.next is defined
 
     - name: Decommission | Unwire monitoring
       ansible.builtin.include_tasks: ../providers/monitoring.yml

@@ -163,7 +163,7 @@ def check_first_reads_register() -> None:
         ("roles/redis/tasks/reconcile-default-user.yml", "Redis | Require at most one default ACL rule",
          {"_redis_default_acl_rules": ["user default on sanitize-payload #" + "a" * 64 + " ~*"]},
          ["a" * 64]),
-        ("tasks/wiring/authentik/oauth2-provider.yml", "Wire Authentik | Select existing OAuth2 provider",
+        ("tasks/providers/sso/authentik/wire/oauth2-provider.yml", "Wire Authentik | Select existing OAuth2 provider",
          {"_ak_oauth_list": {"json": {"results": [{"name": "x", "client_secret": "cs"},
                                                   {"name": "y"}]}}},
          ["cs"]),

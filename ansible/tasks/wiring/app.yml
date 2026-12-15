@@ -10,10 +10,12 @@
     - ((homelabinfra_infra | default({})).reverse_proxy | default({})).provider | default('none') != 'none' or ((homelabinfra_infra | default({})).reverse_proxy | default({})).next is defined
 
 - name: Wire SSO
-  ansible.builtin.include_tasks: authentik.yml
+  ansible.builtin.include_tasks: ../providers/sso.yml
+  vars:
+    sso_operation: wire
   when:
     - not (wiring_skip_sso | default(false) | bool)
-    - ((homelabinfra_infra | default({})).sso | default({})).provider | default('none') == 'authentik'
+    - ((homelabinfra_infra | default({})).sso | default({})).provider | default('none') != 'none' or ((homelabinfra_infra | default({})).sso | default({})).next is defined
     - wiring_identity_mode | default('catalog') != 'none'
 
 - name: Wire uptime monitoring

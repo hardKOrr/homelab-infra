@@ -14,9 +14,8 @@
 # but this file cannot count on it (unsupported provider, missing credentials, API
 # unreachable). A provider set to none leaves its count at 0.
 #
-# The lookups are the ones the unwire halves use (tasks/unwiring/), widened to count
-# every match instead of taking the first, so a duplicate shows up. Authentik filters
-# applications by slug only with superuser_full_list (tasks/wiring/authentik/application.yml).
+# The lookups are the ones the unwire halves use, widened to count every match instead of
+# taking the first, so a duplicate shows up.
 
 - name: Count wiring | Start from zero
   ansible.builtin.set_fact:
@@ -58,43 +57,6 @@
   ansible.builtin.include_tasks: "../providers/monitoring/{{ _cw_monitor }}/count.yml"
   when: _cw_monitor != 'none'
 
-- name: Count wiring | Read Authentik
-  ansible.builtin.uri:
-    url: >-
-      {{ homelabinfra_infra.sso.host }}/api/v3/{{ item }}{{ wiring_app_name | urlencode }}{{
-         '&superuser_full_list=true' if item is search('slug') else '' }}
-    method: GET
-    headers:
-      Authorization: "Bearer {{ homelabinfra_infra.sso.token | default('') }}"
-      Accept: application/json
-    status_code: [200]
-    timeout: 20
-  loop:
-    - core/applications/?slug=
-    - providers/proxy/?name=
-    - providers/oauth2/?name=
-  register: _cw_ak
-  failed_when: false
-  changed_when: false
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: _cw_sso == 'authentik'
-
-- name: Count wiring | Count Authentik objects
-  ansible.builtin.set_fact:
-    _cw_counts: >-
-      {{ _cw_counts | combine(
-           {'sso_application': _cw_apps | selectattr('slug', 'equalto', wiring_app_name)
-                                         | list | length,
-            'sso_provider': _cw_providers | selectattr('name', 'equalto', wiring_app_name)
-                                          | list | length}
-           if _cw_ak.results | map(attribute='status', default=0) | unique == [200]
-           else {'sso_application': -1, 'sso_provider': -1}) }}
-  vars:
-    _cw_apps: "{{ _cw_ak.results[0].json.results | default([]) }}"
-    # Authentik's proxy provider is a kind of OAuth2 provider, so the OAuth2 list also
-    # returns it: count each pk once.
-    _cw_providers: >-
-      {{ ((_cw_ak.results[1].json.results | default([]))
-          + (_cw_ak.results[2].json.results | default([])))
-         | unique(attribute='pk') }}
-  when: _cw_sso == 'authentik'
+- name: Count wiring | Count SSO objects through the selected SSO provider
+  ansible.builtin.include_tasks: "../providers/sso/{{ _cw_sso }}/count.yml"
+  when: _cw_sso != 'none'

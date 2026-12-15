@@ -6,7 +6,8 @@
 # never takes over the key.
 #
 # The role exports on the stack host (Docker) or on localhost (Kubernetes). `host` is the
-# direct LAN URL with its scheme; tasks/wiring/authentik.yml appends /api/v3.
+# direct LAN URL with its scheme; tasks/providers/sso/authentik/wire.yml appends /api/v3.
+# The instance `sso.next` names records `sso.next` instead and leaves `sso` as it is.
 - name: Authentik | Record the sso registry key and the notification note
   when: not (recovery_isolated | default(false) | bool)
   vars:
@@ -21,7 +22,8 @@
         generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
         generated_facts_service: sso
         generated_facts_estate: "{{ _authentik_estate }}"
-        generated_facts_data:
+        generated_facts_data: "{{ {'next': _authentik_entry} if authentik_next | bool else _authentik_entry }}"
+        _authentik_entry:
           provider: authentik
           instance: "{{ instance }}"
           host: "{{ _authentik_exports.authentik_api_url }}"
@@ -44,5 +46,6 @@
           account password is user_<username>_password in the same item.
       vars:
         _authentik_vault: >-
-          {{ 'homelab-infra/sso' if _authentik_estate | length == 0
+          {{ 'homelab-infra/sso-next' if authentik_next | bool
+             else 'homelab-infra/sso' if _authentik_estate | length == 0
              else 'homelab-infra/estates/' ~ _authentik_estate ~ '/sso' }}
