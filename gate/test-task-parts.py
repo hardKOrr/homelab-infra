@@ -2,7 +2,7 @@
 """A shared task file split into phase files behaves as the single file it replaced.
 
 Every `<entry>/<phase>.yml` under `ansible/tasks/` or a role's `tasks/` is imported exactly
-once, by its entry `<entry>.yml`, with a bare `import_tasks` (a name and nothing else, at
+once, by its entry `<entry>.yml`, with a bare literal `import_tasks` or `include_tasks` (a name and nothing else, at
 any block depth), and nothing else names it; parts hold no parts of their own, and every static include in a part resolves from the
 part's directory, as Ansible resolves it (`../<file>.yml` for a sibling of the entry).
 
@@ -68,6 +68,23 @@ def targets(node):
             yield path
         for value in node.values():
             yield from targets(value)
+
+
+# Runtime provider paths require dynamic includes even for literal part names.
+# Only bare includes are interchangeable here; task keywords change their semantics.
+with tempfile.TemporaryDirectory() as directory:
+    entry = Path(directory) / "entry.yml"
+    entry.with_suffix("").mkdir()
+    part = entry.with_suffix("") / "phase.yml"
+    part.write_text("- name: Leaf\n  ansible.builtin.debug:\n    msg: leaf\n")
+    for action in ("ansible.builtin.import_tasks", "ansible.builtin.include_tasks"):
+        bare = {"name": "Phase", action: "entry/phase.yml"}
+        assert task_parts.part_of(bare, entry) == part
+        assert task_parts._splice([bare], entry) == task_parts.load(part)
+        for keyword, value in (("when", "enabled"), ("loop", [1, 2]), ("tags", ["phase"])):
+            assert task_parts.part_of({**bare, keyword: value}, entry) is None
+    assert task_parts.part_of({"ansible.builtin.include_tasks": "{{ phase }}"}, entry) is None
+print("ok   bare literal includes inline parts; conditional, looped and tagged includes do not")
 
 
 references = {}  # included file -> files that include it
