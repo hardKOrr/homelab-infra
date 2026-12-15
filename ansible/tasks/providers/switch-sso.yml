@@ -1,5 +1,5 @@
 ---
-# SSO slot of switch.yml. Users and sessions belong to each provider and do not move: the
+# SSO slot of switch.yml (instances with identity oidc are refused, see below). Users and sessions belong to each provider and do not move: the
 # operator creates the users on the next provider first. Wire every routed instance whose
 # identity mode is not none on the next provider and count its SSO objects there against
 # what Deploy leaves (check-wiring.yml: one application, plus one provider for oidc and
@@ -25,6 +25,16 @@
   loop: "{{ _caddy_rebuild_instances }}"
   loop_control:
     loop_var: caddy_rebuild_instance
+
+# A deployed OIDC client holds the current provider's issuer and client credentials, and no
+# step here updates it; deleting the current OAuth2 provider would break its login.
+- name: Switch Provider | Refuse OIDC consumers before changing anything
+  ansible.builtin.assert:
+    that: _switch_records | selectattr('identity', 'equalto', 'oidc') | list | length == 0
+    fail_msg: >-
+      SSO switch refused; no provider was changed. Instances with routing.identity oidc keep
+      the current provider's issuer and client credentials, and moving them is not supported:
+      {{ _switch_records | selectattr('identity', 'equalto', 'oidc') | map(attribute='instance') | join(', ') }}.
 
 - name: Switch Provider | Wire every application on the next provider
   ansible.builtin.include_tasks: switch-sso-record.yml

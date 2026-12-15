@@ -20,7 +20,7 @@ ANSIBLE = Path.home() / '.venvs/homelab-ansible/bin/ansible-playbook'
 ENV = {**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')}
 ROUTING = {
     'tautulli': ('docker', {'identity': 'forward_auth'}),
-    'homepage': ('kubernetes', {'identity': 'oidc'}),
+    'homepage': ('kubernetes', {'identity': 'forward_auth'}),
     'radarr': ('native', {'identity': 'catalog'}),
     'plex': ('docker', {'identity': 'none'}),
     'mosquitto': ('docker', {'identity': 'forward_auth', 'proxy': 'none'}),
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
              'reverse_proxy': {'provider': 'rp', 'instance': 'caddy'},
              'sso': {'provider': 'old', 'instance': 'ak-a', 'token': 'old-fixture',
                      'next': {'provider': 'new', 'instance': 'ak-b', 'token': 'new-fixture'}}}
-    wired = {'tautulli': 'forward_auth', 'homepage': 'oidc', 'radarr': 'catalog'}
+    wired = {'tautulli': 'forward_auth', 'homepage': 'forward_auth', 'radarr': 'catalog'}
     start = {'old': wired | {'unrelated': 'catalog'}, 'new': {}}
     variables = {'slot': 'sso', 'homelabinfra_infra': infra,
                  'homelabinfra_sso_provider_dir': str(sso), 'homelabinfra_reverse_proxy_provider_dir': str(work / 'proxy'),
@@ -101,11 +101,11 @@ with tempfile.TemporaryDirectory() as directory:
     switch = {'ansible.builtin.include_tasks': str(ROOT / 'ansible/tasks/providers/switch.yml')}
     moved = check(
         "objects.old == {'unrelated': 'catalog'}",
-        "objects.new == {'tautulli': 'forward_auth', 'homepage': 'oidc', 'radarr': 'catalog'}",
-        "routes == {'tautulli': 'new'}",
+        "objects.new == {'tautulli': 'forward_auth', 'homepage': 'forward_auth', 'radarr': 'catalog'}",
+        "routes == {'tautulli': 'new', 'homepage': 'new'}",
         "homelabinfra_infra.sso.provider == 'old'", "homelabinfra_infra.sso.token == 'old-fixture'",
         "homelabinfra_infra.sso.next.provider == 'new'",
-        "events | select('match', 'route:') | unique | list == ['route:tautulli:new']",
+        "events | select('match', 'route:') | unique | sort == ['route:homepage:new', 'route:tautulli:new']",
         "events.index('route:tautulli:new') > events.index('wire:new:radarr')",
         "events.index('route:tautulli:new') < events.index('unwire:old:tautulli')")
     output = run('full-and-repeat', [switch, moved, switch, moved])
@@ -125,7 +125,17 @@ with tempfile.TemporaryDirectory() as directory:
                  "events | select('match', 'route:|unwire:') | list == []")]}], extra)
     print('ok a wrong application or provider count refuses, naming instances, before any route or removal')
 
-    # An oidc instance expects a provider object; catalog expects none.
+    oidc_config = work / 'config/apps/homepage.yml'
+    original = oidc_config.read_text()
+    oidc_config.write_text(yaml.safe_dump({'hosting': {'method': 'kubernetes'}, 'routing': {'identity': 'oidc'}, 'app': {'port': 8080}}))
+    run('refuse-oidc', [
+        {'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
+         'rescue': [check("'homepage' in ansible_failed_result.msg and 'oidc' in ansible_failed_result.msg",
+                          "objects.old == " + repr(start['old']), "objects.new == {}", "routes == {}", "events == []")]}])
+    oidc_config.write_text(original)
+    print('ok an OIDC consumer refuses the switch before any provider or route changes')
+
+    # An catalog instance expects a provider object; catalog expects none.
     run('catalog-provider', [
         {'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
          'rescue': [check("'radarr: application=1 provider=1' in ansible_failed_result.msg",
@@ -135,7 +145,7 @@ with tempfile.TemporaryDirectory() as directory:
 
     run('unanswered', [
         {'block': [switch, {'ansible.builtin.fail': {'msg': 'unexpected success'}}],
-         'rescue': [check("'did not answer for' in ansible_failed_result.msg", "routes == {'tautulli': 'new'}")]}],
+         'rescue': [check("'did not answer for' in ansible_failed_result.msg", "routes == {'tautulli': 'new', 'homepage': 'new'}")]}],
         {'answers': {'old': False}})
     print('ok a current provider that cannot answer is reported after routes moved')
 

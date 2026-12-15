@@ -112,7 +112,7 @@ alone; its admin account lives in `homelab-infra/monitoring-next`. While `next` 
 `slot=monitoring` then wires a monitor on the next provider for every deployed instance
 with a route, counts each there with `count.yml`, and refuses naming every instance
 that does not count exactly one, leaving the current provider untouched. Otherwise it
-runs the current provider's `unwire.yml` for every instance and prints the promotion. An `oidc` app's next client is kept in `homelab-infra/apps/<app>-sso-next` and never replaces its current credentials; Deploy the app again after promotion to store the promoted client.
+runs the current provider's `unwire.yml` for every instance and prints the promotion. Deploying an `oidc` app while `sso.next` is set keeps the next client in `homelab-infra/apps/<app>-sso-next`, never replacing its current credentials.
 
 ### Switching the SSO slot
 
@@ -122,9 +122,11 @@ Deploy records its endpoint under `sso.next` and leaves `sso` alone; its token l
 the users on the next provider first (the job prints this). While `next` is set,
 `sso.yml` runs `wire.yml` (Deploy) and `unwire.yml` (Remove) on both providers, and
 every reverse proxy keeps enforcing forward auth through `sso`, never `sso.next`.
-`slot=sso` wires every routed instance of the platform's SSO whose identity mode is not
-`none` on the next provider and counts there as `check-wiring.yml` expects (one
-application, plus one provider for `oidc` and `forward_auth`). It refuses naming each
+`slot=sso` refuses, before any change, while a routed instance has `routing.identity: oidc`:
+its deployed client keeps the current issuer and credentials and nothing here migrates it.
+Otherwise it wires every routed instance whose identity mode is not `none` on the next
+provider and counts there as `check-wiring.yml` expects (one application, plus one provider
+for `forward_auth`). It refuses naming each
 instance that differs, leaving the current provider and every route unchanged. Otherwise
 it rewires every forward-auth route through the next provider, then runs the current
 provider's `unwire.yml` for every instance and prints the promotion.
