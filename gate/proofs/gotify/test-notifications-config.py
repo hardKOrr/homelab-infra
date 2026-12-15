@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as directory:
     current = {'provider': 'ntfy', 'instance': 'ntfy', 'host': 'http://192.0.2.1', 'topic': 'lab'}
     pending = {'provider': 'gotify', 'instance': 'gotify', 'host': 'http://192.0.2.2'}
     vault = {'notifications': {'token': 'fixture-current'},
-             'notifications-next': {'token': 'fixture-next'}}
+             'notifications-next': {'token': 'fixture-next', 'provider': 'ntfy', 'instance': 'ntfy', 'host': 'http://192.0.2.99'}}
     (work / 'vault.json').write_text(json.dumps(vault))
     for name, authored, recorded, expected, next_expected in [
         ('stage', {'provider': 'ntfy', 'instance': 'ntfy',

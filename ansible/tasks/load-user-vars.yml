@@ -270,7 +270,7 @@
 - name: Overlay the next notifications credential onto its endpoint
   ansible.builtin.set_fact:
     homelabinfra_infra: >-
-      {{ homelabinfra_infra | combine({'notifications': {'next': homelabinfra_vault['notifications-next'] | default({})}}, recursive=True) }}
+      {{ homelabinfra_infra | combine({'notifications': {'next': homelabinfra_vault['notifications-next'] | default({}) | dict2items | selectattr('key', 'in', ['token', 'user', 'password']) | items2dict}}, recursive=True) }}
   when:
     - homelabinfra_infra.notifications.next is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
