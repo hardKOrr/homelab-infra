@@ -260,3 +260,12 @@ with tempfile.TemporaryDirectory() as tmpdir:
             "homelabinfra_infra.monitoring.next.admin_user == 'admin'"]}}]
     result = run(tmp, 'legacy', tasks, {})
     assert result.returncode == 0, result.stdout + result.stderr
+
+# The PBS monitor must reach HTTPS on every hosting method, without a redirect loop.
+pbs_defaults = yaml.safe_load((ROOT / 'ansible/vars/app-defaults/pbs.yml').read_text())['pbs_defaults']
+assert pbs_defaults['deploy']['upstream_scheme'] == 'https'
+assert pbs_defaults['deploy']['upstream_tls_insecure_skip_verify'] is True
+pbs_plays = yaml.safe_load((ROOT / 'ansible/playbooks/apps/pbs.yml').read_text())
+pbs_wiring = next(p['vars'] for p in pbs_plays if 'wiring_upstream_scheme' in p.get('vars', {}))
+assert pbs_wiring['wiring_upstream_scheme'] == '{{ _pbs_deploy_host.app_config.deploy.upstream_scheme }}'
+assert pbs_wiring['wiring_upstream_tls_insecure_skip_verify'] == '{{ _pbs_deploy_host.app_config.deploy.upstream_tls_insecure_skip_verify }}'

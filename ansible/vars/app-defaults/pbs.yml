@@ -134,6 +134,11 @@ pbs_defaults:
     pve_storage_id: pbs-homelab-copy
     retention: {}
 
+  deploy:
+    # Every PBS hosting method serves the appliance's own HTTPS listener.
+    upstream_scheme: https
+    upstream_tls_insecure_skip_verify: true
+
   routing:
     subdomain: pbs                         # hostname on the estate domain, independent of the instance name
     proxy: internal

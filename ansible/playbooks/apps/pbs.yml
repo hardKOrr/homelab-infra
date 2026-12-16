@@ -239,9 +239,9 @@
     wiring_upstream_host: >-
       {{ homelabinfra_infra.kubernetes.ingress_vip if _pbs_k8s | bool else _pbs_deploy_host.ansible_host }}
     wiring_upstream_port: "{{ _pbs_deploy_host.app_config.app.port }}"
-    # The Kubernetes listener is a LoadBalancer on the VIP that serves PBS's own certificate.
-    wiring_upstream_scheme: "{{ 'https' if _pbs_k8s | bool else 'http' }}"
-    wiring_upstream_tls_insecure_skip_verify: "{{ _pbs_k8s | bool }}"
+    # PBS serves its own certificate on every hosting method.
+    wiring_upstream_scheme: "{{ _pbs_deploy_host.app_config.deploy.upstream_scheme }}"
+    wiring_upstream_tls_insecure_skip_verify: "{{ _pbs_deploy_host.app_config.deploy.upstream_tls_insecure_skip_verify }}"
     wiring_subdomain: "{{ _pbs_deploy_host.app_config.routing.subdomain | default(instance, true) }}"
     wiring_domain: "{{ wiring_subdomain }}.{{ homelabinfra_infra.domain }}"
     wiring_app_display: "Proxmox Backup Server ({{ instance }})"
