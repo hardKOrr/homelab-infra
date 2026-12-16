@@ -1,0 +1,13 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml, localhost, after wiring): open the Proxmox node
+# API to the PDM guest on each locally managed node of its PVE remotes. deploy-prepare.yml
+# resolved `_pdm_firewall_targets`; the guest address exists only once Deploy provisioned it.
+- name: PDM host firewall | Make the Proxmox nodes addressable
+  ansible.builtin.import_tasks: ../../../tasks/proxmox/register-nodes.yml
+
+- name: PDM host firewall | Take the guest's address
+  ansible.builtin.set_fact:
+    pdm_guest_address: "{{ hostvars[groups['deploy_' ~ instance][0]].ansible_host }}"
+
+- name: PDM host firewall | Reconcile the node API rules
+  ansible.builtin.include_tasks: host-firewall.yml

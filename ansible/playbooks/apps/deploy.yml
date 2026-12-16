@@ -1,7 +1,7 @@
 ---
 # Deploy one app instance on its configured hosting method. Each converted
 # playbooks/apps/<app>.yml is a shim importing this playbook with `vars: {app: <app>}`;
-# an app without one keeps its own playbook, as do PBS, k3s, OPNsense, PDM and Caddy's Seed.
+# an app without one keeps its own playbook, as do PBS, k3s, OPNsense and Caddy's Seed.
 #
 # Plays:
 #   1. Resolve and provision (localhost): config, estate and hostname (deploy-resolve.yml),

@@ -66,13 +66,13 @@
   ansible.builtin.set_fact:
     _rat_stack: "{{ app_config.stack | default('', true) }}"
 
-# `hosting.method` is the application contract. Keep the ISO appliance action family
+# `hosting.method` is the application contract. Keep the disk appliance action family
 # separate because those guests do not expose the SSH and guest-agent interface.
 - name: Resolve app target | Decide the hosting kind
   ansible.builtin.set_fact:
     _rat_kind: >-
       {{ 'appliance'
-         if app_config is iso_appliance
+         if app_config is disk_appliance
          else (app_config.get('hosting', {}).get('method')
                | default('docker' if _rat_stack | length > 0 else 'native', true)) }}
 

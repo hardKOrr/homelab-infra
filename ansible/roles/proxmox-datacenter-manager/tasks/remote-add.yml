@@ -1,0 +1,38 @@
+---
+# Add one declared remote (pdm_remote) with the credentials its Vaultwarden item holds.
+# `fingerprints` optionally maps a node name to its certificate fingerprint, for a node
+# whose certificate is not CA-signed.
+- name: PDM remote | Read the remote's Vaultwarden item
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/required-item.yml
+  vars:
+    vault_required_item: "{{ pdm_remote.vaultwarden.item }}"
+    vault_required_fields:
+      - "{{ pdm_remote.vaultwarden.authid_field }}"
+      - "{{ pdm_remote.vaultwarden.token_field }}"
+
+- name: PDM remote | Register the credentials for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _vault_required_value[pdm_remote.vaultwarden.authid_field] }}"
+      - "{{ _vault_required_value[pdm_remote.vaultwarden.token_field] }}"
+
+- name: PDM remote | Name the remote's nodes
+  ansible.builtin.set_fact:
+    _pdm_remote_node_args: >-
+      {%- set out = [] -%}
+      {%- for node in pdm_remote.nodes -%}
+      {%-   set fingerprint = (pdm_remote.fingerprints | default({})).get(node, '') -%}
+      {%-   set _ = out.extend(['--nodes', 'hostname=' ~ node ~ (',fingerprint=' ~ fingerprint if fingerprint else '')]) -%}
+      {%- endfor -%}
+      {{ out | to_json | from_json }}
+
+- name: PDM remote | Add {{ pdm_remote.id }} ({{ pdm_remote.authority | default('read-only') }})
+  ansible.builtin.command:
+    argv: >-
+      {{ [pdm_admin, 'remote', 'add', '--id', pdm_remote.id, '--type', pdm_remote.type,
+          '--authid', _vault_required_value[pdm_remote.vaultwarden.authid_field],
+          '--token', _vault_required_value[pdm_remote.vaultwarden.token_field]]
+         + _pdm_remote_node_args }}
+  changed_when: true
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

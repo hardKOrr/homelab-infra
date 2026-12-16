@@ -23,7 +23,7 @@
 
 - name: Hosting | Read the defaults declaration
   ansible.builtin.set_fact:
-    _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({})))) }}"
+    _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default({}))) }}"
     _hosting_capabilities: >-
       {{ _app_defaults[(hosting_app_slug | replace('-', '_')) ~ '_defaults'].hosting }}
     _hosting_instance_name: "{{ instance | default(hosting_app_slug) }}"
@@ -61,7 +61,7 @@
                             else 'lxc' if _hosting_proxmox.get('lxc') is mapping
                             else 'vm', true) }}
   vars:
-    _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({})))) }}"
+    _hosting_input: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default({}))) }}"
     _hosting_proxmox: "{{ _hosting_input.get('proxmox', {}) }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
@@ -75,8 +75,8 @@
 - name: Hosting | Resolve the effective stack
   ansible.builtin.include_tasks: ../stack/resolve-app-stack.yml
   vars:
-    stack_resolution_config: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({})))) }}"
-    stack_resolution_default_name: "{{ (hosting_app_config | default(app_config | default(k8s_cluster_config | default(pdm_config | default({}))))).get('stack', '') }}"
+    stack_resolution_config: "{{ hosting_app_config | default(app_config | default(k8s_cluster_config | default({}))) }}"
+    stack_resolution_default_name: "{{ (hosting_app_config | default(app_config | default(k8s_cluster_config | default({})))).get('stack', '') }}"
 
 - name: Hosting | Resolve guest type and combination
   ansible.builtin.set_fact:

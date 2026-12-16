@@ -1,0 +1,20 @@
+---
+# Remove hook (playbooks/apps/remove.yml, localhost, after provider unwiring): remove only
+# explicitly marked rules from local nodes; unrelated host firewall policy and rules are
+# left untouched. The guest-side OPNsense egress is withdrawn by Remove with the
+# instance's other firewall rules.
+- name: PDM host firewall | Make the Proxmox nodes addressable
+  ansible.builtin.import_tasks: ../../../tasks/proxmox/register-nodes.yml
+
+- name: PDM host firewall | Find all local Proxmox nodes
+  ansible.builtin.set_fact:
+    _pdm_host_firewall_nodes: >-
+      {{ ((homelabinfra_config.proxmox.nodes | default({}) | dict2items | map(attribute='key') | list)
+          + [homelabinfra_config.proxmox.node]) | unique | list }}
+
+- name: PDM host firewall | Remove owned API rules from local nodes
+  ansible.builtin.include_tasks: host-firewall-node-remove.yml
+  loop: "{{ _pdm_host_firewall_nodes }}"
+  loop_control:
+    loop_var: pdm_firewall_node
+    label: local PVE node

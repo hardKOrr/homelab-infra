@@ -1,30 +1,90 @@
 ---
-# Official-ISO appliance: no cloud-init image, guest agent, or unattended install.
+# Proxmox Datacenter Manager on a cloud-init Debian 13 guest, like PBS: Deploy clones the
+# template below, runs guest bootstrap, and installs PDM from Proxmox's apt repository
+# (PDM's "Install on top of Debian"). PDM is then an ordinary managed guest: SSH
+# maintenance, Lab Status, node exporter, Alloy, and the standard Backup App, Restore App
+# and Remove jobs. Users override values in config/apps/<instance>.yml.
 proxmox_datacenter_manager_defaults:
   vault:
     methods: []
-  # This native-vm guest is ISO-installed: no cloud-init, SSH, or guest-agent contract.
   hosting:
     method: native
     supported: [native-vm]
-    impossible:
-      docker-lxc: >-
-        The official ISO installer boots a complete appliance OS, which Proxmox LXC cannot boot or host as a Docker guest.
-      docker-vm: >-
-        This deploy installs an appliance VM from its official ISO; it does not install Docker or deploy an OCI workload.
-      kubernetes: >-
-        The official ISO installs a standalone appliance VM; this product has no supported Kubernetes workload installer.
-      native-lxc: >-
-        The official ISO installer requires a complete VM boot environment and appliance network devices, which an LXC container does not provide.
-  install: {method: official-iso, iso: ''}
+    impossible: {}
+  # Deploy provisions the guest through tasks/proxmox/provision-native-guest.yml
+  # (playbooks/apps/deploy.yml). PDM serves HTTPS itself with a self-signed certificate.
+  deploy:
+    upstream_scheme: https
+    upstream_tls_insecure_skip_verify: true
   proxmox:
-    vm: {cores: 2, memory: 4096, disk_size: 40, tags: [_+lab]}
-  app: {port: 8443}
+    guest_type: vm
+    vm:
+      cores: 2
+      memory: 4096
+      disk_size: 40               # GB — the OS disk; PDM's state is under /var/lib
+      agent: 1
+      onboot: true
+      description: "Proxmox Datacenter Manager, created by homelab-infra"
+      tags:
+        - _+lab
+        - _-debian
+    # PDM's own template, so bumping PBS's image never replaces it or the reverse. Pinned
+    # by its dated snapshot URL like every cloud template: bump the URL to update. Debian
+    # prunes old snapshots; when this 404s pick the newest directory from
+    # https://cloud.debian.org/images/cloud/trixie/. PDM supports Debian 13 (trixie) only.
+    cloud_template:
+      name: debian-13-pdm-cloud
+      image_url: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-amd64-20261130-2678.qcow2"
+
+  # Proxmox's no-subscription repository and the pinned build. `key_sha256` is the checksum
+  # PDM's installation documentation publishes for the trixie archive keyring; Deploy stops
+  # before adding the repository when the downloaded key differs. The container meta package
+  # keeps Debian's kernel and installs the minimal set (`proxmox-datacenter-manager-meta`
+  # would add the Proxmox kernel); apt installs no recommends, which would pull it in too.
+  install:
+    method: apt
+    repository:
+      uri: http://download.proxmox.com/debian/pdm
+      suite: trixie
+      component: pdm-no-subscription
+      key_url: https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+      key_sha256: 136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+      keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
+    packages:
+      proxmox-datacenter-manager-container-meta: "1.2.0"
+      proxmox-datacenter-manager: "1.2.1"
+      proxmox-datacenter-manager-client: "1.2.1"
+      proxmox-datacenter-manager-docs: "1.2.1"
+      proxmox-datacenter-manager-ui: "1.2.1"
+
+  app:
+    port: 8443                    # web UI and API, HTTPS
+    config_path: /etc/proxmox-datacenter-manager   # remotes.cfg, remotes.shadow, node.cfg, keys
+    data_path: /var/lib/proxmox-datacenter-manager # metrics, task logs and other state
+    service_name: proxmox-datacenter-api
+    privileged_service_name: proxmox-datacenter-privileged-api
   routing: {subdomain: pdm, proxy: internal, access: internal, identity: catalog}
-  # The VM backup contains /etc/proxmox-datacenter-manager/remotes.cfg. This names an
-  # existing PBS-backed Proxmox storage; PDM does not configure backup storage.
-  backup: {storage: ''}
-  # Complete remote allow-list; authority defaults to read-only when omitted.
+
+  # Backup App and Restore App archive config_path and data_path as one recovery point
+  # while the services are stopped. The configuration holds every remote definition and
+  # its token; Vaultwarden keeps the credentials Deploy adds remotes with.
+  recovery:
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1
+
+  # Complete remote allow-list: Deploy adds each declared remote PDM lacks and removes each
+  # one it does not declare. Authority defaults to read-only.
   remotes: []
   # Keep this exact node/port exception ahead of broad private-network deny rules.
   firewall: {proxmox_api_sequence: 250}

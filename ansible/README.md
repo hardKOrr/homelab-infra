@@ -174,7 +174,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
   [home-assistant](roles/home-assistant/README.md), [influxdb](roles/influxdb/README.md), [mariadb](roles/mariadb/README.md), [mysql](roles/mysql/README.md),
   [network-mikrotik](roles/network-mikrotik/README.md), [network-omada](roles/network-omada/README.md), [omada-controller](roles/omada-controller/README.md), [network-ruckus](roles/network-ruckus/README.md), [network-slzb](roles/network-slzb/README.md),
   [navidrome](roles/navidrome/README.md), [observability](roles/observability/README.md),
-  [ollama](roles/ollama/README.md), [opnsense](roles/opnsense/README.md), [pbs](roles/pbs/README.md), [pdm](roles/pdm/README.md),
+  [ollama](roles/ollama/README.md), [opnsense](roles/opnsense/README.md), [pbs](roles/pbs/README.md), [proxmox-datacenter-manager](roles/proxmox-datacenter-manager/README.md),
   [plex](roles/plex/README.md), [postgresql](roles/postgresql/README.md), [redis](roles/redis/README.md),
   [qbittorrent](roles/qbittorrent/README.md), [sabnzbd](roles/sabnzbd/README.md), [slskd](roles/slskd/README.md),
   [servarr](roles/servarr/README.md), [wireguard](roles/wireguard/README.md),
@@ -189,7 +189,7 @@ without duplicating them. The API contracts live in `vars/media-wiring.yml`.
 - `scripts/` contains runner entry points and committed helpers used by jobs and tasks.
 - `callback_plugins/` defines the common job and terminal output; `library/` holds
   controller-side modules. `action_plugins/` implements controller tasks, and
-  `test_plugins/` holds Jinja tests such as `iso_appliance`.
+  `test_plugins/` holds Jinja tests such as `disk_appliance`.
 - `files/` contains controller-side helper programs installed or called by tasks, grouped
   as `files/decommission/`, `files/pbs/`, `files/proxmox/`, `files/recovery/`, and `files/runner/`.
 - `templates/alloy.alloy.j2` defines the guest collector used by bootstrap and Ship Logs.

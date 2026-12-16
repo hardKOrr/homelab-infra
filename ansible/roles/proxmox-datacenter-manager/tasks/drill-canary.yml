@@ -1,0 +1,66 @@
+---
+# Recovery drill canaries (playbooks/maintenance/drill-canary.yml), written through PDM's own
+# admin CLI and on its data path, so the drill proves both archives of the recovery point:
+#   configuration  node.cfg's `email-from`, under config_path
+#   data           a marker file under data_path
+# Both go through the app's runtime on the guest (tasks/drill/app-exec.yml). Remotes are no
+# canary: Deploy reconciles them to the declaration. Actions: create (both absent, write),
+# fresh (both absent), verify (both exactly as written; drill_final removes them).
+- name: PDM drill canary | Name the canaries
+  ansible.builtin.set_fact:
+    _pdm_canary_email: "lab-drill-{{ drill_canary_id }}@canary.invalid"
+    _pdm_canary_file: "{{ app_config.app.data_path }}/lab-drill-canary"
+    _pdm_canary_value: "lab-drill-{{ drill_canary_id }}"
+
+- name: PDM drill canary | Read the node configuration
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv: [proxmox-datacenter-manager-admin, node, show, --output-format, json]
+
+- name: PDM drill canary | Hold the configuration canary
+  ansible.builtin.set_fact:
+    _pdm_canary_have_email: "{{ (drill_exec_result.stdout | from_json).get('email-from', '') }}"
+
+- name: PDM drill canary | Read the data marker
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv: [sh, -c, 'cat "$1" 2>/dev/null || true', sh, "{{ _pdm_canary_file }}"]
+
+- name: PDM drill canary | Hold the data canary
+  ansible.builtin.set_fact:
+    _pdm_canary_have_file: "{{ drill_exec_result.stdout | trim }}"
+
+- name: PDM drill canary | Require a fresh instance
+  ansible.builtin.assert:
+    that:
+      - _pdm_canary_have_email == ''
+      - _pdm_canary_have_file == ''
+    fail_msg: >-
+      A PDM canary exists where none should: node email-from '{{ _pdm_canary_have_email }}',
+      marker '{{ _pdm_canary_have_file }}'. Refusing to replace configuration the drill did not write.
+  when: drill_canary_action in ['fresh', 'create']
+
+- name: PDM drill canary | Write the canaries
+  when: drill_canary_action == 'create'
+  block:
+    - name: PDM drill canary | Set the configuration canary
+      ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+      vars:
+        drill_exec_argv: [proxmox-datacenter-manager-admin, node, update, --email-from, "{{ _pdm_canary_email }}"]
+        drill_exec_changes: true
+
+    - name: PDM drill canary | Write the data canary
+      ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+      vars:
+        drill_exec_argv:
+          - sh
+          - -c
+          - 'umask 027 && cat > "$1" && chown "{{ pdm_owner }}:{{ pdm_group }}" "$1"'
+          - sh
+          - "{{ _pdm_canary_file }}"
+        drill_exec_stdin: "{{ _pdm_canary_value }}"
+        drill_exec_changes: true
+
+- name: PDM drill canary | Read both canaries back exactly
+  ansible.builtin.include_tasks: drill-canary-verify.yml
+  when: drill_canary_action in ['create', 'verify']

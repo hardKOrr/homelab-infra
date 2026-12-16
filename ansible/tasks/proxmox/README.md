@@ -53,7 +53,7 @@ to add any host-specific rules.
 
 The playbook adds the managed rules before removing stale baseline rules, and removes only
 its comment namespace plus exact legacy rule shapes emitted by `host-firewall.py`. Other
-unowned rules and per-app rules such as PDM's are preserved. Legacy NFS/peer rules are
+unowned rules and per-app rules (see the PDM role) are preserved. Legacy NFS/peer rules are
 recognized only when `storage_clients` names their exact source hosts (`/32` or `/128`),
 so a broad client subnet cannot cause an unrelated hand-written rule to be removed.
 Before a change it arms `homelab-infra-fw-rollback` on `proxmox.node`; it cancels that

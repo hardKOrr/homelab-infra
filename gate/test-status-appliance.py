@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Lab Status must not SSH into an ISO appliance, and must still check every other guest.
+"""Lab Status must not SSH into a disk appliance (OPNsense), and must still check every other guest.
 
-Guards against: Lab Status reaching into an ISO appliance over SSH or skipping the other guests."""
+Guards against: Lab Status reaching into a disk appliance over SSH or skipping the other guests."""
 from pathlib import Path
 import os
 import subprocess
@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ansible" / "test_plugins"))
-from hosting import iso_appliance  # noqa: E402
+from hosting import disk_appliance  # noqa: E402
 
 
 def defaults(app):
@@ -26,10 +26,11 @@ def check(name, condition):
         raise AssertionError(name)
 
 
-check("PDM is an appliance", iso_appliance(defaults("proxmox-datacenter-manager")))
-check("a Docker app is not", not iso_appliance(defaults("bookstack")))
-check("a native app is not", not iso_appliance(defaults("ntfy")))
-check("an empty config is not", not iso_appliance({}))
+check("OPNsense is an appliance", disk_appliance(defaults("opnsense")))
+check("PDM, a Debian guest, is not", not disk_appliance(defaults("proxmox-datacenter-manager")))
+check("a Docker app is not", not disk_appliance(defaults("bookstack")))
+check("a native app is not", not disk_appliance(defaults("ntfy")))
+check("an empty config is not", not disk_appliance({}))
 
 plays = yaml.safe_load((ROOT / "ansible/playbooks/maintenance/status.yml").read_text())
 play = next(p for p in plays if p["name"] == "Status | Gather guest detail")
@@ -37,7 +38,7 @@ gate = [t for t in play["tasks"] if "block" in t]
 check("one block holds the SSH checks", len(gate) == 1)
 
 env = jinja2.Environment()
-env.tests["iso_appliance"] = iso_appliance
+env.tests["disk_appliance"] = disk_appliance
 env.filters["bool"] = lambda v: str(v).lower() in ("true", "1", "yes")
 
 
@@ -71,7 +72,8 @@ HOSTS = {
     # a native record outranks a name that matches an appliance app
     "opnsense-monitor": (NOTE % ("opnsense-monitor", "native"), False),
     "edge-docker": (NOTE % ("edge-docker", "docker"), False),
-    "proxmox-datacenter-manager-secondary": ("", True),
+    "opnsense-secondary": ("", True),
+    "proxmox-datacenter-manager-secondary": ("", False),
     "bookstack-2": ("", False),
     "ntfy-2": ("", False),
     "ntfy": ("", False),
@@ -112,13 +114,13 @@ if ansible_playbook.is_file():
 report = next(p for p in plays if p["name"] == "Status | Report")
 env.filters["extract"] = lambda name, hv: hv[name]
 hv = {
-    "pdm": {"inventory_hostname": "pdm", "_st_ssh_skipped": True},
+    "firewall": {"inventory_hostname": "firewall", "_st_ssh_skipped": True},
     "web": {"inventory_hostname": "web", "_st_containers": []},
     "down": {"inventory_hostname": "down"},
 }
 for var, want in (("_st_unreachable", ["down"]), ("_st_ssh_guests", ["web", "down"])):
     got = env.from_string(report["vars"][var]).render(
-        _st_guests=["down", "pdm", "web"], hostvars=hv)
+        _st_guests=["down", "firewall", "web"], hostvars=hv)
     check(f"{var} leaves the appliance out", sorted(eval(got)) == sorted(want))
 row = [t for t in report["tasks"] if "_st_report" in str(t)]
 check("the guest row marks UNREACHABLE only when SSH was tried",

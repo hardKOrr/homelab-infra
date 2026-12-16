@@ -39,3 +39,9 @@ jobs:
   6ab544f3-f46b-52db-a91e-104a80d964de: Restore BookStack
   5a9ed4e6-0779-5139-88c7-ecc41a6ee9a8: Backup WordPress
   ff2a6775-cba5-5955-b5fe-bc1aa2bfa9ce: Restore WordPress
+  # Retired 2026-12: Proxmox Datacenter Manager moved from an ISO-installed appliance onto the
+  # shared Backup App, Restore App and Remove jobs, whose per-application jobs replace these.
+  # Deleting each UUID also deletes its execution history.
+  65fba6cc-73b2-538e-a2ec-e62836535ad2: Backup Proxmox Datacenter Manager (appliance)
+  87045fa4-6fa8-53ef-b188-daebb2188483: Restore Proxmox Datacenter Manager (appliance)
+  b3c48e50-fdf0-5759-926e-f497befff941: Remove Proxmox Datacenter Manager (appliance)

@@ -78,26 +78,6 @@ assert template_resolver < template_validation < task_index(
     template, "Make Proxmox nodes addressable for delegation"
 ), "validate before any template operation"
 
-installer = load_tasks(task_dir / "create-installer-vm.yml")
-installer_validation = include_index(installer, "validate-vm-balloon.yml")
-# An unset balloon reaches the seam as "" (rendered `default(none)`), so empty skips validation.
-assert installer[installer_validation]["when"] == "installer_vm.balloon | default(none, true) is not none"
-for name in (
-    "Installer VM | Create project-owned appliance VM",
-    "Installer VM | Update changed managed appliance configuration",
-):
-    assert installer_validation < task_index(installer, name), name
-    module_args = installer[task_index(installer, name)]["community.proxmox.proxmox_kvm"]
-    assert module_args["balloon"] == "{{ installer_vm.balloon | default(omit, true) }}"
-
-match_expression = str(
-    installer[task_index(installer, "Installer VM | Compare requested VM configuration")][
-        "ansible.builtin.set_fact"
-    ]["_installer_vm_configuration_matches"]
-)
-assert "installer_vm.balloon | default(none, true) is none" in match_expression
-assert "_installer_vm_current_config.balloon" in match_expression
-
 ensure = load_tasks(task_dir / "ensure-guest-running.yml")
 ensure_identity = task_index(ensure, "Ensure running | Resolve the guest's identity from inventory facts")
 ensure_balloon_requested = ensure[ensure_identity]["ansible.builtin.set_fact"]["_egr_balloon_requested"]
@@ -125,13 +105,11 @@ assert "_egr_guest_config_data.balloon" in str(ensure[ensure_update]["when"])
 assert "_egr_guest_config_data.memory" in str(ensure[ensure_update]["when"])
 assert "_egr_balloon_requested is not none" in str(ensure[ensure_update]["when"])
 
+# PDM is a cloned cloud-init guest, so its optional balloon setting reaches vm-clone.yml through
+# the shared native-guest path like every other VM.
 pdm = load_tasks(repo / "ansible/playbooks/apps/proxmox-datacenter-manager.yml")
-assert any(
-    task.get("ansible.builtin.include_tasks") == "../../tasks/proxmox/create-installer-vm.yml"
-    and "pdm_config.proxmox.vm.balloon" in str(task.get("vars", {}))
-    for play in pdm
-    for task in play.get("tasks", [])
-), "PDM must pass its optional balloon setting to the installer VM path"
+assert pdm[0]["ansible.builtin.import_playbook"] == "deploy.yml", pdm
+assert "provision-native-guest.yml" in (repo / "ansible/roles/_template-native/tasks/provision.yml").read_text()
 
 contract = (repo / "ansible/vars/contract/app-layering.md").read_text()
 example = (repo / "config.example/apps/home-assistant.example.yml").read_text()

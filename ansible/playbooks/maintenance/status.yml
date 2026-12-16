@@ -60,7 +60,7 @@
       {{ hostvars['localhost'].homelabinfra_config.ansible.ssh_user | default('root') }}
 
   tasks:
-    # An ISO appliance has no SSH contract, so none of the checks below can reach it.
+    # A disk appliance has no SSH contract, so none of the checks below can reach it.
     # Deploy records the guest's kind in its notes (tasks/proxmox/record-app-on-guest.yml),
     # whatever the instance is called; guests deployed before that fall back to the app
     # defaults. The app is the longest app-defaults slug the instance name equals or starts with
@@ -95,12 +95,12 @@
     # (`| instance | kind | url | deployed |`): an instance called "appliance" or operator
     # text elsewhere in the notes must not match. A guest with a record is classified by
     # it alone; the name-based app defaults are for guests deployed before records existed.
-    - name: Decide whether this guest is an ISO appliance
+    - name: Decide whether this guest is a disk appliance
       ansible.builtin.set_fact:
         _st_appliance: >-
           {{ (_st_records | regex_search('(?m)^\|[^|\n]*\|\s*appliance\s*\|') | default('', true) | length > 0)
              if (_st_records | regex_search('(?m)^\|[^|\n]*\|\s*(docker|native|kubernetes|appliance)\s*\|') | default('', true) | length > 0)
-             else ((_st_app_config | default({})) is iso_appliance) }}
+             else ((_st_app_config | default({})) is disk_appliance) }}
       vars:
         _st_records: >-
           {{ (proxmox_description | default(''))

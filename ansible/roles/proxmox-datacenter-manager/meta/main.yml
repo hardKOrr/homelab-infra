@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: proxmox-datacenter-manager
+  description: "Installs Proxmox Datacenter Manager on a Debian 13 VM and reconciles its remotes"
+  min_ansible_version: "2.15"
+
+dependencies: []

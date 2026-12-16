@@ -1,0 +1,8 @@
+---
+# Remove App hook, run after the services stop on a native guest. data_path is deleted by
+# Remove with delete_data; the configuration directory (remotes and tokens) goes with it.
+- name: PDM remove | Delete the configuration directory
+  ansible.builtin.file:
+    path: "{{ app_config.app.config_path }}"
+    state: absent
+  when: _rm_delete_data | bool

@@ -92,17 +92,12 @@ def parity_checks(app: str, deploy_fact: str) -> list[dict]:
     checks = [{"ansible.builtin.set_fact": {
         "_gate_deploy_config": "{{ " + deploy_fact + " }}",
         "app": app, "_ba_app": app, "_ra_app": app,
-        "_ra_target": "{{ instance }}-target", "_pdm_target": "{{ instance }}-target",
+        "_ra_target": "{{ instance }}-target",
     }}]
-    if app == "proxmox-datacenter-manager":
-        backup = calls(MAINTENANCE / "backup-pdm.yml")
-        remove = calls(MAINTENANCE / "remove-pdm.yml")
-        source, target = calls(MAINTENANCE / "restore-pdm.yml")
-    else:
-        backup = calls(MAINTENANCE / "backup-app.yml")
-        remove = calls(APPS / "remove-k3s-cluster.yml") if app == "k3s-cluster" else calls(
-            TASKS / "removal/resolve-instance.yml")
-        source, target, _ = calls(TASKS / "recovery/restore-app-load.yml")
+    backup = calls(MAINTENANCE / "backup-app.yml")
+    remove = calls(APPS / "remove-k3s-cluster.yml") if app == "k3s-cluster" else calls(
+        TASKS / "removal/resolve-instance.yml")
+    source, target, _ = calls(TASKS / "recovery/restore-app-load.yml")
     for name, steps in (("Backup", backup), ("Remove", remove), ("Restore source", [source])):
         checks.extend(steps)
         checks.append({"name": f"{name} matches Deploy for {app}", "ansible.builtin.assert": {
