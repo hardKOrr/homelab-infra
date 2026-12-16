@@ -30,7 +30,7 @@ module.exports = async ({ page, step, url, secrets }) => {
     await page.locator('input[name="uidField"], input#username-textfield').first().waitFor({ timeout: 60000 });
     if (await page.locator('input#username-textfield').isVisible()) {
       await page.getByLabel('Username', { exact: false }).fill(username);
-      await page.getByLabel('Password', { exact: false }).fill(password);
+      await page.locator('input[type="password"]').fill(password);
       await page.getByRole('button', { name: /^sign in$/i }).click();
     } else {
     await page.locator('input[name="uidField"]').waitFor({ timeout: 60000 });
