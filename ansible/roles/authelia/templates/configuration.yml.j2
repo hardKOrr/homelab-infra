@@ -22,7 +22,6 @@ session:
     # One cookie for the estate's domain, so a sign-in covers every app below it.
     - domain: {{ homelabinfra_infra.domain | to_json }}
       authelia_url: {{ ('https://' ~ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain) | to_json }}
-      default_redirection_url: {{ ('https://' ~ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain) | to_json }}
 storage:
   local:
     path: /config/db.sqlite3

@@ -45,6 +45,8 @@ assert cfg_off['session']['cookies'][0]['domain'] == 'lab.example.com'
 assert cfg_off['notifier'] == {'filesystem': {'filename': '/config/notification.txt'}}
 assert cfg_on['notifier']['smtp']['address'] == 'submission://smtp.example.com:587'
 assert cfg_on['server']['endpoints']['authz']['forward-auth']['implementation'] == 'ForwardAuth'
+cookie = cfg_off['session']['cookies'][0]
+assert cookie.get('default_redirection_url') != cookie['authelia_url'], 'Authelia rejects a redirect equal to authelia_url'
 assert cfg_off['storage']['local']['path'] == '/config/db.sqlite3'
 
 compose_on = yaml.safe_load(render('docker-compose.yml.j2', on))['services']['authelia']
