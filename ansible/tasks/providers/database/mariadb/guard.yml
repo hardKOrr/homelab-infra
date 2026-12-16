@@ -1,0 +1,4 @@
+---
+# MariaDB guard operation (../README.md): the shared MariaDB/MySQL code.
+- name: MariaDB | Run the MariaDB/MySQL guard operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/guard.yml

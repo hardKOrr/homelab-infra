@@ -4,4 +4,4 @@
 - name: MariaDB drill canary | Write or check the canary row
   ansible.builtin.include_tasks: ../../../tasks/database/drill-canary.yml
   vars:
-    drill_database_engine: mysql
+    drill_database_engine: mariadb

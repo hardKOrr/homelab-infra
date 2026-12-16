@@ -1,0 +1,9 @@
+---
+# MariaDB/MySQL client operation (../README.md), included by the mariadb and mysql engines:
+# install database-client.sh on the current host and run database_client_action (install,
+# dump, verify or restore) through the shared runner. A native guest uses the
+# distribution's MariaDB client.
+- name: MySQL-compatible client | Install and run the client
+  ansible.builtin.include_tasks: ../../../database/client-command.yml
+  vars:
+    database_client_package: mariadb-client

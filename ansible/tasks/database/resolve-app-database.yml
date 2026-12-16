@@ -7,23 +7,27 @@
 #
 # Sets:
 #   database_app_target    {provider, instance, host, port, name, role, client_hosts,
-#                           kubernetes, password, server_version, client_image}
+#                           kubernetes, password, server_version, client_image,
+#                           client_script, label, dump_file, dump_glob}
+#                           provider is the engine (providers/database/<engine>/); the
+#                           connection operation supplies server_version and client_image,
+#                           its provider.yml the rest.
 #                           kubernetes is true for a backend that runs in the cluster:
-#                           it has no guest, so no delegation target is added; its SQL runs
-#                           through backend-sql.yml (MariaDB/MySQL) or backend-psql.yml (PostgreSQL)
+#                           it has no guest, so no delegation target is added; the engine
+#                           runs its SQL in the server pod
 #   database_app_target    is also added as an inventory host, so the caller's next task
 #                          can delegate to the backend guest. It is reachable from the
 #                          controller even when the application guest is gone.
 #
-# client_image is the official client image for the server's own major (MariaDB/MySQL:
-# major.minor) read from the running server, so a dump or restore never uses an older or
-# newer client than the server it talks to.
+# client_image is the official client image for the server's own version, read from the
+# running server, so a dump or restore never uses an older or newer client than the server
+# it talks to.
 - name: Database target | Assert the application database request
   ansible.builtin.assert:
     that:
       - database_app_instance | default('') is match('^[A-Za-z0-9_.-]+$')
       - database_app_config is mapping
-      - database_app_config.provider | default('') in ['postgresql', 'mariadb', 'mysql']
+      - database_app_config.provider | default('') | length > 0
       - database_app_config.instance | default('') is match('^[A-Za-z0-9_.-]+$')
       - database_app_config.name | default('') is match('^[A-Za-z_][A-Za-z0-9_]*$')
       - database_app_config.role | default('') is match('^[A-Za-z_][A-Za-z0-9_]*$')
@@ -42,16 +46,15 @@
       - _database_app_backend.provider | default('') == database_app_config.provider
       - _database_app_backend.host | default('') | length > 0
       - _database_app_backend.port | default(0) | int > 0
-      - database_app_config.provider == 'postgresql' or (_database_app_backend.client_hosts | default([]) | length > 0)
     fail_msg: >-
       {{ database_app_config.provider }} backend {{ database_app_config.instance }} is not
-      registered with a host, port and (MariaDB/MySQL) client networks.
+      registered with a host and port.
 
 - name: Database target | Record whether the backend runs on Kubernetes
   ansible.builtin.set_fact:
     _database_app_on_kubernetes: "{{ _database_app_backend.kubernetes | default({}) | length > 0 }}"
 
-# A backend on Kubernetes has no guest: its SQL runs in the server pod (backend-sql.yml).
+# A backend on Kubernetes has no guest: the engine runs its SQL in the server pod.
 - name: Database target | Add the backend guest as a delegation target
   ansible.builtin.add_host:
     name: database_app_target
@@ -61,65 +64,11 @@
   changed_when: false
   when: not (_database_app_on_kubernetes | bool)
 
-- name: Database target | Read the PostgreSQL server version
-  ansible.builtin.command:
-    argv:
-      - psql
-      - --tuples-only
-      - --no-align
-      - --username=postgres
-      - --dbname=postgres
-      - "--port={{ _database_app_backend.port }}"
-      - --command=SHOW server_version_num
-  delegate_to: database_app_target
-  become: true
-  become_user: postgres
-  changed_when: false
-  register: _database_app_pg_version
-  when:
-    - database_app_config.provider == 'postgresql'
-    - not (_database_app_on_kubernetes | bool)
-
-- name: Database target | Read the server version of a PostgreSQL backend on Kubernetes
-  ansible.builtin.include_tasks: backend-psql.yml
+- name: Database target | Read the engine's connection facts
+  ansible.builtin.include_tasks: ../providers/database.yml
   vars:
-    database_backend_instance: "{{ database_app_config.instance }}"
-    database_backend_sql: SHOW server_version_num;
-  when:
-    - database_app_config.provider == 'postgresql'
-    - _database_app_on_kubernetes | bool
-
-- name: Database target | Keep the PostgreSQL version where the next task reads it
-  ansible.builtin.set_fact:
-    _database_app_pg_version: {stdout: "{{ database_backend_stdout }}"}
-  when:
-    - database_app_config.provider == 'postgresql'
-    - _database_app_on_kubernetes | bool
-
-- name: Database target | Read the MariaDB/MySQL server version
-  ansible.builtin.command:
-    argv:
-      - "{{ 'mariadb' if database_app_config.provider == 'mariadb' else 'mysql' }}"
-      - --socket=/run/mysqld/mysqld.sock
-      - --batch
-      - --skip-column-names
-      - --execute=SELECT VERSION()
-  delegate_to: database_app_target
-  become: true
-  changed_when: false
-  register: _database_app_mysql_version
-  when:
-    - database_app_config.provider in ['mariadb', 'mysql']
-    - not (_database_app_on_kubernetes | bool)
-
-- name: Database target | Read the server version of a MariaDB/MySQL backend on Kubernetes
-  ansible.builtin.include_tasks: backend-sql.yml
-  vars:
-    database_backend_instance: "{{ database_app_config.instance }}"
-    database_backend_sql: SELECT VERSION();
-  when:
-    - database_app_config.provider in ['mariadb', 'mysql']
-    - _database_app_on_kubernetes | bool
+    database_engine: "{{ database_app_config.provider }}"
+    database_operation: connection
 
 - name: Database target | Register the application password for masking
   ansible.builtin.include_tasks: ../register-secret.yml
@@ -129,12 +78,6 @@
          | default('', true) }}
 
 - name: Database target | Record the target and its matching client image
-  vars:
-    _server_version: >-
-      {{ ((_database_app_pg_version.stdout | trim | int) // 10000) | string
-         if database_app_config.provider == 'postgresql'
-         else (database_backend_stdout if _database_app_on_kubernetes | default(false) | bool
-               else _database_app_mysql_version.stdout) | trim | regex_search('^[0-9]+[.][0-9]+') | default('', true) }}
   ansible.builtin.set_fact:
     database_app_target:
       provider: "{{ database_app_config.provider }}"
@@ -148,11 +91,12 @@
       password: >-
         {{ (homelabinfra_vault.apps | default({})).get(database_app_instance, {}).database_password
            | default('', true) }}
-      server_version: "{{ _server_version }}"
-      client_image: >-
-        {{ {'postgresql': 'docker.io/library/postgres:' ~ _server_version ~ '-alpine',
-            'mariadb': 'docker.io/library/mariadb:' ~ _server_version,
-            'mysql': 'docker.io/library/mysql:' ~ _server_version}[database_app_config.provider] }}
+      server_version: "{{ database_engine_connection.server_version }}"
+      client_image: "{{ database_engine_connection.client_image }}"
+      client_script: "{{ database_engine_info.dir ~ '/' ~ database_engine_info.client_script }}"
+      label: "{{ database_engine_info.label }}"
+      dump_file: "{{ database_engine_info.dump_file }}"
+      dump_glob: "{{ database_engine_info.dump_glob }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database target | Assert the server version was read

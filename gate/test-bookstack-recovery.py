@@ -268,7 +268,7 @@ def check_native_contract():
     assert composer[:3] == ["composer", "install", "--no-dev"]
     hook = (ROOT / "ansible/roles/bookstack/tasks/restore-staged.yml").read_text()
     assert "bookstack_native | bool)" in hook and "when:" not in hook, "checked on both runtimes"
-    client = (ROOT / "ansible/tasks/database/run-client.yml").read_text()
+    client = (ROOT / "ansible/tasks/database/client-command.yml").read_text()
     assert "_database_client_runtime == 'native'" in client
 
 

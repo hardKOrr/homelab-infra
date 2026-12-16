@@ -9,7 +9,7 @@
 #
 # Checks ownership, then runs provision.yml with the stored credential so the database,
 # login, grants and extensions exist exactly as a deploy creates them, then replaces the
-# database's contents as the application's login (see scripts/database-client.sh). Stop
+# database's contents as the application's login (the engine's restore operation). Stop
 # the application's writers first; keep a pre-restore dump if the caller needs rollback.
 - name: Database restore | Resolve the application's database
   ansible.builtin.include_tasks: resolve-app-database.yml
@@ -24,8 +24,9 @@
     database_provision_config: "{{ database_app_config | combine({'credential_action': 'reuse'}) }}"
 
 - name: Database restore | Replace the database contents with the dump
-  ansible.builtin.include_tasks: run-client.yml
+  ansible.builtin.include_tasks: ../providers/database.yml
   vars:
-    database_client_action: restore
+    database_engine: "{{ database_app_target.provider }}"
+    database_operation: restore
     database_client_file: "{{ database_restore_file }}"
     database_client_password: "{{ database_provision_connection.password }}"

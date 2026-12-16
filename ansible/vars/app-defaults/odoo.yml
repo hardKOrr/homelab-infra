@@ -43,6 +43,7 @@ odoo_defaults:
     pgid: 101
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-odoo
       version: "16"
       name: odoo

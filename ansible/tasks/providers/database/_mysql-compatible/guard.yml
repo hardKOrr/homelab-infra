@@ -1,0 +1,5 @@
+---
+# MariaDB/MySQL guard operation (../README.md): a database has no owner role to compare,
+# so guard-app-database.yml's shared checks are the whole guard.
+- name: MySQL-compatible guard | Nothing beyond the shared checks
+  ansible.builtin.meta: noop

@@ -28,7 +28,7 @@
       - _plane_redis_backend.provider | default('') == 'redis'
       - _plane_redis_backend.host | default('') | length > 0
       - _plane_redis_backend.port | default(0) | int > 0
-      - _plane_restore_database_backend.provider | default('') == 'postgresql'
+      - _plane_restore_database_backend.provider | default('') | length > 0
       - _plane_restore_database_backend.host | default('') | length > 0
       - _plane_restore_database_backend.port | default(0) | int > 0
       - _plane_redis_password | length > 0

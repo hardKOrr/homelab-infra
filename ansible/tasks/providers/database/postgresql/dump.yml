@@ -1,0 +1,8 @@
+---
+# PostgreSQL dump operation (../README.md), run by dump.yml: write the named database to database_client_file
+# through the engine's client (client.yml) as the application's login. Inputs:
+# database_client_file and database_client_password, after resolve-app-database.yml.
+- name: PostgreSQL dump | Write the named database to database_client_file
+  ansible.builtin.include_tasks: client.yml
+  vars:
+    database_client_action: dump

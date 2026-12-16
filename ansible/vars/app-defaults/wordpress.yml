@@ -53,6 +53,7 @@ wordpress_defaults:
     table_prefix: wp_
     database:
       provider: mariadb
+      engines: [mariadb]  # the engines this app supports (tasks/providers/database/README.md)
       instance: mariadb-wordpress
       name: wordpress
       role: wordpress

@@ -1,0 +1,9 @@
+---
+# MariaDB/MySQL dump operation (../README.md), included by the mariadb and mysql engines
+# from dump.yml: write the named database to database_client_file through the engine's client
+# (client.yml) as the application's login. Inputs: database_client_file and
+# database_client_password, after resolve-app-database.yml.
+- name: MySQL-compatible dump | Write the named database to database_client_file
+  ansible.builtin.include_tasks: client.yml
+  vars:
+    database_client_action: dump

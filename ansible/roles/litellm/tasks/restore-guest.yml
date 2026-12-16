@@ -19,7 +19,7 @@
       - restore_target is defined and restore_target | length > 0
       - restore_overwrite is defined
       - (restore_snapshot | default('') | length > 0) or not (restore_overwrite | bool)
-      - _litellm_restore_database_backend.provider | default('') == 'postgresql'
+      - _litellm_restore_database_backend.provider | default('') | length > 0
       - _litellm_restore_database_backend.host | default('') | length > 0
       - app_config.app.database.name is match('^[A-Za-z_][A-Za-z0-9_]*$')
       - homelabinfra_infra.backups is defined

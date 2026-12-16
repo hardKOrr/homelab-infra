@@ -5,7 +5,7 @@
       - restore_destination | default('existing') == 'existing'
       - app_config.backup.enabled | default(false) | bool
       - app_config.backup.application_consistent | default(false) | bool
-      - app_config.app.database.provider == 'postgresql'
+      - app_config.app.database.provider | default('') | length > 0
       - app_config.app.data_path.startswith('/opt/' ~ instance ~ '/')
       - "'..' not in app_config.app.data_path.split('/')"
     fail_msg: Deploy the intended Authentik target first; new-name recovery is unsupported.

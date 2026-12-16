@@ -14,6 +14,7 @@ import tempfile
 from jinja2 import Environment, StrictUndefined
 import yaml
 from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.loader import init_plugin_loader
 from ansible.template import Templar
 
 import sys
@@ -42,7 +43,17 @@ variables = {
     "k8s_database_step_instance": "tsdb", "k8s_database_step_root_password": "target-token",
     "k8s_database_step_restored_password": "source-token",
 }
-templar = Templar(loader=DataLoader(), variables={**variables, **read_task["vars"]})
+# The role names its server facts; the step adds the shared client script.
+init_plugin_loader()
+role_step = next(t for t in load("ansible/roles/influxdb/tasks/kubernetes.yml")
+                 if "k8s_database_step_server" in t.get("vars", {}))
+resolve_task = next(t for t in server_block["block"] if t["name"].endswith("Resolve the server's facts"))
+server = Templar(loader=DataLoader(), variables={
+    **variables, "k8s_database_step_server": role_step["vars"]["k8s_database_step_server"],
+    "ansible_search_path": [str(ROOT / "ansible/tasks/database")],
+}).template(resolve_task["ansible.builtin.set_fact"], fail_on_undefined=True)["_kds_server"]
+assert server["client"] == script.read_text(encoding="utf-8").rstrip("\n")
+templar = Templar(loader=DataLoader(), variables={**variables, "_kds_server": server})
 fact = templar.template(read_task["ansible.builtin.set_fact"], fail_on_undefined=True)
 assert fact["_kds"]["engine"] == "influxdb", fact
 assert " ".join(fact["_kds"]["describe"].split()).startswith("the whole InfluxDB server tsdb")

@@ -31,6 +31,7 @@ forgejo_defaults:
     data_path: "/opt/{{ instance }}/data"
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-forgejo
       name: forgejo
       role: forgejo

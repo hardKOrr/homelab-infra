@@ -45,6 +45,7 @@ mautic_defaults:
 
     database:
       provider: mariadb
+      engines: [mariadb]  # the engines this app supports (tasks/providers/database/README.md)
       instance: mariadb-mautic
       name: mautic
       role: mautic

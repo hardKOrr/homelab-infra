@@ -1,0 +1,11 @@
+# PostgreSQL engine metadata, read by ../../database.yml (see ../README.md).
+app: postgresql
+label: PostgreSQL
+client_script: database-client.sh
+dump_file: ${DB_NAME}.dump
+dump_glob: '*.dump'
+server_file: postgresql.sql
+server_user: postgres
+server_contents: every database and role
+server_root_hosts: false
+postgresql_superuser: true  # accepts the provision request's postgresql_superuser

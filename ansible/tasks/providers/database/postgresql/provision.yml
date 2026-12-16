@@ -1,0 +1,12 @@
+---
+# PostgreSQL provision operation (../README.md): the login role, the database and the
+# requested extensions, run by provision.yml with its variables once the password is
+# stored. A guest backend runs psql as its local `postgres` user (provision-guest.yml); a
+# backend on Kubernetes runs SQL in its server pod (provision-kubernetes.yml).
+- name: PostgreSQL provision | Create the role, database and extensions on a guest backend
+  ansible.builtin.include_tasks: provision-guest.yml
+  when: _database_backend.kubernetes | default({}) | length == 0
+
+- name: PostgreSQL provision | Create the role, database and extensions on a Kubernetes backend
+  ansible.builtin.include_tasks: provision-kubernetes.yml
+  when: _database_backend.kubernetes | default({}) | length > 0

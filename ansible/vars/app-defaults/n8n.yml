@@ -40,6 +40,7 @@ n8n_defaults:
     storage: 5
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-n8n
       version: "16"
       name: n8n

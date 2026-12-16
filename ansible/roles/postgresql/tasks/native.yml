@@ -55,7 +55,7 @@
       Migrate or retire that cluster before selecting PostgreSQL 16.
 
 - name: PostgreSQL | Configure the package repository
-  ansible.builtin.include_tasks: ../../../tasks/database/postgresql-repository.yml
+  ansible.builtin.include_tasks: ../../../tasks/providers/database/postgresql/repository.yml
 
 - name: PostgreSQL | Install the pinned PBS client when backups are enabled
   ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-install.yml

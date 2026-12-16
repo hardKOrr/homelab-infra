@@ -1,0 +1,4 @@
+---
+# MySQL restore operation (../README.md): the shared MariaDB/MySQL code.
+- name: MySQL | Run the MariaDB/MySQL restore operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/restore.yml

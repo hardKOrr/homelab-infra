@@ -10,14 +10,14 @@
 #   database_backend_instance  the backend instance (its namespace is app-<instance>)
 #   database_backend_sql       the statements, on stdin; may hold psql meta-commands
 #                              (\gexec, \connect) and credentials the caller has
-#                              already registered through ../register-secret.yml
+#                              already registered through tasks/register-secret.yml
 #
 # Leaves the caller's `k8s_namespace` as it was (resolve-backend-namespace.yml).
 #
 # Sets:
 #   database_backend_stdout    psql's unaligned output without headers or footers
 - name: Backend psql | Resolve the cluster and the backend's namespace
-  ansible.builtin.include_tasks: resolve-backend-namespace.yml
+  ansible.builtin.include_tasks: ../../../database/resolve-backend-namespace.yml
 
 - name: Backend psql | Run the statements in the server pod
   ansible.builtin.command:

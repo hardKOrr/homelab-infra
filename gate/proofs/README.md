@@ -20,6 +20,9 @@ Per-app folders (each holds that app's migration proofs): `actual-budget/`, `baz
 
 The `pbs-token-scopes/` proof checks the per-consumer PBS tokens: their ACLs, reuse, the migration from the shared Admin token and the grant kept when a stored copy is missed. The `pbs-encryption/` proof checks backup encryption: the key's creation and reuse, the PVE storage entry, the client script and the refresh of stored client settings. The `bootstrap-config-dir/` proofs check bootstrap's config-directory intake, Bootstrap Platform's baselines, Cutover's seed import and node networking's plan. The `vault-seed-import/` proofs check Import Seed Secrets and bootstrap's seed import on a lab in Vault mode. The `network-prepare/` proof checks the network's seed logins, a device bootstrap from them and a workstation bring-up. The `no-log/` proof checks failed HTTP requests with credentials; the `no-log-reasons/` proofs check that each hidden task gives an allowed reason.
 
+The `database-engine-seam/` proof runs the database engine dispatcher and the
+`app.database.engines` check.
+
 The `guest-ownership/` proof exercises deploy VMID collisions and matching guest reuse
 through the shared creation guard.
 

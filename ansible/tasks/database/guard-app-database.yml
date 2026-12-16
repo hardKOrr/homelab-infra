@@ -7,7 +7,8 @@
 #   - the application's own item, when it records a database, names this exact one;
 #   - the backend address is exactly one homelab-infra-owned guest (`_<backend instance>`),
 #     or, for a backend on Kubernetes, the backend's own labelled namespace;
-#   - a PostgreSQL database that exists is owned by the application's role.
+#   - the engine's guard operation passes (PostgreSQL: a database that exists is owned
+#     by the application's role).
 - name: Database guard | Refuse a database or login another application uses
   ansible.builtin.include_tasks: guard-other-consumers.yml
   vars:
@@ -96,49 +97,8 @@
           {{ database_app_target.instance }} is not a homelab-infra-owned namespace at the
           cluster's ingress address.
 
-- name: Database guard | Read the PostgreSQL database owner
+- name: Database guard | Run the engine's own checks
+  ansible.builtin.include_tasks: ../providers/database.yml
   vars:
-    _guard_owner_sql: >-
-      SELECT COALESCE((SELECT pg_get_userbyid(datdba) FROM pg_database
-      WHERE datname = '{{ database_app_target.name }}'), 'missing')
-  when: database_app_target.provider == 'postgresql'
-  block:
-    - name: Database guard | Read the owner on a guest backend
-      ansible.builtin.command:
-        argv:
-          - psql
-          - --tuples-only
-          - --no-align
-          - --username=postgres
-          - --dbname=postgres
-          - "--port={{ database_app_target.port }}"
-          - "--command={{ _guard_owner_sql }}"
-      delegate_to: database_app_target
-      become: true
-      become_user: postgres
-      changed_when: false
-      register: _database_guard_owner_guest
-      when: not (database_app_target.kubernetes | default(false) | bool)
-
-    - name: Database guard | Read the owner on a Kubernetes backend
-      ansible.builtin.include_tasks: backend-psql.yml
-      vars:
-        database_backend_instance: "{{ database_app_target.instance }}"
-        database_backend_sql: "{{ _guard_owner_sql }};"
-      when: database_app_target.kubernetes | default(false) | bool
-
-    - name: Database guard | Keep the owner where the check reads it
-      ansible.builtin.set_fact:
-        _database_guard_owner:
-          stdout: >-
-            {{ database_backend_stdout
-               if database_app_target.kubernetes | default(false) | bool
-               else _database_guard_owner_guest.stdout }}
-
-- name: Database guard | Refuse a PostgreSQL database owned by another role
-  ansible.builtin.assert:
-    that: _database_guard_owner.stdout | trim in ['missing', database_app_target.role]
-    fail_msg: >-
-      Refusing to change PostgreSQL database {{ database_app_target.name }}: it is owned by
-      {{ _database_guard_owner.stdout | trim }}, not {{ database_app_target.role }}.
-  when: database_app_target.provider == 'postgresql'
+    database_engine: "{{ database_app_target.provider }}"
+    database_operation: guard

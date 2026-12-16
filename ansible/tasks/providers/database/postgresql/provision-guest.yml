@@ -1,7 +1,7 @@
 ---
-# The PostgreSQL half of provision.yml for a backend on a guest, included by it with its
+# The guest half of provision.yml for a backend on a guest, included by it with its
 # variables: the login role, the database and the extensions, run as the local `postgres`
-# user on the backend guest. A backend on Kubernetes uses provision-kubernetes-postgresql.yml.
+# user on the backend guest. A backend on Kubernetes uses provision-kubernetes.yml.
 - name: Database | Read the PostgreSQL role superuser status
   ansible.builtin.command:
     argv:

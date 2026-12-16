@@ -8,14 +8,14 @@
 # Inputs:
 #   database_backend_instance  the backend instance (its namespace is app-<instance>)
 #   database_backend_sql       the statements, on stdin; may hold credentials the caller
-#                              has already registered through ../register-secret.yml
+#                              has already registered through tasks/register-secret.yml
 #
 # Leaves the caller's `k8s_namespace` as it was (resolve-backend-namespace.yml).
 #
 # Sets:
 #   database_backend_stdout    the client's tab-separated output without column names
 - name: Backend SQL | Resolve the cluster and the backend's namespace
-  ansible.builtin.include_tasks: resolve-backend-namespace.yml
+  ansible.builtin.include_tasks: ../../../database/resolve-backend-namespace.yml
 
 # The root password is the container's own environment (MARIADB_ROOT_PASSWORD or
 # MYSQL_ROOT_PASSWORD), so it never travels in the command line.

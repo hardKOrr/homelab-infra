@@ -1,0 +1,16 @@
+---
+# PostgreSQL client operation (../README.md): install database-client.sh on the current
+# host and run database_client_action (install, dump, verify or restore) through the shared
+# runner. A native guest gets the version-matched PGDG client and its versioned binary
+# directory: a newer distribution client can emit SQL an older server cannot load.
+- name: PostgreSQL client | Configure PGDG for the native client
+  ansible.builtin.include_tasks: repository.yml
+  when: >-
+    database_client_runtime | default(recovery_swap_runtime | default('docker', true), true)
+    == 'native'
+
+- name: PostgreSQL client | Install and run the client
+  ansible.builtin.include_tasks: ../../../database/client-command.yml
+  vars:
+    database_client_package: "postgresql-client-{{ database_app_target.server_version }}"
+    database_client_bin_dir: "/usr/lib/postgresql/{{ database_app_target.server_version }}/bin"

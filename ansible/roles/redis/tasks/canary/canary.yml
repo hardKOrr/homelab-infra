@@ -1,0 +1,44 @@
+---
+# Redis drill canary statements for tasks/database/drill-canary.yml: key lab-drill-canary =
+# "<id>:<epoch>", and ACL user lab-drill-canary (off) allowed only GET on that key. Sets
+# _dbc_scripts {fresh, create, verify, drop}, _dbc_grant_expected and _dbc_auth.
+- name: Redis canary | Register the Redis password for masking
+  ansible.builtin.include_tasks: ../../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}"
+
+# Redis takes AUTH as the first stdin line, so the password never reaches an argv.
+- name: Redis canary | Resolve the Redis password
+  ansible.builtin.set_fact:
+    _dbc_auth: >-
+      AUTH {{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+# redis-cli prints each reply on its own line: an ECHO labels the reply after it.
+# ACL SAVE writes the user to the aclfile the backup carries.
+- name: Redis canary | Resolve the statements
+  ansible.builtin.set_fact:
+    _dbc_grant_expected: grant:lab-drill-canary:OK
+    _dbc_scripts:
+      fresh: |
+        ECHO count:
+        EXISTS lab-drill-canary
+        {{ _dbc_redis_grant }}
+      create: |
+        SET lab-drill-canary canary:{{ drill_canary_id }}:{{ drill_canary_epoch | int }}
+        ACL SETUSER lab-drill-canary reset off ~lab-drill-canary +get
+        ACL SAVE
+        GET lab-drill-canary
+        {{ _dbc_redis_grant }}
+      verify: |
+        GET lab-drill-canary
+        {{ _dbc_redis_grant }}
+      drop: |
+        DEL lab-drill-canary
+        ACL DELUSER lab-drill-canary
+        ACL SAVE
+  vars:
+    # DRYRUN answers OK when the user may run GET on its key; it errors for no user.
+    _dbc_redis_grant: |-
+      ECHO grant:lab-drill-canary:
+      ACL DRYRUN lab-drill-canary GET lab-drill-canary

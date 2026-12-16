@@ -66,6 +66,7 @@ mixpost_defaults:
       # Docker method only: the named MariaDB backend (deploy it first) holds the
       # database, provisioned by tasks/database/provision.yml. Kubernetes ignores these.
       provider: mariadb
+      engines: [mariadb]  # the engines this app supports (tasks/providers/database/README.md)
       instance: mariadb-mixpost
       role: mixpost
     cache:

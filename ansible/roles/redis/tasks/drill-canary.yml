@@ -1,7 +1,8 @@
 ---
 # Drill canary hook (playbooks/maintenance/drill-canary.yml): one drill-owned key through
-# the server's own client, in tasks/database/drill-canary.yml.
+# the server's own client, in tasks/database/drill-canary.yml with Redis's own statements
+# and runner from canary/.
 - name: Redis drill canary | Write or check the canary key
   ansible.builtin.include_tasks: ../../../tasks/database/drill-canary.yml
   vars:
-    drill_database_engine: redis
+    drill_database_canary_dir: "{{ role_path }}/tasks/canary"

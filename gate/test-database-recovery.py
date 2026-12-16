@@ -21,13 +21,19 @@ from pathlib import Path
 
 import yaml
 from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.loader import init_plugin_loader
 from ansible.template import Templar
 from remove_plan import load_playbook
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ["ANSIBLE_CONFIG"] = str(ROOT / "ansible/ansible.cfg")
+init_plugin_loader()
 DATABASE = ROOT / "ansible/tasks/database"
-CLIENT = DATABASE / "scripts/database-client.sh"
+ENGINES = ROOT / "ansible/tasks/providers/database"
+# Each engine's client; MariaDB and MySQL share theirs.
+CLIENTS = {"postgresql": ENGINES / "postgresql/database-client.sh",
+           "mariadb": ENGINES / "_mysql-compatible/database-client.sh",
+           "mysql": ENGINES / "_mysql-compatible/database-client.sh"}
 
 # Each shim logs its argv (one line) and stdin to $LOG, then plays its engine's part.
 SHIM = """#!/bin/sh
@@ -86,7 +92,8 @@ def run_client(engine, action, file, work, **extra):
     log.write_text("")
     env = {"PATH": f"{shims}:/usr/bin:/bin", "LOG": str(log), "DB_ENGINE": engine,
            **ENV, **extra}
-    result = subprocess.run(["sh", str(CLIENT), action, str(file)], env=env,
+    client = CLIENTS.get(engine, CLIENTS["postgresql"])
+    result = subprocess.run(["sh", str(client), action, str(file)], env=env,
                             capture_output=True, text=True, check=False)
     return result, log.read_text().splitlines()
 
@@ -243,8 +250,11 @@ def guard_passes(variables):
         own,
         task_named(guard, "Database guard | Require one owned backend guest at the registered address"),
     ]
+    engine_guard = tasks(ENGINES / variables["database_app_target"]["provider"] / "guard.yml")
     if variables["database_app_target"]["provider"] == "postgresql":
-        checks.append(task_named(guard, "Database guard | Refuse a PostgreSQL database owned by another role"))
+        checks.append(task_named(engine_guard, "PostgreSQL guard | Refuse a database owned by another role"))
+    else:
+        assert all("ansible.builtin.assert" not in task for task in all_tasks(engine_guard))
     return all(render("{{ (%s) }}" % condition, variables)
                for task in checks
                for condition in ([task["ansible.builtin.assert"]["that"]]
@@ -314,11 +324,16 @@ def check_destructive_files_use_the_guard():
     assert provision["ansible.builtin.include_tasks"] == "provision.yml"
 
     drop = tasks(DATABASE / "drop.yml")
+    dispatch = drop[-1]
+    assert dispatch["ansible.builtin.include_tasks"] == "../providers/database.yml"
+    assert dispatch["vars"]["database_operation"] == "drop"
+    pg_drop = tasks(ENGINES / "postgresql/drop.yml")
+    sql_drop = tasks(ENGINES / "_mysql-compatible/drop.yml")
     mutations = [
-        task_named(drop, "Database drop | Drop the PostgreSQL database"),
-        task_named(drop, "Database drop | Drop the PostgreSQL role"),
-        task_named(drop, "Database drop | Drop the MariaDB/MySQL database"),
-        task_named(drop, "Database drop | Drop the MariaDB/MySQL login on every permitted client network"),
+        task_named(pg_drop, "PostgreSQL drop | Drop the database"),
+        task_named(pg_drop, "PostgreSQL drop | Drop the role"),
+        task_named(sql_drop, "MySQL-compatible drop | Drop the database on a guest backend"),
+        task_named(sql_drop, "MySQL-compatible drop | Drop the login on every permitted client network"),
     ]
     assert all(task["delegate_to"] == "database_app_target" for task in mutations)
     assert mutations[3]["loop"] == "{{ database_app_target.client_hosts }}"
@@ -328,36 +343,57 @@ def check_destructive_files_use_the_guard():
 def check_client_image_matches_server():
     resolve = tasks(DATABASE / "resolve-app-database.yml")
     record = task_named(resolve, "Database target | Record the target and its matching client image")
+    target = record["ansible.builtin.set_fact"]["database_app_target"]
+    assert target["client_image"] == "{{ database_engine_connection.client_image }}"
     for provider, stdout, expected in [
         ("postgresql", "160004", "docker.io/library/postgres:16-alpine"),
         ("mariadb", "10.11.6-MariaDB-0+deb12u1", "docker.io/library/mariadb:10.11"),
         ("mysql", "8.4.2", "docker.io/library/mysql:8.4"),
     ]:
-        variables = {
-            "database_app_config": {"provider": provider},
-            "_database_app_pg_version": {"stdout": stdout},
-            "_database_app_mysql_version": {"stdout": stdout},
-        }
-        variables["_server_version"] = render(record["vars"]["_server_version"], variables)
-        image = render(record["ansible.builtin.set_fact"]["database_app_target"]["client_image"],
-                       variables)
-        assert image.strip() == expected, (provider, image)
+        for kubernetes in (False, True):
+            variables = {
+                "database_app_config": {"provider": provider},
+                "_database_app_on_kubernetes": kubernetes,
+                "database_backend_stdout": stdout,
+                "_database_app_pg_version": {"stdout": stdout},
+                "_database_app_mysql_version": {"stdout": stdout},
+            }
+            if provider != "postgresql":
+                include = tasks(ENGINES / provider / "connection.yml")[0]
+                assert include["ansible.builtin.include_tasks"] == "../_mysql-compatible/connection.yml"
+                variables.update(include["vars"])
+                connection = tasks(ENGINES / "_mysql-compatible/connection.yml")
+            else:
+                connection = tasks(ENGINES / "postgresql/connection.yml")
+            fact = connection[-1]
+            for name, expression in fact["vars"].items():
+                variables[name] = render(expression, variables)
+            image = render(fact["ansible.builtin.set_fact"]["database_engine_connection"]["client_image"],
+                           variables)
+            assert image.strip() == expected, (provider, image)
 
 
 def check_native_client_matches_server():
-    install = task_named(tasks(DATABASE / "install-client.yml"),
-                         "Database client | Install the engine's client package for the native runtime")
-    run = task_named(tasks(DATABASE / "run-client.yml"),
+    run = task_named(tasks(DATABASE / "client-command.yml"),
                      "Database client | Run {{ database_client_action }}")
+    install = task_named(tasks(DATABASE / "client-command.yml"),
+                         "Database client | Install the engine's client package for the native runtime")
+    assert install["ansible.builtin.apt"]["name"] == "{{ database_client_package }}"
     for provider, major, package in (
         ("postgresql", "16", "postgresql-client-16"),
         ("postgresql", "17", "postgresql-client-17"),
         ("mariadb", "10.11", "mariadb-client"),
         ("mysql", "8.4", "mariadb-client"),
     ):
+        engine = "postgresql" if provider == "postgresql" else "_mysql-compatible"
+        client = task_named(tasks(ENGINES / engine / "client.yml"),
+                            ("PostgreSQL" if provider == "postgresql" else "MySQL-compatible")
+                            + " client | Install and run the client")
+        assert client["ansible.builtin.include_tasks"] == "../../../database/client-command.yml"
         variables = {"database_app_target": {"provider": provider, "server_version": major},
                      "ansible_env": {"PATH": "/usr/bin:/bin"}}
-        assert render(install["ansible.builtin.apt"]["name"], variables) == package
+        variables.update({name: render(value, variables) for name, value in client["vars"].items()})
+        assert variables["database_client_package"] == package
         for runtime in ("native", "docker"):
             variables["_database_client_runtime"] = runtime
             path = render(run["environment"]["PATH"], variables)
@@ -378,6 +414,8 @@ def check_remove_wiring():
                for task in unwire["pre_tasks"]), "the guard must run before any unwiring"
 
     expression = decide["ansible.builtin.set_fact"]["_rm_drops_database"]
+    # The decision finds the engine folder from the task file's own directory.
+    search = {"ansible_search_path": [str(ROOT / "ansible/tasks/removal")]}
     registered = []
     for path in sorted((ROOT / "ansible/vars/app-defaults").glob("*.yml")):
         defaults = yaml.safe_load(path.read_text()) or {}
@@ -385,19 +423,19 @@ def check_remove_wiring():
             database = ((config or {}).get("app") or {}).get("database")
             if not isinstance(database, dict):
                 continue
-            drops = str(render(expression, {"delete_data": True, "app_config": {"app": {"database": database}}, "instance": path.stem})).strip()
+            drops = str(render(expression, {"delete_data": True, "app_config": {"app": {"database": database}}, "instance": path.stem, **search})).strip()
             expected_drop = (database.get("provider") in {"postgresql", "mariadb", "mysql"}
                              and bool(database.get("instance")))
             assert drops == str(expected_drop), path.name
             if path.stem == "authentik":
                 assert drops == "False", "default Authentik has embedded PostgreSQL"
                 configured = database | {"instance": "postgresql"}
-                assert str(render(expression, {"delete_data": True,
+                assert str(render(expression, {"delete_data": True, **search,
                            "app_config": {"app": {"database": configured}},
                            "instance": "authentik"})).strip() == "True"
             if drops == "True":
                 registered.append(path.stem)
-            kept = str(render(expression, {"delete_data": False, "app_config": {"app": {"database": database}}, "instance": path.stem})).strip()
+            kept = str(render(expression, {"delete_data": False, "app_config": {"app": {"database": database}}, "instance": path.stem, **search})).strip()
             assert kept == "False", path.name
     assert {"bookstack", "immich", "litellm", "plane", "wordpress"} <= set(registered)
 
@@ -408,7 +446,7 @@ def check_remove_wiring():
     mixpost = yaml.safe_load((ROOT / "ansible/vars/app-defaults/mixpost.yml").read_text())["mixpost_defaults"]
     for method, expected in (("kubernetes", "False"), ("docker", "True"), ("native", "True")):
         config = mixpost | {"hosting": {"method": method}}
-        variables = {"delete_data": True, "app_config": config, "instance": "mixpost",
+        variables = {"delete_data": True, "app_config": config, "instance": "mixpost", **search,
                      "_rm_no_named_database": render(flag, {"app_config": config})}
         assert str(render(expression, variables)).strip() == expected, method
 

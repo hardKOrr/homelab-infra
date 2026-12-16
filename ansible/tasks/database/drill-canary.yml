@@ -2,30 +2,26 @@
 # Drill canary for a database backend instance (roles/<backend>/tasks/drill-canary.yml):
 # drill-owned data and configuration, written and read through the server's own client, so
 # the drill proves the restored server serves them, not only that files came back. The
-# test(<backend>) issues (#459, #460, #472, #473) define both canaries:
-#
-#                   data                                   configuration
-#   PostgreSQL      database lab_drill_canary,             role lab_drill_canary with SELECT
-#                   table canary(id, epoch)                 on canary
-#   MariaDB, MySQL  the same database and table            user lab_drill_canary@localhost
-#                                                           (locked) with SELECT on it
-#   Redis           key lab-drill-canary = "<id>:<epoch>"  ACL user lab-drill-canary (off)
-#                                                           allowed only GET on that key
+# test(<backend>) issues (#459, #460, #472, #473) define both canaries; each engine's
+# canary.yml holds its statements (providers/database/<engine>/, ../../roles/redis/tasks/
+# canary/ for Redis), and its canary-run.yml runs one script.
 #
 # Each script prints `count:` lines (fresh), `canary:` rows and one `grant:` line.
 #
 # A guest backend (native or Docker) is reached through its host socket on _rat_host, as
-# drop.yml does. A Kubernetes backend runs the client in its server pod: backend-psql.yml,
-# backend-sql.yml, or redis-cli here. The final verify (drill_final) deletes the canary.
+# drop.yml does. A Kubernetes backend runs the client in its server pod. The final verify
+# (drill_final) deletes the canary.
 #
 # Inputs:
-#   drill_database_engine  postgresql, mysql (MariaDB or MySQL) or redis
-#   drill_canary_action    create, fresh or verify; drill_canary_id, drill_canary_epoch
+#   drill_database_engine      the backend's engine (providers/database/<engine>/), or
+#   drill_database_canary_dir  a backend that is not a database engine: the directory
+#                              holding its own canary.yml and canary-run.yml
+#   drill_canary_action        create, fresh or verify; drill_canary_id, drill_canary_epoch
 #   instance, app_config, _rat_kind, _rat_host  from playbooks/maintenance/drill-canary.yml
 - name: Database canary | Validate inputs and ownership
   ansible.builtin.assert:
     that:
-      - drill_database_engine in ['postgresql', 'mysql', 'redis']
+      - drill_database_engine is defined or drill_database_canary_dir is defined
       - drill_canary_action in ['create', 'fresh', 'verify']
       - drill_canary_id is match('^[A-Za-z0-9-]{1,40}$')
       - drill_canary_epoch | int > 0
@@ -33,118 +29,29 @@
       - _rat_kind == 'kubernetes' or _rat_host in groups['lab_managed']
     fail_msg: The database canary needs its engine, a drill action and a _+lab target.
 
-- name: Database canary | Resolve the expected value and statements
+- name: Database canary | Find the engine's canary files
+  ansible.builtin.include_tasks: ../providers/database.yml
+  vars:
+    database_engine: "{{ drill_database_engine | default('') }}"
+  when: drill_database_canary_dir is not defined
+
+- name: Database canary | Record where the canary files are
+  ansible.builtin.set_fact:
+    _dbc_dir: >-
+      {{ drill_database_canary_dir if drill_database_canary_dir is defined
+         else database_engine_info.dir }}
+
+- name: Database canary | Resolve the statements
+  ansible.builtin.include_tasks: "{{ _dbc_dir }}/canary.yml"
+
+- name: Database canary | Resolve the expected value and script
   ansible.builtin.set_fact:
     _dbc_expected: "canary:{{ drill_canary_id }}:{{ drill_canary_epoch | int }}"
-    _dbc_script: "{{ _dbc_scripts[drill_database_engine][drill_canary_action] }}"
-    _dbc_drop: "{{ _dbc_scripts[drill_database_engine].drop }}"
-    _dbc_grant_expected: >-
-      {{ 'grant:lab-drill-canary:OK' if drill_database_engine == 'redis'
-         else 'grant:lab_drill_canary:SELECT' }}
-  vars:
-    _dbc_scripts:
-      postgresql:
-        fresh: |
-          SELECT 'count:' || count(*) FROM pg_database WHERE datname = 'lab_drill_canary';
-          SELECT 'count:' || count(*) FROM pg_roles WHERE rolname = 'lab_drill_canary';
-        create: |
-          SELECT 'CREATE DATABASE lab_drill_canary' WHERE NOT EXISTS
-            (SELECT 1 FROM pg_database WHERE datname = 'lab_drill_canary')\gexec
-          SELECT 'CREATE ROLE lab_drill_canary NOLOGIN' WHERE NOT EXISTS
-            (SELECT 1 FROM pg_roles WHERE rolname = 'lab_drill_canary')\gexec
-          \connect lab_drill_canary
-          CREATE TABLE IF NOT EXISTS canary (id text PRIMARY KEY, epoch bigint NOT NULL);
-          INSERT INTO canary VALUES ('{{ drill_canary_id }}', {{ drill_canary_epoch | int }})
-            ON CONFLICT (id) DO UPDATE SET epoch = EXCLUDED.epoch;
-          GRANT SELECT ON canary TO lab_drill_canary;
-          SELECT 'canary:' || id || ':' || epoch FROM canary;
-          {{ _dbc_pg_grant }}
-        # A missing canary reads as no row, so the assert below names the failure.
-        verify: |
-          SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'lab_drill_canary')
-            AS dbc_present \gset
-          \if :dbc_present
-          \connect lab_drill_canary
-          SELECT 'canary:' || id || ':' || epoch FROM canary;
-          {{ _dbc_pg_grant }}
-          \endif
-        drop: |
-          DROP DATABASE IF EXISTS lab_drill_canary WITH (FORCE);
-          DROP ROLE IF EXISTS lab_drill_canary;
-      mysql:
-        fresh: |
-          SELECT CONCAT('count:', COUNT(*)) FROM information_schema.schemata
-            WHERE schema_name = 'lab_drill_canary';
-          SELECT CONCAT('count:', COUNT(*)) FROM mysql.user WHERE User = 'lab_drill_canary';
-        create: |
-          CREATE DATABASE IF NOT EXISTS lab_drill_canary;
-          CREATE TABLE IF NOT EXISTS lab_drill_canary.canary
-            (id varchar(40) PRIMARY KEY, epoch bigint NOT NULL);
-          REPLACE INTO lab_drill_canary.canary VALUES ('{{ drill_canary_id }}', {{ drill_canary_epoch | int }});
-          CREATE USER IF NOT EXISTS 'lab_drill_canary'@'localhost' ACCOUNT LOCK;
-          GRANT SELECT ON lab_drill_canary.* TO 'lab_drill_canary'@'localhost';
-          SELECT CONCAT('canary:', id, ':', epoch) FROM lab_drill_canary.canary;
-          {{ _dbc_sql_grant }}
-        verify: |
-          SET @dbc_query = IF((SELECT COUNT(*) FROM information_schema.tables
-            WHERE table_schema = 'lab_drill_canary' AND table_name = 'canary') = 1,
-            'SELECT CONCAT(''canary:'', id, '':'', epoch) FROM lab_drill_canary.canary',
-            'SELECT ''missing''');
-          PREPARE dbc_read FROM @dbc_query;
-          EXECUTE dbc_read;
-          DEALLOCATE PREPARE dbc_read;
-          {{ _dbc_sql_grant }}
-        drop: |
-          DROP DATABASE IF EXISTS lab_drill_canary;
-          DROP USER IF EXISTS 'lab_drill_canary'@'localhost';
-      # redis-cli prints each reply on its own line: an ECHO labels the reply after it.
-      # ACL SAVE writes the user to the aclfile the backup carries.
-      redis:
-        fresh: |
-          ECHO count:
-          EXISTS lab-drill-canary
-          {{ _dbc_redis_grant }}
-        create: |
-          SET lab-drill-canary canary:{{ drill_canary_id }}:{{ drill_canary_epoch | int }}
-          ACL SETUSER lab-drill-canary reset off ~lab-drill-canary +get
-          ACL SAVE
-          GET lab-drill-canary
-          {{ _dbc_redis_grant }}
-        verify: |
-          GET lab-drill-canary
-          {{ _dbc_redis_grant }}
-        drop: |
-          DEL lab-drill-canary
-          ACL DELUSER lab-drill-canary
-          ACL SAVE
-    # The configuration canary's read, one `grant:` line (an absent role reads as none).
-    _dbc_pg_grant: >-
-      SELECT 'grant:' || grantee || ':' || privilege_type FROM information_schema.table_privileges
-      WHERE grantee = 'lab_drill_canary' AND table_name = 'canary';
-    _dbc_sql_grant: >-
-      SELECT CONCAT('grant:', User, ':', IF(Select_priv = 'Y', 'SELECT', 'none'))
-      FROM mysql.db WHERE User = 'lab_drill_canary' AND Db = 'lab_drill_canary';
-    # DRYRUN answers OK when the user may run GET on its key; it errors for no user.
-    _dbc_redis_grant: |-
-      ECHO grant:lab-drill-canary:
-      ACL DRYRUN lab-drill-canary GET lab-drill-canary
-
-- name: Database canary | Register the Redis password for masking
-  ansible.builtin.include_tasks: ../register-secret.yml
-  vars:
-    register_secret_values: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}"
-  when: drill_database_engine == 'redis'
-
-# Redis takes AUTH as the first stdin line, so the password never reaches an argv.
-- name: Database canary | Resolve the Redis password
-  ansible.builtin.set_fact:
-    _dbc_auth: >-
-      AUTH {{ (homelabinfra_vault.apps | default({})).get(instance, {}).get('password', '') }}
-  no_log: "{{ homelabinfra_no_log | default(true) }}"
-  when: drill_database_engine == 'redis'
+    _dbc_script: "{{ _dbc_scripts[drill_canary_action] }}"
+    _dbc_drop: "{{ _dbc_scripts.drop }}"
 
 - name: Database canary | Run the action
-  ansible.builtin.include_tasks: drill-canary-run.yml
+  ansible.builtin.include_tasks: "{{ _dbc_dir }}/canary-run.yml"
   vars:
     _dbc_run_script: "{{ _dbc_script }}"
     _dbc_run_changes: "{{ drill_canary_action == 'create' }}"
@@ -177,7 +84,7 @@
   when: drill_canary_action in ['create', 'verify']
 
 - name: Database canary | Delete the canary after the final verify
-  ansible.builtin.include_tasks: drill-canary-run.yml
+  ansible.builtin.include_tasks: "{{ _dbc_dir }}/canary-run.yml"
   vars:
     _dbc_run_script: "{{ _dbc_drop }}"
     _dbc_run_changes: true

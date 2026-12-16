@@ -1,0 +1,51 @@
+---
+# Reach one database engine (providers/database/README.md). Shared database files include
+# this instead of comparing an engine to a name.
+#
+# Inputs:
+#   database_engine     the engine: a folder under providers/database/ whose name does not
+#                       start with `_` (a backend's registry `provider`)
+#   database_operation  optional; the operation file to run, without `.yml` (provision,
+#                       drop, dump, restore, guard, client, connection, canary, canary-run),
+#                       with that operation's own inputs
+#
+# Sets database_engine_info: the engine's provider.yml plus `name` and `dir` (the folder's
+# absolute path). An unknown engine, or one without the operation's file, fails naming both.
+- name: Database engine | Find the engine's folder
+  ansible.builtin.set_fact:
+    _database_engine_meta: >-
+      {{ lookup('ansible.builtin.fileglob',
+                (homelabinfra_database_engine_dir | default('database')) ~ '/'
+                ~ database_engine | default('') ~ '/provider.yml', wantlist=True) | first | default('')
+         if database_engine | default('') is match('^[a-z][a-z0-9_-]*$') else '' }}
+
+- name: Database engine | Fail on an unknown engine
+  ansible.builtin.fail:
+    msg: >-
+      '{{ database_engine | default('') }}' is not a database engine: there is no
+      ansible/tasks/providers/database/{{ database_engine | default('') }}/provider.yml.
+  when: _database_engine_meta | length == 0
+
+- name: Database engine | Read the engine's metadata
+  ansible.builtin.set_fact:
+    database_engine_info: >-
+      {{ lookup('ansible.builtin.file', _database_engine_meta) | from_yaml
+         | combine({'name': database_engine, 'dir': _database_engine_meta | dirname}) }}
+
+- name: Database engine | Find the engine's file for the operation
+  ansible.builtin.set_fact:
+    _database_engine_file: "{{ database_engine_info.dir ~ '/' ~ database_operation ~ '.yml' }}"
+  when: database_operation | default('') | length > 0
+
+- name: Database engine | Fail when the engine lacks the operation
+  ansible.builtin.fail:
+    msg: >-
+      The database engine '{{ database_engine }}' has no '{{ database_operation }}.yml'
+      under ansible/tasks/providers/database/{{ database_engine }}/.
+  when:
+    - database_operation | default('') | length > 0
+    - lookup('ansible.builtin.fileglob', _database_engine_file, wantlist=True) | length == 0
+
+- name: Database engine | Run the operation
+  ansible.builtin.include_tasks: "{{ _database_engine_file }}"
+  when: database_operation | default('') | length > 0

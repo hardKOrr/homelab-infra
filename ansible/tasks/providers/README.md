@@ -4,7 +4,8 @@ Each migrated slot has a directory and a README defining its operations, inputs 
 results: [DNS](dns/README.md), [firewall](firewall/README.md),
 [reverse proxy](reverse_proxy/README.md), [notifications](notifications/README.md),
 [monitoring](monitoring/README.md) and [SSO](sso/README.md).
-Other slots still use wiring/unwiring.
+Other slots still use wiring/unwiring. [Database engines](database/README.md) use the same
+folder layout, chosen per app by `app.database` rather than by the infrastructure config.
 
 A provider lives in `<slot>/<provider>/`. Every provider in a slot supplies the same
 operation filenames. Shared callers read the service registry and include

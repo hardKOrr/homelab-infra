@@ -56,6 +56,7 @@ litellm_defaults:
     # database on a separately deployed PostgreSQL instance, never an in-namespace sidecar.
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-litellm
       version: "16"
       name: litellm

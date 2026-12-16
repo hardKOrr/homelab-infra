@@ -1,1 +1,2 @@
 gate/proofs/authelia/test-authelia-deploy.py
+gate/proofs/database-engine-seam/test-database-engines.py

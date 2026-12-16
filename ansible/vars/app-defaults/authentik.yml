@@ -38,6 +38,7 @@ authentik_defaults:
     # to Docker with a logical recovery point. Empty instance keeps embedded PostgreSQL.
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: ""
       name: "{{ instance | replace('-', '_') | replace('.', '_') }}"
       role: "{{ instance | replace('-', '_') | replace('.', '_') }}"

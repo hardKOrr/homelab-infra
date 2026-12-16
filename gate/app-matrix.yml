@@ -1936,7 +1936,7 @@ mariadb:
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
-    - tasks/database/backend-sql.yml
+    - tasks/providers/database/_mysql-compatible/backend-sql.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/database/deploy-record.yml
@@ -2266,7 +2266,7 @@ mysql:
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
-    - tasks/database/backend-sql.yml
+    - tasks/providers/database/_mysql-compatible/backend-sql.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/database/deploy-record.yml
@@ -3143,7 +3143,7 @@ postgresql:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/backup/pbs-client-image-docker.yml
-    - tasks/database/postgresql-repository.yml
+    - tasks/providers/database/postgresql/repository.yml
     - tasks/stack/compose-deploy.yml
     - tasks/database/deploy-record.yml
     - tasks/proxmox/record-app-on-guest.yml
@@ -3164,7 +3164,7 @@ postgresql:
     - tasks/bitwarden/upsert-item.yml
     - tasks/kubernetes/sync-secret.yml
     - tasks/kubernetes/single-container.yml
-    - tasks/database/backend-psql.yml
+    - tasks/providers/database/postgresql/backend-psql.yml
     - tasks/database/kubernetes-recovery-step.yml
     - tasks/kubernetes/recovery-backup.yml
     - tasks/database/deploy-record.yml
@@ -3189,7 +3189,7 @@ postgresql:
     - tasks/guest-bootstrap.yml
     - tasks/bootstrap/configure-unattended-upgrades.yml
     - tasks/database/resolve-guest-memory.yml
-    - tasks/database/postgresql-repository.yml
+    - tasks/providers/database/postgresql/repository.yml
     - tasks/backup/pbs-client-install.yml
     - tasks/database/deploy-record.yml
     - tasks/proxmox/record-app-on-guest.yml

@@ -35,7 +35,7 @@ def load(path):
 
 
 # ── Provisioning for a Kubernetes backend is idempotent SQL in the pod ─────────────────
-provision_k8s = load("ansible/tasks/database/provision-kubernetes-postgresql.yml")
+provision_k8s = load("ansible/tasks/providers/database/postgresql/provision-kubernetes.yml")
 create = next(t for t in provision_k8s if t["name"].endswith("Create or update the role and the database"))
 sql = Environment(undefined=StrictUndefined, keep_trailing_newline=True).from_string(
     create["vars"]["database_backend_sql"]).render(

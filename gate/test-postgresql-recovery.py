@@ -189,7 +189,7 @@ def check_contract():
     # provisioning skips the host package for a Docker backend.
     assert "pgvector" in (ROLE / "templates/Dockerfile.j2").read_text(encoding="utf-8")
     assert "build:" in compose
-    provision = (ROOT / "ansible/tasks/database/provision-postgresql.yml").read_text(encoding="utf-8")
+    provision = (ROOT / "ansible/tasks/providers/database/postgresql/provision-guest.yml").read_text(encoding="utf-8")
     assert "_database_backend.runtime | default('native') != 'docker'" in provision
     record = (ROOT / "ansible/tasks/database/deploy-record.yml").read_text(encoding="utf-8")
     assert "'runtime': app_config.hosting.method" in record
