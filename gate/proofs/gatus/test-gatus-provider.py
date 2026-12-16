@@ -252,6 +252,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
             "homelabinfra_infra.monitoring.host == 'http://gatus.example'",
             "homelabinfra_infra.monitoring.admin_password == 'fixture-password'"]}},
         {'ansible.builtin.set_fact': {'homelabinfra_vault': {'monitoring-next': legacy},
+         'homelabinfra_config': {'infrastructure': {}},
          'homelabinfra_infra': {'monitoring': {'next': {'provider': 'gatus', 'host': 'http://next.example'}}}}},
         {'ansible.builtin.set_fact': next_task['ansible.builtin.set_fact']},
         {'ansible.builtin.assert': {'that': [
@@ -269,3 +270,18 @@ pbs_plays = yaml.safe_load((ROOT / 'ansible/playbooks/apps/pbs.yml').read_text()
 pbs_wiring = next(p['vars'] for p in pbs_plays if 'wiring_upstream_scheme' in p.get('vars', {}))
 assert pbs_wiring['wiring_upstream_scheme'] == '{{ _pbs_deploy_host.app_config.deploy.upstream_scheme }}'
 assert pbs_wiring['wiring_upstream_tls_insecure_skip_verify'] == '{{ _pbs_deploy_host.app_config.deploy.upstream_tls_insecure_skip_verify }}'
+
+# A first Deploy of a pending provider has no generated next entry yet.
+with tempfile.TemporaryDirectory() as tmpdir:
+    tmp = Path(tmpdir)
+    (tmp / 'ansible.cfg').write_text('[defaults]\n')
+    tasks = [{'ansible.builtin.set_fact': {
+        'homelabinfra_config': {'infrastructure': {'monitoring': {'next': {'provider': 'uptime_kuma', 'instance': 'uptime-kuma'}}}},
+        'homelabinfra_vault': {'monitoring-next': legacy}}},
+        {'ansible.builtin.set_fact': next_task['ansible.builtin.set_fact'], 'when': next_task['when']},
+        {'ansible.builtin.assert': {'that': [
+            "homelabinfra_infra.monitoring.provider == 'gatus'",
+            "homelabinfra_infra.monitoring.next.provider == 'uptime_kuma'",
+            "homelabinfra_infra.monitoring.next.admin_password == 'fixture-password'"]}}]
+    result = run(tmp, 'first_pending', tasks, {'monitoring': {'provider': 'gatus'}})
+    assert result.returncode == 0, result.stdout + result.stderr
