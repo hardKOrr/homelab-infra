@@ -157,6 +157,10 @@ An ambiguous selection records a degradation and leaves other apps running.
 Jellyseerr uses existing *arr root folders and quality profiles and makes the first
 instance alphabetically the default of each kind. Re-running reconciles connections
 without duplicating them. The API contracts live in `vars/media-wiring.yml`.
+A Servarr app's `app.media_server` keeps its notification to that server, and a Sonarr or
+Radarr `app.import_lists` keeps an import list to each named instance; a record pointing at
+a peer's pre-migration address is rewritten onto it. Every peer record at a host no media
+registry entry holds is reported as `unregistered` with its address and left unchanged.
 
 ## Areas
 

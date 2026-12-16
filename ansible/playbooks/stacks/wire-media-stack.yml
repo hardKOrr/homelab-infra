@@ -141,7 +141,7 @@
               | zip(_mw_arrs | reverse | map(attribute='key') | list)) }}
     _mw_ok: >-
       {{ media_wire_results | default([])
-         | rejectattr('state', 'in', ['failed', 'skipped']) | list }}
+         | rejectattr('state', 'in', ['failed', 'skipped', 'unregistered']) | list }}
     _mw_skipped: >-
       {{ media_wire_results | default([])
          | selectattr('state', 'equalto', 'skipped') | list }}
@@ -206,6 +206,28 @@
           in media_wiring.kinds[item.1.value.app].protocols
         - item.0.value.peers is not defined or item.1.key in item.0.value.peers
 
+    - name: Keep each Servarr app's media-server notification pointed at its media server
+      ansible.builtin.include_tasks: ../../tasks/app-wiring/arr-notification.yml
+      vars:
+        mw_arr_name: "{{ item.key }}"
+        mw_arr: "{{ item.value }}"
+        mw_servers: "{{ media_registry }}"
+      loop: "{{ _mw_arrs | selectattr('value.media_server', 'defined')
+                | rejectattr('value.media_server', 'equalto', '') | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Keep each import list pointed at the instance it names
+      ansible.builtin.include_tasks: ../../tasks/app-wiring/arr-import-list.yml
+      vars:
+        mw_arr_name: "{{ item.0.key }}"
+        mw_arr: "{{ item.0.value }}"
+        mw_list_name: "{{ item.1 }}"
+        mw_list_peer: "{{ media_registry[item.1] | default({}) }}"
+      loop: "{{ _mw_arrs | selectattr('value.import_lists', 'defined') | subelements('value.import_lists') }}"
+      loop_control:
+        label: "{{ item.1 }} → {{ item.0.key }}"
+
     - name: Point Bazarr at Sonarr and Radarr
       ansible.builtin.include_tasks: ../../tasks/app-wiring/bazarr-arr.yml
       vars:
@@ -235,6 +257,16 @@
       loop_control:
         label: "{{ item.key }}"
       when: media_wiring.kinds[item.value.app].role in ['indexer_manager', 'request_manager', 'library_manager']
+
+    - name: Name the peer records at hosts no media registry entry holds
+      ansible.builtin.include_tasks: ../../tasks/app-wiring/arr-peer-audit.yml
+      vars:
+        mw_audit_name: "{{ item.key }}"
+        mw_audit: "{{ item.value }}"
+        mw_servers: "{{ media_registry }}"
+      loop: "{{ _mw_arrs + ([_mw_prowlarr] if _mw_prowlarr | length > 0 else []) }}"
+      loop_control:
+        label: "{{ item.key }}"
 
     - name: Report every connection
       ansible.builtin.debug:

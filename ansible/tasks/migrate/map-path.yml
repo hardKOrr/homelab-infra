@@ -6,18 +6,29 @@
 # beats `/mnt/media` for `/mnt/media/films/A`, and `/mnt/media` never matches
 # `/mnt/media2`. A path no prefix matches is returned unchanged.
 #
-# Inputs:  migrate_map_path, migrate_paths (mapping of source prefix to target path)
-# Sets:    migrate_mapped_path
-- name: Migrate | Map a stored source path onto the target
+# Inputs:  migrate_map_path (one path) or migrate_map_list (many), migrate_paths (mapping of
+#          source prefix to target path)
+# Sets:    migrate_mapped_path (for migrate_map_path), migrate_mapped_map (every path of
+#          migrate_map_list, as {stored path: mapped path})
+- name: Migrate | Map the stored source paths onto the target
   ansible.builtin.set_fact:
-    migrate_mapped_path: >-
+    migrate_mapped_map: >-
+      {%- set out = {} -%}
+      {%- for p in (migrate_map_list | default([migrate_map_path | default('')])) -%}
       {%- set ns = namespace(found=false, src='', dst='') -%}
       {%- for src, dst in (migrate_paths | default({})).items() -%}
       {%- set s = src | string | regex_replace('/+$', '') -%}
-      {%- if (migrate_map_path == s or migrate_map_path.startswith(s ~ '/'))
+      {%- if (p == s or p.startswith(s ~ '/'))
             and (not ns.found or s | length > ns.src | length) -%}
       {%- set ns.found = true -%}{%- set ns.src = s -%}
       {%- set ns.dst = dst | string | regex_replace('/+$', '') -%}
       {%- endif -%}
       {%- endfor -%}
-      {{- ((ns.dst ~ migrate_map_path[ns.src | length:]) or '/') if ns.found else migrate_map_path -}}
+      {%- set _ = out.update({p: ((ns.dst ~ p[ns.src | length:]) or '/') if ns.found else p}) -%}
+      {%- endfor -%}
+      {{- out -}}
+
+- name: Migrate | Return the single mapped path
+  ansible.builtin.set_fact:
+    migrate_mapped_path: "{{ migrate_mapped_map[migrate_map_path] }}"
+  when: migrate_map_path is defined

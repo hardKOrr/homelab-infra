@@ -76,6 +76,7 @@
                                'host': _mw_host,
                                'config_path': item.value.app.config_path | default(''),
                                'media_server': item.value.app.media_server | default(''),
+                               'import_lists': item.value.app.import_lists | default('', true),
                                'api_key': item.value.app.api_key | default('')}
                     | dict2items | rejectattr('value', 'equalto', '') | items2dict}) }}
   vars:
@@ -108,6 +109,18 @@
   when:
     - item.key in _mw_merged
     - item.value.app.media_server is defined
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+# `app.import_lists` is authored the same way: a list of instance names of the same kind.
+- name: Media registry | Apply the authored import lists
+  ansible.builtin.set_fact:
+    _mw_merged: >-
+      {{ _mw_merged | combine({item.key: _mw_merged[item.key]
+         | combine({'import_lists': item.value.app.import_lists})}, recursive=True) }}
+  loop: "{{ _mw_authored_configs | dict2items }}"
+  when:
+    - item.key in _mw_merged
+    - item.value.app.import_lists | default([]) | length > 0
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Media registry | Partition by completeness
