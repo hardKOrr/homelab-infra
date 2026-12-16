@@ -1,0 +1,81 @@
+---
+# Migrate, on the source host, read-only: the data path is a directory, and which
+# containers (docker) or systemd unit (native) run the app on it, and which are running.
+#
+# Inputs:  migrate_source_data_path, migrate_source_kind, migrate_source_unit
+# Sets:    migrate_source_services  the containers or unit the copy stops
+#          migrate_source_running   those of them running now; only these start again
+- name: Migrate source | Check the source data path
+  ansible.builtin.stat:
+    path: "{{ migrate_source_data_path }}"
+  register: _mg_source_data
+
+- name: Migrate source | Require the source data directory
+  ansible.builtin.assert:
+    that:
+      - _mg_source_data.stat.isdir | default(false)
+      - not (_mg_source_data.stat.islnk | default(false))
+    fail_msg: >-
+      {{ migrate_source_data_path }} is not a directory on {{ inventory_hostname }}
+      ({{ ansible_host | default(inventory_hostname) }}). Give the app's data directory on
+      the source host.
+
+- name: Migrate source | Read the source's containers
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ids=$(docker ps -aq)
+    if [ -z "$ids" ]; then echo '[]'; else docker inspect $ids; fi
+  args:
+    executable: /bin/bash
+  register: _mg_source_inspect
+  changed_when: false
+  when: migrate_source_kind == 'docker'
+
+# A container runs the app when one of its bind mounts holds the data path, or sits inside it.
+- name: Migrate source | Find the containers that mount the data path
+  ansible.builtin.set_fact:
+    _mg_source_containers: >-
+      {%- set out = [] -%}
+      {%- for c in _mg_source_inspect.stdout | from_json -%}
+      {%- for m in c.Mounts | default([]) if m.Source is defined -%}
+      {%- set s = m.Source | regex_replace('/+$', '') -%}
+      {%- if migrate_source_data_path == s or migrate_source_data_path.startswith(s ~ '/')
+            or s.startswith(migrate_source_data_path ~ '/') -%}
+      {%- set _ = out.append({'name': c.Name | regex_replace('^/', ''),
+                              'running': c.State.Running | default(false) | bool}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out | unique }}
+  when: migrate_source_kind == 'docker'
+
+- name: Migrate source | Read the source's systemd unit
+  ansible.builtin.systemd_service:
+    name: "{{ migrate_source_unit }}"
+  register: _mg_source_unit
+  when: migrate_source_kind == 'native'
+
+- name: Migrate source | Record what the copy stops
+  ansible.builtin.set_fact:
+    migrate_source_services: >-
+      {{ _mg_source_containers | map(attribute='name') | list
+         if migrate_source_kind == 'docker'
+         else ([migrate_source_unit]
+               if _mg_source_unit.status.LoadState | default('') == 'loaded' else []) }}
+    migrate_source_running: >-
+      {{ _mg_source_containers | selectattr('running') | map(attribute='name') | list
+         if migrate_source_kind == 'docker'
+         else ([migrate_source_unit]
+               if _mg_source_unit.status.ActiveState | default('') == 'active' else []) }}
+
+# Copying a database out from under its running writer is how a migration produces a
+# corrupt one, so a source whose app cannot be found is refused rather than copied live.
+- name: Migrate source | Require the app that runs on the data
+  ansible.builtin.assert:
+    that: migrate_source_services | length > 0
+    fail_msg: >-
+      {{ 'No container on ' ~ inventory_hostname ~ ' mounts ' ~ migrate_source_data_path
+         if migrate_source_kind == 'docker'
+         else 'No systemd unit ' ~ migrate_source_unit ~ ' is loaded on ' ~ inventory_hostname }},
+      so the source app cannot be stopped for a consistent copy. Check source_host,
+      source_data_path and source_kind.

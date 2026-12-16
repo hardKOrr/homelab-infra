@@ -1,0 +1,23 @@
+---
+# Map one stored source path onto the target with `migrate.paths` from
+# config/apps/<instance>.yml. A hook that rewrites stored paths includes this for each one.
+#
+# The longest source prefix that matches at a path boundary wins, so `/mnt/media/films`
+# beats `/mnt/media` for `/mnt/media/films/A`, and `/mnt/media` never matches
+# `/mnt/media2`. A path no prefix matches is returned unchanged.
+#
+# Inputs:  migrate_map_path, migrate_paths (mapping of source prefix to target path)
+# Sets:    migrate_mapped_path
+- name: Migrate | Map a stored source path onto the target
+  ansible.builtin.set_fact:
+    migrate_mapped_path: >-
+      {%- set ns = namespace(found=false, src='', dst='') -%}
+      {%- for src, dst in (migrate_paths | default({})).items() -%}
+      {%- set s = src | string | regex_replace('/+$', '') -%}
+      {%- if (migrate_map_path == s or migrate_map_path.startswith(s ~ '/'))
+            and (not ns.found or s | length > ns.src | length) -%}
+      {%- set ns.found = true -%}{%- set ns.src = s -%}
+      {%- set ns.dst = dst | string | regex_replace('/+$', '') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{- ((ns.dst ~ migrate_map_path[ns.src | length:]) or '/') if ns.found else migrate_map_path -}}

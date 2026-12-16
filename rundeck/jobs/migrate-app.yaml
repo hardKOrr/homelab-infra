@@ -1,0 +1,85 @@
+# Migrate App — a PER-APPLICATION TEMPLATE, not a job.
+#
+# rundeck/render-job.py expands this file into one "Migrate <App>" job per application that
+# opts in with `extra: [migrate]` in catalog/applications.yml. What the job does to the
+# source and the target is in the header of ansible/playbooks/apps/migrate.yml.
+
+- id: '%UUID%'
+  uuid: '%UUID%'
+  name: Migrate %NAME%
+  group: '%GROUP%'
+  description: |-
+    Copy an existing %NAME%'s data from a host outside homelab-infra into a deployed
+    %NAME% instance. Run **Deploy %NAME%** first, then this job, then **Deploy %NAME%**
+    again to start the app on the migrated data.
+
+    The runner reaches the source host as root over SSH with a key you install there. The
+    source app is stopped for the copy and its data is only read.
+
+    - **cutover `false`** (rehearsal): the source app starts again after the copy.
+    - **cutover `true`** (the real move): the source app stays stopped and disabled at boot.
+    - **overwrite `true`**: replace a target that already holds data, after Backup App
+      backs it up.
+  loglevel: INFO
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  multipleExecutions: false
+  options:
+  - name: instance
+    description: Target instance, already deployed. **Default:** the selected %NAME% instance.
+    required: true
+    value: '%SLUG%'
+    valuesUrl: file:/var/lib/rundeck/app-instances/%SLUG%.json
+    enforced: false
+  - name: source_host
+    description: Address of the host the existing %NAME% runs on.
+    required: true
+  - name: source_data_path
+    description: The app's data directory on the source host (the host side of a container's
+      bind mount).
+    required: true
+  - name: source_kind
+    description: How the source app runs.
+    required: true
+    value: docker
+    values: [docker, native]
+    enforced: true
+  - name: overwrite
+    description: '**`false` (safe):** refuse a target that already holds data. **`true`:**
+      back the target up with Backup App, then replace its data.'
+    required: true
+    value: 'false'
+    values: ['false', 'true']
+    enforced: true
+  - name: cutover
+    description: '**`false`:** start the source app again after the copy. **`true`:** leave
+      it stopped and disabled at boot.'
+    required: true
+    value: 'false'
+    values: ['false', 'true']
+    enforced: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+    - description: Run playbooks/apps/migrate.yml
+      script: |-
+          #!/bin/bash
+          set -euo pipefail
+          ARGS=()
+          : "${RD_OPTION_INSTANCE:?instance is required}"
+          : "${RD_OPTION_SOURCE_HOST:?source_host is required}"
+          : "${RD_OPTION_SOURCE_DATA_PATH:?source_data_path is required}"
+          : "${RD_OPTION_SOURCE_KIND:?source_kind is required}"
+          : "${RD_OPTION_OVERWRITE:?overwrite is required}"
+          : "${RD_OPTION_CUTOVER:?cutover is required}"
+          ARGS+=(--instance-option instance "$RD_OPTION_INSTANCE")
+          ARGS+=(--option app "%SLUG%")
+          ARGS+=(--option source_host "$RD_OPTION_SOURCE_HOST")
+          ARGS+=(--option source_data_path "$RD_OPTION_SOURCE_DATA_PATH")
+          ARGS+=(--option source_kind "$RD_OPTION_SOURCE_KIND")
+          ARGS+=(--option overwrite "$RD_OPTION_OVERWRITE")
+          ARGS+=(--option cutover "$RD_OPTION_CUTOVER")
+
+          exec lab-run playbooks/apps/migrate.yml "${ARGS[@]}"

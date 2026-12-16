@@ -1,0 +1,59 @@
+---
+# Migrate copy step (tasks/migrate.yml): unpack the source archive into a fresh data path
+# with the target's owner and mode, then drop the config.json keys Deploy owns.
+#
+# Inputs: app_config, migrate_archive (controller path), _vw_mg_target (stat of the
+# target's data path before it was set aside)
+- name: Vaultwarden migrate | Recreate the data directory
+  ansible.builtin.file:
+    path: "{{ app_config.app.data_path }}"
+    state: directory
+    owner: "{{ _vw_mg_target.stat.uid }}"
+    group: "{{ _vw_mg_target.stat.gid }}"
+    mode: "{{ _vw_mg_target.stat.mode }}"
+
+- name: Vaultwarden migrate | Unpack the source data
+  ansible.builtin.unarchive:
+    src: "{{ migrate_archive }}"
+    dest: "{{ app_config.app.data_path }}"
+    owner: "{{ _vw_mg_target.stat.uid }}"
+    group: "{{ _vw_mg_target.stat.gid }}"
+
+# Group and others get no more than the target's data directory grants them.
+- name: Vaultwarden migrate | Give the data the target's owner and modes
+  ansible.builtin.file:
+    path: "{{ app_config.app.data_path }}"
+    state: directory
+    recurse: true
+    owner: "{{ _vw_mg_target.stat.uid }}"
+    group: "{{ _vw_mg_target.stat.gid }}"
+    mode: "u+rwX,g-w,o-rwx"
+
+- name: Vaultwarden migrate | Check the copied config.json
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}/config.json"
+  register: _vw_mg_copied_config
+
+- name: Vaultwarden migrate | Read the copied config.json
+  ansible.builtin.slurp:
+    src: "{{ app_config.app.data_path }}/config.json"
+  register: _vw_mg_copied_body
+  when: _vw_mg_copied_config.stat.exists
+  no_log: true  # unmaskable: whole-file slurp holds the admin token
+
+# config.json overrides the environment Deploy writes, so the source's domain, admin token
+# and SMTP settings would replace the target's own.
+- name: Vaultwarden migrate | Drop the keys Deploy sets from config
+  ansible.builtin.copy:
+    dest: "{{ app_config.app.data_path }}/config.json"
+    content: "{{ _vw_mg_kept | to_nice_json }}\n"
+    owner: "{{ _vw_mg_target.stat.uid }}"
+    group: "{{ _vw_mg_target.stat.gid }}"
+    mode: "0600"
+  vars:
+    _vw_mg_kept: >-
+      {{ _vw_mg_copied_body.content | b64decode | from_json | dict2items
+         | rejectattr('key', 'in', ['domain', 'admin_token'])
+         | rejectattr('key', 'match', '^smtp_') | items2dict }}
+  when: _vw_mg_copied_config.stat.exists
+  no_log: true  # unmaskable: the rewritten file still holds the source's other secrets

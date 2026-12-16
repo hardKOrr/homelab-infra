@@ -1,0 +1,88 @@
+---
+# Migrate, on localhost: validate the job's options and refuse every case that needs no
+# contact with the source. Nothing here reaches the source or the target.
+#
+# Inputs:
+#   instance, migrate_app, migrate_app_name (catalog display name), app_config
+#   migrate_source_host, migrate_source_data_path, migrate_source_kind (docker | native)
+#   migrate_overwrite, migrate_cutover
+#   migrate_guest_hosts   inventory hosts tagged `_<instance>`
+#   migrate_roles_dir     the roles directory the hook is looked up in
+#   homelabinfra_infra, homelabinfra_config
+#
+# Sets: _mg_role, _mg_kind, _mg_rerun, _mg_paths, _mg_backup_available, _mg_source_unit
+- name: Migrate preflight | Require the migration options
+  ansible.builtin.assert:
+    that:
+      - instance is defined and instance is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - migrate_source_host | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.:-]*$')
+      - migrate_source_data_path | default('') is match('^/[^/]')
+      - migrate_source_kind | default('') in ['docker', 'native']
+    fail_msg: >-
+      Give the target instance, the source host, the source's absolute data path (not /)
+      and how the source runs (docker or native).
+
+- name: Migrate preflight | Resolve the role, hosting method and path map
+  ansible.builtin.set_fact:
+    _mg_role: "{{ (app_config.deploy | default({})).role | default(migrate_app, true) }}"
+    _mg_kind: >-
+      {{ app_config.get('hosting', {}).get('method')
+         | default('docker' if app_config.stack | default('', true) | length > 0 else 'native', true) }}
+    _mg_paths: "{{ (app_config.migrate | default({})).paths | default({}, true) }}"
+    _mg_source_data_path: "{{ migrate_source_data_path | regex_replace('/+$', '') }}"
+    _mg_source_unit: "{{ app_config.app.service_name | default(migrate_app, true) }}"
+
+# The hook is the only place that knows what the app's data is, so an app without one has
+# nothing to migrate with. Refused here, before the source is contacted.
+- name: Migrate preflight | Require the app's migrate hook
+  ansible.builtin.assert:
+    that: (migrate_roles_dir ~ '/' ~ _mg_role ~ '/tasks/migrate.yml') is file
+    fail_msg: >-
+      {{ migrate_app_name }} has no migrate hook (roles/{{ _mg_role }}/tasks/migrate.yml),
+      so Migrate cannot copy its data. Nothing was contacted.
+
+- name: Migrate preflight | Refuse a Kubernetes target
+  ansible.builtin.assert:
+    that: _mg_kind != 'kubernetes'
+    fail_msg: >-
+      {{ instance }} is hosted on kubernetes. Migrate copies into a Docker or native
+      instance only; nothing was contacted.
+
+- name: Migrate preflight | Require the deployed target guest
+  ansible.builtin.assert:
+    that: migrate_guest_hosts | default([]) | length > 0
+    fail_msg: >-
+      No Proxmox guest is tagged _{{ instance }}. Run the Deploy {{ migrate_app_name }} job
+      for {{ instance }} first, then Migrate onto it. Nothing was contacted.
+
+- name: Migrate preflight | Require an absolute path map
+  ansible.builtin.assert:
+    that:
+      - _mg_paths is mapping
+      - _mg_paths.keys() | reject('match', '^/') | list | length == 0
+      - _mg_paths.values() | map('string') | reject('match', '^/') | list | length == 0
+    fail_msg: >-
+      migrate.paths in config/apps/{{ instance }}.yml must map absolute source path
+      prefixes to absolute target paths.
+
+# Overwrite replaces the target only after Backup App has taken a point; Backup App ends
+# quietly when backups are off, so that case is refused here instead.
+- name: Migrate preflight | Decide whether the target can be backed up
+  ansible.builtin.set_fact:
+    _mg_backup_available: >-
+      {{ homelabinfra_config.infrastructure.backups.provider | default('pbs') != 'none'
+         and app_config.backup.enabled | default(false) | bool
+         and app_config.backup.application_consistent | default(false) | bool }}
+
+# The same source again, without overwrite, is a migration that already happened: copy
+# nothing and leave the source running exactly as it is.
+- name: Migrate preflight | Compare the source with the recorded one
+  ansible.builtin.set_fact:
+    _mg_rerun: >-
+      {{ not (migrate_overwrite | bool)
+         and _mg_recorded.host | default('') == migrate_source_host
+         and _mg_recorded.data_path | default('') == _mg_source_data_path }}
+  vars:
+    _mg_recorded: >-
+      {{ ((homelabinfra_infra | default({})).apps | default({})).get(instance, {}).migrated_from
+         | default({}, true) }}

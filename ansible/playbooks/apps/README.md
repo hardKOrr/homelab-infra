@@ -125,7 +125,7 @@ Optional fields:
 - `exclude: [rollback]` withholds a standard action the app cannot implement truthfully,
   with the reason in a comment beside it.
 - `extra: [migrate]` opts into an app-specific action from `rundeck/app-actions.yml`
-  `app_actions`. Only the Servarr family uses it today.
+  `app_actions`. `migrate` needs the role's `tasks/migrate.yml` hook (see `migrate.yml`).
 - `essential: true` withholds the Remove job, for a service the platform cannot run
   without.
 
