@@ -1,0 +1,200 @@
+---
+# Authelia on Docker: the official image under Compose on the stack host. Its users, access
+# rules, SQLite database and notifications live below one data path, the recovery unit.
+#
+# SECRETS — session, storage-encryption and reset-JWT secrets and the SSO admin's password,
+# generated once into the estate-scoped SSO item (homelab-infra/sso, sso-next for the next
+# provider of a pending switch, estates/<name>/sso) and reused on every later Deploy. The
+# storage key encrypts the SQLite database, so Deploy refuses to replace it for one that exists.
+- name: Authelia | Resolve the platform mail contract
+  ansible.builtin.include_tasks: ../../../tasks/mail/resolve-mail.yml
+
+- name: Authelia | Resolve the estate-scoped SSO item and its recorded values
+  ansible.builtin.set_fact:
+    _authelia_estate: "{{ app_config.routing.estate | default('', true) }}"
+    _authelia_vault_item: >-
+      {{ 'homelab-infra/sso-next' if authelia_next | bool
+         else 'homelab-infra/sso' if app_config.routing.estate | default('', true) | length == 0
+         else 'homelab-infra/estates/' ~ app_config.routing.estate ~ '/sso' }}
+    _authelia_recorded: >-
+      {{ (homelabinfra_infra.sso | default({})).next | default({})
+         if authelia_next | bool
+         else (homelabinfra_infra.sso | default({}))
+         if app_config.routing.estate | default('', true) | length == 0
+         else ((homelabinfra_infra.estates | default({}))[app_config.routing.estate]
+               | default({})).sso | default({}) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Authelia | Check for an existing database
+  ansible.builtin.stat:
+    path: "{{ app_config.app.data_path }}/db.sqlite3"
+  register: _authelia_database
+  changed_when: false
+
+- name: Authelia | Refuse to replace the key of an existing database
+  ansible.builtin.assert:
+    that: _authelia_recorded.storage_encryption_key | default('', true) | length > 0
+    fail_msg: >-
+      Authelia {{ instance }} already has a database but its storage encryption key is
+      missing from the Vaultwarden item {{ _authelia_vault_item }}. Restore that item before
+      deploying; a new key could not read the database.
+  when: _authelia_database.stat.exists
+
+- name: Authelia | Reuse the stored secrets and generate what is missing
+  ansible.builtin.set_fact:
+    _authelia_session_secret: >-
+      {{ _authelia_recorded.session_secret | default('', true)
+         | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
+    _authelia_storage_key: >-
+      {{ _authelia_recorded.storage_encryption_key | default('', true)
+         | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
+    _authelia_jwt_secret: >-
+      {{ _authelia_recorded.jwt_secret | default('', true)
+         | default(lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits'), true) }}
+    _authelia_admin_password: >-
+      {{ _authelia_recorded.admin_password | default('', true)
+         | default(lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits'), true) }}
+  no_log: true  # registered after: the secrets may be generated here, so masking does not know them yet
+
+- name: Authelia | Register the secrets for masking
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values:
+      - "{{ _authelia_session_secret }}"
+      - "{{ _authelia_storage_key }}"
+      - "{{ _authelia_jwt_secret }}"
+      - "{{ _authelia_admin_password }}"
+
+# Stored before they are applied, so a failed run never leaves an applied secret unrecorded.
+- name: Authelia | Store the secrets and the SSO admin login
+  ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "{{ _authelia_vault_item }}"
+    vault_item_merge: true
+    vault_item_fields:
+      provider: authelia
+      instance: "{{ instance }}"
+      host: "http://{{ ansible_host | default(ansible_default_ipv4.address) }}:{{ app_config.app.port }}"
+      admin_user: "{{ authelia_admin_user }}"
+      admin_password: "{{ _authelia_admin_password }}"
+      session_secret: "{{ _authelia_session_secret }}"
+      storage_encryption_key: "{{ _authelia_storage_key }}"
+      jwt_secret: "{{ _authelia_jwt_secret }}"
+    vault_item_secret_fields: [admin_password, session_secret, storage_encryption_key, jwt_secret]
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Authelia | Create the data path
+  ansible.builtin.file:
+    path: "{{ app_config.app.data_path }}"
+    state: directory
+    owner: "0"
+    group: "0"
+    mode: "0750"
+
+# Both files start empty and are never rewritten whole: the users file keeps a block per
+# managed user (the admin here, the drill owner in providers/sso/authelia/), and the rules
+# file belongs to providers/sso/authelia/wire.yml.
+- name: Authelia | Create the users and access-rule files when absent
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.dest }}"
+    owner: "0"
+    group: "0"
+    mode: "0600"
+    force: false
+  loop:
+    - {dest: "{{ authelia_users_file }}", content: "users:\n"}
+    - {dest: "{{ authelia_rules_file }}", content: "access_control:\n  rules: []\n"}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Authelia | Read the users file
+  ansible.builtin.slurp:
+    src: "{{ authelia_users_file }}"
+  register: _authelia_users
+  no_log: true  # unmaskable: the whole users file, with every account's password hash, in base64
+
+- name: Authelia | Find the stored admin hash
+  ansible.builtin.set_fact:
+    _authelia_admin_hash: >-
+      {{ ((_authelia_users.content | b64decode) | regex_search('(?s)# BEGIN homelab-infra admin.*?password: "([^"]+)"', '\1') or ['']) | first }}
+  no_log: true  # unmaskable: derived from the users file, a password hash
+
+- name: Authelia | Check the stored hash against the admin password
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --entrypoint
+      - authelia
+      - "{{ app_config.app.image }}"
+      - crypto
+      - hash
+      - validate
+      - --password
+      - "{{ _authelia_admin_password }}"
+      - --
+      - "{{ _authelia_admin_hash }}"
+  register: _authelia_hash_check
+  changed_when: false
+  failed_when: false
+  when: _authelia_admin_hash | length > 0
+  no_log: true  # unmaskable: the command line and its output carry the admin password and the generated hash
+
+- name: Authelia | Hash the admin password
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --entrypoint
+      - authelia
+      - "{{ app_config.app.image }}"
+      - crypto
+      - hash
+      - generate
+      - argon2
+      - --password
+      - "{{ _authelia_admin_password }}"
+  register: _authelia_hash_new
+  changed_when: false
+  when: _authelia_admin_hash | length == 0 or _authelia_hash_check.rc | default(1) != 0
+  no_log: true  # unmaskable: the command line and its output carry the admin password and the generated hash
+
+- name: Authelia | Put the SSO admin in the users file
+  ansible.builtin.blockinfile:
+    path: "{{ authelia_users_file }}"
+    marker: "# {mark} homelab-infra admin"
+    mode: "0600"
+    block: "{{ lookup('ansible.builtin.template', 'admin-user.yml.j2') }}"
+  vars:
+    _authelia_hash: >-
+      {{ (_authelia_hash_new.stdout | default('') | regex_search('[$]argon2id[$]\S+')) or _authelia_admin_hash }}
+  no_log: true  # unmaskable: the block holds the admin's password hash
+
+- name: Authelia | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ authelia_project_dir }}"
+    compose_file_mode: "0600"
+    compose_files:
+      - src: configuration.yml.j2
+        dest: "{{ authelia_config_file }}"
+        mode: "0640"
+    compose_secrets:
+      - "{{ _authelia_session_secret }}"
+      - "{{ _authelia_storage_key }}"
+      - "{{ _authelia_jwt_secret }}"
+      - "{{ wiring_mail.password | default('') }}"
+    compose_health:
+      url: "{{ authelia_url }}/api/health"
+      retries: 60
+      delay: 5
+
+- name: Authelia | Export the endpoint to the playbook
+  ansible.builtin.set_fact:
+    # The direct LAN URL: the wiring and the proxy reach Authelia here before any DNS or
+    # certificate exists for its public name.
+    authelia_api_url: "http://{{ ansible_host }}:{{ app_config.app.port }}"
+    authelia_admin_username: "{{ authelia_admin_user }}"

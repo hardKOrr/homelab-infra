@@ -1,0 +1,5 @@
+  {{ authelia_admin_user }}:
+    displayname: "SSO admin"
+    email: {{ app_config.app.admin_email | to_json }}
+    password: {{ _authelia_hash | to_json }}
+    groups: [homelab-users, homelab-admins]

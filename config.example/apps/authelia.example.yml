@@ -1,0 +1,25 @@
+# Authelia instance config.
+# Copy to config/apps/authelia.yml. Only set values that differ from defaults in
+# vars/app-defaults/authelia.yml. This file persists after removal.
+#
+# To use Authelia as the lab's SSO provider, name this instance in infrastructure.yml:
+# `sso.provider: authelia` and `sso.instance` (or `sso.next` while moving from another
+# provider with Switch Provider). Credentials are NOT set here: the SSO admin's password and
+# the session, storage and reset secrets are generated into the Vaultwarden item
+# `homelab-infra/sso`; sign in as `admin` with the password stored there.
+
+app:
+  # port: 9091                       # host port published for the container
+  # admin_email: admin@example.com   # the SSO admin's address
+  # default_policy: one_factor       # two_factor asks every access rule for a second factor
+  data_path: "/opt/authelia/data"    # users, access rules and SQLite database: the recovery unit
+
+routing:
+  access: internal
+  # subdomain: authelia
+  # estate: <name>                   # required in a multi-estate lab
+
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14

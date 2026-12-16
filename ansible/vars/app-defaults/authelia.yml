@@ -1,0 +1,59 @@
+---
+# Default configuration for Authelia, an SSO provider: one container that reads its users
+# and access rules from files this platform renders. Docker on a stack host is the
+# supported method. Users override values in config/apps/<instance>.yml.
+# This file is git-managed — git pull may update these defaults.
+authelia_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Each combination Authelia cannot run on, with the technical reason.
+    impossible:
+      kubernetes: >-
+        SSO is a platform dependency outside the cluster: the cluster's own recovery needs
+        sign-in before any workload runs, so the provider cannot depend on the cluster it
+        protects.
+  # SSO shares the stack Authentik uses, apart from the apps it protects.
+  stack: sso
+
+  app:
+    image: authelia/authelia:4.39.4
+    port: 9091                   # host port published for the container's 9091
+    service_name: authelia       # the Compose service Backup and Restore stop
+    # Everything below is the recovery unit: configuration.yml, access-rules.yml,
+    # users_database.yml, the SQLite database db.sqlite3 and notification.txt.
+    data_path: "/opt/{{ instance }}/data"
+    admin_email: "admin@example.com"   # the SSO admin's address; change to reach resets
+    # `one_factor` signs in with a password; `two_factor` makes every access rule ask for
+    # a second factor as well (providers/sso/authelia/wire.yml).
+    default_policy: one_factor
+
+  deploy:
+    notify_note: >-
+      It is an SSO provider; apps register their access rules from their next deploy
+      per their routing.identity.
+
+  routing:
+    proxy: internal
+    access: internal             # LAN-only by default; it is the front door to SSO
+    identity: none               # Authelia IS the SSO provider — never wrap it in itself
+    subdomain: authelia
+    monitor_path: /api/health    # anonymous
+
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

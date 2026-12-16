@@ -1,0 +1,22 @@
+{{ ansible_managed | comment }}
+services:
+  authelia:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-authelia"
+    restart: unless-stopped
+    ports:
+      - "{{ app_config.app.port }}:9091"
+    command:
+      - authelia
+      - --config=/config/configuration.yml
+      - --config=/config/access-rules.yml
+    environment:
+      TZ: {{ homelabinfra_config.timezone | default('UTC') | to_json }}
+      AUTHELIA_SESSION_SECRET: {{ _authelia_session_secret | replace('$', '$$') | to_json }}
+      AUTHELIA_STORAGE_ENCRYPTION_KEY: {{ _authelia_storage_key | replace('$', '$$') | to_json }}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: {{ _authelia_jwt_secret | replace('$', '$$') | to_json }}
+{% if wiring_mail.enabled | bool %}
+      AUTHELIA_NOTIFIER_SMTP_PASSWORD: {{ wiring_mail.password | replace('$', '$$') | to_json }}
+{% endif %}
+    volumes:
+      - {{ (app_config.app.data_path ~ ':/config') | replace('$', '$$') | to_json }}

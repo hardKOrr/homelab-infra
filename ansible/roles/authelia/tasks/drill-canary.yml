@@ -1,0 +1,23 @@
+---
+# Account canary: a user block in the users file that must sign in through Authelia's first
+# factor, before and after Restore. The private snapshot of the block survives Remove and is
+# deleted after the final verify. Requests run on the guest, whose firewall admits only the
+# proxy to the app port.
+- name: Authelia drill canary | Resolve the API
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-url.yml
+  vars:
+    drill_url_from_guest: true
+
+- name: Authelia drill canary | Exercise the account and compare recovery state
+  delegate_to: "{{ drill_app_delegate }}"
+  become: true
+  ansible.builtin.command:
+    argv: [python3, '-']
+    stdin: "{{ lookup('template', 'drill-canary.py.j2') }}"
+  register: _authelia_canary
+  changed_when: drill_canary_action == 'create' or drill_final | default(false) | bool
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Authelia drill canary | Report account evidence
+  ansible.builtin.debug:
+    msg: "{{ _authelia_canary.stdout }}"
