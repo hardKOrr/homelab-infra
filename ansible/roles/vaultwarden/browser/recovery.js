@@ -95,7 +95,7 @@ module.exports = async ({ page, step, url, secrets }) => {
     const org = orgs[0];
     const orgKey = org ? split(rsaDecrypt(org.key, privateKey)) : null;
     const items = org ? sync.ciphers.filter(c => c.organizationId === org.id).map(c => ({
-      name: decrypt(c.name, orgKey).toString(), username: c.login && c.login.username ? decrypt(c.login.username, orgKey).toString() : '' })) : [];
+      id: c.id, attachments: c.attachments || [], name: decrypt(c.name, orgKey).toString(), username: c.login && c.login.username ? decrypt(c.login.username, orgKey).toString() : '' })) : [];
     const policies = sync.policies || [];
     return { orgs, org, orgKey, items, policies, userId: sync.profile.id };
   };
@@ -152,6 +152,23 @@ module.exports = async ({ page, step, url, secrets }) => {
             favorite: false, reprompt: 0, login: { username: encrypt(username, state.orgKey), password: null, uris: null } },
           collectionIds: [collections[0].id] });
       }
+      if (target.searchParams.has('attachment')) {
+        state = await vault();
+        const item = state.items[0];
+        if (!item.attachments.length) {
+          const key = split(crypto.randomBytes(64));
+          const encrypted = encrypt(Buffer.from('migration attachment canary\n'), key);
+          const [iv, ct, mac] = encrypted.slice(2).split('|').map(v => Buffer.from(v, 'base64'));
+          const bytes = Buffer.concat([Buffer.from([2]), iv, mac, ct]);
+          const upload = await api('POST', `/api/ciphers/${item.id}/attachment/v2`, {
+            key: encrypt(Buffer.concat([key.enc, key.mac]), state.orgKey),
+            fileName: encrypt('migration-canary.txt', state.orgKey), fileSize: bytes.length });
+          const response = await page.request.post(`${base}/api/ciphers/${item.id}/attachment/${upload.attachmentId}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            multipart: { data: { name: 'migration-canary.txt', mimeType: 'application/octet-stream', buffer: bytes } } });
+          check(response.ok(), `attachment upload returned ${response.status()}`);
+        }
+      }
       await api('PUT', `/api/organizations/${state.org.id}/policies/${DISABLE_SEND}`,
         { policy: { enabled: true, data: null } });
     });
@@ -162,6 +179,18 @@ module.exports = async ({ page, step, url, secrets }) => {
     check(orgs.length === 1, `the owner holds ${orgs.length} canary organization(s)`);
     check(items.length === 1 && items[0].name === canary && items[0].username === username,
       `the organization holds ${JSON.stringify(items)}`);
+    if (target.searchParams.has('attachment')) {
+      const state = await vault();
+      const attachment = state.items[0].attachments[0];
+      check(attachment, 'migration attachment is absent');
+      const info = await api('GET', `/api/ciphers/${items[0].id}/attachment/${attachment.id}`);
+      const response = await page.request.get(info.url);
+      check(response.ok(), `attachment download returned ${response.status()}`);
+      const bytes = await response.body();
+      const cipher = `2.${b64(bytes.subarray(1, 17))}|${b64(bytes.subarray(49))}|${b64(bytes.subarray(17, 49))}`;
+      const key = split(decrypt(attachment.key, state.orgKey));
+      check(decrypt(cipher, key).toString() === 'migration attachment canary\n', 'attachment content differs');
+    }
     const policy = policies.find(p => p.organizationId === org.id && p.type === DISABLE_SEND);
     check(policy && policy.enabled, `the Disable Send policy is ${policy ? 'disabled' : 'absent'}`);
     if (final) {
