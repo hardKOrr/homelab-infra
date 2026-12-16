@@ -7,9 +7,9 @@
 #   database_dump_file     absolute path on the current host for the dump; its directory
 #                          must exist. The caller's backup path archives this file.
 #
-# Runs scripts/database-client.sh with Docker on the current host, in the client image
-# that matches the server major, as the application's own login. The dump is PostgreSQL
-# custom format or MariaDB/MySQL SQL; restore.yml loads either.
+# Runs the engine's dump operation: its client with Docker on the current host, in the
+# client image that matches the server, as the application's own login. restore.yml loads
+# the result.
 - name: Database dump | Resolve the application's database
   ansible.builtin.include_tasks: resolve-app-database.yml
 
@@ -20,9 +20,15 @@
       {{ database_app_instance }} has no database_password in its canonical item;
       deploy it before taking a database dump.
 
-- name: Database dump | Dump the named database
-  ansible.builtin.include_tasks: run-client.yml
+- name: Database dump | Register the login password for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
   vars:
-    database_client_action: dump
+    register_secret_values: "{{ database_app_target.password }}"
+
+- name: Database dump | Dump the named database
+  ansible.builtin.include_tasks: ../providers/database.yml
+  vars:
+    database_engine: "{{ database_app_target.provider }}"
+    database_operation: dump
     database_client_file: "{{ database_dump_file }}"
     database_client_password: "{{ database_app_target.password }}"

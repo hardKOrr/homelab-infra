@@ -50,7 +50,7 @@
     _postgresql_image_tag: "{{ app_config.app.version }}-{{ _postgresql_dockerfile | hash('sha256') | truncate(12, true, '') }}"
 
 - name: PostgreSQL | Configure the package repository for the host client
-  ansible.builtin.include_tasks: ../../../tasks/database/postgresql-repository.yml
+  ansible.builtin.include_tasks: ../../../tasks/providers/database/postgresql/repository.yml
 
 # pg_verifybackup also needs pg_waldump, which Debian ships in the server package.
 # Install its tools without creating a second, native server on the Docker host.

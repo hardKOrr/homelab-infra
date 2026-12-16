@@ -62,6 +62,7 @@ plane_defaults:
       bucket: plane
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-plane
       version: "16"
       name: plane

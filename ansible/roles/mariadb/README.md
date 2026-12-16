@@ -29,7 +29,7 @@ default-StorageClass volume and its tuning in a ConfigMap. The Service is a Meta
 LoadBalancer on the ingress address at `app.port` (shared with Traefik, not routed through
 ingress); Deploy refuses a port another Service already holds there. The registry entry
 carries `kubernetes`, so the shared database tasks create, version-check and drop an
-application's database by SQL run in the server pod (`tasks/database/backend-sql.yml`)
+application's database by SQL run in the server pod (`tasks/providers/database/_mysql-compatible/backend-sql.yml`)
 instead of over a guest's socket. Deploy opens the port for each registered consumer
 through the firewall.
 

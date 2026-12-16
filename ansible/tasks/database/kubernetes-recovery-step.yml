@@ -2,13 +2,14 @@
 # The database half of a Kubernetes app's recovery point. It returns the container step
 # that the shared recovery templates (templates/kubernetes/recovery-{backup,restore}.yaml.j2)
 # run beside the PBS client: the dump before a backup push, and the load or read-only
-# inspection in a restore Job. Every step runs scripts/database-client.sh, the same client
-# guest roles run through dump.yml and restore.yml, in the official client image matched
-# to the server.
+# inspection in a restore Job. Every step runs the engine's database-client.sh
+# (providers/database/<engine>/), the same client guest roles run through dump.yml and
+# restore.yml, in the official client image matched to the server; Redis and InfluxDB run
+# scripts/database-client.sh.
 #
 # The step reads and writes ${DUMP_DIR}, which the templates point at the recovery point's
-# `database` archive. File names inside it are part of existing recovery points:
-# PostgreSQL writes `<database>.dump` (custom format), MariaDB/MySQL write `database.sql`.
+# `database` archive. File names inside it are part of existing recovery points; each
+# engine's provider.yml names them (dump_file, dump_glob, server_file).
 #
 # Inputs:
 #   k8s_database_step_source     registered — the app's database on its registered backend
@@ -22,6 +23,12 @@
 #                                             `postgresql.sql`, one pg_dumpall script; Redis is
 #                                             `redis.rdb` beside `redis.acl`, its ACL users;
 #                                             InfluxDB is `influxdb.tar`, an `influx backup`)
+#   k8s_database_step_engine     namespace-server: the server's database engine
+#                                (providers/database/<engine>/, whose provider.yml names
+#                                its superuser, server file and client)
+#   k8s_database_step_server     namespace-server for a backend that is not a database
+#                                engine (Redis, InfluxDB): {engine, label, user, contents,
+#                                file}; it runs scripts/database-client.sh
 #   k8s_database_step_config     the merged config of the instance whose database this is
 #   k8s_database_step_instance   that instance's name (namespace-mysql: its pod is
 #                                `<instance>-db`)
@@ -87,6 +94,9 @@
           describe: >-
             {{ database_app_target.provider }} database {{ database_app_target.name }} on
             {{ database_app_target.instance }}
+          dump_file: "{{ database_app_target.dump_file }}"
+          dump_glob: "{{ database_app_target.dump_glob }}"
+          client: "{{ lookup('ansible.builtin.file', database_app_target.client_script) }}"
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Resolve the in-namespace MySQL server
@@ -105,12 +115,18 @@
 
     # The client is the server's own image. A MariaDB client cannot authenticate to MySQL
     # 8's default caching_sha2_password plugin, and that failure reads as a wrong password.
+    # The image's repository name (mariadb, mysql) is the engine.
+    - name: Database recovery step | Read the in-namespace server's engine
+      ansible.builtin.include_tasks: ../providers/database.yml
+      vars:
+        database_engine: >-
+          {{ k8s_database_step_config.app.database.image | lower
+             | regex_replace('[:@].*$', '') | basename }}
+
     - name: Database recovery step | Read the in-namespace server
       ansible.builtin.set_fact:
         _kds:
-          engine: >-
-            {{ 'mariadb' if 'mariadb' in (k8s_database_step_config.app.database.image | lower)
-               else 'mysql' }}
+          engine: "{{ database_engine_info.name }}"
           image: "{{ k8s_database_step_config.app.database.image }}"
           host: "{{ k8s_database_step_instance }}-db"
           port: "3306"
@@ -120,6 +136,11 @@
           describe: >-
             database {{ k8s_database_step_config.app.database.name }} on
             {{ k8s_database_step_instance }}-db
+          dump_file: "{{ database_engine_info.dump_file }}"
+          dump_glob: "{{ database_engine_info.dump_glob }}"
+          client: >-
+            {{ lookup('ansible.builtin.file',
+                      database_engine_info.dir ~ '/' ~ database_engine_info.client_script) }}
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Resolve the server in this namespace
@@ -134,31 +155,46 @@
           No root credential or image is recorded for {{ k8s_database_step_instance }}.
           Deploy the instance first; its deploy generates and stores that credential.
 
+    - name: Database recovery step | Read the engine's server facts
+      ansible.builtin.include_tasks: ../providers/database.yml
+      vars:
+        database_engine: "{{ k8s_database_step_engine | default('') }}"
+      when: k8s_database_step_server is not defined
+
+    - name: Database recovery step | Resolve the server's facts
+      ansible.builtin.set_fact:
+        _kds_server: >-
+          {{ k8s_database_step_server
+             | combine({'client': lookup('ansible.builtin.file', 'scripts/database-client.sh'),
+                        'root_hosts': false})
+             if k8s_database_step_server is defined else
+             {'engine': database_engine_info.name, 'label': database_engine_info.label,
+              'user': database_engine_info.server_user,
+              'contents': database_engine_info.server_contents,
+              'file': database_engine_info.server_file,
+              'root_hosts': database_engine_info.server_root_hosts | bool,
+              'client': lookup('ansible.builtin.file',
+                               database_engine_info.dir ~ '/' ~ database_engine_info.client_script)} }}
+
     # The Service answers inside the namespace on app.port; the superuser's host pattern
     # admits only the pod network, so this is the one path that reaches it over TCP.
     - name: Database recovery step | Read the server
-      vars:
-        _kds_image: "{{ k8s_database_step_config.app.image | lower }}"
-        _kds_engine: >-
-          {{ 'mariadb' if 'mariadb' in _kds_image
-             else 'postgresql' if _kds_image is match('^(docker.io/library/)?postgres:')
-             else 'redis' if _kds_image is match('^(docker.io/library/)?redis:')
-             else 'influxdb' if _kds_image is match('^(docker.io/library/)?influxdb:')
-             else 'mysql' }}
       ansible.builtin.set_fact:
         _kds:
-          engine: "{{ _kds_engine }}"
+          engine: "{{ _kds_server.engine }}"
           image: "{{ k8s_database_step_config.app.image }}"
           host: "{{ k8s_database_step_instance }}"
           port: "{{ k8s_database_step_config.app.port | default(3306) | string }}"
           name: ""
-          user: "{{ {'postgresql': 'postgres', 'redis': 'default', 'influxdb': 'operator'}.get(_kds_engine, 'root') }}"
+          user: "{{ _kds_server.user }}"
           password: "{{ k8s_database_step_root_password }}"
           root_hosts: "{{ k8s_database_step_config.kubernetes.root_host | default('10.42.%') }}"
+          file: "{{ _kds_server.file }}"
+          client: "{{ _kds_server.client }}"
           describe: >-
-            the whole {{ {'mariadb': 'MariaDB', 'mysql': 'MySQL', 'postgresql': 'PostgreSQL', 'redis': 'Redis', 'influxdb': 'InfluxDB'}[_kds_engine] }}
-            server {{ k8s_database_step_instance }}
-            ({{ {'postgresql': 'every database and role', 'redis': 'every key and ACL user', 'influxdb': 'every bucket, user and token'}.get(_kds_engine, 'every schema and grant') }})
+            the whole {{ _kds_server.label }} server {{ k8s_database_step_instance }}
+            ({{ _kds_server.contents }})
+          env_root_hosts: "{{ _kds_server.root_hosts | bool }}"
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Database recovery step | Require the database login
@@ -175,11 +211,11 @@
   ansible.builtin.set_fact:
     k8s_database_step:
       image: "{{ _kds.image }}"
-      # DB_ROOT_HOSTS is MariaDB/MySQL's root account host list; PostgreSQL's access list is
-      # its pg_hba.conf; Redis and InfluxDB have no account hosts.
+      # DB_ROOT_HOSTS is the root account host list of an engine that has one
+      # (server_root_hosts: MariaDB/MySQL); PostgreSQL's access list is its pg_hba.conf.
       env: >-
         {{ {'DB_ENGINE': _kds.engine, 'DB_HOST': _kds.host, 'DB_PORT': _kds.port, 'DB_USER': _kds.user}
-           | combine({} if _kds.engine in ['postgresql', 'redis', 'influxdb'] else {'DB_ROOT_HOSTS': _kds.root_hosts}) }}
+           | combine({'DB_ROOT_HOSTS': _kds.root_hosts} if _kds.env_root_hosts | bool else {}) }}
       secret_env: >-
         {{ {'DB_PASSWORD': 'db-password'}
            | combine({'DB_RESTORED_PASSWORD': 'restored-password'}
@@ -189,15 +225,15 @@
           path: database-client.sh
       secret_data: >-
         {{ {'db-password': _kds.password,
-            'database-client.sh': lookup('ansible.builtin.file', 'scripts/database-client.sh')}
+            'database-client.sh': _kds.client}
            | combine({'restored-password': k8s_database_step_restored_password}
                      if k8s_database_step_restored_password | default('') | length > 0 else {}) }}
       describe: "{{ _kds.describe }}"
       dump: >-
         sh /etc/recovery-credentials/database-client.sh server-dump
-        "${DUMP_DIR}/{{ _kds.engine }}.{{ {'redis': 'rdb', 'influxdb': 'tar'}.get(_kds.engine, 'sql') }}"
+        "${DUMP_DIR}/{{ _kds.file }}"
       load: |
-        set -- "${DUMP_DIR}"/{{ _kds.engine }}.{{ {'redis': 'rdb', 'influxdb': 'tar'}.get(_kds.engine, 'sql') }}
+        set -- "${DUMP_DIR}"/{{ _kds.file }}
         if [ "$#" -ne 1 ] || [ ! -s "$1" ]; then
           echo "expected one {{ _kds.engine }} server dump in the recovery point, found: $*"
           exit 1
@@ -213,8 +249,6 @@
 
 - name: Database recovery step | Describe the step
   when: k8s_database_step_source != 'namespace-server'
-  vars:
-    _kds_glob: "{{ '*.dump' if _kds.engine == 'postgresql' else 'database.sql' }}"
   ansible.builtin.set_fact:
     k8s_database_step:
       image: "{{ _kds.image }}"
@@ -231,15 +265,15 @@
           path: database-client.sh
       secret_data:
         db-password: "{{ _kds.password }}"
-        database-client.sh: "{{ lookup('ansible.builtin.file', 'scripts/database-client.sh') }}"
+        database-client.sh: "{{ _kds.client }}"
       describe: "{{ _kds.describe | trim }}"
       dump: >-
         sh /etc/recovery-credentials/database-client.sh dump
-        "${DUMP_DIR}/{{ '${DB_NAME}.dump' if _kds.engine == 'postgresql' else 'database.sql' }}"
+        "${DUMP_DIR}/{{ _kds.dump_file }}"
       load: |
         # A PostgreSQL dump is named for the SOURCE database, which a drill target need
         # not share.
-        set -- "${DUMP_DIR}"/{{ _kds_glob }}
+        set -- "${DUMP_DIR}"/{{ _kds.dump_glob }}
         if [ "$#" -ne 1 ] || [ ! -s "$1" ]; then
           echo "expected one database dump in the recovery point, found: $*"
           exit 1

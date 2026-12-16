@@ -1,0 +1,46 @@
+---
+# MariaDB/MySQL connection operation (../README.md), included by the mariadb and mysql
+# engines with:
+#   database_mysql_client  the server's client binary (mariadb or mysql)
+#   database_mysql_image   the official image whose major.minor tag is the client image
+# Inputs from resolve-app-database.yml: database_app_config, _database_app_backend,
+# _database_app_on_kubernetes. A login exists per permitted client network, so the backend
+# must declare them.
+- name: MySQL-compatible connection | Require the backend's client networks
+  ansible.builtin.assert:
+    that: _database_app_backend.client_hosts | default([]) | length > 0
+    fail_msg: >-
+      {{ database_app_config.provider }} backend {{ database_app_config.instance }} is not
+      registered with its client networks.
+
+- name: MySQL-compatible connection | Read the server version on a guest backend
+  ansible.builtin.command:
+    argv:
+      - "{{ database_mysql_client }}"
+      - --socket=/run/mysqld/mysqld.sock
+      - --batch
+      - --skip-column-names
+      - --execute=SELECT VERSION()
+  delegate_to: database_app_target
+  become: true
+  changed_when: false
+  register: _database_app_mysql_version
+  when: not (_database_app_on_kubernetes | bool)
+
+- name: MySQL-compatible connection | Read the server version of a backend on Kubernetes
+  ansible.builtin.include_tasks: backend-sql.yml
+  vars:
+    database_backend_instance: "{{ database_app_config.instance }}"
+    database_backend_sql: SELECT VERSION();
+  when: _database_app_on_kubernetes | bool
+
+- name: MySQL-compatible connection | Return the server major.minor and its client image
+  vars:
+    _version: >-
+      {{ (database_backend_stdout if _database_app_on_kubernetes | bool
+          else _database_app_mysql_version.stdout) | trim
+         | regex_search('^[0-9]+[.][0-9]+') | default('', true) }}
+  ansible.builtin.set_fact:
+    database_engine_connection:
+      server_version: "{{ _version }}"
+      client_image: "{{ database_mysql_image }}:{{ _version }}"

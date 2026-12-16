@@ -121,3 +121,10 @@
       '{{ _hosting_combination }}'.
       {{ _hosting_capabilities.impossible.get(_hosting_combination, '')
          | default('Supported combinations: ' ~ (_hosting_capabilities.supported | join(', ')), true) }}
+
+- name: Hosting | Refuse a database backend of an engine the app does not support
+  ansible.builtin.include_tasks: ../database/check-engines.yml
+  vars:
+    database_engines_app: "{{ hosting_app_slug }}"
+    database_engines_instance: "{{ _hosting_instance_name }}"
+    database_engines_config: "{{ _hosting_input }}"

@@ -17,7 +17,7 @@
 # Sets:
 #   database_backend_stdout    psql's unaligned output without headers or footers
 - name: Backend psql | Resolve the cluster and the backend's namespace
-  ansible.builtin.include_tasks: resolve-backend-namespace.yml
+  ansible.builtin.include_tasks: ../../../database/resolve-backend-namespace.yml
 
 - name: Backend psql | Run the statements in the server pod
   ansible.builtin.command:

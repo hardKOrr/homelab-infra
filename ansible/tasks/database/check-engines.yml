@@ -1,0 +1,44 @@
+---
+# Refuse an app whose app.database names a backend of an engine the app does not support
+# (`app.database.engines` in its defaults; tasks/providers/database/README.md). Deploy
+# (hosting/validate-app.yml), Backup App and Restore App run it before any change. An app
+# without `engines`, or whose app.database names no backend, passes.
+#
+# Inputs:
+#   database_engines_app       the app, for the message
+#   database_engines_instance  the instance, for the message
+#   database_engines_config    its merged config
+#
+# The backend's engine is its registry entry's `provider` when it is registered, and
+# app.database.provider as well, since provision.yml uses that.
+- name: Database engines | Read the app's database request
+  ansible.builtin.set_fact:
+    _dbe_request: >-
+      {{ (database_engines_config.app | default({})).database | default({})
+         if ((database_engines_config.app | default({})).database | default({})) is mapping else {} }}
+
+- name: Database engines | Resolve the named backend's engines
+  ansible.builtin.set_fact:
+    _dbe_found: >-
+      {{ ([_dbe_request.provider | default('')]
+          + [((homelabinfra_infra | default({})).databases | default({}))
+             .get(_dbe_request.instance | default(''), {}).provider | default('')])
+         | select | unique | list }}
+  when:
+    - _dbe_request.engines is defined
+    - _dbe_request.instance | default('') | length > 0
+
+- name: Database engines | Refuse a backend of an unsupported engine
+  ansible.builtin.assert:
+    that:
+      - _dbe_request.engines is sequence and _dbe_request.engines is not string
+      - _dbe_found | length > 0
+      - _dbe_found | difference(_dbe_request.engines) | length == 0
+    fail_msg: >-
+      {{ database_engines_app }} instance {{ database_engines_instance }}: app.database names
+      backend {{ _dbe_request.instance }}
+      ({{ _dbe_found | join(', ') if _dbe_found | length > 0 else 'no engine' }}), but
+      {{ database_engines_app }} supports only {{ _dbe_request.engines | join(', ') }}.
+  when:
+    - _dbe_request.engines is defined
+    - _dbe_request.instance | default('') | length > 0

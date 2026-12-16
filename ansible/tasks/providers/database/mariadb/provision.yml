@@ -1,0 +1,4 @@
+---
+# MariaDB provision operation (../README.md): the shared MariaDB/MySQL code.
+- name: MariaDB | Run the MariaDB/MySQL provision operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/provision.yml

@@ -1,0 +1,11 @@
+# MySQL engine metadata, read by ../../database.yml (see ../README.md). Its operations
+# include the shared MariaDB/MySQL code in ../_mysql-compatible/.
+app: mysql
+label: MySQL
+client_script: ../_mysql-compatible/database-client.sh
+dump_file: database.sql
+dump_glob: database.sql
+server_file: mysql.sql
+server_user: root
+server_contents: every schema and grant
+server_root_hosts: true

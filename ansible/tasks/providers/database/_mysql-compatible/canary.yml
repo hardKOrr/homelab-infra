@@ -1,0 +1,39 @@
+---
+# MariaDB/MySQL drill canary statements for tasks/database/drill-canary.yml (../README.md),
+# included by the mariadb and mysql engines: database lab_drill_canary with table
+# canary(id, epoch), and user lab_drill_canary@localhost (locked) with SELECT on it. Sets
+# _dbc_scripts {fresh, create, verify, drop} and _dbc_grant_expected.
+- name: MySQL-compatible canary | Resolve the statements
+  ansible.builtin.set_fact:
+    _dbc_grant_expected: grant:lab_drill_canary:SELECT
+    _dbc_scripts:
+      fresh: |
+        SELECT CONCAT('count:', COUNT(*)) FROM information_schema.schemata
+          WHERE schema_name = 'lab_drill_canary';
+        SELECT CONCAT('count:', COUNT(*)) FROM mysql.user WHERE User = 'lab_drill_canary';
+      create: |
+        CREATE DATABASE IF NOT EXISTS lab_drill_canary;
+        CREATE TABLE IF NOT EXISTS lab_drill_canary.canary
+          (id varchar(40) PRIMARY KEY, epoch bigint NOT NULL);
+        REPLACE INTO lab_drill_canary.canary VALUES ('{{ drill_canary_id }}', {{ drill_canary_epoch | int }});
+        CREATE USER IF NOT EXISTS 'lab_drill_canary'@'localhost' ACCOUNT LOCK;
+        GRANT SELECT ON lab_drill_canary.* TO 'lab_drill_canary'@'localhost';
+        SELECT CONCAT('canary:', id, ':', epoch) FROM lab_drill_canary.canary;
+        {{ _dbc_sql_grant }}
+      verify: |
+        SET @dbc_query = IF((SELECT COUNT(*) FROM information_schema.tables
+          WHERE table_schema = 'lab_drill_canary' AND table_name = 'canary') = 1,
+          'SELECT CONCAT(''canary:'', id, '':'', epoch) FROM lab_drill_canary.canary',
+          'SELECT ''missing''');
+        PREPARE dbc_read FROM @dbc_query;
+        EXECUTE dbc_read;
+        DEALLOCATE PREPARE dbc_read;
+        {{ _dbc_sql_grant }}
+      drop: |
+        DROP DATABASE IF EXISTS lab_drill_canary;
+        DROP USER IF EXISTS 'lab_drill_canary'@'localhost';
+  vars:
+    # The configuration canary's read, one `grant:` line (an absent user reads as none).
+    _dbc_sql_grant: >-
+      SELECT CONCAT('grant:', User, ':', IF(Select_priv = 'Y', 'SELECT', 'none'))
+      FROM mysql.db WHERE User = 'lab_drill_canary' AND Db = 'lab_drill_canary';

@@ -1,0 +1,27 @@
+---
+# Run one PostgreSQL drill canary script (_dbc_run_script; _dbc_run_changes true for one
+# that writes) for tasks/database/drill-canary.yml: psql over the guest's socket on
+# _rat_host, or in the server pod on Kubernetes. Sets _dbc_stdout.
+- name: PostgreSQL canary | Run psql on the guest
+  ansible.builtin.command:
+    argv: [psql, --no-psqlrc, --set=ON_ERROR_STOP=1, --username=postgres, --dbname=postgres,
+           "--port={{ app_config.app.port }}", --tuples-only, --no-align]
+    stdin: "{{ _dbc_run_script }}"
+  delegate_to: "{{ _rat_host }}"
+  become: true
+  become_user: postgres
+  register: _dbc_guest_psql
+  changed_when: _dbc_run_changes | bool
+  when: _rat_kind != 'kubernetes'
+
+- name: PostgreSQL canary | Run psql in the server pod
+  ansible.builtin.include_tasks: backend-psql.yml
+  vars:
+    database_backend_instance: "{{ instance }}"
+    database_backend_sql: "{{ _dbc_run_script }}"
+  when: _rat_kind == 'kubernetes'
+
+- name: PostgreSQL canary | Collect the output
+  ansible.builtin.set_fact:
+    _dbc_stdout: >-
+      {{ _dbc_guest_psql.stdout if _rat_kind != 'kubernetes' else database_backend_stdout }}

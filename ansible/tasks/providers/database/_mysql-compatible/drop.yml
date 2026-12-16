@@ -1,0 +1,36 @@
+---
+# MariaDB/MySQL drop operation (../README.md), included by the mariadb and mysql engines
+# from drop.yml after guard.yml: drop the database and the login on every permitted client
+# network. A second run finds nothing to drop.
+- name: MySQL-compatible drop | Drop the database on a guest backend
+  community.mysql.mysql_db:
+    name: "{{ database_app_target.name }}"
+    state: absent
+    login_unix_socket: /run/mysqld/mysqld.sock
+  delegate_to: database_app_target
+  become: true
+  when: not (database_app_target.kubernetes | default(false) | bool)
+
+- name: MySQL-compatible drop | Drop the login on every permitted client network
+  community.mysql.mysql_user:
+    name: "{{ database_app_target.role }}"
+    host: "{{ item }}"
+    state: absent
+    login_unix_socket: /run/mysqld/mysqld.sock
+  loop: "{{ database_app_target.client_hosts }}"
+  delegate_to: database_app_target
+  become: true
+  when: not (database_app_target.kubernetes | default(false) | bool)
+
+# A backend on Kubernetes has no guest to delegate to: the same drops run as SQL in the
+# server pod (backend-sql.yml). IF EXISTS keeps a second run a no-op.
+- name: MySQL-compatible drop | Drop the database and login on a Kubernetes backend
+  ansible.builtin.include_tasks: backend-sql.yml
+  vars:
+    database_backend_instance: "{{ database_app_target.instance }}"
+    database_backend_sql: |
+      DROP DATABASE IF EXISTS `{{ database_app_target.name }}`;
+      {% for host in database_app_target.client_hosts %}
+      DROP USER IF EXISTS '{{ database_app_target.role }}'@'{{ host }}';
+      {% endfor %}
+  when: database_app_target.kubernetes | default(false) | bool

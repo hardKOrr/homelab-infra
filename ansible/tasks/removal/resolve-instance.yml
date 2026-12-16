@@ -87,14 +87,17 @@
     - _rm_database_backend | default(false) | bool
     - delete_data | default(false) | bool
 
-# An app with a named database on a registered backend owns only that database and
+# An app with a named database on a registered backend (its provider is a database engine,
+# providers/database/<engine>/) owns only that database and
 # login, never the backend guest. Check ownership before unwiring anything, so a
 # refused drop leaves the app in place; Play 4 drops it after the app has stopped.
 - name: Decide whether Remove drops a named database
   ansible.builtin.set_fact:
     _rm_drops_database: >-
       {{ (delete_data | default(false) | bool)
-         and (app_config.app.database.provider | default('')) in ['postgresql', 'mariadb', 'mysql']
+         and (app_config.app.database.provider | default('')) is match('^[a-z][a-z0-9-]*$')
+         and lookup('ansible.builtin.fileglob', '../providers/database/'
+                    ~ app_config.app.database.provider ~ '/provider.yml', wantlist=True) | length > 0
          and (app_config.app.database.instance | default('') | length > 0)
          and not (_rm_no_named_database | default(false) | bool) }}
 

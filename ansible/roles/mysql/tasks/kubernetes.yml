@@ -4,7 +4,7 @@
 # adapter tasks delegate kubectl to a cluster node.
 #
 # Applications reach it on the ingress address at app.port, and the shared database tasks
-# create their databases by SQL run in the server pod (tasks/database/backend-sql.yml).
+# create their databases by SQL run in the server pod (tasks/providers/database/_mysql-compatible/backend-sql.yml).
 # Its recovery point is the whole server: every schema and the grants, taken and loaded by
 # the shared database step (kubernetes-recovery-step.yml, namespace-server).
 #
@@ -146,7 +146,7 @@
 # the account the shared database tasks rely on is the one this credential names, and that
 # no root account matches a host outside the pod network (the Service publishes the port).
 - name: MySQL Kubernetes | Count root accounts reachable from outside the pod network
-  ansible.builtin.include_tasks: ../../../tasks/database/backend-sql.yml
+  ansible.builtin.include_tasks: ../../../tasks/providers/database/_mysql-compatible/backend-sql.yml
   vars:
     database_backend_instance: "{{ instance }}"
     database_backend_sql: >-
@@ -164,6 +164,7 @@
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml
   vars:
     k8s_database_step_source: namespace-server
+    k8s_database_step_engine: mysql
     k8s_database_step_config: "{{ app_config }}"
     k8s_database_step_instance: "{{ instance }}"
     k8s_database_step_root_password: "{{ _mysql_root_password }}"

@@ -13,7 +13,7 @@ role must use for each common operation.
 | `bitwarden/` | Vaultwarden session checks and item reads and upserts |
 | `bootstrap/` | One-time platform setup: PBS, its second copy, unattended upgrades, generated facts |
 | `config/` | Config Doctor run and writing user config files |
-| `database/` | Database backends, per-app provisioning, dump, restore, drop and the drill canary (`database/scripts/`) |
+| `database/` | Database backends, per-app provisioning, dump, restore, drop and the drill canary (`database/scripts/`); each engine's own code is in [`providers/database/`](providers/database/README.md) |
 | `drill/` | Recovery drill canary helpers: a command in the app's runtime, the app's URL from the runner, a marker file inside a pod, the SSO drill owner a browser canary signs in as |
 | `decommission/` | Whole-lab decommission phases |
 | `firewall/` | The shared per-app access step (`open-app-access.yml`) and the router's DHCP reservation; provider operations are in `providers/firewall/` |

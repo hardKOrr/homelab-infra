@@ -13,7 +13,7 @@ client runs in Docker. One Docker database backend per stack host, since the soc
 tuning in a ConfigMap, data on a default-StorageClass volume, and a MetalLB LoadBalancer
 Service on the ingress address at `app.port`. Deploy refuses a port that another Service
 already holds on that address, and opens the port for each registered consumer. Shared
-database tasks reach the server by running SQL in its pod (`tasks/database/backend-sql.yml`),
+database tasks reach the server by running SQL in its pod (`tasks/providers/database/_mysql-compatible/backend-sql.yml`),
 as `roles/mariadb` does; see its README for the recovery point, which is identical in shape:
 `database.pxar` holds `mysql.sql` (every schema and the grant tables) beside the tuning
 ConfigMap, and restore loads it into the running server, then sets root's password back to

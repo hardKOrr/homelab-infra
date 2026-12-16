@@ -1,0 +1,40 @@
+---
+# PostgreSQL drill canary statements for tasks/database/drill-canary.yml (../README.md):
+# database lab_drill_canary with table canary(id, epoch), and role lab_drill_canary with
+# SELECT on it. Sets _dbc_scripts {fresh, create, verify, drop} and _dbc_grant_expected.
+- name: PostgreSQL canary | Resolve the statements
+  ansible.builtin.set_fact:
+    _dbc_grant_expected: grant:lab_drill_canary:SELECT
+    _dbc_scripts:
+      fresh: |
+        SELECT 'count:' || count(*) FROM pg_database WHERE datname = 'lab_drill_canary';
+        SELECT 'count:' || count(*) FROM pg_roles WHERE rolname = 'lab_drill_canary';
+      create: |
+        SELECT 'CREATE DATABASE lab_drill_canary' WHERE NOT EXISTS
+          (SELECT 1 FROM pg_database WHERE datname = 'lab_drill_canary')\gexec
+        SELECT 'CREATE ROLE lab_drill_canary NOLOGIN' WHERE NOT EXISTS
+          (SELECT 1 FROM pg_roles WHERE rolname = 'lab_drill_canary')\gexec
+        \connect lab_drill_canary
+        CREATE TABLE IF NOT EXISTS canary (id text PRIMARY KEY, epoch bigint NOT NULL);
+        INSERT INTO canary VALUES ('{{ drill_canary_id }}', {{ drill_canary_epoch | int }})
+          ON CONFLICT (id) DO UPDATE SET epoch = EXCLUDED.epoch;
+        GRANT SELECT ON canary TO lab_drill_canary;
+        SELECT 'canary:' || id || ':' || epoch FROM canary;
+        {{ _dbc_pg_grant }}
+      # A missing canary reads as no row, so drill-canary.yml's assert names the failure.
+      verify: |
+        SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'lab_drill_canary')
+          AS dbc_present \gset
+        \if :dbc_present
+        \connect lab_drill_canary
+        SELECT 'canary:' || id || ':' || epoch FROM canary;
+        {{ _dbc_pg_grant }}
+        \endif
+      drop: |
+        DROP DATABASE IF EXISTS lab_drill_canary WITH (FORCE);
+        DROP ROLE IF EXISTS lab_drill_canary;
+  vars:
+    # The configuration canary's read, one `grant:` line (an absent role reads as none).
+    _dbc_pg_grant: >-
+      SELECT 'grant:' || grantee || ':' || privilege_type FROM information_schema.table_privileges
+      WHERE grantee = 'lab_drill_canary' AND table_name = 'canary';

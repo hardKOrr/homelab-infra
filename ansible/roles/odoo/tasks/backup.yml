@@ -27,7 +27,7 @@
     that:
       - app_config.backup.enabled | default(false) | bool
       - app_config.backup.application_consistent | default(false) | bool
-      - _odoo_backup_database_backend.provider | default('') == 'postgresql'
+      - _odoo_backup_database_backend.provider | default('') | length > 0
       - _odoo_backup_database_backend.host | default('') | length > 0
       - _odoo_backup_database_backend.port | default(0) | int > 0
       - _odoo_backup_database_name is match('^[A-Za-z_][A-Za-z0-9_]*$')

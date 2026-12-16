@@ -32,7 +32,7 @@ opens the port for every registered consumer. The `postgres` superuser has a gen
 password in the instance's Vaultwarden item and may connect only from the pod network
 (`kubernetes.superuser_cidr`); `client_cidrs` govern everyone else. Shared database tasks
 reach the server by running `psql` in its pod over the local socket
-(`tasks/database/backend-psql.yml`).
+(`tasks/providers/database/postgresql/backend-psql.yml`).
 
 The recovery point is logical, not a base backup: `database.pxar` holds `postgresql.sql`
 (one `pg_dumpall` script: every database, role and grant) beside the access list. Each

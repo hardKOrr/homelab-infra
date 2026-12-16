@@ -1,0 +1,4 @@
+---
+# MySQL drill canary run operation (../README.md): the shared MariaDB/MySQL code.
+- name: MySQL | Run the MariaDB/MySQL drill canary run operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/canary-run.yml

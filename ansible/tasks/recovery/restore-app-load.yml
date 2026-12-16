@@ -130,3 +130,17 @@
   ansible.builtin.set_fact:
     restore_source_encryption_key: "{{ app_config.app.encryption_key | default('') }}"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Refuse a source database backend of an engine the app does not support
+  ansible.builtin.include_tasks: ../database/check-engines.yml
+  vars:
+    database_engines_app: "{{ _ra_app }}"
+    database_engines_instance: "{{ instance }}"
+    database_engines_config: "{{ app_config }}"
+
+- name: Refuse a target database backend of an engine the app does not support
+  ansible.builtin.include_tasks: ../database/check-engines.yml
+  vars:
+    database_engines_app: "{{ _ra_app }}"
+    database_engines_instance: "{{ _ra_target }}"
+    database_engines_config: "{{ restore_target_config }}"

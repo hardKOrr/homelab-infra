@@ -52,6 +52,7 @@ immich_defaults:
     native_countries_sha256: 239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255
     database:
       provider: postgresql
+      engines: [postgresql]  # the engines this app supports (tasks/providers/database/README.md)
       instance: postgresql-immich
       version: "16"
       name: immich

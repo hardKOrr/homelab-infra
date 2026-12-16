@@ -6,7 +6,7 @@
 - name: WordPress | Require the named MariaDB backend
   ansible.builtin.assert:
     that:
-      - app_config.app.database.provider == 'mariadb'
+      - app_config.app.database.provider | default('') | length > 0
       - app_config.app.database.instance | length > 0
     fail_msg: >-
       WordPress requires a separately deployed MariaDB instance. Set

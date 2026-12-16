@@ -1,0 +1,37 @@
+---
+# PostgreSQL connection operation (../README.md): read the server's major and pick the
+# matching official client image. Inputs from resolve-app-database.yml:
+# database_app_config, _database_app_backend, _database_app_on_kubernetes.
+- name: PostgreSQL connection | Read the server version on a guest backend
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --tuples-only
+      - --no-align
+      - --username=postgres
+      - --dbname=postgres
+      - "--port={{ _database_app_backend.port }}"
+      - --command=SHOW server_version_num
+  delegate_to: database_app_target
+  become: true
+  become_user: postgres
+  changed_when: false
+  register: _database_app_pg_version
+  when: not (_database_app_on_kubernetes | bool)
+
+- name: PostgreSQL connection | Read the server version of a backend on Kubernetes
+  ansible.builtin.include_tasks: backend-psql.yml
+  vars:
+    database_backend_instance: "{{ database_app_config.instance }}"
+    database_backend_sql: SHOW server_version_num;
+  when: _database_app_on_kubernetes | bool
+
+- name: PostgreSQL connection | Return the server major and its client image
+  vars:
+    _major: >-
+      {{ (((database_backend_stdout if _database_app_on_kubernetes | bool
+            else _database_app_pg_version.stdout) | trim | int) // 10000) | string }}
+  ansible.builtin.set_fact:
+    database_engine_connection:
+      server_version: "{{ _major }}"
+      client_image: "docker.io/library/postgres:{{ _major }}-alpine"

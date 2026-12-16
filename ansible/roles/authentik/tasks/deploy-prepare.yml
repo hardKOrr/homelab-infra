@@ -4,7 +4,7 @@
 - name: Authentik | Require a registered backend on Kubernetes
   ansible.builtin.assert:
     that:
-      - app_config.app.database.provider == 'postgresql'
+      - app_config.app.database.provider | default('') | length > 0
       - app_config.app.database.instance | default('') | length > 0
     fail_msg: Set app.database.instance to the registered PostgreSQL backend for Kubernetes.
     quiet: true

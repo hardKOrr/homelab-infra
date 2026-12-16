@@ -1,0 +1,8 @@
+---
+# PostgreSQL restore operation (../README.md), run by restore.yml: replace the named database's contents with database_client_file
+# through the engine's client (client.yml) as the application's login. Inputs:
+# database_client_file and database_client_password, after resolve-app-database.yml.
+- name: PostgreSQL restore | Replace the named database's contents with database_client_file
+  ansible.builtin.include_tasks: client.yml
+  vars:
+    database_client_action: restore

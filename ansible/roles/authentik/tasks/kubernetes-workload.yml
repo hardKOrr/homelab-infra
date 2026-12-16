@@ -4,7 +4,7 @@
 - name: Authentik Kubernetes | Require the registered PostgreSQL connection
   ansible.builtin.assert:
     that:
-      - app_config.app.database.provider == 'postgresql'
+      - app_config.app.database.provider | default('') | length > 0
       - app_config.app.database_host | default('') | length > 0
       - app_config.app.database_password | default('') | length > 0
     fail_msg: Authentik Kubernetes requires its registered PostgreSQL backend.

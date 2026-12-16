@@ -14,6 +14,7 @@
   ansible.builtin.include_tasks: ../../../tasks/database/kubernetes-recovery-step.yml
   vars:
     k8s_database_step_source: namespace-server
+    k8s_database_step_engine: mysql
     k8s_database_step_config: "{{ restore_target_config }}"
     k8s_database_step_instance: "{{ restore_target }}"
     k8s_database_step_root_password: "{{ _mysql_target_root_password }}"
