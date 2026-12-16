@@ -126,3 +126,5 @@ The `gatus/` proof runs the Gatus monitoring provider's wire, unwire and count o
 against a local directory standing in for the guest: create, repeat unchanged, count, delete.
 
 The `authelia/` proof renders the Authelia role's configuration, Compose file and admin user block with and without platform mail, and checks its catalog entry and app defaults.
+
+The `pdm-cloud-init/` proof checks that PDM deploys as a native cloud-init guest, its pinned install and its remote reconciliation against a fake admin command.
