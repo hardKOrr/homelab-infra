@@ -128,3 +128,6 @@ against a local directory standing in for the guest: create, repeat unchanged, c
 The `authelia/` proof renders the Authelia role's configuration, Compose file and admin user block with and without platform mail, and checks its catalog entry and app defaults.
 
 The `pdm-cloud-init/` proof checks that PDM deploys as a native cloud-init guest, its pinned install and its remote reconciliation against a fake admin command.
+
+The `database-migrate/` proof executes Authentik’s post-import credential reset against
+its password-device API, after the 2026.11 lab run rejected the legacy user setter.

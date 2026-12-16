@@ -1,1 +1,1 @@
-gate/proofs/pdm-cloud-init/test-pdm-guest.py
+gate/proofs/database-migrate/test-authentik-credentials.py
