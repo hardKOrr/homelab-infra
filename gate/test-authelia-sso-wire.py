@@ -101,6 +101,6 @@ with tempfile.TemporaryDirectory() as directory:
     run([('unwire', {'wiring_app_name': 'sonarr'})])
     assert restarts(work) == 4, 'deleting a missing rule restarted Authelia'
     run([('unwire', {'wiring_app_name': 'deemix'})])
-    assert rules(work) == [] and restarts(work) == 5
+    assert rules(work) == [{'domain_regex': '^.*$', 'policy': 'deny'}] and restarts(work) == 5
 
 print('authelia-sso-wire: create, repeat, count and delete leave one rule per app and restart only on change')

@@ -104,9 +104,16 @@
     force: false
   loop:
     - {dest: "{{ authelia_users_file }}", content: "users:\n"}
-    - {dest: "{{ authelia_rules_file }}", content: "access_control:\n  rules: []\n"}
+    - {dest: "{{ authelia_rules_file }}", content: "access_control:\n  rules:\n    - domain_regex: '^.*$'\n      policy: deny\n"}
   loop_control:
     label: "{{ item.dest }}"
+
+# Authelia rejects deny-by-default with an empty rules list (including older installs).
+- name: Authelia | Migrate an empty access-rule list to an explicit deny rule
+  ansible.builtin.replace:
+    path: "{{ authelia_rules_file }}"
+    regexp: '(?m)^  rules: \[\]$'
+    replace: "  rules:\n    - domain_regex: '^.*$'\n      policy: deny"
 
 - name: Authelia | Read the users file
   ansible.builtin.slurp:

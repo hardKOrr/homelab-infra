@@ -22,7 +22,9 @@
       # Managed by homelab-infra (providers/sso/authelia/rules.yml); edits are overwritten.
       access_control:
       {% if _authelia_rules_list | length == 0 %}
-        rules: []
+        rules:
+          - domain_regex: '^.*$'
+            policy: deny
       {% else %}
         rules:
       {% for _rule in _authelia_rules_list %}
