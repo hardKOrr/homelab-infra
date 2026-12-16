@@ -1,7 +1,7 @@
 # SSO providers
 
 [Provider layout](../README.md) defines discovery and metadata. `authentik/` (app
-`authentik`) is the only provider today; its `authentik/wire/` holds the phases `wire.yml` imports in run order. Callers include
+`authentik`) and `authelia/` (app `authelia`) are the providers; `authentik/wire/` holds the phases its `wire.yml` imports in run order. Authelia has no API: its operations edit `access-rules.yml` and `users_database.yml` on its guest, found through `sso.address`, `sso.config_dir`, `sso.project_dir` and `sso.default_policy`, and wire only `forward_auth` and `catalog` apps (an `oidc` app is refused before any change). Callers include
 `providers/sso/<sso.provider>/<operation>.yml` when the provider is not `none`; every
 provider has these files:
 
@@ -14,7 +14,7 @@ provider has these files:
 | `forward-auth.yml` | none | Sets `sso_forward_auth` (below) |
 
 All operations read the registry entry `homelabinfra_infra.sso` (Authentik: `host`,
-`token`).
+`token`; Authelia: the fields above, `host` and `portal`). An Authelia `count.yml` counts the app's rule as both objects, and a `catalog` app (`wiring_identity_mode`) as one application with no provider.
 
 ## `sso_forward_auth`
 

@@ -26,12 +26,20 @@ module.exports = async ({ page, step, url, secrets }) => {
     if (!['create', 'fresh', 'verify'].includes(mode)) throw new Error('Invalid drill mode');
     if (!username || !password || !key) throw new Error(`Canonical credentials missing: username=${!!username}, password=${!!password}, apiKey=${!!key}`);
     await page.goto(base);
+    // Authelia presents both fields together; Authentik uses a two-step flow.
+    await page.locator('input[name="uidField"], input#username-textfield').first().waitFor({ timeout: 60000 });
+    if (await page.locator('input#username-textfield').isVisible()) {
+      await page.getByLabel('Username', { exact: false }).fill(username);
+      await page.locator('input[type="password"]').fill(password);
+      await page.getByRole('button', { name: /^sign in$/i }).click();
+    } else {
     await page.locator('input[name="uidField"]').waitFor({ timeout: 60000 });
     await page.locator('input[name="uidField"]').fill(username);
     await page.getByRole('button', { name: /log in|continue/i }).click();
     await page.locator('input[name="password"]').click();
     await page.locator('input[name="password"]').pressSequentially(password, { delay: 50 });
     await page.getByRole('button', { name: /log in|continue/i }).click();
+    }
     await page.waitForURL(`${base}/**`, { timeout: 60000 });
     await page.getByRole('link', { name: 'Series', exact: true }).first().waitFor({ timeout: 60000 });
   });

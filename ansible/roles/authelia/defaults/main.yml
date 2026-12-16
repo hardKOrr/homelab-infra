@@ -1,0 +1,28 @@
+---
+# Role-internal defaults. User-facing knobs live in vars/app-defaults/authelia.yml.
+authelia_project_dir: "/opt/{{ instance }}"
+authelia_url: "http://localhost:{{ app_config.app.port }}"
+# One data path is the recovery unit. It is mounted at /config and holds the files below.
+authelia_config_file: "{{ app_config.app.data_path }}/configuration.yml"
+# The providers/sso/authelia operations own this file: one access rule per wired app.
+authelia_rules_file: "{{ app_config.app.data_path }}/access-rules.yml"
+# Users and their groups. This role owns the block marked "admin"; the drill owner has its own.
+authelia_users_file: "{{ app_config.app.data_path }}/users_database.yml"
+authelia_admin_user: admin
+# While `sso.next` names an instance (a pending provider switch) on the default estate, that
+# instance is the next provider: it keeps its credentials in homelab-infra/sso-next and
+# records the registry entry under `sso.next`, leaving `sso` as it is.
+authelia_next: >-
+  {{ instance == (((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
+                      | default({})).sso | default({})).next | default({})).instance) | default('', true))
+     and (app_config.routing.estate | default('', true) | length == 0) }}
+# Only the instance `sso.instance` names records the `sso` key. A named estate has no
+# authored name for it, so its registry fact decides: the first Authelia deployed there
+# records it, and a second instance in the same estate does not take it over.
+authelia_platform: >-
+  {{ instance == (((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
+                    | default({})).sso | default({})).instance | default('', true))
+     if app_config.routing.estate | default('', true) | length == 0
+     else instance == ((((((hostvars['localhost'] | default({})).homelabinfra_infra | default({})).estates
+                          | default({}))[app_config.routing.estate] | default({})).sso | default({})).instance
+                       | default(instance, true)) }}

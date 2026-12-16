@@ -1,0 +1,29 @@
+---
+# Reach the guest that holds Authelia's files. Included by every operation here. Authelia has
+# no write API: users and access rules are files below one data path, so the operations edit
+# them over SSH. Reads `sso.address` (the guest), `sso.config_dir` (the data path),
+# `sso.project_dir` (the Compose project) and `sso.host` (its URL) from the registry, which
+# Authelia's Deploy records. Sets authelia_guest_ready, authelia_config_dir,
+# authelia_project_dir, authelia_port and authelia_default_policy, and adds the inventory
+# host `authelia_sso_guest`. `authelia_guest_connection: local` (a gate test) runs the same
+# tasks on the controller without SSH or become.
+- name: Authelia SSO | Check what the registry records
+  ansible.builtin.set_fact:
+    authelia_guest_ready: >-
+      {{ (homelabinfra_infra.sso.address | default('') | length > 0)
+         and (homelabinfra_infra.sso.config_dir | default('') | length > 0)
+         and (homelabinfra_infra.sso.project_dir | default('') | length > 0) }}
+    authelia_config_dir: "{{ homelabinfra_infra.sso.config_dir | default('') }}"
+    authelia_project_dir: "{{ homelabinfra_infra.sso.project_dir | default('') }}"
+    authelia_port: "{{ homelabinfra_infra.sso.host | default('') | urlsplit('port') | default(9091, true) }}"
+    authelia_default_policy: "{{ homelabinfra_infra.sso.default_policy | default('one_factor', true) }}"
+
+- name: Authelia SSO | Add the guest to the inventory
+  ansible.builtin.add_host:
+    name: authelia_sso_guest
+    ansible_host: "{{ homelabinfra_infra.sso.address }}"
+    ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
+    ansible_connection: "{{ authelia_guest_connection | default('ssh') }}"
+    ansible_become: "{{ authelia_guest_connection | default('ssh') != 'local' }}"
+  changed_when: false
+  when: authelia_guest_ready | bool

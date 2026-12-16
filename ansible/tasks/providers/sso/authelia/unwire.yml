@@ -1,0 +1,39 @@
+---
+# Delete one app's access rule from Authelia's access-rules.yml, whatever its identity mode,
+# and nothing else. Inverse of wire.yml. A missing rule succeeds; Authelia restarts only when
+# the file changed. Wiring contract: wiring_app_name; optional sso_unwire_optional (skip when
+# the registry records no guest, or the app is the SSO provider itself).
+#
+# An Authelia whose guest cannot be reached reports and sets sso_unwire_answered false rather
+# than failing: removal unwires before it stops the app, so a hard failure here would strand
+# every removal queued behind it (the same stance as providers/sso/authentik/unwire.yml).
+- name: Unwire Authelia | Remove the access rule
+  when: >-
+    not (sso_unwire_optional | default(false) | bool)
+    or (homelabinfra_infra.sso.address | default('') | length > 0
+        and not ((app | default(instance)) is match('^authelia(?:-|$)')))
+  block:
+    - name: Unwire Authelia | Assert the app name
+      ansible.builtin.assert:
+        that: wiring_app_name is defined and wiring_app_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+        fail_msg: providers/sso/authelia/unwire.yml needs a plain wiring_app_name.
+
+    - name: Unwire Authelia | Reach the guest
+      ansible.builtin.include_tasks: guest.yml
+
+    - name: Unwire Authelia | Delete the rule
+      ansible.builtin.include_tasks: rules.yml
+      vars:
+        authelia_rule: {}
+      when: authelia_guest_ready | bool
+
+    - name: Unwire Authelia | Record whether Authelia answered
+      ansible.builtin.set_fact:
+        sso_unwire_answered: "{{ authelia_guest_ready | bool }}"
+
+    - name: Unwire Authelia | Report a rule left behind
+      ansible.builtin.debug:
+        msg: >-
+          The sso registry key has no guest for Authelia, so the access rule for
+          {{ wiring_app_name }} was left in place. Delete its entry from access-rules.yml.
+      when: not (authelia_guest_ready | bool)

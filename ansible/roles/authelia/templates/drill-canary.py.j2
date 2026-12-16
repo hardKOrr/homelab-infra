@@ -1,0 +1,68 @@
+# Invoked by drill-canary.yml on the guest as root; the password never leaves this process.
+import json
+import os
+import re
+import secrets
+import subprocess
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+base = {{ drill_app_url | to_json }}
+portal = {{ ('https://' ~ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain) | to_json }}
+image = {{ app_config.app.image | to_json }}
+users_file = Path({{ authelia_users_file | to_json }})
+action = {{ drill_canary_action | to_json }}
+final = {{ 'True' if drill_final | default(false) | bool else 'False' }}
+name = {{ ('lab-drill-authelia-' ~ drill_canary_id) | to_json }}
+snapshot = Path('/tmp/' + name + '.json')
+begin, end = '# BEGIN ' + name, '# END ' + name
+
+
+def block():
+    match = re.search(re.escape(begin) + r'\n(.*?)' + re.escape(end), users_file.read_text(), re.S)
+    return match.group(1) if match else None
+
+
+def sign_in(password):
+    request = urllib.request.Request(
+        base + '/api/firstfactor', method='POST',
+        data=json.dumps({'username': name, 'password': password, 'keepMeLoggedIn': False}).encode(),
+        headers={'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https',
+                 'X-Forwarded-Host': portal.split('://', 1)[1], 'X-Forwarded-URI': '/'})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status == 200
+    except urllib.error.HTTPError:
+        return False
+
+
+if action == 'fresh':
+    assert block() is None, 'Canary account survived Remove'
+    print('Fresh instance: account canary absent')
+elif action in ('create', 'verify'):
+    if action == 'create':
+        assert block() is None, 'Refusing to replace an existing canary'
+        password = secrets.token_urlsafe(24)
+        out = subprocess.run(['docker', 'run', '--rm', '--entrypoint', 'authelia', image, 'crypto', 'hash',
+                              'generate', 'argon2', '--password', password],
+                             check=True, capture_output=True, text=True).stdout
+        digest = re.search(r'\$argon2id\S+', out).group(0)
+        entry = ('  %s:\n    displayname: "recovery drill canary"\n    email: "%s@example.invalid"\n'
+                 '    password: %s\n    groups: [homelab-users]\n') % (name, name, json.dumps(digest))
+        with users_file.open('a') as stream:
+            stream.write(begin + '\n' + entry + end + '\n')
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump({'password': password, 'block': entry}, stream)
+    recorded = json.loads(snapshot.read_text())
+    assert block() == recorded['block'], 'Recovered account differs'
+    assert sign_in(recorded['password']), 'Canary account cannot sign in'
+    print('Account matches recorded recovery state exactly; first-factor sign-in accepted')
+    if final:
+        users_file.write_text(re.sub(re.escape(begin) + r'\n.*?' + re.escape(end) + r'\n', '',
+                                     users_file.read_text(), flags=re.S))
+        assert block() is None, 'Canary cleanup failed'
+        snapshot.unlink()
+else:
+    raise AssertionError('Unknown canary action')

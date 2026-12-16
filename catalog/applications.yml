@@ -40,6 +40,14 @@ schema_version: 2
 # them); grouping by hosting is still forbidden.
 
 applications:
+  authelia:
+    name: Authelia
+    summary: a single-container SSO provider; users and access rules are files Deploy renders, and forward-auth apps are enforced at the reverse proxy.
+    deploy_uuid: 64d1ffb5-5878-42c5-a7a6-3884f7759cd0
+    root: Platform
+    category: Access and Identity
+    scope: estate
+
   authentik:
     name: Authentik
     summary: the lab's single sign-on provider.

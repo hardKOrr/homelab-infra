@@ -1,0 +1,52 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml play 4, before wiring): record the `sso` registry
+# key (ansible/vars/CONTRACT.md §3) for the instance `sso.instance` names, or an estate's
+# registry fact names, and the same fields under `sso.next` (leaving `sso` as it is) for the
+# one `sso.next.instance` names. Any other instance, and an isolated restore target, records
+# nothing. The key goes where the estate's apps read it: facts.yml, or estates.<name>.sso.
+- name: Authelia | Record the sso registry key and the notification note
+  when:
+    - authelia_platform | bool or authelia_next | bool
+    - not (recovery_isolated | default(false) | bool)
+  vars:
+    _authelia_exports: "{{ hostvars[groups['deploy_' ~ instance][0]] }}"
+    _authelia_estate: "{{ app_config.routing.estate | default('', true) }}"
+    _authelia_entry:
+      provider: authelia
+      instance: "{{ instance }}"
+      host: "{{ _authelia_exports.authelia_api_url }}"
+      admin_user: "{{ _authelia_exports.authelia_admin_username }}"
+      # What providers/sso/authelia/ edits over SSH, and what forward-auth.yml signs in at.
+      address: "{{ _authelia_exports.ansible_host }}"
+      config_dir: "{{ app_config.app.data_path }}"
+      project_dir: "{{ authelia_project_dir }}"
+      default_policy: "{{ app_config.app.default_policy | default('one_factor', true) }}"
+      portal: "{{ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain }}"
+  block:
+    - name: Authelia | Record the sso registry key
+      ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+      vars:
+        generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+        generated_facts_service: sso
+        generated_facts_estate: "{{ _authelia_estate }}"
+        generated_facts_data: "{{ {'next': _authelia_entry} if authelia_next | bool else _authelia_entry }}"
+
+    - name: Authelia | Resolve the estate with the new key
+      ansible.builtin.include_tasks: ../../../tasks/resolve-estate.yml
+      vars:
+        resolve_estate_name: "{{ _authelia_estate }}"
+
+    - name: Authelia | Say where the admin password is
+      ansible.builtin.set_fact:
+        deploy_notify_note: >-
+          Sign in as {{ _authelia_exports.authelia_admin_username }}; the generated password
+          is admin_password in the Vaultwarden item {{ _authelia_item }}. An account reaches
+          an app through the group '{{ app_config.routing.auth_group }}' (the admin is in
+          homelab-users and homelab-admins). Apps register their access rules from their
+          next deploy. Set app.default_policy: two_factor in config/apps/{{ instance }}.yml
+          to ask every rule for a second factor.
+      vars:
+        _authelia_item: >-
+          {{ 'homelab-infra/sso-next' if authelia_next | bool
+             else 'homelab-infra/sso' if _authelia_estate | length == 0
+             else 'homelab-infra/estates/' ~ _authelia_estate ~ '/sso' }}

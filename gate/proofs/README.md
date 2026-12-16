@@ -121,3 +121,5 @@ the loader through staging, promotion, cancellation and disabled notifications t
 
 The `gatus/` proof runs the Gatus monitoring provider's wire, unwire and count operations
 against a local directory standing in for the guest: create, repeat unchanged, count, delete.
+
+The `authelia/` proof renders the Authelia role's configuration, Compose file and admin user block with and without platform mail, and checks its catalog entry and app defaults.

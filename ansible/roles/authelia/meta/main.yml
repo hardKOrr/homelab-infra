@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: authelia
+  description: "Deploys Authelia on Docker, an SSO provider"
+  min_ansible_version: "2.15"
+dependencies: []

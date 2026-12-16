@@ -1,0 +1,85 @@
+---
+# Set or delete one app's access rule in Authelia's access-rules.yml and restart Authelia
+# when, and only when, the file's content changes. Included by wire.yml and unwire.yml after
+# guest.yml. Inputs: wiring_app_name, and authelia_rule (a mapping with `domain` and
+# `subject`, a list of group names) or an empty mapping to delete. Sets authelia_rules_changed.
+#
+# The file is rendered whole from the rules it holds: each carries a trailing
+# `# homelab-infra app: <name>` comment on its `domain:` line, which is how Unwire finds it.
+# Every rule takes the policy of Authelia's `app.default_policy`, so a later wire brings the
+# rest along. `authelia_restart_argv` and `authelia_health_argv` replace the restart and health
+# commands (a gate test). Authelia reads the file only at start, and denies a domain without a rule.
+- name: Authelia rules | Read the rules file
+  delegate_to: authelia_sso_guest
+  ansible.builtin.slurp:
+    src: "{{ authelia_config_dir }}/access-rules.yml"
+  register: _authelia_rules_read
+
+- name: Authelia rules | Work out the new file
+  ansible.builtin.set_fact:
+    _authelia_rules_old: "{{ _authelia_rules_read.content | b64decode }}"
+    _authelia_rules_new: |-
+      # Managed by homelab-infra (providers/sso/authelia/rules.yml); edits are overwritten.
+      access_control:
+      {% if _authelia_rules_list | length == 0 %}
+        rules:
+          - domain_regex: '^.*$'
+            policy: deny
+      {% else %}
+        rules:
+      {% for _rule in _authelia_rules_list %}
+          - domain: {{ _rule.domain | to_json }}  # homelab-infra app: {{ _rule.app }}
+            policy: {{ _authelia_policy }}
+            subject: [{% for _group in _rule.subject %}[{{ ('group:' ~ _group) | to_json }}]{{ ', ' if not loop.last }}{% endfor %}]
+      {% endfor %}
+      {% endif %}
+  vars:
+    _authelia_parsed: "{{ (_authelia_rules_read.content | b64decode | from_yaml | default({}, true)).access_control | default({}) }}"
+    _authelia_old_rules: "{{ _authelia_parsed.rules | default([], true) }}"
+    _authelia_marks: "{{ (_authelia_rules_read.content | b64decode) | regex_findall('(?m)^ +- domain: \"([^\"]+)\" +# homelab-infra app: (\\S+)$') }}"
+    # name -> its stored rule, and every rule that carries no mark
+    _authelia_stored: >-
+      {% set found = {} %}{% for _mark in _authelia_marks %}{% for _rule in _authelia_old_rules if _rule.domain == _mark[0] %}{% set _ = found.update({_mark[1]: _rule}) %}{% endfor %}{% endfor %}{{ found }}
+    _authelia_policy: "{{ 'two_factor' if authelia_default_policy == 'two_factor' else 'one_factor' }}"
+    _authelia_mine: >-
+      {{ {wiring_app_name: {'domain': authelia_rule.domain, 'policy': _authelia_policy,
+                            'subject': authelia_rule.subject}} if authelia_rule | length > 0 else {} }}
+    _authelia_kept: "{{ _authelia_stored | dict2items | rejectattr('key', 'equalto', wiring_app_name) | items2dict }}"
+    _authelia_rules_list: >-
+      {% set all = _authelia_kept | combine(_authelia_mine) %}{% set out = [] %}{% for _name in all | sort %}{% set _ = out.append({'app': _name, 'domain': all[_name].domain, 'subject': (all[_name].subject | default([]) | flatten | map('regex_replace', '^group:', '') | list)}) %}{% endfor %}{{ out }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Authelia rules | Write the rules file
+  delegate_to: authelia_sso_guest
+  ansible.builtin.copy:
+    content: "{{ _authelia_rules_new }}"
+    dest: "{{ authelia_config_dir }}/access-rules.yml"
+    mode: "0600"
+  register: _authelia_rules_write
+
+- name: Authelia rules | Restart Authelia to load the rules
+  delegate_to: authelia_sso_guest
+  ansible.builtin.command:
+    argv: "{{ authelia_restart_argv | default(['docker', 'compose', '--project-directory', authelia_project_dir, 'restart']) }}"
+  when: _authelia_rules_write is changed
+
+- name: Authelia rules | Wait for Authelia to answer
+  delegate_to: authelia_sso_guest
+  ansible.builtin.command:
+    argv: "{{ authelia_health_argv | default(_authelia_health_argv) }}"
+  register: _authelia_health
+  until: _authelia_health.rc == 0
+  retries: 30
+  delay: 3
+  changed_when: false
+  vars:
+    _authelia_health_argv:
+      - python3
+      - -c
+      - import sys, urllib.request; sys.exit(0 if urllib.request.urlopen(sys.argv[1], timeout=5).status == 200 else 1)
+      - "http://127.0.0.1:{{ authelia_port }}/api/health"
+  when: _authelia_rules_write is changed
+
+- name: Authelia rules | Say whether the rules changed
+  ansible.builtin.set_fact:
+    authelia_rules_changed: "{{ _authelia_rules_write is changed }}"
