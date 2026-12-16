@@ -42,6 +42,7 @@
 # ── Play 1: Resolve the target and the source, refuse what needs no contact ───────────
 - name: "Migrate App | Resolve"
   hosts: localhost
+  any_errors_fatal: true
   become: false
   gather_facts: false
 
@@ -56,7 +57,8 @@
       ansible.builtin.set_fact:
         _mg_app: "{{ _mg_app }}"
         _mg_rerun: false
-        _mg_copy_failed: false
+        _mg_target_ready: false
+        _mg_copy_ok: false
         _mg_backup_needed: false
 
     - name: Load the app config
@@ -120,6 +122,7 @@
 # ── Play 2: Check the target ──────────────────────────────────────────────────────────
 - name: "Migrate App | Check the target"
   hosts: migrate_target
+  any_errors_fatal: true
   become: true
   gather_facts: true
 
@@ -155,6 +158,7 @@
 # ── Play 4: Check the source, with its app running ────────────────────────────────────
 - name: "Migrate App | Check the source"
   hosts: migrate_source
+  any_errors_fatal: true
   become: true
   gather_facts: true
 
@@ -185,6 +189,7 @@
 # ── Play 5: Check the source against the target ───────────────────────────────────────
 - name: "Migrate App | Check the source against the target"
   hosts: migrate_target
+  any_errors_fatal: true
   become: true
   gather_facts: false
 
@@ -205,14 +210,29 @@
         migrate_phase: target-check
         migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
 
+    # The source plays that stop it require this, so no failure above (on any host) can
+    # be followed by a stopped source.
+    - name: Mark the target validated
+      ansible.builtin.set_fact:
+        _mg_target_ready: true
+      delegate_to: localhost
+      delegate_facts: true
+
 
 # ── Play 6: Stop the source and archive its data ──────────────────────────────────────
 - name: "Migrate App | Archive the source"
   hosts: migrate_source
+  any_errors_fatal: true
   become: true
   gather_facts: false
 
   tasks:
+    - name: Require the validated target before stopping the source
+      ansible.builtin.assert:
+        that: hostvars['localhost']._mg_target_ready | bool
+        fail_msg: >-
+          The target checks did not all pass, so the source was not stopped.
+
     - name: Stop the source app and archive its data
       ansible.builtin.include_tasks: ../../tasks/migrate/source-copy.yml
       vars:
@@ -225,6 +245,7 @@
 # ── Play 7: Copy into the target, with the source still stopped ───────────────────────
 - name: "Migrate App | Copy into the target"
   hosts: migrate_target
+  any_errors_fatal: true
   become: true
   gather_facts: false
 
@@ -239,12 +260,17 @@
             migrate_phase: copy
             migrate_archive: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
             migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
-      rescue:
-        - name: Record the failed copy
+
+        - name: Record the successful copy
           ansible.builtin.set_fact:
-            _mg_copy_failed: true
+            _mg_copy_ok: true
           delegate_to: localhost
           delegate_facts: true
+      rescue:
+        # The source is still stopped; the next play starts it again and fails the run.
+        - name: Report the failed copy
+          ansible.builtin.debug:
+            msg: "The copy into {{ inventory_hostname }} failed; the source is started again next."
       always:
         - name: Remove the archive from the controller
           ansible.builtin.file:
@@ -257,6 +283,7 @@
 # ── Play 8: Start the source again, or leave it cut over ──────────────────────────────
 - name: "Migrate App | Settle the source"
   hosts: migrate_source
+  any_errors_fatal: true
   become: true
   gather_facts: false
 
@@ -264,7 +291,7 @@
     - name: Start the source again, or leave it stopped and disabled on cutover
       ansible.builtin.include_tasks: ../../tasks/migrate/source-settle.yml
       vars:
-        migrate_copy_ok: "{{ not hostvars['localhost']._mg_copy_failed | bool }}"
+        migrate_copy_ok: "{{ hostvars['localhost']._mg_copy_ok | bool }}"
         migrate_cutover: "{{ cutover | default(false) | bool }}"
         migrate_source_kind: "{{ source_kind }}"
 
@@ -272,10 +299,17 @@
 # ── Play 9: Record where the data came from ───────────────────────────────────────────
 - name: "Migrate App | Record the source"
   hosts: localhost
+  any_errors_fatal: true
   become: false
   gather_facts: false
 
   tasks:
+    - name: Require the successful copy before recording it
+      ansible.builtin.assert:
+        that: _mg_copy_ok | bool
+        fail_msg: "No copy into {{ instance }} succeeded; nothing is recorded."
+      when: not _mg_rerun | bool
+
     - name: Record the source in the instance's generated facts
       ansible.builtin.include_tasks: ../../tasks/bootstrap/write-generated-facts.yml
       vars:

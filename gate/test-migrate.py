@@ -197,10 +197,26 @@ def check_playbook():
     for play in plays[1:]:
         if "hosts" in play:
             assert play["hosts"] in {"migrate_source", "migrate_target", "localhost"}
-    settle = next(p for p in plays if p["name"] == "Migrate App | Settle the source")
-    assert "_mg_copy_failed" in str(settle)
+    # A failure on any host ends the whole run, and the source is stopped only after the
+    # target's checks all passed: Play 5 publishes that as its last task.
+    for play in plays:
+        if "hosts" in play:
+            assert play.get("any_errors_fatal") is True, play["name"]
+    assert check["tasks"][-1]["ansible.builtin.set_fact"] == {"_mg_target_ready": True}
+    assert check["tasks"][-1]["delegate_to"] == "localhost"
+    archive = next(p for p in plays if p["name"] == "Migrate App | Archive the source")
+    assert archive["tasks"][0]["ansible.builtin.assert"]["that"] == "hostvars['localhost']._mg_target_ready | bool"
+    # Success is a positive fact set only after the hook's copy returned; cutover and the
+    # record both require it, so a copy that never ran can neither retire nor record.
+    assert resolve["pre_tasks"][1]["ansible.builtin.set_fact"]["_mg_copy_ok"] is False
     copy = next(p for p in plays if p["name"] == "Migrate App | Copy into the target")
-    assert copy["tasks"][0]["rescue"][0]["ansible.builtin.set_fact"] == {"_mg_copy_failed": True}
+    block = copy["tasks"][0]["block"]
+    assert block[0]["vars"]["migrate_phase"] == "copy"
+    assert block[1]["ansible.builtin.set_fact"] == {"_mg_copy_ok": True}
+    assert "_mg_copy_ok" not in str(copy["tasks"][0]["rescue"])
+    settle = next(p for p in plays if p["name"] == "Migrate App | Settle the source")
+    assert settle["tasks"][0]["vars"]["migrate_copy_ok"] == "{{ hostvars['localhost']._mg_copy_ok | bool }}"
+    assert record["tasks"][0]["ansible.builtin.assert"]["that"] == "_mg_copy_ok | bool"
 
 
 def source_fixture(name):
