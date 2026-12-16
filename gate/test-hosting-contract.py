@@ -214,7 +214,7 @@ def validate_deploy_preflight(slug):
                 "ansible.builtin.set_fact" in task
                 and any(
                     key in task["ansible.builtin.set_fact"]
-                    for key in ("app_config", "k8s_cluster_config", "pdm_config")
+                    for key in ("app_config", "k8s_cluster_config")
                 )
             )
         ]
@@ -276,8 +276,7 @@ def check_declarations(paths):
         expected_by_slug[slug] = expected
 
         proxmox = defaults.get("proxmox", {})
-        install = defaults.get("install", {})
-        is_appliance = bool(proxmox.get("installer")) or install.get("method") == "official-iso"
+        is_appliance = bool(proxmox.get("installer"))
         is_cluster = bool(defaults.get("cluster")) and slug == "k3s-cluster"
         if is_appliance or is_cluster:
             assert set(impossible) == COMBINATIONS - {expected}, (

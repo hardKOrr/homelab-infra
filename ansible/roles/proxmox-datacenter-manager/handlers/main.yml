@@ -1,0 +1,6 @@
+---
+- name: Restart PDM
+  ansible.builtin.include_tasks: ../../../tasks/apps/restart.yml
+  vars:
+    restart_runtime: native
+    restart_services: "{{ pdm_services }}"

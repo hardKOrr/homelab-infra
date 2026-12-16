@@ -450,11 +450,6 @@ for lifecycle_file in (
         for item in lifecycle_tasks
     ), lifecycle_file
 
-installer_create = load_yaml("ansible/tasks/proxmox/create-installer-vm.yml")
-assert any(
-    item.get("ansible.builtin.include_tasks") == "refresh-backup-job.yml"
-    for item in installer_create
-)
 restore_playbook = load_playbook(ROOT / "ansible/playbooks/maintenance/restore-guest.yml")
 restore_block = task(
     restore_playbook[0]["tasks"], "Restore the guest without activating the target"

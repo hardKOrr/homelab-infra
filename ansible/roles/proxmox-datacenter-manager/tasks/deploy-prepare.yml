@@ -1,14 +1,15 @@
 ---
-# Resolve PDM's declared PVE remotes for optional OPNsense egress rules and
-# narrower node-local Proxmox firewall rules. External remotes have no locally
-# managed node firewall target.
+# Deploy hook (deploy-prepare.yml, localhost). Resolve PDM's declared PVE remotes into the
+# egress rules Deploy opens on the firewall provider (`firewall_extra_egress`) and the
+# `_pdm_firewall_targets` that host-firewall.yml reads for the node-local Proxmox firewall.
+# External remotes have no locally managed node firewall target.
 - name: PDM firewall | Build declared PVE remote node list
   ansible.builtin.set_fact:
     _pdm_pve_nodes: "{{ _pdm_pve_nodes_json | from_json }}"
   vars:
     _pdm_pve_nodes_json: >-
       {%- set nodes = [] -%}
-      {%- for remote in pdm_config.remotes | default([]) if remote.type == 'pve' -%}
+      {%- for remote in app_config.remotes | default([]) if remote.type == 'pve' -%}
       {%-   for node in remote.nodes | default([]) -%}
       {%-     set _ = nodes.append({'remote': remote.id, 'node': node}) -%}
       {%-   endfor -%}
@@ -77,15 +78,11 @@
       {%-   set _ = rules.append({
               'name': 'pve-api-' ~ target.remote ~ '-' ~ loop.index,
               'protocol': 'TCP', 'port': '8006', 'destination': target.address,
-              'sequence': pdm_config.firewall.proxmox_api_sequence | default(250)}) -%}
+              'sequence': app_config.firewall.proxmox_api_sequence | default(250)}) -%}
       {%- endfor -%}
       {{ rules | to_json }}
   when: (homelabinfra_infra | default({})).get('firewall', {}).get('provider', 'none') == 'opnsense'
 
-- name: PDM firewall | Open declared remote API access
-  ansible.builtin.include_tasks: ../firewall/open-app-access.yml
-  vars:
-    wiring_firewall:
-      egress: "{{ _pdm_firewall_egress }}"
-      inbound: []
-  when: (homelabinfra_infra | default({})).get('firewall', {}).get('provider', 'none') == 'opnsense'
+- name: PDM firewall | Hand the node-scoped egress to Deploy
+  ansible.builtin.set_fact:
+    firewall_extra_egress: "{{ _pdm_firewall_egress | default([]) }}"

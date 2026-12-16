@@ -138,6 +138,7 @@ def inventory_fixture():
                     }
                 },
                 "lab_app_authentik": {"hosts": {"authentik-host": {}}},
+                "lab_app_proxmox_datacenter_manager": {"hosts": {"pdm-host": {}}},
                 "lab_app_radarr_4k": {"hosts": {"radarr-host": {}, "old-stack": {}, "old-cluster": {}}},
             },
         }
@@ -233,7 +234,7 @@ def main():
         homepage_route = routes.get("route_homepage", {})
         radarr_route = routes.get("route_radarr-4k", {})
         check("fresh Caddy gets one route for each deployed HTTP app", sorted(routes), [
-            "route_authentik", "route_homepage", "route_radarr-4k"
+            "route_authentik", "route_homepage", "route_proxmox-datacenter-manager", "route_radarr-4k"
         ])
         check("identity-none Authentik still gets a reverse-proxy route",
               (authentik_route.get("handle") or [{}])[0].get("handler"), "reverse_proxy")
@@ -311,11 +312,11 @@ def main():
                 )
         check("default-estate forward-auth route uses its Authentik", authentik_dial,
               "auth.example.test")
-        check("non-routed and appliance apps stay out of the route table", len(server.routes), 3)
+        check("non-routed and appliance apps stay out of the route table", len(server.routes), 4)
 
         server.calls.clear()
         run(playbook, inventory, environment, extra_vars_file)
-        check("repeat Caddy deploy keeps each route single", len(server.routes), 3)
+        check("repeat Caddy deploy keeps each route single", len(server.routes), 4)
         check("repeat Caddy deploy posts or patches no routes",
               [call for call in server.calls if call.startswith(("POST ", "PATCH "))], [])
 
@@ -379,9 +380,9 @@ def main():
               "radarr-orphan" in summary, True)
         check("valid routes are rebuilt despite invalid app records",
               sorted(route.get("@id") for route in server.routes),
-              ["route_authentik", "route_homepage", "route_radarr-4k"])
+              ["route_authentik", "route_homepage", "route_proxmox-datacenter-manager", "route_radarr-4k"])
         check("each valid route remains single after the failed rebuild",
-              len(server.routes), 3)
+              len(server.routes), 4)
 
         server.calls.clear()
         app_deploy_wiring = work / "app-deploy-wiring.yml"

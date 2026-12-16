@@ -1,0 +1,8 @@
+---
+# Remove App hook, run on the guest before the services stop: PDM runs two units, the
+# unprivileged API and the privileged helper, neither named for the instance.
+- name: PDM remove | Name both services
+  ansible.builtin.set_fact:
+    _rm_service_names:
+      - "{{ app_config.app.service_name }}"
+      - "{{ app_config.app.privileged_service_name }}"

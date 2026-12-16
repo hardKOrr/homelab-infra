@@ -33,7 +33,7 @@
               and (_caddy_rebuild_app_port | string | length > 0))
             or (resolve_deployed_wiring_kind | default('route') == 'dns'
                 and 'dns' in (_caddy_rebuild_app_config.drill | default({})).wiring | default([])))
-         and not (_caddy_rebuild_app_config is iso_appliance) }}
+         and not (_caddy_rebuild_app_config is disk_appliance) }}
 
 - name: Rebuild Caddy route | Resolve estate facts
   ansible.builtin.include_tasks: ../resolve-estate.yml

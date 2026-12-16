@@ -22,7 +22,7 @@ schema_version: 2
 #             that description is read from the app's defaults (rundeck/jobs/deploy-app.yaml).
 #   deploy_uuid  the Deploy job's Rundeck UUID; never change it, history is keyed on it
 #   job       instead of summary and deploy_uuid: the app's own Deploy job file in
-#             rundeck/jobs/, only for Caddy, k3s Cluster, PBS, OPNsense and PDM
+#             rundeck/jobs/, only for Caddy, k3s Cluster, PBS and OPNsense
 #   root      Applications (optional software) | Platform (capabilities the lab runs on)
 #   category  first group segment under the root
 #   type      second group segment; omit for Platform entries, which have no type axis
@@ -341,12 +341,11 @@ applications:
 
   proxmox-datacenter-manager:
     name: Proxmox Datacenter Manager
-    job: deploy-proxmox-datacenter-manager.yaml
+    summary: a Debian guest running Proxmox Datacenter Manager; Deploy adds the declared remotes and removes any other.
+    deploy_uuid: 45bf3d93-5e72-5c8d-96db-673cd7019644
     root: Platform
     category: Management
     scope: lab                          # one PDM inventory spans explicitly authorized lab remotes
-    # Installer VM lifecycle is intentionally separate from guest-agent actions.
-    extra: [pdm_backup, pdm_restore, pdm_remove]
 
   prowlarr:
     name: Prowlarr

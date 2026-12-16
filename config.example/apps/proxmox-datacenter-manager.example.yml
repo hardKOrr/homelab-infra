@@ -1,25 +1,32 @@
 ---
-# Replace all example values. Deploy only creates this tagged VM and attaches the ISO.
-install: {method: official-iso, iso: local:iso/proxmox-datacenter-manager_<version>.iso}
-proxmox:
-  node: REPLACE_WITH_EXACT_PROXMOX_NODE
-  storage: local-lvm
-  vmid: 420
-  ip_address: 192.0.2.42
-  fqdn: pdm.example.internal
-  bridge: vmbr0
-  vlan: 0 # set the guest VLAN tag when the selected bridge is a trunk
-  # Optional VM resource overrides. `memory` is the maximum; `balloon` is the minimum.
-  # vm: {memory: 4096, balloon: 1024}
+# Proxmox Datacenter Manager instance config.
+# Copy to config/apps/proxmox-datacenter-manager.yml. Only set values that differ from
+# defaults in vars/app-defaults/proxmox-datacenter-manager.yml. This file persists after
+# removal. Placement, sizing and the guest address come from the shared guest settings
+# (`proxmox`, `routing`); PDM needs none of its own.
+
+# proxmox:
+#   vm: {memory: 4096, balloon: 1024}   # `memory` is the maximum; `balloon` the minimum
+
+# `remotes` is the complete allow-list: Deploy adds each one PDM lacks and removes every
+# other. Each reads its token from the Vaultwarden item; this repository never creates it.
+# `authority: read-only` (the default) means the token must be an Auditor token;
+# `mutating` is an explicit per-remote exception. Add `fingerprints:
+# {<node>: <colon-separated SHA-256>}` for a node whose certificate no public CA signed.
 remotes:
   - id: lab-pve
     type: pve
     nodes: [pve1.example.internal]
     authority: read-only
     vaultwarden: {item: homelab-infra/pdm-lab-pve, authid_field: authid, token_field: token}
+
 # The exact TCP 8006 rules to these nodes must precede broad private-network denies.
 # Set this below the relevant deny rule sequence when your firewall policy requires it.
 firewall: {proxmox_api_sequence: 250}
-# The configured Proxmox PBS storage that stores this VM's backups. The PDM VM backup
-# includes /etc/proxmox-datacenter-manager/remotes.cfg; credentials remain in Vaultwarden.
-backup: {storage: REPLACE_WITH_PBS_STORAGE_ID}
+
+# Standard Backup App settings; PDM's configuration (including remotes.cfg) and data
+# directory go to PBS. Credentials remain in Vaultwarden.
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14

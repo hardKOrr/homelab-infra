@@ -10,7 +10,7 @@
     _switch_direct: >-
       {{ not (_caddy_rebuild_route_enabled | bool)
          and (_caddy_rebuild_app_config.routing | default({})).monitor_type | default('') in ['port', 'http']
-         and not (_caddy_rebuild_app_config is iso_appliance) }}
+         and not (_caddy_rebuild_app_config is disk_appliance) }}
 
 - name: Switch Provider | Resolve a direct service's guest
   ansible.builtin.include_tasks: ../proxmox/tag-group.yml

@@ -1,7 +1,7 @@
 ---
 # Deploy one app instance on its configured hosting method. Each converted
 # playbooks/apps/<app>.yml is a shim importing this playbook with `vars: {app: <app>}`;
-# an app without one keeps its own playbook, as do PBS, k3s, OPNsense, PDM and Caddy's Seed.
+# an app without one keeps its own playbook, as do PBS, k3s, OPNsense and Caddy's Seed.
 #
 # Plays:
 #   1. Resolve and provision (localhost): config, estate and hostname (deploy-resolve.yml),
@@ -14,7 +14,7 @@
 #   5. Notify, unless the restore target is isolated.
 #
 # Per-app behavior lives in the role (`deploy.role` in the app's defaults, default the app
-# slug), its optional deploy-prepare/-record/-wire hooks and the app-defaults keys listed
+# slug), its optional deploy-prepare/-provisioned/-record/-wire hooks and the app-defaults keys listed
 # under Deploy hooks in README.md. The display name is the catalog entry's `name`.
 
 # ── Play 1: Resolve and provision ──────────────────────────────────────────────
@@ -154,6 +154,15 @@
       when:
         - _hosting_guest_type | default('') == 'lxc'
         - deploy_host_shared_devices | default([]) | length > 0
+
+    # The guest exists and has its address, but the role has not run on it yet.
+    - name: Run the role's deploy-provisioned hook
+      ansible.builtin.include_role:
+        name: "{{ _deploy_role }}"
+        tasks_from: deploy-provisioned
+      when:
+        - app_config.hosting.method in ['docker', 'native']
+        - (playbook_dir ~ '/../../roles/' ~ _deploy_role ~ '/tasks/deploy-provisioned.yml') is file
 
     - name: Open the guest's declared network access
       ansible.builtin.include_tasks: ../../tasks/apps/deploy-firewall.yml

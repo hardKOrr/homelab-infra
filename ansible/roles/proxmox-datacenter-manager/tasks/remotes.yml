@@ -1,0 +1,36 @@
+---
+# Make PDM's remotes exactly the declared `remotes` list: add each missing remote with its
+# Vaultwarden credentials, remove each one the list does not declare, then read every
+# declared remote's version through PDM. PDM has no per-remote authority setting; the
+# credential's privileges on the remote are the authority, so `authority: read-only` means
+# the Vaultwarden token is an Auditor token. A repeat run with nothing to add or remove
+# changes nothing. Removal never deletes the API token on the remote.
+- name: PDM remotes | Read the remotes PDM holds
+  ansible.builtin.command:
+    argv: ["{{ pdm_admin }}", remote, list, --output-format, json]
+  register: _pdm_remote_list
+  changed_when: false
+
+- name: PDM remotes | Compare with the declaration
+  ansible.builtin.set_fact:
+    _pdm_remotes_present: "{{ _pdm_remote_list.stdout | from_json | map(attribute='id') | list }}"
+    _pdm_remotes_declared: "{{ app_config.remotes | default([]) | map(attribute='id') | list }}"
+
+- name: PDM remotes | Remove each remote the declaration lacks
+  ansible.builtin.command:
+    argv: ["{{ pdm_admin }}", remote, remove, "{{ item }}"]
+  loop: "{{ _pdm_remotes_present | difference(_pdm_remotes_declared) }}"
+  changed_when: true
+
+- name: PDM remotes | Add each declared remote PDM lacks
+  ansible.builtin.include_tasks: remote-add.yml
+  loop: "{{ app_config.remotes | default([]) | rejectattr('id', 'in', _pdm_remotes_present) | list }}"
+  loop_control:
+    loop_var: pdm_remote
+    label: "{{ pdm_remote.id }}"
+
+- name: PDM remotes | Read each declared remote's version through PDM
+  ansible.builtin.command:
+    argv: ["{{ pdm_admin }}", remote, version, "{{ item }}"]
+  loop: "{{ _pdm_remotes_declared }}"
+  changed_when: false

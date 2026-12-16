@@ -227,8 +227,8 @@ Three files own classification:
 - `app-actions.yml` names the day-2 action templates and the facts each requires. The
   renderer expands each template into one job per application it applies to, under
   `<that application's folder>/Maintenance`. `jobs/deploy-app.yaml` is the Deploy job of
-  every application except the five with their own file (Caddy, k3s Cluster, PBS,
-  OPNsense, PDM).
+  every application except the four with their own file (Caddy, k3s Cluster, PBS,
+  OPNsense).
 - `job-groups.yml` classifies the jobs that act on the lab rather than on one application.
 
 The source job keeps the projected `group:` for reviewability; a template declares the
@@ -277,7 +277,7 @@ The renderer resolves values the platform already knows from
 
 Every application gets the standard actions (`app-actions.yml` `actions`) except where a
 fact rules one out: no `recovery.methods` means no Backup or Restore, no Docker form in
-`hosting.supported` means no Rollback, an ISO appliance gets no Restart or Tail, and
+`hosting.supported` means no Rollback, a disk appliance gets no Restart or Tail, and
 `essential` means no Remove. A catalog `exclude:` withholds an action one application
 cannot implement truthfully, with its reason beside it: Authentik, Plane, Karakeep and
 other multi-service Compose projects exclude Rollback, which pins one image. A job offered

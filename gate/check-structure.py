@@ -206,7 +206,7 @@ def main() -> int:
         role = aliases.get(app, app)
         expected = [f"ansible/playbooks/apps/{app}.yml", f"ansible/vars/app-defaults/{app}.yml",
                     f"config.example/apps/{app}.example.yml"]
-        if role is not None:  # a null alias: the app has no role (an ISO appliance)
+        if role is not None:  # a null alias: the app has no role (a disk appliance)
             expected.append(f"ansible/roles/{role}")
         for path in expected:
             exists = (ROOT / path).exists()

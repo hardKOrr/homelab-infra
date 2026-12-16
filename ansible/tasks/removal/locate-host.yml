@@ -1,7 +1,7 @@
 ---
 # Remove App, Play 1 (localhost): find the guest that runs the app, remove a
 # Kubernetes app's namespace resources, add the host to remove_<instance> for Play 2,
-# withdraw the app's row and tag from its guest(s) and shut down an ISO appliance.
+# withdraw the app's row and tag from its guest(s) and shut down a disk appliance.
 # Inputs: app_config, _rm_kind and _rm_destroy_guest_* from the earlier phases.
 # Results: _rm_hosts, _rm_app_name and the remove_<instance> group.
 
@@ -10,7 +10,7 @@
   ansible.builtin.meta: refresh_inventory
 
 # `hosting.method` selects the app contract. Docker and native are still told apart by
-# the presence of `stack:` for the host target. An ISO appliance has no SSH service
+# the presence of `stack:` for the host target. A disk appliance has no SSH service
 # contract, so it is stopped through
 # Proxmox rather than being treated as a native LXC.
 #
@@ -178,7 +178,7 @@
     - _rm_hosts | length > 0 or _rm_kind in ['kubernetes', 'appliance']
     - not (_rm_preserve_guest_identity | bool)
 
-- name: Stop an ISO appliance through Proxmox
+- name: Stop a disk appliance through Proxmox
   ansible.builtin.command:
     argv: [qm, shutdown, "{{ app_config.proxmox.vm.vmid }}"]
   delegate_to: "{{ _rm_destroy_guest_node | default(homelabinfra_config.proxmox.node, true) }}"
