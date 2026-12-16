@@ -28,7 +28,8 @@
 # through tasks/migrate/map-path.yml (longest matching prefix).
 #
 # THE HOOK: roles/<role>/tasks/migrate.yml, included with `migrate_phase` set to one of:
-#   target-state  (target) set migrate_target_has_data: data beyond the first-deploy state
+#   target-state  (target) set migrate_target_has_data: data beyond the first-deploy state;
+#                 optionally migrate_target_path_prefixes maps container binds to guest paths
 #   source-check  (source, app running, read-only) refuse an unusable source; may set
 #                 migrate_excludes (paths relative to the data path left out of the copy)
 #   target-check  (target, before the stop) compare the source's facts with the target

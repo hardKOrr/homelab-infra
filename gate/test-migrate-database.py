@@ -307,6 +307,7 @@ def check_first_deploy():
     must_fail(probe, {"app_config": {"app": {"database": APP["database"] | {"instance": ""}}}, "instance": "t"},
               ["embedded PostgreSQL"])
 
+    cfg["app_config"]["media_storage"] = {"mounts": [{"path": "/mnt/immich"}]}
     probe = [hook("immich", "target-state"), show("migrate_target_has_data")]
     set_tables(["user", "asset"], {"user": 0, "asset": 0})
     must_pass(probe, cfg | {"immich_native": False})

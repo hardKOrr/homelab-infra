@@ -14,6 +14,12 @@
 - name: Immich migrate | Report whether the target holds data of its own
   when: migrate_phase == 'target-state'
   block:
+    - name: Immich migrate | Describe the container's media bind on the guest
+      ansible.builtin.set_fact:
+        migrate_target_path_prefixes: >-
+          {{ {'/data': (app_config.media_storage.mounts | first).path}
+             if not immich_native | bool else {} }}
+
     # A first deploy applies Immich's schema and registers no user or asset.
     - name: Immich migrate | Count the target's users and assets
       ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml

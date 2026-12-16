@@ -133,3 +133,5 @@ The `database-migrate/` proof executes Authentik’s post-import credential rese
 its password-device API, after the 2026.11 lab run rejected the legacy user setter.
 Its Immich proof checks that the saved media root follows the same longest-prefix map
 as the assets while preserving unrelated metadata.
+It also checks container path destinations against guest mounts while retaining missing-path,
+path-boundary and native-path refusals.
