@@ -1,0 +1,19 @@
+---
+# Set `sso_forward_auth`, the one fact a reverse proxy reads to enforce forward auth through
+# Authelia (see ../README.md for the shape). Reads sso.host, Authelia's base URL with scheme,
+# from homelabinfra_infra. Authelia answers every verify path with its own portal redirect for
+# an unauthenticated browser, so the proxy needs no pass-through path and signs the client in
+# at the portal the redirect names.
+- name: Authelia forward auth | Describe the verify endpoint for the proxy
+  ansible.builtin.set_fact:
+    sso_forward_auth:
+      upstream: "{{ homelabinfra_infra.sso.host | default('') }}"
+      verify_path:
+        caddy: /api/authz/forward-auth
+        nginx: /api/authz/forward-auth
+      passthrough_paths: []
+      signin_path: "{{ ('https://' ~ homelabinfra_infra.sso.portal) if homelabinfra_infra.sso.portal | default('') | length > 0 else '' }}"
+      copy_headers:
+        caddy: &remote_headers [Remote-User, Remote-Groups, Remote-Email, Remote-Name]
+        nginx: *remote_headers
+      delete_headers: *remote_headers

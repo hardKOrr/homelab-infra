@@ -60,7 +60,7 @@ is the non-HTTP exception: it is a bare SSH and database address paired with `po
 # config/.generated/facts.yml topology, overlaid in memory with Vaultwarden fields
 domain: homelab.example.com          # copied from infrastructure.yml
 reverse_proxy: { provider, instance, host, port, admin, internal_cidrs, source_addresses }
-sso:           { provider, instance, host, admin_user }
+sso:           { provider, instance, host, admin_user }   # Authelia adds address, config_dir, project_dir, default_policy, portal
 notifications: { provider, instance, host, topic }   # NOT ntfy_url — consumers build {{ host }}/{{ topic }}
 monitoring:    { provider, instance, host, admin_user, notification_id }
 metrics:       { provider, instance, host, prometheus_host, admin_user }

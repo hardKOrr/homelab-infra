@@ -16,6 +16,12 @@
       instance: "{{ instance }}"
       host: "{{ _authelia_exports.authelia_api_url }}"
       admin_user: "{{ _authelia_exports.authelia_admin_username }}"
+      # What providers/sso/authelia/ edits over SSH, and what forward-auth.yml signs in at.
+      address: "{{ _authelia_exports.ansible_host }}"
+      config_dir: "{{ app_config.app.data_path }}"
+      project_dir: "{{ authelia_project_dir }}"
+      default_policy: "{{ app_config.app.default_policy | default('one_factor', true) }}"
+      portal: "{{ (app_config.routing.subdomain | default(instance, true)) ~ '.' ~ homelabinfra_infra.domain }}"
   block:
     - name: Authelia | Record the sso registry key
       ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml

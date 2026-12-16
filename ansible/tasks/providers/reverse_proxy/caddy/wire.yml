@@ -133,13 +133,12 @@
       {{ [{'handler': 'headers',
            'request': {'delete': _caddy_delete_headers}},
           {'handler': 'subroute',
-           'routes': [
-             {'match': [{'path': sso_forward_auth.passthrough_paths | map('regex_replace', '$', '/*') | list}],
-              'handle': [{'handler': 'reverse_proxy',
-                          'upstreams': [_caddy_outpost_upstream]}
-                         | combine(_caddy_outpost_transport)]},
-             {'handle': [_caddy_forward_auth_handler, _caddy_app_handler]},
-           ]}]
+           'routes': (([{'match': [{'path': sso_forward_auth.passthrough_paths | map('regex_replace', '$', '/*') | list}],
+                        'handle': [{'handler': 'reverse_proxy',
+                                    'upstreams': [_caddy_outpost_upstream]}
+                                   | combine(_caddy_outpost_transport)]}]
+                      if sso_forward_auth.passthrough_paths | default([]) | length > 0 else [])
+                     + [{'handle': [_caddy_forward_auth_handler, _caddy_app_handler]}])}]
          if _caddy_forward_auth | bool
          else [_caddy_app_handler] }}
 

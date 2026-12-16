@@ -61,6 +61,7 @@
         wiring_app_name: "{{ instance }}"
         wiring_removed: "{{ expect == 'absent' }}"
         wiring_domain: "{{ _cw_fqdn }}"
+        wiring_identity_mode: "{{ (app_config.routing | default({})).identity | default('catalog') }}"
 
     - name: Decide what Deploy wires
       ansible.builtin.set_fact:

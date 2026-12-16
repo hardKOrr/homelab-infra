@@ -1,0 +1,60 @@
+---
+# Register an app with Authelia per its identity mode. Inverse: unwire.yml.
+#
+#   forward_auth  One access rule for the app's domain, allowing the group
+#                 `wiring_auth_group` (or only `homelab-admins` when `wiring_auth_users`
+#                 is not empty, which the caller sets for routing.auth_admin_only), with
+#                 the policy `app.default_policy` of Authelia's own config sets (recorded as
+#                 sso.default_policy). The proxy enforces it through forward-auth.yml.
+#   catalog       Nothing: Authelia has no launch tiles and the app keeps its own login.
+#   oidc          Refused before any change; Authelia is not an OIDC provider here.
+# Mode `none` never reaches this file.
+#
+# Wiring contract: wiring_app_name, wiring_domain, wiring_identity_mode (default
+# forward_auth), wiring_auth_group (default homelab-users), wiring_auth_users.
+# Reads sso.address, sso.config_dir, sso.project_dir, sso.host, sso.default_policy
+# (guest.yml). Safe to repeat: an unchanged rule leaves Authelia running.
+- name: Wire Authelia | Register application per identity mode
+  vars:
+    _authelia_mode: "{{ wiring_identity_mode | default('forward_auth') }}"
+  block:
+    - name: Wire Authelia | Refuse an OIDC app before any change
+      ansible.builtin.assert:
+        that: _authelia_mode != 'oidc'
+        fail_msg: >-
+          {{ wiring_app_name | default('this app') }} declares routing.identity: oidc, which
+          the authelia SSO provider does not wire. Use forward_auth or catalog, or choose
+          another SSO provider.
+
+    - name: Wire Authelia | Assert wiring contract vars
+      ansible.builtin.assert:
+        that:
+          - _authelia_mode in ['catalog', 'forward_auth']
+          - wiring_app_name is defined and wiring_app_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+          - _authelia_mode == 'catalog' or (wiring_domain is defined and wiring_domain is match('^[A-Za-z0-9.-]+$'))
+          - wiring_auth_group | default('homelab-users') is match('^[A-Za-z0-9._-]+$')
+        fail_msg: >-
+          providers/sso/authelia/wire.yml needs wiring_identity_mode (catalog|forward_auth,
+          got '{{ _authelia_mode }}'), a plain wiring_app_name, and for forward_auth a
+          wiring_domain and a plain wiring_auth_group.
+
+    - name: Wire Authelia | Write the access rule
+      when: _authelia_mode == 'forward_auth'
+      block:
+        - name: Wire Authelia | Reach the guest
+          ansible.builtin.include_tasks: guest.yml
+
+        - name: Wire Authelia | Require a recorded guest
+          ansible.builtin.assert:
+            that: authelia_guest_ready | bool
+            fail_msg: >-
+              The sso registry key has no address, config_dir or project_dir, so
+              {{ wiring_app_name }}'s access rule cannot be written. Deploy Authelia so it
+              records them.
+
+        - name: Wire Authelia | Set the app's rule and load it
+          ansible.builtin.include_tasks: rules.yml
+          vars:
+            authelia_rule:
+              domain: "{{ wiring_domain }}"
+              subject: "{{ ['homelab-admins'] if wiring_auth_users | default([]) | length > 0 else [wiring_auth_group | default('homelab-users')] }}"

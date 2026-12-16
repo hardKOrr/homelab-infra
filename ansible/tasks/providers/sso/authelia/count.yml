@@ -1,0 +1,38 @@
+---
+# Count the access rule that belongs to wiring_app_name, read-only. Included by
+# tasks/maintenance/count-wiring.yml with the mapping `_cw_counts`; sets
+# `_cw_counts.sso_application` to the number of rules marked for the app and
+# `_cw_counts.sso_provider` to the same number, since Authelia's rule is both. An app whose
+# `wiring_identity_mode` is catalog needs no rule: it counts one application and no provider,
+# as Deploy leaves for any provider. Both are -1 when the rules file cannot be read.
+- name: Count Authelia | Reach the guest
+  ansible.builtin.include_tasks: guest.yml
+
+- name: Count Authelia | Count the rules
+  delegate_to: authelia_sso_guest
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - |
+        test -r "$2/access-rules.yml" || exit 3
+        grep -cE -- "$1" "$2/access-rules.yml" || true
+      - count-authelia
+      - "^ +- domain: .* +# homelab-infra app: {{ wiring_app_name | regex_escape }}$"
+      - "{{ authelia_config_dir }}"
+  register: _authelia_count
+  changed_when: false
+  failed_when: false
+  when: authelia_guest_ready | bool
+
+- name: Count Authelia | Record the count
+  ansible.builtin.set_fact:
+    _cw_counts: >-
+      {{ _cw_counts | combine(
+           {'sso_application': 1, 'sso_provider': 0}
+           if wiring_identity_mode | default('forward_auth') == 'catalog'
+           else {'sso_application': _authelia_rules, 'sso_provider': _authelia_rules}) }}
+  vars:
+    _authelia_rules: >-
+      {{ (_authelia_count.stdout | trim | int)
+         if authelia_guest_ready | bool and _authelia_count.rc | default(1) == 0 else -1 }}

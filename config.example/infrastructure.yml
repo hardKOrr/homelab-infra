@@ -125,7 +125,7 @@ reverse_proxy:
     propagation_timeout: -1
 
 # ── SSO ────────────────────────────────────────────────────────────────────────
-# provider: authentik | none
+# provider: authentik | authelia | none (the folders under ansible/tasks/providers/sso/)
 # Set to none to skip SSO wiring for all apps.
 sso:
   provider: authentik

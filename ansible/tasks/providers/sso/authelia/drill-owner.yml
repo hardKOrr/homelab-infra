@@ -1,0 +1,101 @@
+---
+# Make the lab-only login a browser canary signs in with when the app's route is behind
+# Authelia forward auth (routing.identity: forward_auth): Vaultwarden item
+# homelab-infra/apps/<app>-drill-owner (username, password) and a user of that name in
+# Authelia's users database, in the route's access group, holding that password. The user is
+# its own marked block (`# BEGIN homelab-infra drill-owner <name>`) in users_database.yml, so
+# the SSO admin's block and the recovery drill's account canary are never touched. A second
+# run keeps the stored password and the block while the stored hash still matches it, so a
+# fresh Authelia (its own drill deletes its data) gets the account back. Authelia watches the
+# users file, so no restart is needed.
+#
+# Inputs: instance, app_config and _rat_app from playbooks/maintenance/drill-canary.yml,
+# which has already resolved the app's estate. The password and its hash stay out of output.
+- name: Drill SSO owner | Name the owner and the container
+  ansible.builtin.set_fact:
+    _dso_item: "{{ _rat_app }}-drill-owner"
+    _dso_group: "{{ (app_config.routing | default({})).auth_group | default('homelab-users', true) }}"
+    _dso_container: "{{ (homelabinfra_infra.sso | default({})).instance | default('') }}-authelia"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Drill SSO owner | Require a forward_auth route
+  ansible.builtin.assert:
+    that:
+      - (app_config.routing | default({})).identity | default('') == 'forward_auth'
+      - _dso_group is match('^[A-Za-z0-9._-]+$')
+      - _dso_item is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+    fail_msg: >-
+      The drill owner is an Authelia user for a forward_auth route: {{ instance }}'s identity
+      is '{{ (app_config.routing | default({})).identity | default('') }}' and the estate's
+      SSO provider '{{ (homelabinfra_infra.sso | default({})).provider | default('none') }}'.
+
+- name: Drill SSO owner | Reach the guest
+  ansible.builtin.include_tasks: guest.yml
+
+- name: Drill SSO owner | Require a recorded guest
+  ansible.builtin.assert:
+    that: authelia_guest_ready | bool
+    fail_msg: The sso registry key has no address, config_dir or project_dir; Deploy Authelia so it records them.
+
+- name: Drill SSO owner | Store a new drill owner
+  ansible.builtin.include_tasks: ../../../bitwarden/upsert-item.yml
+  vars:
+    vault_item_name: "homelab-infra/apps/{{ _dso_item }}"
+    vault_item_fields:
+      username: "{{ _dso_item }}"
+      password: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+    vault_item_secret_fields: [password]
+  when: ((homelabinfra_vault.apps | default({})).get(_dso_item, {})).password | default('') | length == 0
+
+- name: Drill SSO owner | Keep the drill owner
+  ansible.builtin.set_fact:
+    _dso_owner: "{{ homelabinfra_vault.apps[_dso_item] }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Drill SSO owner | Read the users file
+  delegate_to: authelia_sso_guest
+  ansible.builtin.slurp:
+    src: "{{ authelia_config_dir }}/users_database.yml"
+  register: _dso_users
+  no_log: true  # unmaskable: the whole users file, with every account's password hash, in base64
+
+- name: Drill SSO owner | Find the stored hash
+  ansible.builtin.set_fact:
+    _dso_hash: >-
+      {{ ((_dso_users.content | b64decode)
+          | regex_search('(?s)# BEGIN homelab-infra drill-owner ' ~ (_dso_item | regex_escape) ~ '\n.*?password: "([^"]+)"', '\1') or ['']) | first }}
+  no_log: true  # unmaskable: derived from the users file, a password hash
+
+- name: Drill SSO owner | Check the stored hash against the password
+  delegate_to: authelia_sso_guest
+  ansible.builtin.command:
+    argv: [docker, exec, "{{ _dso_container }}", authelia, crypto, hash, validate, --password, "{{ _dso_owner.password }}", --, "{{ _dso_hash }}"]
+  register: _dso_check
+  changed_when: false
+  failed_when: false
+  when: _dso_hash | length > 0
+  no_log: true  # unmaskable: the command line carries the password
+
+- name: Drill SSO owner | Hash the password
+  delegate_to: authelia_sso_guest
+  ansible.builtin.command:
+    argv: [docker, exec, "{{ _dso_container }}", authelia, crypto, hash, generate, argon2, --password, "{{ _dso_owner.password }}"]
+  register: _dso_new
+  changed_when: false
+  when: _dso_hash | length == 0 or _dso_check.rc | default(1) != 0
+  no_log: true  # unmaskable: the command line and its output carry the password and its hash
+
+- name: Drill SSO owner | Put the drill owner in the users file
+  delegate_to: authelia_sso_guest
+  ansible.builtin.blockinfile:
+    path: "{{ authelia_config_dir }}/users_database.yml"
+    marker: "# {mark} homelab-infra drill-owner {{ _dso_item }}"
+    mode: "0600"
+    block: |2
+        {{ _dso_item }}:
+          displayname: "Recovery drill owner"
+          email: {{ (_dso_item ~ '@example.invalid') | to_json }}
+          password: {{ (_dso_new.stdout | regex_search('[$]argon2id[$]\S+')) | to_json }}
+          groups: [{{ _dso_group | to_json }}]
+  when: _dso_new is not skipped
+  no_log: true  # unmaskable: the block holds the password hash
