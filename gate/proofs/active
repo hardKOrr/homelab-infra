@@ -1,1 +1,2 @@
 gate/proofs/database-migrate/test-authentik-credentials.py
+gate/proofs/database-migrate/test-immich-media-location.py

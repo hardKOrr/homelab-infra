@@ -131,3 +131,5 @@ The `pdm-cloud-init/` proof checks that PDM deploys as a native cloud-init guest
 
 The `database-migrate/` proof executes Authentik’s post-import credential reset against
 its password-device API, after the 2026.11 lab run rejected the legacy user setter.
+Its Immich proof checks that the saved media root follows the same longest-prefix map
+as the assets while preserving unrelated metadata.

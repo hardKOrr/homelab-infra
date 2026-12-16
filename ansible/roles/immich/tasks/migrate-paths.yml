@@ -48,6 +48,20 @@
                                    WHERE x.%2$I = p.src OR left(x.%2$I, length(p.src) + 1) = p.src || '/')
           $q$, c.table_name, c.column_name);
         END LOOP;
+        -- Immich compares this saved root with the asset paths before it starts. Keep
+        -- it in sync with the paths above, retaining every other metadata property.
+        IF to_regclass('public.system_metadata') IS NOT NULL THEN
+          UPDATE public.system_metadata x
+          SET value = jsonb_set(x.value::jsonb, '{location}',
+                                to_jsonb(m.dst || substr(x.value->>'location', length(m.src) + 1)))
+          FROM migrate_paths m
+          WHERE x.key = 'MediaLocation'
+            AND (x.value->>'location' = m.src
+                 OR left(x.value->>'location', length(m.src) + 1) = m.src || '/')
+            AND length(m.src) = (SELECT max(length(p.src)) FROM migrate_paths p
+                                 WHERE x.value->>'location' = p.src
+                                    OR left(x.value->>'location', length(p.src) + 1) = p.src || '/');
+        END IF;
       END
       $migrate$;
   delegate_to: database_app_target
