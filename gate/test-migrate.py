@@ -16,6 +16,7 @@ domain, admin token or SMTP settings.
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import tarfile
@@ -30,6 +31,7 @@ TASKS = repo / "ansible/tasks/migrate"
 WORK = Path(tempfile.mkdtemp(prefix="gate-migrate-"))
 BIN = WORK / "bin"
 DOCKER_LOG = WORK / "docker.log"
+TAR_LOG = WORK / "tar.log"
 FAKE_DOCKER = """#!/bin/sh
 echo "$*" >> "{log}"
 case "$1" in
@@ -246,6 +248,14 @@ def source_vars(data, **more):
 
 def check_source():
     data, _ = source_fixture("source")
+    # Record the mode of the directory tar writes its archive into, then run the real tar.
+    real_tar = shutil.which("tar")
+    (BIN / "tar").write_text(f"""#!/bin/sh
+for a in "$@"; do [ "$prev" = -czf ] && stat -c %a "$(dirname "$a")" >> "{TAR_LOG}"; prev="$a"; done
+exec "{real_tar}" "$@"
+""")
+    (BIN / "tar").chmod(0o755)
+    TAR_LOG.write_text("")
     (data / "db.sqlite3").write_text("db")
     (data / "keep").mkdir()
     (data / "keep/file").write_text("x")
@@ -263,7 +273,14 @@ def check_source():
     assert "./db.sqlite3" in members and "./keep/file" in members
     assert not any("MediaCover" in m for m in members), members
     assert hashes(data) == before
-    assert not Path(f"/var/tmp/homelab-migrate-gate-{os.getpid()}.tar.gz").exists()
+    # tar wrote into a private directory no other local user can enter, removed afterwards.
+    assert TAR_LOG.read_text().split() == ["700"], TAR_LOG.read_text()
+    assert not list(Path("/var/tmp").glob(f"homelab-migrate-gate-{os.getpid()}-*"))
+    # A data path holding /var/tmp is refused before anything is created or stopped.
+    DOCKER_LOG.write_text("")
+    must_fail([include(TASKS / "source-copy.yml")],
+              source_vars("/var", migrate_source_running=["vw"]), ["inside the source data path /var"])
+    assert docker_calls() == []
 
     # A failed copy starts what it stopped again and fails the run.
     DOCKER_LOG.write_text("")

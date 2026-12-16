@@ -102,6 +102,20 @@
       when: not _mg_rerun | bool
 
   tasks:
+    # The archive holds the app's secrets: the controller keeps it only inside this 0700
+    # directory, removed after the copy into the target.
+    - name: Create a private directory for the archive on the controller
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: "homelab-migrate-{{ instance }}-"
+      register: _mg_archive_dir
+      when: not _mg_rerun | bool
+
+    - name: Publish the controller's archive path
+      ansible.builtin.set_fact:
+        _mg_archive_local: "{{ _mg_archive_dir.path }}/data.tar.gz"
+      when: not _mg_rerun | bool
+
     - name: Add the source host
       ansible.builtin.add_host:
         name: migrate_source
@@ -239,7 +253,7 @@
         migrate_source_data_path: "{{ hostvars['localhost']._mg_source_data_path }}"
         migrate_source_kind: "{{ source_kind }}"
         migrate_cutover: "{{ cutover | default(false) | bool }}"
-        migrate_archive_local: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+        migrate_archive_local: "{{ hostvars['localhost']._mg_archive_local }}"
 
 
 # ── Play 7: Copy into the target, with the source still stopped ───────────────────────
@@ -258,7 +272,7 @@
             tasks_from: migrate
           vars:
             migrate_phase: copy
-            migrate_archive: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+            migrate_archive: "{{ hostvars['localhost']._mg_archive_local }}"
             migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
 
         - name: Record the successful copy
@@ -272,9 +286,9 @@
           ansible.builtin.debug:
             msg: "The copy into {{ inventory_hostname }} failed; the source is started again next."
       always:
-        - name: Remove the archive from the controller
+        - name: Remove the archive and its directory from the controller
           ansible.builtin.file:
-            path: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+            path: "{{ hostvars['localhost']._mg_archive_local | dirname }}"
             state: absent
           delegate_to: localhost
           become: false
