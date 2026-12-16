@@ -31,6 +31,19 @@ assert defaults['proxmox']['guest_type'] == 'vm' and defaults['proxmox']['cloud_
 assert re.search(r'cloud\.debian\.org/images/cloud/trixie/\d{8}-\d+/', defaults['proxmox']['cloud_template']['image_url']), 'pin the template by snapshot'
 assert defaults['hosting'] == {'method': 'native', 'supported': ['native-vm'], 'impossible': {}}
 
+# The node firewall allow is opened before the role registers remotes: the hook runs in the
+# provisioning play, after the native guest exists and before the guest play starts.
+deploy = yaml.safe_load((ROOT / 'ansible/playbooks/apps/deploy.yml').read_text())
+first = deploy[0]['tasks']
+names_first = [t.get('name', '') for t in first]
+provision_at = names_first.index('Provision or reuse the native guest')
+hook_at = names_first.index("Run the role's deploy-provisioned hook")
+assert provision_at < hook_at, 'the hook must follow guest provisioning'
+assert deploy[0]['hosts'] == 'localhost' and 'Deploy on the guest' in deploy[1]['name']
+assert 'deploy-provisioned' in json.dumps(first[hook_at])
+assert (ROLE / 'tasks/deploy-provisioned.yml').read_text().count('host-firewall.yml') == 1
+assert not (ROLE / 'tasks/deploy-wire.yml').exists(), 'remote access must not wait for the wiring play'
+
 # Install: apt repository, pinned keyring hash checked before the repository is added.
 repo = defaults['install']['repository']
 assert repo['component'] == 'pdm-no-subscription' and re.fullmatch(r'[0-9a-f]{64}', repo['key_sha256'])
@@ -52,7 +65,7 @@ for gone in ('ansible/tasks/proxmox/create-installer-vm.yml', 'ansible/playbooks
 actions = (ROOT / 'rundeck/app-actions.yml').read_text()
 assert 'pdm_backup' not in actions and 'pdm_restore' not in actions
 assert 'official-iso' not in json.dumps(defaults) and 'installer' not in defaults['proxmox']
-for hook in ('backup', 'restore', 'remove-units', 'remove-native-data', 'deploy-prepare', 'deploy-wire'):
+for hook in ('backup', 'restore', 'remove-units', 'remove-native-data', 'deploy-prepare', 'deploy-provisioned'):
     assert (ROLE / f'tasks/{hook}.yml').is_file(), hook
 
 # Remote reconciliation: run the role's own tasks against a fake admin CLI.

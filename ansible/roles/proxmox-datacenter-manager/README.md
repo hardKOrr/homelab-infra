@@ -33,7 +33,8 @@ remote systems or clusters, or installs remotes.
 
 With OPNsense configured, `deploy-prepare.yml` adds the PVE nodes' TCP 8006 to the shared
 egress rules at `firewall.proxmox_api_sequence` (default `250`), so the exact exception can
-precede a broader private-network deny. `deploy-wire.yml` adds a marked inbound TCP 8006
+precede a broader private-network deny. `deploy-provisioned.yml` runs once the guest has
+its address and before the role contacts any remote. It adds a marked inbound TCP 8006
 allow from the guest to each locally managed Proxmox node declared by a remote, ahead of
 the node's default drop policy; external remotes get no node change. Remove withdraws only
 those rules.
