@@ -5,7 +5,8 @@
 #
 # Inputs: mw_arr_name, mw_arr, mw_list_name (an instance of the same kind in the registry),
 # mw_list_peer (its entry). A new list takes the Arr's first root folder and the peer's
-# quality profiles; an existing list keeps the choices it holds.
+# quality profiles as the filter, and its own first quality profile as the default (ids are
+# local to each instance); an existing list keeps the choices it holds.
 - name: Import list | Check {{ mw_list_name }} can be imported into {{ mw_arr_name }}
   ansible.builtin.set_fact:
     _mw_list_ok: >-
@@ -24,7 +25,7 @@
 - name: Import list | Read the root folders and the source's profiles
   when: _mw_list_ok | bool
   block:
-    - name: Import list | Read {{ mw_arr_name }} root folders and {{ mw_list_name }} quality profiles
+    - name: Import list | Read {{ mw_arr_name }} root folders and quality profiles and {{ mw_list_name }} quality profiles
       ansible.builtin.uri:
         url: "{{ item.host }}/api/{{ media_wiring.kinds[mw_arr.app].api }}/{{ item.path }}"
         headers: {X-Api-Key: "{{ item.key }}"}
@@ -33,6 +34,7 @@
       loop:
         - {host: "{{ mw_arr.host }}", key: "{{ mw_arr.api_key }}", path: rootfolder}
         - {host: "{{ mw_list_peer.host }}", key: "{{ mw_list_peer.api_key }}", path: qualityprofile}
+        - {host: "{{ mw_arr.host }}", key: "{{ mw_arr.api_key }}", path: qualityprofile}
       loop_control:
         label: "{{ item.path }}"
       register: _mw_list_read
@@ -55,7 +57,7 @@
         mw_record_create: >-
           {{ {'properties': {'enable': true, 'enableAuto': true,
                              'rootFolderPath': _mw_list_read.results[0].json | map(attribute='path') | first | default(''),
-                             'qualityProfileId': _mw_list_read.results[1].json | map(attribute='id') | first | default(0)},
+                             'qualityProfileId': _mw_list_read.results[2].json | map(attribute='id') | first | default(0)},
               'fields': {'profileIds': _mw_list_read.results[1].json | map(attribute='id') | list}} }}
   rescue:
     - name: Import list | Record the failure

@@ -112,6 +112,7 @@ def main():
         "indexer": [{"id": 3, "name": "Moved", "fields": [
             field("baseUrl", "http://oldjf.example.invalid:9696/")]}],
         "importlist": [], "rootfolder": [{"id": 1, "path": "/tv"}],
+        "qualityprofile": [{"id": 1, "name": "Any"}],
     }
     other = {"qualityprofile": [{"id": 4, "name": "HD"}], "importlist": []}
     sa, sb = serve(sonarr), serve(other)
@@ -134,7 +135,8 @@ def main():
     lists = sonarr["importlist"]
     assert len(lists) == 1 and lists[0]["name"] == "sonarr2", lists
     assert {f["name"]: f["value"] for f in lists[0]["fields"]}["baseUrl"] == registry["sonarr2"]["host"]
-    assert lists[0]["rootFolderPath"] == "/tv" and lists[0]["qualityProfileId"] == 4, lists[0]
+    assert lists[0]["rootFolderPath"] == "/tv" and lists[0]["qualityProfileId"] == 1, lists[0]
+    assert {f["name"]: f["value"] for f in lists[0]["fields"]}["profileIds"] == [4]
 
     sonarr["writes"] = []
     states = [r["state"] for r in run([note, lst], registry)]
