@@ -66,6 +66,9 @@ with tempfile.TemporaryDirectory() as directory:
         assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-1500:]
         return result.stdout
 
+    out = run([('count', {'wiring_app_name': 'authelia', 'wiring_identity_mode': 'none'})])
+    assert 'COUNT 0 0' in out, out[-1500:]
+
     run([('wire', app('sonarr', 'sonarr.example.test', wiring_auth_group='homelab-users'))])
     assert rules(work) == [{'domain': 'sonarr.example.test', 'policy': 'one_factor',
                             'subject': [['group:homelab-users']]}], rules(work)

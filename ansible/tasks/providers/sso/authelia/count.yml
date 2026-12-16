@@ -7,6 +7,7 @@
 # as Deploy leaves for any provider. Both are -1 when the rules file cannot be read.
 - name: Count Authelia | Reach the guest
   ansible.builtin.include_tasks: guest.yml
+  when: wiring_identity_mode | default('forward_auth') != 'none'
 
 - name: Count Authelia | Count the rules
   delegate_to: authelia_sso_guest
@@ -23,13 +24,17 @@
   register: _authelia_count
   changed_when: false
   failed_when: false
-  when: authelia_guest_ready | bool
+  when:
+    - wiring_identity_mode | default('forward_auth') != 'none'
+    - authelia_guest_ready | default(false) | bool
 
 - name: Count Authelia | Record the count
   ansible.builtin.set_fact:
     _cw_counts: >-
       {{ _cw_counts | combine(
-           {'sso_application': 1, 'sso_provider': 0}
+           {'sso_application': 0, 'sso_provider': 0}
+           if wiring_identity_mode | default('forward_auth') == 'none'
+           else {'sso_application': 1, 'sso_provider': 0}
            if wiring_identity_mode | default('forward_auth') == 'catalog'
            else {'sso_application': _authelia_rules, 'sso_provider': _authelia_rules}) }}
   vars:
