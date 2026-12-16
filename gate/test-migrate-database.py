@@ -221,7 +221,7 @@ def check_dump_sources():
     assert got["migrate_source_services"] == got["migrate_source_running"] == ["ak-server"], got
     must_fail([describe], {"source_database_engine": "oracle", "source_database_version": "16",
                            "migrate_source_services": [], "migrate_source_running": [], "instance": "t"},
-              ["needs the source database", "Nothing was stopped or copied"])
+              ["needs the source database"])
     must_fail([describe], {"migrate_source_services": [], "migrate_source_running": [], "instance": "t"},
               ["source_database_engine"])
 

@@ -24,10 +24,11 @@
       database provider is {{ database_app_target.provider }}. A dump of one engine does not
       load into another. The source was not stopped or dumped.
 
-# A PostgreSQL major is one number; MariaDB and MySQL majors are major.minor.
+# The target's server_version is a major (PostgreSQL) or major.minor (MariaDB, MySQL); both
+# versions are compared on as many parts as both give.
 - name: Migrate database | Require a source no newer than the target server
   vars:
-    _mg_parts: "{{ 1 if database_app_target.provider == 'postgresql' else 2 }}"
+    _mg_parts: "{{ [migrate_source_database.version.split('.') | length, database_app_target.server_version.split('.') | length] | min }}"
     _mg_source_version: "{{ migrate_source_database.version.split('.')[:_mg_parts | int] | map('int') | list }}"
     _mg_target_version: "{{ database_app_target.server_version.split('.')[:_mg_parts | int] | map('int') | list }}"
   ansible.builtin.assert:

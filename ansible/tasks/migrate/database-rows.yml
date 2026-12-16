@@ -11,13 +11,13 @@
     database_app_instance: "{{ instance }}"
     database_app_config: "{{ app_config.app.database }}"
 
-- name: Migrate database | Require a PostgreSQL backend on a guest
+- name: Migrate database | Require a backend on a guest
   ansible.builtin.assert:
     that:
-      - database_app_target.provider == 'postgresql'
+      - database_app_target.provider in app_config.app.database.engines | default([database_app_target.provider])
       - not database_app_target.kubernetes
     fail_msg: >-
-      Migrate reads and rewrites {{ instance }}'s database only on a PostgreSQL backend
+      Migrate reads and rewrites {{ instance }}'s database only on a supported backend
       that runs on a guest.
 
 - name: Migrate database | Require safe table names
