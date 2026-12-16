@@ -63,7 +63,12 @@
           {{ (_ak_mg_inspect.stdout | from_json | map(attribute='Config.Env') | flatten
               | select('match', '^AUTHENTIK_SECRET_KEY=.') | map('regex_replace', '^[^=]*=', '') | list
               | first) | default('') }}
-      no_log: true
+      no_log: true  # registered after: the source key, by the next task
+
+    - name: Authentik migrate | Register the key for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _ak_mg_secret_key }}"
 
     - name: Authentik migrate | Require the source's secret key
       ansible.builtin.assert:
@@ -71,11 +76,6 @@
         fail_msg: >-
           No container of the source Authentik sets AUTHENTIK_SECRET_KEY, so its data cannot
           be read on the target. Nothing was stopped or copied.
-
-    - name: Authentik migrate | Register the key for masking
-      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
-      vars:
-        register_secret_values: "{{ _ak_mg_secret_key }}"
 
 - name: Authentik migrate | Check the source against the target
   when: migrate_phase == 'target-check'
@@ -107,7 +107,7 @@
         regexp: '^AUTHENTIK_SECRET_KEY='
         line: "AUTHENTIK_SECRET_KEY={{ hostvars['migrate_source']._ak_mg_secret_key }}"
         create: false
-      no_log: true
+      no_log: true  # unmaskable: the changed-line diff holds the secret key
 
     - name: Authentik migrate | Resolve the SSO item
       ansible.builtin.include_tasks: sso-item.yml
