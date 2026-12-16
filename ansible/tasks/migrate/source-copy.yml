@@ -1,0 +1,68 @@
+---
+# Migrate, on the source host: stop the app, archive its data path outside it, and fetch
+# the archive to the controller. A failure starts the app again (source-settle.yml).
+# tar only reads the data path; the archive is written elsewhere and removed afterwards.
+#
+# Inputs:  instance, migrate_source_data_path, migrate_source_kind, migrate_source_services,
+#          migrate_source_running, migrate_excludes (paths relative to the data path),
+#          migrate_archive_local (controller path)
+- name: Migrate source | Resolve the archive path
+  ansible.builtin.set_fact:
+    _mg_archive_remote: "/var/tmp/homelab-migrate-{{ instance }}.tar.gz"
+
+- name: Migrate source | Refuse an archive inside the data path
+  ansible.builtin.assert:
+    that: not _mg_archive_remote.startswith(migrate_source_data_path ~ '/')
+    fail_msg: >-
+      The archive {{ _mg_archive_remote }} would be written inside the source data path
+      {{ migrate_source_data_path }}; Migrate never writes there.
+
+- name: Migrate source | Copy the data with the app stopped
+  block:
+    - name: Migrate source | Stop the source containers
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'stop'] + migrate_source_running }}"
+      changed_when: true
+      when:
+        - migrate_source_kind == 'docker'
+        - migrate_source_running | length > 0
+
+    - name: Migrate source | Stop the source unit
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: "{{ migrate_source_running if migrate_source_kind == 'native' else [] }}"
+
+    - name: Migrate source | Archive the data path
+      ansible.builtin.command:
+        argv: >-
+          {{ ['tar', '-C', migrate_source_data_path, '-czf', _mg_archive_remote]
+             + (migrate_excludes | default([]) | map('regex_replace', '^/*', '--exclude=./') | list)
+             + ['.'] }}
+      changed_when: false
+
+    - name: Migrate source | Fetch the archive to the controller
+      ansible.builtin.fetch:
+        src: "{{ _mg_archive_remote }}"
+        dest: "{{ migrate_archive_local }}"
+        flat: true
+
+    # The archive holds the app's secrets; only the runner's user reads it.
+    - name: Migrate source | Restrict the controller's copy
+      ansible.builtin.file:
+        path: "{{ migrate_archive_local }}"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+  rescue:
+    - name: Migrate source | Start the source again after the failed copy
+      ansible.builtin.include_tasks: source-settle.yml
+      vars:
+        migrate_copy_ok: false
+
+  always:
+    - name: Migrate source | Remove the archive from the source
+      ansible.builtin.file:
+        path: "{{ _mg_archive_remote }}"
+        state: absent

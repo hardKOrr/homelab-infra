@@ -1,0 +1,304 @@
+---
+# Migrate App: bring an app's data from a host outside homelab-infra into a deployed
+# homelab-infra instance. homelab-infra deploys and wires the service itself, so only the
+# service's data moves.
+#
+# Usage:
+#   ansible-playbook -i inventory/ playbooks/apps/migrate.yml -e instance=vaultwarden \
+#     -e app=vaultwarden -e source_host=<source-address> -e source_data_path=/opt/vaultwarden/data \
+#     -e source_kind=docker [-e overwrite=true] [-e cutover=true]
+#
+# Then run the app's Deploy job: it starts the app on the migrated data and checks it.
+#
+# The runner reaches the source as root over SSH with a key the operator installs there.
+# The source's data path is only read: the app is stopped for the copy (a database copied
+# under its writer is a corrupt one), and a failed copy starts it again. After a successful
+# copy, `cutover` unset starts it again (a rehearsal); `cutover` set leaves it stopped and
+# disabled at boot (the real move), so two instances never write the same data.
+#
+# Refused before the source is contacted: an app with no hook, a Kubernetes target, a
+# target with no guest tagged `_<instance>`, a mapped target path that does not exist, and
+# a target that holds data of its own unless `overwrite` is set; overwrite runs Backup App
+# on the target first. A successful copy records the source as
+# `apps.<instance>.migrated_from` in config/.generated/facts.yml; the same source again
+# without overwrite copies nothing and leaves the source as it is.
+#
+# `migrate.paths` in config/apps/<instance>.yml maps source path prefixes to target paths.
+# Each target path must exist on the target; a hook that rewrites stored paths maps each one
+# through tasks/migrate/map-path.yml (longest matching prefix).
+#
+# THE HOOK: roles/<role>/tasks/migrate.yml, included with `migrate_phase` set to one of:
+#   target-state  (target) set migrate_target_has_data: data beyond the first-deploy state
+#   source-check  (source, app running, read-only) refuse an unusable source; may set
+#                 migrate_excludes (paths relative to the data path left out of the copy)
+#   target-check  (target, before the stop) compare the source's facts with the target
+#   copy          (target, source stopped) stop the target app and replace its data from
+#                 the archive `migrate_archive` on the controller, with the target's owner
+#                 and modes
+#   record        (localhost, after success) record anything the app's wiring needs
+# A hook ignores a phase it has no work for. Facts the source-check phase sets are
+# hostvars['migrate_source'] in later phases.
+
+# ── Play 1: Resolve the target and the source, refuse what needs no contact ───────────
+- name: "Migrate App | Resolve"
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  vars:
+    _mg_app: "{{ app | default(instance, true) }}"
+
+  pre_tasks:
+    - name: Load platform vars
+      ansible.builtin.import_tasks: ../../tasks/load-user-vars.yml
+
+    - name: Publish the app across plays
+      ansible.builtin.set_fact:
+        _mg_app: "{{ _mg_app }}"
+        _mg_rerun: false
+        _mg_copy_failed: false
+        _mg_backup_needed: false
+
+    - name: Load the app config
+      ansible.builtin.include_tasks: ../../tasks/apps/load-config.yml
+      vars:
+        load_config_app: "{{ _mg_app }}"
+        load_config_defaults_required: false
+
+    - name: Refresh inventory to get current Proxmox state
+      ansible.builtin.meta: refresh_inventory
+
+    - name: Resolve the instance's inventory group
+      ansible.builtin.include_tasks: ../../tasks/proxmox/tag-group.yml
+      vars:
+        tag_group_tag: "_{{ instance }}"
+
+    - name: Refuse what needs no contact with the source
+      ansible.builtin.include_tasks: ../../tasks/migrate/preflight.yml
+      vars:
+        migrate_app: "{{ _mg_app }}"
+        migrate_app_name: "{{ (_mg_catalog.applications[_mg_app] | default({})).name | default(_mg_app) }}"
+        migrate_source_host: "{{ source_host | default('') }}"
+        migrate_source_data_path: "{{ source_data_path | default('') }}"
+        migrate_source_kind: "{{ source_kind | default('') }}"
+        migrate_overwrite: "{{ overwrite | default(false) | bool }}"
+        migrate_guest_hosts: "{{ groups[tag_group_name] | default([]) if tag_group_name | length > 0 else [] }}"
+        migrate_roles_dir: "{{ playbook_dir }}/../../roles"
+        _mg_catalog: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../../catalog/applications.yml') | from_yaml }}"
+
+    - name: Report a migration that already happened
+      ansible.builtin.debug:
+        msg: >-
+          {{ instance }} was already migrated from {{ source_host }}:{{ _mg_source_data_path }}.
+          Nothing was copied and the source was not contacted. Set overwrite to copy again.
+      when: _mg_rerun | bool
+
+    - name: Resolve the Docker or native target
+      ansible.builtin.include_tasks: ../../tasks/maintenance/resolve-app-target.yml
+      vars:
+        resolve_app_target_kinds: [docker, native]
+      when: not _mg_rerun | bool
+
+  tasks:
+    - name: Add the source host
+      ansible.builtin.add_host:
+        name: migrate_source
+        groups: migrate_source
+        ansible_host: "{{ source_host }}"
+        ansible_user: root
+      changed_when: false
+      when: not _mg_rerun | bool
+
+    - name: Add the target guest
+      ansible.builtin.add_host:
+        name: "{{ _rat_host }}"
+        groups: migrate_target
+      changed_when: false
+      when: not _mg_rerun | bool
+
+
+# ── Play 2: Check the target ──────────────────────────────────────────────────────────
+- name: "Migrate App | Check the target"
+  hosts: migrate_target
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Load the platform facts the app role reads
+      ansible.builtin.set_fact:
+        homelabinfra_infra: "{{ hostvars['localhost'].homelabinfra_infra }}"
+        homelabinfra_vault: "{{ hostvars['localhost'].homelabinfra_vault }}"
+        app_config: "{{ hostvars['localhost'].app_config }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Check the mapped paths and the target's data
+      ansible.builtin.include_tasks: ../../tasks/migrate/target-check.yml
+      vars:
+        migrate_role: "{{ hostvars['localhost']._mg_role }}"
+        migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
+        migrate_overwrite: "{{ overwrite | default(false) | bool }}"
+        migrate_backup_available: "{{ hostvars['localhost']._mg_backup_available }}"
+
+    - name: Publish the backup decision
+      ansible.builtin.set_fact:
+        _mg_backup_needed: "{{ migrate_backup_needed }}"
+      delegate_to: localhost
+      delegate_facts: true
+
+
+# ── Play 3: Back the target up before overwrite ───────────────────────────────────────
+- name: "Migrate App | Back up the target before overwrite"
+  ansible.builtin.import_playbook: ../maintenance/backup-app.yml
+  when: hostvars['localhost']._mg_backup_needed | default(false) | bool
+
+
+# ── Play 4: Check the source, with its app running ────────────────────────────────────
+- name: "Migrate App | Check the source"
+  hosts: migrate_source
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Load the target app config the hook reads
+      ansible.builtin.set_fact:
+        app_config: "{{ hostvars['localhost'].app_config }}"
+        migrate_excludes: []
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Find the source app and its data
+      ansible.builtin.include_tasks: ../../tasks/migrate/source-inspect.yml
+      vars:
+        migrate_source_data_path: "{{ hostvars['localhost']._mg_source_data_path }}"
+        migrate_source_kind: "{{ source_kind }}"
+        migrate_source_unit: "{{ hostvars['localhost']._mg_source_unit }}"
+
+    - name: Let the hook check the source
+      ansible.builtin.include_role:
+        name: "{{ hostvars['localhost']._mg_role }}"
+        tasks_from: migrate
+      vars:
+        migrate_phase: source-check
+        migrate_source_data_path: "{{ hostvars['localhost']._mg_source_data_path }}"
+        migrate_source_kind: "{{ source_kind }}"
+
+
+# ── Play 5: Check the source against the target ───────────────────────────────────────
+- name: "Migrate App | Check the source against the target"
+  hosts: migrate_target
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Require Backup App's recovery point before overwrite
+      ansible.builtin.assert:
+        that: _application_backup_complete | default(false) | bool
+        fail_msg: >-
+          Backup App did not complete a recovery point of {{ instance }}, so its data is not
+          replaced. The source was not stopped.
+      when: hostvars['localhost']._mg_backup_needed | bool
+
+    - name: Let the hook compare the source with the target
+      ansible.builtin.include_role:
+        name: "{{ hostvars['localhost']._mg_role }}"
+        tasks_from: migrate
+      vars:
+        migrate_phase: target-check
+        migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
+
+
+# ── Play 6: Stop the source and archive its data ──────────────────────────────────────
+- name: "Migrate App | Archive the source"
+  hosts: migrate_source
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Stop the source app and archive its data
+      ansible.builtin.include_tasks: ../../tasks/migrate/source-copy.yml
+      vars:
+        migrate_source_data_path: "{{ hostvars['localhost']._mg_source_data_path }}"
+        migrate_source_kind: "{{ source_kind }}"
+        migrate_cutover: "{{ cutover | default(false) | bool }}"
+        migrate_archive_local: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+
+
+# ── Play 7: Copy into the target, with the source still stopped ───────────────────────
+- name: "Migrate App | Copy into the target"
+  hosts: migrate_target
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Copy through the hook
+      block:
+        - name: Let the hook replace the target's data
+          ansible.builtin.include_role:
+            name: "{{ hostvars['localhost']._mg_role }}"
+            tasks_from: migrate
+          vars:
+            migrate_phase: copy
+            migrate_archive: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+            migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
+      rescue:
+        - name: Record the failed copy
+          ansible.builtin.set_fact:
+            _mg_copy_failed: true
+          delegate_to: localhost
+          delegate_facts: true
+      always:
+        - name: Remove the archive from the controller
+          ansible.builtin.file:
+            path: "/tmp/homelab-migrate-{{ instance }}.tar.gz"
+            state: absent
+          delegate_to: localhost
+          become: false
+
+
+# ── Play 8: Start the source again, or leave it cut over ──────────────────────────────
+- name: "Migrate App | Settle the source"
+  hosts: migrate_source
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Start the source again, or leave it stopped and disabled on cutover
+      ansible.builtin.include_tasks: ../../tasks/migrate/source-settle.yml
+      vars:
+        migrate_copy_ok: "{{ not hostvars['localhost']._mg_copy_failed | bool }}"
+        migrate_cutover: "{{ cutover | default(false) | bool }}"
+        migrate_source_kind: "{{ source_kind }}"
+
+
+# ── Play 9: Record where the data came from ───────────────────────────────────────────
+- name: "Migrate App | Record the source"
+  hosts: localhost
+  become: false
+  gather_facts: false
+
+  tasks:
+    - name: Record the source in the instance's generated facts
+      ansible.builtin.include_tasks: ../../tasks/bootstrap/write-generated-facts.yml
+      vars:
+        generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+        generated_facts_service: apps
+        generated_facts_data: >-
+          {{ {instance: {'migrated_from': {'host': source_host,
+                                           'data_path': _mg_source_data_path}}} }}
+      when: not _mg_rerun | bool
+
+    - name: Let the hook record what its wiring needs
+      ansible.builtin.include_role:
+        name: "{{ _mg_role }}"
+        tasks_from: migrate
+      vars:
+        migrate_phase: record
+      when: not _mg_rerun | bool
+
+    - name: Report what to do next
+      ansible.builtin.debug:
+        msg: >-
+          {{ instance }} now holds the data from {{ source_host }}:{{ _mg_source_data_path }}.
+          Run the app's Deploy job to start it on that data. The source is
+          {{ 'stopped and disabled at boot (cutover)' if cutover | default(false) | bool
+             else 'running as before' }}.
+      when: not _mg_rerun | bool

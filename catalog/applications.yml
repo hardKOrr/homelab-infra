@@ -421,6 +421,7 @@ applications:
     category: Access and Identity
     scope: lab                          # one vault is the platform's root of trust
     essential: true
+    extra: [migrate]
 
   mariadb:
     name: MariaDB

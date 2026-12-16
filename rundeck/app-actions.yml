@@ -54,7 +54,7 @@ actions:
 
 app_actions:
   migrate:
-    template: migrate-servarr.yaml
+    template: migrate-app.yaml
 
   pdm_backup:
     template: backup-pdm.yaml

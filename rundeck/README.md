@@ -274,7 +274,6 @@ The renderer resolves values the platform already knows from
 | `instance` | estate-aware default, and offered as a live dropdown on Deploy and Maintenance jobs |
 | `app` (when an instance is named differently) | baked into the step |
 | `stack` (Rollback) | resolved from the instance override over application defaults |
-| `source_config_path` (Migrate) | defaulted to `/var/lib/<app>` |
 
 Every application gets the standard actions (`app-actions.yml` `actions`) except where a
 fact rules one out: no `recovery.methods` means no Backup or Restore, no Docker form in
