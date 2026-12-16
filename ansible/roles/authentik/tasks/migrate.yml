@@ -1,0 +1,129 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source Authentik's PostgreSQL database,
+# media directory and secret key into this instance. source_data_path is the source's media
+# directory (the host path mounted at /media); the database comes from source_database_*
+# (tasks/migrate/database-source.yml). Only a Docker target with a registered PostgreSQL
+# backend takes part: there is no logical dump to load into the embedded database.
+#
+# What the target keeps: Deploy still renders its own domain, applies the flows, brands and
+# directory its config declares, and wires its own providers and outposts through the SSO
+# provider. The source's .env is never copied. The platform's credentials (the SSO item's
+# `token` and `admin_password`) are not in the dump, so Deploy sets them on the imported
+# database (migrate-credentials.yml) after the marker the copy phase leaves.
+
+- name: Authentik migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Authentik migrate | Require a registered database
+      ansible.builtin.assert:
+        that: app_config.app.database.instance | default('') | length > 0
+        fail_msg: >-
+          {{ instance }} runs Authentik's embedded PostgreSQL. Migrate loads a logical dump
+          into a database homelab-infra provisions: set app.database.instance to a registered
+          PostgreSQL backend and Deploy first.
+
+    # A first deploy holds akadmin, the anonymous and service accounts and no application.
+    - name: Authentik migrate | Count the users and applications the target added
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: authentik_core_user
+            where: "username NOT IN ('akadmin', 'AnonymousUser') AND path NOT LIKE 'goauthentik.io/%'"
+          - table: authentik_core_application
+
+    - name: Authentik migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: Authentik migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Authentik migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: authentik
+        migrate_database_default_user: authentik
+
+    - name: Authentik migrate | Require a Docker source
+      ansible.builtin.assert:
+        that: migrate_source_kind == 'docker'
+        fail_msg: Authentik runs in containers; give source_kind docker.
+
+    - name: Authentik migrate | Read the source containers' environment
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'inspect'] + migrate_source_services }}"
+      register: _ak_mg_inspect
+      changed_when: false
+      no_log: true  # unmaskable: the environment holds the secret key and database password
+
+    # Authentik encrypts stored values with this key; the target cannot read them with another.
+    - name: Authentik migrate | Take the source's secret key
+      ansible.builtin.set_fact:
+        _ak_mg_secret_key: >-
+          {{ (_ak_mg_inspect.stdout | from_json | map(attribute='Config.Env') | flatten
+              | select('match', '^AUTHENTIK_SECRET_KEY=.') | map('regex_replace', '^[^=]*=', '') | list
+              | first) | default('') }}
+      no_log: true  # registered after: the source key, by the next task
+
+    - name: Authentik migrate | Register the key for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _ak_mg_secret_key }}"
+
+    - name: Authentik migrate | Require the source's secret key
+      ansible.builtin.assert:
+        that: _ak_mg_secret_key | length > 0
+        fail_msg: >-
+          No container of the source Authentik sets AUTHENTIK_SECRET_KEY, so its data cannot
+          be read on the target. Nothing was stopped or copied.
+
+- name: Authentik migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: Authentik migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Authentik migrate | Stop the target's application
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ authentik_project_dir }}", stop, server, worker]
+      changed_when: true
+
+    - name: Authentik migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+
+    - name: Authentik migrate | Unpack the source's media
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.data_path }}/media"
+        owner: "{{ authentik_media_uid }}"
+        group: "{{ authentik_media_gid }}"
+
+    # The target's role reads the key from .env first, then from the SSO item; both change
+    # together, and the compose project reads it on the next up.
+    - name: Authentik migrate | Put the source's key in the target's environment file
+      ansible.builtin.lineinfile:
+        path: "{{ authentik_env_file }}"
+        regexp: '^AUTHENTIK_SECRET_KEY='
+        line: "AUTHENTIK_SECRET_KEY={{ hostvars['migrate_source']._ak_mg_secret_key }}"
+        create: false
+      no_log: true  # unmaskable: the changed-line diff holds the secret key
+
+    - name: Authentik migrate | Resolve the SSO item
+      ansible.builtin.include_tasks: sso-item.yml
+
+    - name: Authentik migrate | Put the source's key in the SSO item
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "{{ _authentik_vault_item }}"
+        vault_item_merge: true
+        vault_item_fields:
+          secret_key: "{{ hostvars['migrate_source']._ak_mg_secret_key }}"
+        vault_item_secret_fields: [secret_key]
+
+    # The imported users and token replace the ones the target's first Deploy created.
+    - name: Authentik migrate | Ask the next Deploy to restore the platform's credentials
+      ansible.builtin.copy:
+        content: "{{ instance }} was migrated; Deploy resets akadmin's password and API token from the SSO item.\n"
+        dest: "{{ authentik_project_dir }}/.migrated-credentials-pending"
+        mode: "0600"

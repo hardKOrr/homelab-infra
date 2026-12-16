@@ -1,0 +1,26 @@
+---
+# The estate-scoped SSO names, shared by Deploy (secrets.yml) and the Migrate hook
+# (migrate.yml) so both read and write the same item. See secrets.yml for why they are
+# estate-scoped.
+#
+# Sets _authentik_estate, _authentik_vault_item and _authentik_recorded_sso.
+
+- name: Resolve the estate this instance belongs to
+  ansible.builtin.set_fact:
+    _authentik_estate: "{{ app_config.routing.estate | default('', true) }}"
+
+- name: Resolve the estate-scoped SSO names
+  ansible.builtin.set_fact:
+    _authentik_vault_item: >-
+      {{ 'homelab-infra/sso-next' if authentik_next | bool
+         else 'homelab-infra/sso' if _authentik_estate | length == 0
+         else 'homelab-infra/estates/' ~ _authentik_estate ~ '/sso' }}
+    # The recorded facts for THIS instance — never another estate's, so a second
+    # estate cannot inherit the first's token through a re-run.
+    _authentik_recorded_sso: >-
+      {{ (homelabinfra_infra.sso | default({})).next | default({})
+         if authentik_next | bool
+         else (homelabinfra_infra.sso | default({}))
+         if _authentik_estate | length == 0
+         else ((homelabinfra_infra.estates | default({}))[_authentik_estate]
+               | default({})).sso | default({}) }}

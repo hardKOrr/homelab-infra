@@ -5,26 +5,11 @@
 # Inputs:  instance, migrate_role, migrate_paths, migrate_overwrite, migrate_backup_available,
 #          app_config
 # Sets:    migrate_target_has_data, migrate_backup_needed
-- name: Migrate target | Check each mapped target path
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  loop: "{{ (migrate_paths | default({})).values() | map('string') | unique | list }}"
-  register: _mg_target_paths
-
-- name: Migrate target | Require every mapped target path
-  ansible.builtin.assert:
-    that: _mg_missing | length == 0
-    fail_msg: >-
-      migrate.paths in config/apps/{{ instance }}.yml maps to paths that do not exist on
-      the target: {{ _mg_missing | join(', ') }}. Create or mount them, then run Migrate
-      again. The source was not contacted.
-  vars:
-    _mg_missing: >-
-      {{ _mg_target_paths.results | rejectattr('stat.exists') | map(attribute='item') | list }}
-
-- name: Migrate target | Clear the hook's answer
+- name: Migrate target | Clear the hook's answers
   ansible.builtin.set_fact:
     migrate_target_has_data: null
+    migrate_target_path_prefixes: {}
+    _mg_missing_paths: []
 
 - name: Migrate target | Ask the hook whether the target holds data
   ansible.builtin.include_role:
@@ -35,10 +20,26 @@
 
 - name: Migrate target | Require the hook's answer
   ansible.builtin.assert:
-    that: migrate_target_has_data is boolean
+    that:
+      - migrate_target_has_data is boolean
+      - migrate_target_path_prefixes is mapping
     fail_msg: >-
-      roles/{{ migrate_role }}/tasks/migrate.yml did not set migrate_target_has_data in its
-      target-state phase.
+      roles/{{ migrate_role }}/tasks/migrate.yml must set migrate_target_has_data to a
+      boolean in target-state; its optional migrate_target_path_prefixes must be a mapping.
+
+- name: Migrate target | Check each mapped target path on the guest
+  ansible.builtin.include_tasks: target-path.yml
+  loop: "{{ (migrate_paths | default({})).values() | map('string') | unique | list }}"
+  loop_control:
+    loop_var: _mg_check_path
+
+- name: Migrate target | Require every mapped target path
+  ansible.builtin.assert:
+    that: _mg_missing_paths | length == 0
+    fail_msg: >-
+      migrate.paths in config/apps/{{ instance }}.yml maps to paths that do not exist on
+      the target: {{ _mg_missing_paths | join(', ') }}. Create or mount them, then run Migrate
+      again. The source was not contacted.
 
 - name: Migrate target | Refuse to replace data without overwrite
   ansible.builtin.assert:

@@ -1,0 +1,4 @@
+---
+# mariadb source-dump operation (../README.md): the shared MariaDB/MySQL code.
+- name: mariadb | Run the MariaDB/MySQL source-dump operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/source-dump.yml

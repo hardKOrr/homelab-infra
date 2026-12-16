@@ -1,0 +1,80 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source Immich's PostgreSQL database and
+# upload location into this instance. source_data_path is the source's upload location (the
+# host path of its UPLOAD_LOCATION); the database comes from source_database_*
+# (tasks/migrate/database-source.yml). The target's PostgreSQL and Redis stay the platform's
+# own, and so do their credentials in `homelab-infra/apps/<instance>`: the dump carries no
+# role or password.
+#
+# The database stores each asset's path. `migrate.paths` in config/apps/<instance>.yml maps
+# the source's path prefix to the target's (here, the upload location the target mounts);
+# the copy rewrites every stored path through that map (longest prefix wins, as in
+# tasks/migrate/map-path.yml) and leaves a path no prefix matches as it is.
+
+- name: Immich migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Immich migrate | Describe the container's media bind on the guest
+      ansible.builtin.set_fact:
+        migrate_target_path_prefixes: >-
+          {{ {'/data': (app_config.media_storage.mounts | first).path}
+             if not immich_native | bool else {} }}
+
+    # A first deploy applies Immich's schema and registers no user or asset.
+    - name: Immich migrate | Count the target's users and assets
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: user
+          - table: asset
+
+    - name: Immich migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: Immich migrate | Describe the source database
+  when: migrate_phase == 'source-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+  vars:
+    migrate_database_default_name: immich
+    migrate_database_default_user: immich
+
+- name: Immich migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: Immich migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Immich migrate | Resolve the target's upload location and owner
+      ansible.builtin.set_fact:
+        _immich_mg_media: "{{ (app_config.media_storage.mounts | first).path }}"
+
+    - name: Immich migrate | Stop the target's Immich
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ immich_project_dir }}", stop]
+      changed_when: true
+      when: not immich_native | bool
+
+    - name: Immich migrate | Stop the target's Immich services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: ["{{ immich_native_server_service }}", "{{ immich_native_ml_service }}"]
+      when: immich_native | bool
+
+    - name: Immich migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if immich_native | bool else 'docker' }}"
+
+    - name: Immich migrate | Rewrite the stored asset paths onto the target
+      ansible.builtin.include_tasks: migrate-paths.yml
+      when: migrate_paths | default({}) | length > 0
+
+    - name: Immich migrate | Unpack the source's upload location
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ _immich_mg_media }}"
+        owner: "{{ app_config.media_storage.owner.uid | int }}"
+        group: "{{ app_config.media_storage.owner.gid | int }}"

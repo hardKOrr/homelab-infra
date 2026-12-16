@@ -1,0 +1,58 @@
+---
+# Migrate, on the target guest, with the source stopped: load the source's dump into the
+# app's provisioned database through tasks/database/restore.yml. The restore runs as the
+# app's own login, so every restored object belongs to the target's role; the dump carries
+# no owners or grants.
+#
+# The caller stops the target app's writers first. A failed restore leaves the previous
+# contents (the engine's restore is one transaction).
+#
+# Inputs: instance, app_config (app.database), migrate_database_dump (controller path of
+#         the dump), migrate_database_runtime (optional docker | native; the client
+#         database-client runs in, default docker)
+- name: Migrate database | Require the source's dump
+  ansible.builtin.stat:
+    path: "{{ migrate_database_dump }}"
+  register: _mg_db_dump
+  delegate_to: localhost
+  become: false
+
+- name: Migrate database | Require the dump to be a file
+  ansible.builtin.assert:
+    that: _mg_db_dump.stat.isreg | default(false)
+    fail_msg: The source database dump was not fetched, so nothing was restored.
+
+- name: Migrate database | Create a private directory for the dump
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: "homelab-migrate-db-{{ instance }}-"
+  register: _mg_db_dir
+
+- name: Migrate database | Load the dump
+  block:
+    - name: Migrate database | Copy the dump to the target
+      ansible.builtin.copy:
+        src: "{{ migrate_database_dump }}"
+        dest: "{{ _mg_db_dir.path }}/database.dump"
+        mode: "0600"
+
+    - name: Migrate database | Check the dump is loadable before replacing anything
+      ansible.builtin.include_tasks: ../database/verify-dump.yml
+      vars:
+        database_app_instance: "{{ instance }}"
+        database_app_config: "{{ app_config.app.database }}"
+        database_restore_file: "{{ _mg_db_dir.path }}/database.dump"
+        database_client_runtime: "{{ migrate_database_runtime | default('docker') }}"
+
+    - name: Migrate database | Restore it into the provisioned database
+      ansible.builtin.include_tasks: ../database/restore.yml
+      vars:
+        database_app_instance: "{{ instance }}"
+        database_app_config: "{{ app_config.app.database }}"
+        database_restore_file: "{{ _mg_db_dir.path }}/database.dump"
+        database_client_runtime: "{{ migrate_database_runtime | default('docker') }}"
+  always:
+    - name: Migrate database | Remove the dump from the target
+      ansible.builtin.file:
+        path: "{{ _mg_db_dir.path }}"
+        state: absent

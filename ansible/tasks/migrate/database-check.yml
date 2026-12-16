@@ -1,0 +1,40 @@
+---
+# Migrate, on the target guest, before the source is stopped or dumped: the source database
+# can be loaded into the target app's provisioned database. A hook's target-check phase
+# includes this.
+#
+# Refused, naming both sides: a source engine other than the target's provider (a dump of
+# one engine loads into no other), and a source major newer than the target server's (a
+# newer server's dump may use syntax an older one cannot load).
+#
+# Inputs: instance, app_config (app.database), migrate_source_database (from the hook's
+#         source-check phase, hostvars['migrate_source'])
+# Sets:   database_app_target (resolve-app-database.yml)
+- name: Migrate database | Resolve the target's provisioned database
+  ansible.builtin.include_tasks: ../database/resolve-app-database.yml
+  vars:
+    database_app_instance: "{{ instance }}"
+    database_app_config: "{{ app_config.app.database }}"
+
+- name: Migrate database | Require the source's engine
+  ansible.builtin.assert:
+    that: migrate_source_database.engine == database_app_target.provider
+    fail_msg: >-
+      The source database is {{ migrate_source_database.engine }}, but {{ instance }}'s
+      database provider is {{ database_app_target.provider }}. A dump of one engine does not
+      load into another. The source was not stopped or dumped.
+
+# The target's server_version is a major (PostgreSQL) or major.minor (MariaDB, MySQL); both
+# versions are compared on as many parts as both give.
+- name: Migrate database | Require a source no newer than the target server
+  vars:
+    _mg_parts: "{{ [migrate_source_database.version.split('.') | length, database_app_target.server_version.split('.') | length] | min }}"
+    _mg_source_version: "{{ migrate_source_database.version.split('.')[:_mg_parts | int] | map('int') | list }}"
+    _mg_target_version: "{{ database_app_target.server_version.split('.')[:_mg_parts | int] | map('int') | list }}"
+  ansible.builtin.assert:
+    that: _mg_source_version <= _mg_target_version
+    fail_msg: >-
+      The source database's major version ({{ migrate_source_database.version }}) is newer
+      than {{ instance }}'s {{ database_app_target.label }} server
+      ({{ database_app_target.server_version }}). Move the target to a newer server first.
+      The source was not stopped or dumped.
