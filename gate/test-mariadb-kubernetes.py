@@ -97,8 +97,9 @@ variables = {
 rendered = {key: Templar(loader=DataLoader(), variables=variables).template(value)
             for key, value in final.items()}
 assert rendered == {"database_backend_namespace": "app-mariadb", "k8s_namespace": "app-wordpress"}
-for adapter in ("backend-sql.yml", "guard-app-database.yml"):
-    adapter_text = read(f"ansible/tasks/database/{adapter}")
+for adapter in ("providers/database/_mysql-compatible/backend-sql.yml",
+                "database/guard-app-database.yml"):
+    adapter_text = read(f"ansible/tasks/{adapter}")
     assert "resolve-backend-namespace.yml" in adapter_text, adapter
     assert '"{{ k8s_namespace }}"' not in adapter_text, adapter
 print('mariadb-kubernetes behavior checks passed')

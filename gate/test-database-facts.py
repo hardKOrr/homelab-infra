@@ -32,7 +32,7 @@ def read(path):
 
 
 def pg_tasks_file():
-    return yaml.safe_load(read("ansible/tasks/database/provision-postgresql.yml"))
+    return yaml.safe_load(read("ansible/tasks/providers/database/postgresql/provision-guest.yml"))
 
 
 def task_named(tasks, name):
@@ -299,7 +299,12 @@ def postgres_superuser_is_an_explicit_database_request():
     request = task_named(tasks, "Database | Assert provisioning request")
     conditions = request["ansible.builtin.assert"]["that"]
     assert any("postgresql_superuser" in condition and "is boolean" in condition for condition in conditions)
-    assert any("provider == 'postgresql'" in condition for condition in conditions)
+    # Only an engine whose provider.yml accepts it takes the superuser request.
+    refuse = task_named(tasks, "Database | Refuse a PostgreSQL superuser request for an engine without one")
+    assert "database_engine_info.postgresql_superuser" in refuse["ansible.builtin.assert"]["that"]
+    assert yaml.safe_load(read("ansible/tasks/providers/database/postgresql/provider.yml"))["postgresql_superuser"] is True
+    for engine in ("mysql", "mariadb"):
+        assert "postgresql_superuser" not in yaml.safe_load(read(f"ansible/tasks/providers/database/{engine}/provider.yml"))
 
     status = task_named(pg_tasks, "Database | Read the PostgreSQL role superuser status")
     assert "rolsuper::text" in " ".join(status["ansible.builtin.command"]["argv"])

@@ -93,11 +93,21 @@ for task in load("ansible/tasks/database/open-one-consumer-access.yml"):
 step_tasks = load("ansible/tasks/database/kubernetes-recovery-step.yml")
 server_block = next(t for t in step_tasks if t.get("when") == "k8s_database_step_source == 'namespace-server'")
 read_task = next(t for t in server_block["block"] if t["name"].endswith("Read the server"))
-for image, label in (("mysql:8.4", "the whole MySQL server"), ("mariadb:11.8", "the whole MariaDB server")):
+resolve_task = next(t for t in server_block["block"] if t["name"].endswith("Resolve the server's facts"))
+for engine, image, label in (("mysql", "mysql:8.4", "the whole MySQL server"),
+                             ("mariadb", "mariadb:11.8", "the whole MariaDB server")):
+    # What providers/database.yml sets from the role's k8s_database_step_engine.
+    folder = ROOT / "ansible/tasks/providers/database" / engine
+    info = yaml.safe_load((folder / "provider.yml").read_text(encoding="utf-8"))
     variables = {"k8s_database_step_config": {"app": {"image": image, "port": 3306}},
-                 "k8s_database_step_instance": "db", "k8s_database_step_root_password": "x"}
-    fact = Templar(loader=DataLoader(), variables={**variables, **read_task["vars"]}).template(
+                 "k8s_database_step_instance": "db", "k8s_database_step_root_password": "x",
+                 "database_engine_info": info | {"name": engine, "dir": str(folder)}}
+    server = Templar(loader=DataLoader(), variables=variables).template(
+        resolve_task["ansible.builtin.set_fact"], fail_on_undefined=True)["_kds_server"]
+    assert server["root_hosts"] is True and server["user"] == "root", server
+    fact = Templar(loader=DataLoader(), variables={**variables, "_kds_server": server}).template(
         read_task["ansible.builtin.set_fact"], fail_on_undefined=True)["_kds"]
+    assert fact["engine"] == engine and fact["file"] == f"{engine}.sql", fact
     assert " ".join(fact["describe"].split()).startswith(label), fact["describe"]
 print("MySQL keeps the guests as default and runs on Kubernetes through the shared operations")
 

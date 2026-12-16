@@ -67,7 +67,10 @@ def check_defaults_and_dispatch():
     # role's deploy-prepare hook requires the MariaDB backend and resolves the PBS target.
     assert tasks("ansible/playbooks/apps/wordpress.yml")[0]["ansible.builtin.import_playbook"] == "deploy.yml"
     prepare = tasks("ansible/roles/wordpress/tasks/deploy-prepare.yml")
-    assert "app_config.app.database.provider == 'mariadb'" in prepare[0]["ansible.builtin.assert"]["that"]
+    # The role requires a named backend; app.database.engines restricts it to MariaDB
+    # (tasks/database/check-engines.yml, run by validate-app.yml).
+    assert defaults["app"]["database"]["engines"] == ["mariadb"]
+    assert "app_config.app.database.instance | length > 0" in prepare[0]["ansible.builtin.assert"]["that"]
     assert prepare[1]["ansible.builtin.include_tasks"].endswith("tasks/backup/resolve-pbs-target.yml")
 
     # Backup App and Restore App own WordPress's recovery on every method; the role's

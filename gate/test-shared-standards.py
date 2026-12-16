@@ -122,7 +122,7 @@ PRIMITIVES = {
     ),
     "database-dump": (
         "mysqldump/mariadb-dump/pg_dump/pg_restore/DROP DATABASE/dropdb",
-        ("ansible/tasks/database/*",),
+        ("ansible/tasks/database/*", "ansible/tasks/providers/database/*"),
         lambda path, code: bool(DATABASE_DUMP.search(code)),
     ),
     "k8s-recovery-job": (

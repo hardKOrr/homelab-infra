@@ -10,7 +10,7 @@
 #   database_backend_instance  the backend instance (its namespace is app-<instance>)
 #   database_backend_sql       the statements, on stdin; may hold psql meta-commands
 #                              (\gexec, \connect) and credentials the caller has
-#                              already registered through ../register-secret.yml
+#                              already registered through tasks/register-secret.yml
 #
 # Leaves the caller's `k8s_namespace` as it was (resolve-backend-namespace.yml).
 #

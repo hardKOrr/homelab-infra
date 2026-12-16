@@ -8,7 +8,7 @@
 # Inputs:
 #   database_backend_instance  the backend instance (its namespace is app-<instance>)
 #   database_backend_sql       the statements, on stdin; may hold credentials the caller
-#                              has already registered through ../register-secret.yml
+#                              has already registered through tasks/register-secret.yml
 #
 # Leaves the caller's `k8s_namespace` as it was (resolve-backend-namespace.yml).
 #

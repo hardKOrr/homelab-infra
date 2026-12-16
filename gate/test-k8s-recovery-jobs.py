@@ -28,6 +28,7 @@ init_plugin_loader()
 BACKUP = ROOT / "ansible/templates/kubernetes/recovery-backup.yaml.j2"
 RESTORE = ROOT / "ansible/templates/kubernetes/recovery-restore.yaml.j2"
 STEP = ROOT / "ansible/tasks/database/kubernetes-recovery-step.yml"
+ENGINES = ROOT / "ansible/tasks/providers/database"
 SCALE = ROOT / "ansible/scripts/kubernetes-recovery-scale.py"
 SCALE_SPEC = importlib.util.spec_from_file_location("kubernetes_recovery_scale", SCALE)
 SCALE_SCRIPT = importlib.util.module_from_spec(SCALE_SPEC)
@@ -111,16 +112,24 @@ def database_steps():
 
     def step(kds):
         return render(describe["ansible.builtin.set_fact"]["k8s_database_step"], {
-            "_kds": kds, "_kds_glob": render(describe["vars"]["_kds_glob"], {"_kds": kds}),
-            "ansible_search_path": [str(STEP.parent)],
+            "_kds": kds, "ansible_search_path": [str(STEP.parent)],
         })
 
+    def engine(name):
+        # What providers/database.yml sets: the engine's provider.yml, its name and folder.
+        folder = ENGINES / name
+        info = yaml.safe_load((folder / "provider.yml").read_text(encoding="utf-8"))
+        return info | {"name": name, "dir": str(folder)}
+
     def target(provider, image):
+        info = engine(provider)
         return render(registered["ansible.builtin.set_fact"]["_kds"], {
             "database_app_target": {
                 "provider": provider, "instance": f"{provider}-app", "host": "192.0.2.10",
                 "port": 5432 if provider == "postgresql" else 3306, "name": "app",
                 "role": "app", "password": "", "client_image": image,
+                "client_script": info["dir"] + "/" + info["client_script"],
+                "dump_file": info["dump_file"], "dump_glob": info["dump_glob"],
             },
             # The canonical item's password is read through the instance's merged config.
             "k8s_database_step_config": {"app": {"database_password": "fixture-db-password"}},
@@ -133,11 +142,15 @@ def database_steps():
         "k8s_database_step_root_password": "root-secret",
         "k8s_database_step_config": {"app": {"database": {"name": "mixpost",
                                                           "image": "mysql:8.4"}}},
+        "database_engine_info": engine("mysql"),
     }))
 
-    script = (STEP.parent / "scripts/database-client.sh").read_text(encoding="utf-8")
-    for database in (postgres, mariadb, mysql):
-        # One client for guests and Jobs: the script ships in the Job's Secret.
+    scripts = {"postgresql": ENGINES / "postgresql/database-client.sh",
+               "mysql-compatible": ENGINES / "_mysql-compatible/database-client.sh"}
+    for database, client in ((postgres, "postgresql"), (mariadb, "mysql-compatible"),
+                             (mysql, "mysql-compatible")):
+        # One client for guests and Jobs: the engine's script ships in the Job's Secret.
+        script = scripts[client].read_text(encoding="utf-8")
         assert database["secret_data"]["database-client.sh"] == script.rstrip("\n")
         assert database["secret_files"] == [{"key": "database-client.sh",
                                              "path": "database-client.sh"}]

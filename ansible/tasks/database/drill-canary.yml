@@ -4,7 +4,7 @@
 # the drill proves the restored server serves them, not only that files came back. The
 # test(<backend>) issues (#459, #460, #472, #473) define both canaries; each engine's
 # canary.yml holds its statements (providers/database/<engine>/, ../../roles/redis/tasks/
-# drill-canary/ for Redis), and its canary-run.yml runs one script.
+# canary/ for Redis), and its canary-run.yml runs one script.
 #
 # Each script prints `count:` lines (fresh), `canary:` rows and one `grant:` line.
 #

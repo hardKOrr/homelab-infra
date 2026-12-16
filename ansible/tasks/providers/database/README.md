@@ -2,7 +2,8 @@
 
 The database backends are catalog apps (`postgresql`, `mysql`, `mariadb`) that an app names
 in `app.database` (`provider` is the engine, `instance` the backend). An engine lives in
-`<engine>/`: its `provider.yml` and one file per operation. The shared files in
+`<engine>/`: its `provider.yml` and one file per operation. The engines are `postgresql/`,
+`mysql/` and `mariadb/`. The shared files in
 [`../../database/`](../../database/) never compare an engine to a name: they include
 [`../database.yml`](../database.yml) with `database_engine` and `database_operation`, which
 runs `<engine>/<operation>.yml` and fails naming both when either is missing. A folder whose
