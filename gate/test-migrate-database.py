@@ -353,7 +353,7 @@ def check_authentik():
     dump.write_text("AK-DUMP")
     reset()
     must_pass([hook("authentik", "copy")], {
-        "instance": "t", "authentik_project_dir": str(ak), "authentik_env_file": str(env),
+        "instance": "t", "authentik_project_dir": str(ak), "authentik_env_file": str(env), "authentik_media_uid": os.getuid(), "authentik_media_gid": os.getgid(),
         "app_config": {"app": APP | {"data_path": str(ak / "data")}, "routing": {"estate": ""},
                        "hosting": {"method": "docker"}},
         "homelabinfra_infra": {"sso": {"token": "tok", "admin_password": "pw"}},

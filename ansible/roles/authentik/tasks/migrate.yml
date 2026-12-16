@@ -96,8 +96,8 @@
       ansible.builtin.unarchive:
         src: "{{ migrate_archive }}"
         dest: "{{ app_config.app.data_path }}/media"
-        owner: 1000
-        group: 1000
+        owner: "{{ authentik_media_uid }}"
+        group: "{{ authentik_media_gid }}"
 
     # The target's role reads the key from .env first, then from the SSO item; both change
     # together, and the compose project reads it on the next up.
