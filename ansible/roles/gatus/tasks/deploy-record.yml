@@ -1,0 +1,31 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml play 4, before wiring): record the `monitoring`
+# registry key (ansible/vars/CONTRACT.md §3) when this instance is the one
+# `monitoring.instance` names, or the same fields under `monitoring.next` (leaving
+# `monitoring` as it is) when it is the one `monitoring.next.instance` names. An isolated
+# restore target records nothing. `address` and `config_dir` let the provider's operations
+# reach the configuration directory over SSH; Gatus has no credentials.
+- name: Gatus | Record the monitoring registry key
+  when:
+    - gatus_platform | bool or gatus_next | bool
+    - not (recovery_isolated | default(false) | bool)
+  vars:
+    _gatus_exports: "{{ hostvars[groups['deploy_' ~ instance][0]] }}"
+    _gatus_entry:
+      provider: gatus
+      instance: "{{ instance }}"
+      host: "{{ _gatus_exports.gatus_url_export }}"
+      address: "{{ _gatus_exports.ansible_host }}"
+      config_dir: "{{ _gatus_exports.gatus_config_dir_export }}"
+  block:
+    - name: Gatus | Write the monitoring registry key
+      ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+      vars:
+        generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+        generated_facts_service: monitoring
+        generated_facts_data: "{{ _gatus_entry if gatus_platform | bool else {'next': _gatus_entry} }}"
+
+    - name: Gatus | Resolve the estate with the new key
+      ansible.builtin.include_tasks: ../../../tasks/resolve-estate.yml
+      vars:
+        resolve_estate_name: "{{ app_config.routing.estate | default('') }}"

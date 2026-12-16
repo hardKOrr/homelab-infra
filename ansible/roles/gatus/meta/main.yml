@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: gatus
+  description: "Deploys Gatus on Docker, a monitoring app and provider"
+  min_ansible_version: "2.15"
+dependencies: []

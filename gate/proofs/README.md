@@ -118,3 +118,6 @@ The `gotify/` proof executes administrator and `homelab-infra` application recon
 against a fake API, including a restored database whose token differs from Vaultwarden,
 and renders the Compose file and shared recovery inputs. Its configuration proof runs
 the loader through staging, promotion, cancellation and disabled notifications twice.
+
+The `gatus/` proof runs the Gatus monitoring provider's wire, unwire and count operations
+against a local directory standing in for the guest: create, repeat unchanged, count, delete.

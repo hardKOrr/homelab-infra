@@ -1,0 +1,21 @@
+---
+# Endpoint canary: a canary endpoint file in the configuration directory, which Gatus must
+# load and report. The private snapshot of the file survives Remove and is deleted after the
+# final verify. Requests run on the guest, whose firewall admits only the proxy to the app port.
+- name: Gatus drill canary | Resolve the API
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-url.yml
+  vars:
+    drill_url_from_guest: true
+
+- name: Gatus drill canary | Exercise the endpoint file and compare recovery state
+  delegate_to: "{{ drill_app_delegate }}"
+  become: true
+  ansible.builtin.command:
+    argv: [python3, '-']
+    stdin: "{{ lookup('template', 'drill-canary.py.j2') }}"
+  register: _gatus_canary
+  changed_when: drill_canary_action == 'create' or drill_final | default(false) | bool
+
+- name: Gatus drill canary | Report endpoint evidence
+  ansible.builtin.debug:
+    msg: "{{ _gatus_canary.stdout }}"

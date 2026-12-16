@@ -1,0 +1,2 @@
+# Managed by homelab-infra: the notifications provider's alert settings (its gatus.yml).
+{{ {'alerting': notify_gatus_alerting | default({})} | to_nice_yaml(indent=2) }}

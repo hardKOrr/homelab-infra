@@ -686,3 +686,11 @@ applications:
     root: Platform
     category: Monitoring and Notifications
     scope: lab                          # one notification hub for the whole lab
+
+  gatus:
+    name: Gatus
+    summary: a monitoring provider; each app's monitor is an endpoint file, with down and up alerts through the notifications provider.
+    deploy_uuid: c86143a0-11ec-4a42-b984-a48b8693bbad
+    root: Platform
+    category: Monitoring and Notifications
+    scope: lab                          # one monitoring hub for the whole lab

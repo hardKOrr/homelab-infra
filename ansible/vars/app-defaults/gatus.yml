@@ -1,0 +1,49 @@
+---
+# Default configuration for Gatus, a monitoring provider: it checks each app's endpoint from
+# YAML files that providers/monitoring/gatus/ writes. Docker on a stack host is the supported
+# method; other forms are possible upstream but not implemented.
+# Users override values in config/apps/<instance>.yml.
+# This file is git-managed — git pull may update these defaults.
+gatus_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Gatus is one Go binary with a SQLite history; nothing prevents any hosting form.
+    impossible: {}
+  stack: monitoring
+
+  app:
+    image: twinproduction/gatus:v5.17.0
+    port: 8071                   # host port published for the container's 8080
+    service_name: gatus          # the Compose service Backup and Restore stop
+    data_path: "/opt/{{ instance }}/data"   # SQLite history and the config/ endpoint files
+
+  deploy:
+    notify_note: >-
+      It is a monitoring provider; apps register their endpoints automatically from their
+      next deploy onward.
+
+  routing:
+    subdomain: gatus
+    proxy: internal
+    access: internal
+    identity: forward_auth
+    monitor_path: /health        # anonymous
+
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 1

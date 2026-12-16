@@ -1,0 +1,14 @@
+{{ ansible_managed | comment }}
+services:
+  gatus:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-gatus"
+    restart: unless-stopped
+    ports:
+      - "{{ app_config.app.port }}:8080"
+    environment:
+      TZ: {{ homelabinfra_config.timezone | default('UTC') | to_json }}
+      GATUS_CONFIG_PATH: /data/config
+    volumes:
+      # SQLite history at /data/data.db and the configuration directory at /data/config.
+      - {{ (app_config.app.data_path ~ ':/data') | replace('$', '$$') | to_json }}

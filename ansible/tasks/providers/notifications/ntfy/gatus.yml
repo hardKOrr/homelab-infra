@@ -1,0 +1,20 @@
+---
+# Gatus's alerting settings for ntfy.
+# Result: notify_gatus_alerting — the `alerting` mapping of a Gatus configuration file, one
+# key (the alert type) with the provider's settings and the default alert every endpoint
+# using that type inherits: alert after three failures, and again on recovery.
+- name: ntfy Gatus alerting | Build the alert settings
+  ansible.builtin.set_fact:
+    notify_gatus_alerting:
+      ntfy:
+        url: "{{ _ntfy_endpoint.host }}"
+        topic: "{{ _ntfy_endpoint.topic | default('homelab') }}"
+        priority: 5
+        token: "{{ _ntfy_endpoint.token | default('') }}"
+        default-alert:
+          failure-threshold: 3
+          success-threshold: 2
+          send-on-resolved: true
+  vars:
+    _ntfy_endpoint: "{{ (homelabinfra_infra | default({})).notifications | default({}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

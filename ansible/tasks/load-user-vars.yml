@@ -69,8 +69,14 @@
       {{ (lookup('ansible.builtin.file', _luv_vault_file) | from_json)
          if _luv_vault_file else {} }}
     _luv_vault_live: "{{ hostvars['localhost'].homelabinfra_vault | default({}) }}"
+    _luv_vault_combined: "{{ _luv_vault_snapshot | combine(_luv_vault_live, recursive=True) }}"
+    # Legacy Kuma items can contain provider/host. Credentials must never select the
+    # monitoring endpoint after a switch to a provider that has no credentials.
     _luv_vault_runtime: >-
-      {{ _luv_vault_snapshot | combine(_luv_vault_live, recursive=True) }}
+      {{ _luv_vault_combined | combine({'monitoring':
+           _luv_vault_combined.monitoring | dict2items
+           | selectattr('key', 'in', ['admin_user', 'admin_password', 'notification_id', 'token'])
+           | items2dict} if _luv_vault_combined.monitoring is defined else {}) }}
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 - name: Load homelabinfra defaults
@@ -280,9 +286,14 @@
 - name: Overlay the next monitoring credential onto its endpoint
   ansible.builtin.set_fact:
     homelabinfra_infra: >-
-      {{ homelabinfra_infra | combine({'monitoring': {'next': homelabinfra_vault['monitoring-next'] | default({})}}, recursive=True) }}
+      {{ homelabinfra_infra | combine({'monitoring': {'next':
+           ((homelabinfra_config.infrastructure.monitoring | default({})).next | default({}))
+           | combine(homelabinfra_infra.monitoring.next | default({}), recursive=True)
+           | combine(homelabinfra_vault['monitoring-next'] | default({}) | dict2items
+                     | selectattr('key', 'in', ['admin_user', 'admin_password', 'notification_id', 'token'])
+                     | items2dict)}}, recursive=True) }}
   when:
-    - homelabinfra_infra.monitoring.next is defined
+    - homelabinfra_infra.monitoring.next is defined or (homelabinfra_config.infrastructure.monitoring | default({})).next is defined
   no_log: "{{ homelabinfra_no_log | default(true) }}"
 
 # A pending SSO endpoint reads its token from homelab-infra/sso-next, never from the

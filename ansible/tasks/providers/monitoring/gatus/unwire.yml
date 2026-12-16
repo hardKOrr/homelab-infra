@@ -1,0 +1,82 @@
+---
+# Delete an app's Gatus endpoint file, `<wiring_app_name>.yaml` in Gatus's configuration
+# directory, and nothing else. Inverse of wire.yml. A missing file succeeds; a Gatus with no
+# recorded guest only warns, since removal must not stop on its monitor.
+- name: Unwire Gatus | Remove endpoint
+  when:
+    - homelabinfra_infra.monitoring is defined
+    - homelabinfra_infra.monitoring.provider | default('none') == 'gatus'
+  block:
+    - name: Unwire Gatus | Assert the app name
+      ansible.builtin.assert:
+        that: wiring_app_name is defined and wiring_app_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+        fail_msg: providers/monitoring/gatus/unwire.yml needs a plain wiring_app_name to name the endpoint file.
+
+    - name: Unwire Gatus | Reach the guest
+      ansible.builtin.include_tasks: guest.yml
+
+    - name: Unwire Gatus | Report an endpoint left behind
+      ansible.builtin.debug:
+        msg: >-
+          Gatus has no recorded guest address or config_dir, so the endpoint for
+          {{ wiring_app_name }} was left in place.
+      when: not (gatus_guest_ready | bool)
+
+    - name: Unwire Gatus | Delete the endpoint file
+      delegate_to: gatus_config_guest
+      ignore_unreachable: true
+      ignore_errors: true
+      register: _gatus_delete
+      ansible.builtin.file:
+        path: "{{ gatus_config_dir }}/{{ wiring_app_name }}.yaml"
+        state: absent
+      when: gatus_guest_ready | bool
+
+    - name: Unwire Gatus | Report an unusable guest
+      ansible.builtin.debug:
+        msg: >-
+          The Gatus guest could not be reached or written
+          ({{ (_gatus_delete.msg | default('no detail')) | trim }}), so the endpoint for
+          {{ wiring_app_name }} was left in place. Delete {{ gatus_config_dir }}/{{ wiring_app_name }}.yaml
+          on the guest.
+      when:
+        - gatus_guest_ready | bool
+        - _gatus_delete is unreachable or _gatus_delete is failed
+
+    # Gatus reloads when a remaining file is newer than its last load; deleting a file
+    # changes none, so the removed endpoint would keep running. Touching the rest triggers
+    # the reload, and the status list shows when the endpoint has gone.
+    - name: Unwire Gatus | Trigger the reload
+      delegate_to: gatus_config_guest
+      ignore_unreachable: true
+      ignore_errors: true
+      ansible.builtin.command:
+        argv: [find, "{{ gatus_config_dir }}", -name, '*.yaml', -exec, touch, '{}', '+']
+      changed_when: false
+      when:
+        - gatus_guest_ready | bool
+        - _gatus_delete is changed
+
+    - name: Unwire Gatus | Wait for Gatus to drop the endpoint
+      ansible.builtin.uri:
+        url: "{{ homelabinfra_infra.monitoring.host }}/api/v1/endpoints/statuses"
+      register: _gatus_after
+      until: wiring_app_name not in (_gatus_after.json | default([]) | map(attribute='name') | list)
+      retries: 20
+      delay: 5
+      failed_when: false
+      changed_when: false
+      when:
+        - gatus_guest_ready | bool
+        - _gatus_delete is changed
+        - homelabinfra_infra.monitoring.host | default('') | length > 0
+
+    - name: Unwire Gatus | Warn when Gatus still lists the endpoint
+      ansible.builtin.debug:
+        msg: >-
+          Gatus still lists {{ wiring_app_name }} after its file was deleted; it drops the
+          endpoint at its next configuration reload.
+      when:
+        - _gatus_after is defined
+        - _gatus_after is not skipped
+        - wiring_app_name in (_gatus_after.json | default([]) | map(attribute='name') | list)

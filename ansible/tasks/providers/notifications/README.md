@@ -14,6 +14,7 @@ Every provider supplies:
 | `guest-command.yml` | none | `notify_guest_command`, a POSIX `sh` script body, empty when the provider cannot publish yet. Run as `sh -c "$notify_guest_command" lab-notify <title> <message> <priority>`; exit 0 means delivered. It holds the publish credential, so keep it root-only or in a Secret |
 | `uptime-kuma.yml` | none | `notify_kuma_settings`: the flat provider part of Kuma's notification payload (`type` and fields) |
 | `pbs.yml` | none | `notify_pbs_target`: `name`, `matcher`, `url`, `body_b64` (base64 of the handlebars template PBS fills in), `authorization` (header value or empty), optional `headers` (extra header name to plain value) |
+| `gatus.yml` | none | `notify_gatus_alerting`: the `alerting` mapping of a Gatus configuration file, one key (the alert type) |
 | `watchtower.yml` | none | `notify_watchtower_url`: a shoutrrr URL |
 
 All operations read the registry entry `homelabinfra_infra.notifications` (ntfy: `host`,

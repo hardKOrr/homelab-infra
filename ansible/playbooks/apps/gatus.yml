@@ -1,0 +1,7 @@
+---
+# Deploy one Gatus instance: playbooks/apps/deploy.yml does the work, per-app behavior is in
+# roles/gatus and vars/app-defaults/gatus.yml.
+- name: Deploy Gatus
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: gatus

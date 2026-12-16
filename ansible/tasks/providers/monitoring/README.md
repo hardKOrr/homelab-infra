@@ -1,7 +1,7 @@
 # Monitoring providers
 
 [Provider layout](../README.md) defines discovery and metadata. `uptime_kuma/` (app
-`uptime-kuma`) is the only provider today. Without a `monitoring` block, the platform
+`uptime-kuma`) and `gatus/` (app `gatus`) are the providers today. Without a `monitoring` block, the platform
 behaves as `provider: uptime_kuma`, `instance: uptime-kuma`. Callers include
 `providers/monitoring/<monitoring.provider>/<operation>.yml` when the provider is not
 `none`; every provider supplies:
@@ -20,3 +20,9 @@ All operations read the registry entry `homelabinfra_infra.monitoring` (Uptime K
 While `monitoring.next` is set, callers run `wire.yml` and `unwire.yml` through
 [`../monitoring.yml`](../README.md#switching-the-monitoring-slot), which publishes each
 endpoint as `monitoring` in turn.
+
+Gatus has no write API: its `wire.yml`, `unwire.yml` and `count.yml` edit one
+`<app>.yaml` endpoint file per app in the configuration directory over SSH, reading
+`address` and `config_dir` from the registry entry (Gatus records `host`, `address` and
+`config_dir`, no credentials). The endpoint alerts through the type that the notifications
+provider's `gatus.yml` names.

@@ -1,0 +1,24 @@
+---
+# Reach the Gatus guest that holds the endpoint files. Included by wire.yml, unwire.yml and
+# count.yml. Gatus has no write API: its configuration is the YAML files in one directory
+# that it reloads on change, so the operations edit that directory over SSH.
+# Reads `monitoring.address` (the guest) and `monitoring.config_dir` from the registry.
+# Sets: gatus_guest_ready (both recorded), gatus_config_dir. Adds the inventory host
+# `gatus_config_guest` to delegate to. `gatus_guest_connection: local` (a gate test) runs
+# the same tasks on the controller without SSH or become.
+- name: Gatus | Check what the registry records
+  ansible.builtin.set_fact:
+    gatus_guest_ready: >-
+      {{ (homelabinfra_infra.monitoring.address | default('') | length > 0)
+         and (homelabinfra_infra.monitoring.config_dir | default('') | length > 0) }}
+    gatus_config_dir: "{{ homelabinfra_infra.monitoring.config_dir | default('') }}"
+
+- name: Gatus | Add the guest to the inventory
+  ansible.builtin.add_host:
+    name: gatus_config_guest
+    ansible_host: "{{ homelabinfra_infra.monitoring.address }}"
+    ansible_user: "{{ homelabinfra_config.ansible.ssh_user | default('root') }}"
+    ansible_connection: "{{ gatus_guest_connection | default('ssh') }}"
+    ansible_become: "{{ gatus_guest_connection | default('ssh') != 'local' }}"
+  changed_when: false
+  when: gatus_guest_ready | bool

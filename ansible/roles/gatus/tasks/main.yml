@@ -1,0 +1,42 @@
+---
+# Gatus on Docker: the official image under Compose on the stack host. Its SQLite history
+# and its configuration directory live below one data path, the recovery unit.
+- name: Gatus | Find the alert settings of the notifications provider
+  ansible.builtin.include_tasks: ../../../tasks/providers/notifications.yml
+  vars:
+    notifications_operation: gatus
+  when: (homelabinfra_infra.notifications | default({})).provider | default('none') != 'none'
+
+- name: Gatus | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ gatus_project_dir }}"
+    compose_dirs:
+      - path: "{{ app_config.app.data_path }}"
+        owner: "0"
+        group: "0"
+      - path: "{{ gatus_config_dir }}"
+        owner: "0"
+        group: "0"
+    compose_files:
+      # Gatus refuses to start with no endpoint, and an app's endpoint arrives only after
+      # Gatus is up, so it watches itself first.
+      - src: local.yaml.j2
+        dest: "{{ gatus_config_dir }}/{{ instance }}-local.yaml"
+        mode: "0644"
+      - src: storage.yaml.j2
+        dest: "{{ gatus_config_dir }}/storage.yaml"
+        mode: "0644"
+      - src: alerting.yaml.j2
+        dest: "{{ gatus_config_dir }}/alerting.yaml"
+        mode: "0600"
+    compose_secrets: "{{ [(notify_gatus_alerting | default({})).values() | map(attribute='token', default='') | select | first | default('')] | select | list }}"
+    compose_health:
+      url: "{{ gatus_url }}/health"
+      retries: 60
+      delay: 5
+
+- name: Gatus | Export the endpoint to the playbook
+  ansible.builtin.set_fact:
+    gatus_url_export: "http://{{ ansible_host }}:{{ app_config.app.port }}"
+    gatus_config_dir_export: "{{ gatus_config_dir }}"

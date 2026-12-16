@@ -12,7 +12,7 @@ sys.path.insert(0, str(next(p for p in Path(__file__).resolve().parents
 from repo_root import ROOT
 
 slot = ROOT / 'ansible/tasks/providers/monitoring'
-assert sorted(p.name for p in slot.iterdir() if p.is_dir()) == ['uptime_kuma']
+assert sorted(p.name for p in slot.iterdir() if p.is_dir()) == ['gatus', 'uptime_kuma']
 for operation in ('provider', 'wire', 'unwire', 'count', 'status'):
     yaml.safe_load((slot / 'uptime_kuma' / f'{operation}.yml').read_text())
 assert yaml.safe_load((slot / 'uptime_kuma/provider.yml').read_text()) == {'app': 'uptime-kuma'}

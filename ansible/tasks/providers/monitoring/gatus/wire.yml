@@ -1,0 +1,95 @@
+---
+# Leave exactly one Gatus endpoint for an app, in `<wiring_app_name>.yaml` in Gatus's
+# configuration directory. Inverse: unwire.yml.
+#
+# Wiring contract (see ../README.md): wiring_app_name, wiring_monitor_url (a URL for http,
+# a host for ping or port), optional wiring_monitor_type (http | ping | port),
+# wiring_monitor_port, wiring_interval (seconds, default 60).
+#
+# The endpoint checks what the Uptime Kuma provider's monitor checks: an HTTP status below
+# 300 and from 200 up (Kuma's 200-299), after three failures like Kuma's two retries.
+# Where the notifications provider is not none, the endpoint alerts through the alert type
+# that provider's gatus.yml names; the settings of that alert type are in the alerting file
+# the Gatus app writes. Safe to repeat: the file is replaced only when its content differs.
+- name: Wire Gatus | Register endpoint
+  when:
+    - homelabinfra_infra.monitoring is defined
+    - homelabinfra_infra.monitoring.provider | default('none') == 'gatus'
+  block:
+    - name: Wire Gatus | Assert wiring contract vars
+      ansible.builtin.assert:
+        that:
+          - wiring_app_name is defined and wiring_app_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+          - wiring_monitor_url is defined and wiring_monitor_url | length > 0
+          - wiring_monitor_type | default('http') in ['http', 'ping', 'port']
+          - wiring_monitor_type | default('http') != 'port' or wiring_monitor_port is defined
+        fail_msg: providers/monitoring/gatus/wire.yml needs a plain wiring_app_name and a wiring_monitor_url.
+
+    - name: Wire Gatus | Reach the guest
+      ansible.builtin.include_tasks: guest.yml
+
+    - name: Wire Gatus | Record a Gatus that has no recorded guest
+      ansible.builtin.include_tasks: ../../../report-degradation.yml
+      vars:
+        degradation_component: "{{ wiring_app_name }} → uptime monitor"
+        degradation_reason: >-
+          The monitoring registry key has no address or config_dir for Gatus, so no
+          endpoint was written. Deploy Gatus so it records
+          them, then re-run this deploy.
+      when: not (gatus_guest_ready | bool)
+
+    - name: Wire Gatus | Find the alert type
+      ansible.builtin.include_tasks: ../../notifications.yml
+      vars:
+        notifications_operation: gatus
+      when: (homelabinfra_infra.notifications | default({})).provider | default('none') != 'none'
+
+    - name: Wire Gatus | Write the endpoint
+      delegate_to: gatus_config_guest
+      ignore_unreachable: true
+      ignore_errors: true
+      register: _gatus_write
+      ansible.builtin.copy:
+        dest: "{{ gatus_config_dir }}/{{ wiring_app_name }}.yaml"
+        content: |
+          {{ '# Managed by homelab-infra; the monitor of ' ~ wiring_app_name }}
+          endpoints:
+            - name: {{ wiring_app_name | to_json }}
+              url: {{ _gatus_url | to_json }}
+              interval: {{ ([wiring_interval | default(60) | int, 5] | max) }}s
+              conditions:
+          {% for _condition in _gatus_conditions %}
+                - {{ _condition | to_json }}
+          {% endfor %}
+          {% if _gatus_alert_type | length > 0 %}
+              alerts:
+                - type: {{ _gatus_alert_type | to_json }}
+          {% endif %}
+        mode: "0644"
+      vars:
+        _gatus_type: "{{ wiring_monitor_type | default('http') }}"
+        _gatus_url: >-
+          {{ 'icmp://' ~ wiring_monitor_url if _gatus_type == 'ping'
+             else 'tcp://' ~ wiring_monitor_url ~ ':' ~ wiring_monitor_port if _gatus_type == 'port'
+             else wiring_monitor_url }}
+        _gatus_conditions: >-
+          {{ ['[CONNECTED] == true'] if _gatus_type in ['ping', 'port']
+             else ['[STATUS] >= 200', '[STATUS] < 300'] }}
+        _gatus_alert_type: >-
+          {{ (notify_gatus_alerting | default({})).keys() | list | first | default('')
+             if (homelabinfra_infra.notifications | default({})).provider | default('none') != 'none' else '' }}
+      when: gatus_guest_ready | bool
+
+    # A powered-off guest or a stale address is recorded, not raised, so the remaining
+    # wiring runs; Deploy still ends red through assert-no-degradations.
+    - name: Wire Gatus | Record an unusable Gatus guest
+      ansible.builtin.include_tasks: ../../../report-degradation.yml
+      vars:
+        degradation_component: "{{ wiring_app_name }} → uptime monitor"
+        degradation_reason: >-
+          The Gatus guest at {{ homelabinfra_infra.monitoring.address }} could not take the
+          endpoint file ({{ (_gatus_write.msg | default('no detail')) | trim }}). Start the
+          guest, then re-run this deploy.
+      when:
+        - gatus_guest_ready | bool
+        - _gatus_write is unreachable or _gatus_write is failed

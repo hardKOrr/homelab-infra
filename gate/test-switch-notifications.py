@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory() as directory:
     # settings it carries now.
     consumers = work / 'consumers'
     consumers.mkdir()
+    (consumers / 'gatus.yml').write_text(yaml.safe_dump([{'ansible.builtin.debug': {'msg': 'Gatus consumer: its own proof covers it'}}]))
     for name in ['kuma', 'pbs']:
         (consumers / f'{name}.yml').write_text(yaml.safe_dump([
             fact(**{name: "{{ (" + name + " + [_switch_notify_next.provider]) | unique if switch_action == 'apply' "
@@ -184,6 +185,7 @@ with tempfile.TemporaryDirectory() as directory:
         (folder / 'guest-command.yml').write_text(yaml.safe_dump([fact(notify_guest_command='send')]))
     consumers = work / 'consumers'
     consumers.mkdir()
+    (consumers / 'gatus.yml').write_text(yaml.safe_dump([{'ansible.builtin.debug': {'msg': 'Gatus consumer: its own proof covers it'}}]))
     for name in ['kuma', 'pbs', 'kubernetes']:
         (consumers / f'{name}.yml').write_text(yaml.safe_dump([
             {'ansible.builtin.debug': {'msg': f'CONSUMER {name} {{{{ switch_action | default("-") }}}}'}}]))

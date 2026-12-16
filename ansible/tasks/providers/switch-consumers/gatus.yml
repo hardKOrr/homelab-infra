@@ -1,0 +1,62 @@
+---
+# Switch Provider, notifications slot: Gatus's alerts. switch_action is apply (alerting.yaml
+# holds the current and the next provider's alert settings, so every endpoint keeps alerting
+# while the next one is proven; a next provider of the same type, such as another ntfy
+# instance, shares the key, so the current settings stay until remove) or remove (alerting.yaml holds only the next provider's
+# settings and every endpoint file's alert type names it). Gatus reloads on the changed files.
+# A lab without Gatus is skipped; a Gatus whose guest cannot be written refuses, so a switch
+# never proceeds past an alert path it could not move.
+- name: Switch Provider | Gatus alerts
+  when:
+    - homelabinfra_infra.monitoring.provider | default('none') == 'gatus'
+    - homelabinfra_infra.monitoring.address | default('') | length > 0
+  block:
+    - name: Switch Provider | Reach the Gatus guest
+      ansible.builtin.include_tasks: ../monitoring/gatus/guest.yml
+
+    - name: Switch Provider | Read the next provider's alert settings
+      ansible.builtin.include_tasks: ../notifications.yml
+      vars:
+        notifications_operation: gatus
+        notifications_target: next
+
+    - name: Switch Provider | Keep the next provider's alert settings
+      ansible.builtin.set_fact:
+        _switch_gatus_next: "{{ notify_gatus_alerting }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Read the current provider's alert settings
+      ansible.builtin.include_tasks: ../notifications.yml
+      vars:
+        notifications_operation: gatus
+      when: (homelabinfra_infra.notifications | default({})).provider | default('none') != 'none'
+
+    - name: Switch Provider | Write Gatus's alerting file
+      delegate_to: gatus_config_guest
+      ansible.builtin.copy:
+        dest: "{{ gatus_config_dir }}/alerting.yaml"
+        content: "{{ {'alerting': _switch_gatus_alerting} | to_nice_yaml(indent=2) }}"
+        mode: "0600"
+      vars:
+        _switch_gatus_alerting: >-
+          {{ (_switch_gatus_next | combine(notify_gatus_alerting | default({})))
+             if switch_action == 'apply' else _switch_gatus_next }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Switch Provider | Point every endpoint at the next alert type
+      delegate_to: gatus_config_guest
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - |
+            set -e
+            stale=$(find "$1" -name '*.yaml' -exec grep -l -- '- type: ' {} + | xargs -r grep -L -- "- type: \"$2\"" || true)
+            [ -z "$stale" ] || echo "$stale" | xargs sed -i 's/^\( *- type: \)".*"$/\1"'"$2"'"/'
+            [ -z "$stale" ] || echo CHANGED
+          - switch-gatus
+          - "{{ gatus_config_dir }}"
+          - "{{ _switch_gatus_next.keys() | list | first }}"
+      register: _switch_gatus_types
+      changed_when: "'CHANGED' in _switch_gatus_types.stdout"
+      when: switch_action == 'remove'
