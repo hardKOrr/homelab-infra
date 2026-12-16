@@ -1,0 +1,48 @@
+---
+# Migrate, on the source host, with the app stopped and its database still running: take a
+# logical dump of the source database into the archive's private directory and fetch it to
+# the controller. Only reads the database. Included by source-copy.yml when a hook set
+# migrate_source_database (database-source.yml).
+#
+# The dump has no owners or grants, in the engine's own format (PostgreSQL custom,
+# MariaDB/MySQL SQL), so tasks/database/restore.yml loads it as the target's role. A
+# container runs the engine's client inside it; a native server runs it on the host
+# (PostgreSQL as the `postgres` OS user, MariaDB/MySQL as root over the socket).
+#
+# Inputs: migrate_source_database, _mg_archive_dir, migrate_database_dump_local
+- name: Migrate database | Dump the source database
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    {{ _mg_db_command }} > {{ (_mg_archive_dir.path ~ '/database.dump') | quote }}
+    test -s {{ (_mg_archive_dir.path ~ '/database.dump') | quote }}
+  args:
+    executable: /bin/bash
+  vars:
+    _mg_db: "{{ migrate_source_database }}"
+    _mg_db_container_prefix: "{{ ['docker', 'exec', _mg_db.container] | map('quote') | join(' ') }}"
+    _mg_db_pg: >-
+      pg_dump --format=custom --no-owner --no-acl --username={{ _mg_db.user | quote }}
+      --dbname={{ _mg_db.name | quote }}
+    _mg_db_my_find: 'bin=$(command -v mariadb-dump || command -v mysqldump)'
+    _mg_db_my_run: 'exec "$bin" --single-transaction --routines --events --no-create-db "$1"'
+    # A container's root password is in its own environment; no secret reaches this command.
+    _mg_db_my_container: >-
+      'export MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}"; {{ _mg_db_my_find }};
+      {{ _mg_db_my_run | replace('exec "$bin"', 'exec "$bin" --user=root') }}'
+    _mg_db_command: >-
+      {%- if _mg_db.engine == 'postgresql' -%}
+      {{ _mg_db_container_prefix ~ ' ' ~ _mg_db_pg if _mg_db.container | length > 0
+         else 'runuser -u postgres -- ' ~ _mg_db_pg }}
+      {%- elif _mg_db.container | length > 0 -%}
+      {{ _mg_db_container_prefix }} sh -c {{ _mg_db_my_container }} sh {{ _mg_db.name | quote }}
+      {%- else -%}
+      sh -c '{{ _mg_db_my_find }}; {{ _mg_db_my_run }}' sh {{ _mg_db.name | quote }}
+      {%- endif -%}
+  changed_when: false
+
+- name: Migrate database | Fetch the dump to the controller
+  ansible.builtin.fetch:
+    src: "{{ _mg_archive_dir.path }}/database.dump"
+    dest: "{{ migrate_database_dump_local }}"
+    flat: true

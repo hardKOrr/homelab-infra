@@ -59,6 +59,7 @@ applications:
     # select and pin one image, so presenting Rollback Authentik would actually roll back
     # PostgreSQL (the first service) and then claim the application was rolled back.
     exclude: [rollback]
+    extra: [migrate]
 
   caddy:
     name: Caddy
@@ -194,6 +195,7 @@ applications:
     scope: estate
     # Immich owns a role-backed database/media recovery path in addition to the generic
     # Docker actions. Its named external backends and dedicated GPU VM are not sidecars.
+    extra: [migrate]
 
   plex:
     name: Plex

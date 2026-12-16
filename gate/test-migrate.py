@@ -407,7 +407,9 @@ def check_rundeck():
     assert "exec lab-run playbooks/apps/migrate.yml" in script
     options = {o["name"]: o for o in job["options"]}
     assert set(options) == {"instance", "source_host", "source_data_path", "source_kind",
-                            "overwrite", "cutover"}
+                            "overwrite", "cutover", "source_database_engine",
+                            "source_database_version", "source_database_container",
+                            "source_database_name", "source_database_user"}
     assert options["overwrite"]["value"] == "false" and options["cutover"]["value"] == "false"
     assert options["source_kind"]["values"] == ["docker", "native"]
     migrating = {app for app, entry in catalog.items() if "migrate" in entry.get("extra", [])}

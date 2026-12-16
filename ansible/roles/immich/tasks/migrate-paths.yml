@@ -1,0 +1,56 @@
+---
+# Migrate copy step (migrate.yml): rewrite every stored path in the imported database from
+# the source's prefix to the target's, by `migrate.paths` (migrate_paths). One UPDATE per
+# path column picks, for each row, the longest source prefix that matches at a path
+# boundary (as tasks/migrate/map-path.yml does) and replaces only that prefix, so no row is
+# rewritten twice. A column this Immich version lacks is skipped. Runs as the database
+# superuser inside one transaction; updating rows leaves each object with the app's role.
+#
+# Inputs: instance, app_config (app.database), migrate_paths (source prefix to target path)
+- name: Immich migrate paths | Resolve the target's provisioned database
+  ansible.builtin.include_tasks: ../../../tasks/database/resolve-app-database.yml
+  vars:
+    database_app_instance: "{{ instance }}"
+    database_app_config: "{{ app_config.app.database }}"
+
+- name: Immich migrate paths | Rewrite the path columns
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --single-transaction
+      - --username=postgres
+      - "--dbname={{ database_app_target.name }}"
+      - "--port={{ database_app_target.port }}"
+    stdin: |
+      CREATE TEMP TABLE migrate_paths (src text, dst text) ON COMMIT DROP;
+      INSERT INTO migrate_paths VALUES
+      {% for src, dst in migrate_paths.items() %}
+        ({{ ("'" ~ (src | string | regex_replace('/+$', '') | replace("'", "''")) ~ "'") }},
+         {{ ("'" ~ (dst | string | regex_replace('/+$', '') | replace("'", "''")) ~ "'") }}){{ ',' if not loop.last else ';' }}
+      {% endfor %}
+      DO $migrate$
+      DECLARE c record;
+      BEGIN
+        FOR c IN
+          SELECT table_name, column_name FROM information_schema.columns
+          WHERE table_schema = 'public' AND (table_name, column_name) IN (
+            {% for t, col in immich_migrate_path_columns %}('{{ t }}', '{{ col }}'){{ ',' if not loop.last }}{% endfor %}
+          )
+        LOOP
+          EXECUTE format($q$
+            UPDATE %1$I x SET %2$I = m.dst || substr(x.%2$I, length(m.src) + 1)
+            FROM migrate_paths m
+            WHERE (x.%2$I = m.src OR left(x.%2$I, length(m.src) + 1) = m.src || '/')
+              AND length(m.src) = (SELECT max(length(p.src)) FROM migrate_paths p
+                                   WHERE x.%2$I = p.src OR left(x.%2$I, length(p.src) + 1) = p.src || '/')
+          $q$, c.table_name, c.column_name);
+        END LOOP;
+      END
+      $migrate$;
+  delegate_to: database_app_target
+  become: true
+  become_user: postgres
+  changed_when: true

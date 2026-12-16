@@ -41,6 +41,12 @@
   delay: 5
   changed_when: false
 
+# A Migrate import replaced the database, so the SSO item's credentials are set on it again
+# before they are verified.
+- name: Restore the platform's credentials on a migrated database
+  ansible.builtin.include_tasks: ../migrate-credentials.yml
+  when: app_config.hosting.method | default('docker') == 'docker'
+
 # ── Verify the bootstrap credentials actually work ────────────────────────────
 # A token that does not authenticate would fail every later app deploy at the SSO
 # wiring step, far from the cause. Fail here instead.

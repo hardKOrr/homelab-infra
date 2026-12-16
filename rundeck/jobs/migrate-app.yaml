@@ -59,6 +59,26 @@
     value: 'false'
     values: ['false', 'true']
     enforced: true
+  - name: source_database_engine
+    description: 'Only for an app that keeps its data in SQL (Authentik, Immich): the source
+      database''s engine.'
+    required: false
+    values: [postgresql, mariadb, mysql]
+    enforced: true
+  - name: source_database_version
+    description: The source database server's major version, such as `16`. MariaDB and MySQL
+      take major.minor, such as `10.11`.
+    required: false
+  - name: source_database_container
+    description: The container the source database runs in. Empty means a native server on
+      the source host.
+    required: false
+  - name: source_database_name
+    description: The source database's name. Empty uses the app's own name.
+    required: false
+  - name: source_database_user
+    description: The source database's login. Empty uses the app's own name.
+    required: false
   sequence:
     keepgoing: false
     strategy: node-first
@@ -81,5 +101,9 @@
           ARGS+=(--option source_kind "$RD_OPTION_SOURCE_KIND")
           ARGS+=(--option overwrite "$RD_OPTION_OVERWRITE")
           ARGS+=(--option cutover "$RD_OPTION_CUTOVER")
+          for name in engine version container name user; do
+            var="RD_OPTION_SOURCE_DATABASE_${name^^}"
+            if [ -n "${!var:-}" ]; then ARGS+=(--option "source_database_$name" "${!var}"); fi
+          done
 
           exec lab-run playbooks/apps/migrate.yml "${ARGS[@]}"

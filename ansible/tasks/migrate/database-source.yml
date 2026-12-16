@@ -1,0 +1,59 @@
+---
+# Migrate, on the source host, read-only: describe the source's SQL database. A hook's
+# source-check phase includes this when its app keeps state in SQL.
+#
+# Inputs (playbook extra vars):
+#   source_database_engine       postgresql | mariadb | mysql
+#   source_database_version      the server's major (PostgreSQL) or major.minor (MariaDB, MySQL)
+#   source_database_container    the container the database runs in; empty means a native
+#                                server on the source host
+#   source_database_name, source_database_user   default to migrate_database_default_name and
+#                                _user (the app's own names)
+# and the hook's migrate_database_default_name, migrate_database_default_user.
+#
+# Sets migrate_source_database {engine, version, container, name, user}; source-copy.yml
+# dumps it. The database container is taken out of migrate_source_services and
+# migrate_source_running: it must keep running to be dumped, and the copy neither stops nor
+# starts it.
+- name: Migrate database | Describe the source database
+  ansible.builtin.set_fact:
+    migrate_source_database:
+      engine: "{{ source_database_engine | default('') }}"
+      version: "{{ source_database_version | default('') | string }}"
+      container: "{{ source_database_container | default('') }}"
+      name: "{{ source_database_name | default(migrate_database_default_name, true) }}"
+      user: "{{ source_database_user | default(migrate_database_default_user, true) }}"
+
+- name: Migrate database | Require a usable description
+  ansible.builtin.assert:
+    that:
+      - migrate_source_database.engine in ['postgresql', 'mariadb', 'mysql']
+      - migrate_source_database.version is match('^[0-9]+([.][0-9]+)?$')
+      - migrate_source_database.container is match('^([A-Za-z0-9][A-Za-z0-9_.-]*)?$')
+      - migrate_source_database.name is match('^[A-Za-z_][A-Za-z0-9_]*$')
+      - migrate_source_database.user is match('^[A-Za-z_][A-Za-z0-9_]*$')
+    fail_msg: >-
+      {{ instance }} keeps its data in SQL, so Migrate needs the source database:
+      source_database_engine (postgresql, mariadb or mysql), source_database_version
+      (its major, e.g. 16), and source_database_container (empty for a native server).
+      Nothing was stopped or copied.
+
+- name: Migrate database | Read the database container
+  ansible.builtin.command:
+    argv: [docker, inspect, --format, '{{ "{{.State.Running}}" }}', "{{ migrate_source_database.container }}"]
+  register: _mg_db_container
+  changed_when: false
+  when: migrate_source_database.container | length > 0
+
+- name: Migrate database | Require the database container to be running
+  ansible.builtin.assert:
+    that: _mg_db_container.stdout | trim == 'true'
+    fail_msg: >-
+      The source database container {{ migrate_source_database.container }} is not running on
+      {{ inventory_hostname }}; it must run to be dumped. Nothing was stopped or copied.
+  when: migrate_source_database.container | length > 0
+
+- name: Migrate database | Keep the database container out of the copy's stop list
+  ansible.builtin.set_fact:
+    migrate_source_services: "{{ migrate_source_services | difference([migrate_source_database.container]) }}"
+    migrate_source_running: "{{ migrate_source_running | difference([migrate_source_database.container]) }}"

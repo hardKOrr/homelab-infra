@@ -8,6 +8,9 @@
 # Inputs:  instance, migrate_source_data_path, migrate_source_kind, migrate_source_services,
 #          migrate_source_running, migrate_excludes (paths relative to the data path),
 #          migrate_archive_local (controller path inside a private directory)
+# Optional: migrate_source_database (database-source.yml) and migrate_database_dump_local
+#          (controller path in the same private directory): the database is dumped after the
+#          app stops and before the archive, and fetched with it.
 # Checked before the directory is created, since creating it is already a write.
 - name: Migrate source | Refuse an archive inside the data path
   ansible.builtin.assert:
@@ -43,6 +46,10 @@
         state: stopped
       loop: "{{ migrate_source_running if migrate_source_kind == 'native' else [] }}"
 
+    - name: Migrate source | Dump the source database
+      ansible.builtin.include_tasks: database-dump.yml
+      when: migrate_source_database | default({}) | length > 0
+
     - name: Migrate source | Archive the data path
       ansible.builtin.command:
         argv: >-
@@ -60,8 +67,9 @@
   rescue:
     - name: Migrate source | Remove the controller's partial copy
       ansible.builtin.file:
-        path: "{{ migrate_archive_local }}"
+        path: "{{ item }}"
         state: absent
+      loop: "{{ [migrate_archive_local, migrate_database_dump_local | default('')] | select | list }}"
       delegate_to: localhost
       become: false
 

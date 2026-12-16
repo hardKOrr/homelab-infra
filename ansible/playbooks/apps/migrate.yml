@@ -36,6 +36,14 @@
 #                 the archive `migrate_archive` on the controller, with the target's owner
 #                 and modes
 #   record        (localhost, after success) record anything the app's wiring needs
+# An app that keeps its state in SQL also takes the source database: source_database_engine,
+# source_database_version, source_database_container (empty: a native server),
+# source_database_name and source_database_user. Its hook calls tasks/migrate/database-*.yml:
+#   database-source  (source-check) describe the source database; the copy dumps it, with the
+#                    database container left running
+#   database-check   (target-check) refuse another engine or a newer major, before any dump
+#   database-import  (copy) restore the dump (`migrate_database_dump`) into the app's
+#                    provisioned database through tasks/database/restore.yml
 # A hook ignores a phase it has no work for. Facts the source-check phase sets are
 # hostvars['migrate_source'] in later phases.
 
@@ -223,6 +231,7 @@
       vars:
         migrate_phase: target-check
         migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
+        migrate_source_database: "{{ hostvars['migrate_source'].migrate_source_database | default({}) }}"
 
     # The source plays that stop it require this, so no failure above (on any host) can
     # be followed by a stopped source.
@@ -254,6 +263,7 @@
         migrate_source_kind: "{{ source_kind }}"
         migrate_cutover: "{{ cutover | default(false) | bool }}"
         migrate_archive_local: "{{ hostvars['localhost']._mg_archive_local }}"
+        migrate_database_dump_local: "{{ hostvars['localhost']._mg_archive_local | dirname }}/database.dump"
 
 
 # ── Play 7: Copy into the target, with the source still stopped ───────────────────────
@@ -273,6 +283,7 @@
           vars:
             migrate_phase: copy
             migrate_archive: "{{ hostvars['localhost']._mg_archive_local }}"
+            migrate_database_dump: "{{ hostvars['localhost']._mg_archive_local | dirname }}/database.dump"
             migrate_paths: "{{ hostvars['localhost']._mg_paths }}"
 
         - name: Record the successful copy
