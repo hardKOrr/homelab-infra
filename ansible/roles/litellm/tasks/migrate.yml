@@ -1,0 +1,114 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source LiteLLM's PostgreSQL database
+# into this instance. LiteLLM keeps no files: its routing is rendered from config/apps and
+# its provider keys are in Vaultwarden (vars/contract/recovery.md → LiteLLM external-state
+# contract), so source_data_path is only the directory Migrate checks and archives, and
+# nothing in it is copied. The database comes from source_database_*
+# (tasks/migrate/database-source.yml).
+#
+# LiteLLM encrypts the provider keys it stores in the database with its salt key, so the
+# target adopts the source's: the LITELLM_SALT_KEY its containers set goes into the
+# instance's Vaultwarden item, and Deploy renders it into the environment file. The master
+# key, the provider keys and the database login stay the target's.
+#
+# The source's model rows are removed after the import. The target's routes come from its
+# config only (`store_model_in_db: false`); a model row that survived would be a second,
+# stale copy of a route that the UI or a later setting could read.
+
+- name: LiteLLM migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy applies LiteLLM's schema; no virtual key, team or user is the target's.
+    - name: LiteLLM migrate | Count the virtual keys, teams and users
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: LiteLLM_VerificationToken
+          - table: LiteLLM_TeamTable
+          - table: LiteLLM_UserTable
+            where: "user_id <> 'default_user_id'"
+
+    - name: LiteLLM migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: LiteLLM migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: LiteLLM migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: litellm
+        migrate_database_default_user: litellm
+
+    - name: LiteLLM migrate | Read the salt key the source's containers set
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-env.yml
+      vars:
+        migrate_source_env_name: LITELLM_SALT_KEY
+
+    - name: LiteLLM migrate | Require the source's salt key
+      ansible.builtin.assert:
+        that: migrate_source_env_value | length > 0
+        fail_msg: >-
+          No container of the source LiteLLM (source_kind docker) sets LITELLM_SALT_KEY, so
+          the provider keys stored in its database cannot be read on the target. Nothing
+          was stopped or copied.
+
+    - name: LiteLLM migrate | Keep the key for the copy
+      ansible.builtin.set_fact:
+        _litellm_mg_salt_key: "{{ migrate_source_env_value }}"
+
+- name: LiteLLM migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: LiteLLM migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: LiteLLM migrate | Stop the target's LiteLLM
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ litellm_project_dir }}", stop]
+      changed_when: true
+      when: not litellm_native | bool
+
+    - name: LiteLLM migrate | Stop the target's LiteLLM service
+      ansible.builtin.systemd_service:
+        name: "{{ instance }}"
+        state: stopped
+      when: litellm_native | bool
+
+    - name: LiteLLM migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if litellm_native | bool else 'docker' }}"
+
+    - name: LiteLLM migrate | Resolve the target's provisioned database
+      ansible.builtin.include_tasks: ../../../tasks/database/resolve-app-database.yml
+      vars:
+        database_app_instance: "{{ instance }}"
+        database_app_config: "{{ app_config.app.database }}"
+
+    - name: LiteLLM migrate | Remove the source's model rows
+      ansible.builtin.command:
+        argv:
+          - psql
+          - --no-psqlrc
+          - --set=ON_ERROR_STOP=1
+          - --username=postgres
+          - "--dbname={{ database_app_target.name }}"
+          - "--port={{ database_app_target.port }}"
+          - "--command=DO $$ BEGIN IF to_regclass('\"LiteLLM_ProxyModelTable\"') IS NOT NULL THEN DELETE FROM \"LiteLLM_ProxyModelTable\"; END IF; END $$"
+      delegate_to: database_app_target
+      become: true
+      become_user: postgres
+      changed_when: true
+
+    - name: LiteLLM migrate | Put the source's key in the instance's Vaultwarden item
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "homelab-infra/apps/{{ instance }}"
+        vault_item_merge: true
+        vault_item_fields:
+          salt_key: "{{ hostvars['migrate_source']._litellm_mg_salt_key }}"
+        vault_item_secret_fields: [salt_key]
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -3,6 +3,56 @@
 # nothing; bookstack_artisan and its chdir/user (defaults/main.yml) are the method's artisan
 # command.
 
+# After Migrate the imported database holds the source's accounts, not the administrator
+# this instance recorded: give app.admin_user the recorded password (create the account when
+# the source has none) and record the initialization, so a plain Deploy then keeps it.
+- name: BookStack | Check for a migration's pending credentials
+  ansible.builtin.stat:
+    path: "{{ bookstack_project_dir }}/.migrated-credentials-pending"
+  register: _bookstack_migrated
+
+- name: BookStack | Set the administrator's recorded password on the imported database
+  when: _bookstack_migrated.stat.exists
+  block:
+    - name: BookStack | Reset the password of the account with the administrator's e-mail
+      ansible.builtin.command:
+        argv: >-
+          {{ bookstack_artisan + ['tinker', '--execute=' ~ _bookstack_migrated_reset] }}
+        chdir: "{{ bookstack_artisan_chdir }}"
+      become_user: "{{ bookstack_artisan_user }}"
+      register: _bookstack_migrated_reset_result
+      changed_when: _bookstack_migrated_reset_result.stdout is search('reset')
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      vars:
+        _bookstack_migrated_reset: >-
+          $u = \BookStack\Users\Models\User::where('email', {{ app_config.app.admin_user | to_json }})->first();
+          if ($u) { $u->password = \Illuminate\Support\Facades\Hash::make({{ _bookstack_admin_password | to_json }}); $u->save(); echo 'reset'; } else { echo 'missing'; }
+
+    - name: BookStack | Create the administrator the source does not have
+      ansible.builtin.command:
+        argv: >-
+          {{ bookstack_artisan + ['bookstack:create-admin',
+             '--email=' ~ app_config.app.admin_user, '--name=' ~ app_config.app.admin_name,
+             '--password=' ~ _bookstack_admin_password] }}
+        chdir: "{{ bookstack_artisan_chdir }}"
+      become_user: "{{ bookstack_artisan_user }}"
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _bookstack_migrated_reset_result.stdout is search('missing')
+
+    - name: BookStack | Record administrator initialization
+      ansible.builtin.copy:
+        dest: "{{ bookstack_admin_marker }}"
+        content: "{{ app_config.app.admin_user }}\n"
+        owner: "{{ bookstack_owner }}"
+        group: "{{ bookstack_group }}"
+        mode: "0600"
+
+    - name: BookStack | Clear the migration marker
+      ansible.builtin.file:
+        path: "{{ bookstack_project_dir }}/.migrated-credentials-pending"
+        state: absent
+
 # BookStack's supported create-admin command updates the known default account on a new
 # install and returns 2 when a non-default admin already exists. The marker is deliberately
 # non-secret and lives in /config, so a missing Vaultwarden password cannot silently mint a

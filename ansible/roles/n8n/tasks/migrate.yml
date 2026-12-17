@@ -1,0 +1,127 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source n8n's PostgreSQL database and
+# user folder into this instance. source_data_path is the source's user folder (the host
+# path mounted at /home/node/.n8n; it holds `config` and any binary data); the database
+# comes from source_database_* (tasks/migrate/database-source.yml).
+#
+# n8n encrypts every stored credential with its encryption key, so the target adopts the
+# source's: the key goes into the instance's Vaultwarden item (Deploy renders it into the
+# environment file) and into the target's `config` file, which n8n compares with the
+# environment's key at start. The source's key is the N8N_ENCRYPTION_KEY its containers set,
+# else the `encryptionKey` of its `config` file. The database password and the rest of the
+# environment stay the target's.
+
+- name: n8n migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy holds an owner row with no e-mail until someone sets it up, and no
+    # workflow or credential.
+    - name: n8n migrate | Count the users, workflows and credentials the target added
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: user
+            where: "email IS NOT NULL"
+          - table: workflow_entity
+          - table: credentials_entity
+
+    - name: n8n migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: n8n migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: n8n migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: n8n
+        migrate_database_default_user: n8n
+
+    - name: n8n migrate | Read the encryption key the source's containers set
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-env.yml
+      vars:
+        migrate_source_env_name: N8N_ENCRYPTION_KEY
+
+    - name: n8n migrate | Read the source's config file
+      ansible.builtin.slurp:
+        src: "{{ migrate_source_data_path }}/config"
+      register: _n8n_mg_config
+      failed_when: false
+      no_log: true  # unmaskable: the file holds the encryption key
+
+    - name: n8n migrate | Take the source's encryption key
+      ansible.builtin.set_fact:
+        _n8n_mg_key: >-
+          {{ migrate_source_env_value
+             if migrate_source_env_value | length > 0
+             else ((_n8n_mg_config.content | default('e30=') | b64decode | from_json).encryptionKey | default('')) }}
+      no_log: true  # registered after: the source's key, by the next task
+
+    - name: n8n migrate | Register the key for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _n8n_mg_key }}"
+
+    - name: n8n migrate | Require the source's encryption key
+      ansible.builtin.assert:
+        that: _n8n_mg_key | length > 0
+        fail_msg: >-
+          The source n8n sets no N8N_ENCRYPTION_KEY and its config file holds no
+          encryptionKey, so its stored credentials cannot be read on the target. Nothing was
+          stopped or copied.
+
+    - name: n8n migrate | Leave the source's config file out of the copy
+      ansible.builtin.set_fact:
+        migrate_excludes: "{{ migrate_excludes | default([]) + ['config'] }}"
+
+- name: n8n migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: n8n migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: n8n migrate | Stop the target's n8n
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ n8n_project_dir }}", stop]
+      changed_when: true
+      when: not n8n_native | bool
+
+    - name: n8n migrate | Stop the target's n8n service
+      ansible.builtin.systemd_service:
+        name: "{{ n8n_native_service }}"
+        state: stopped
+      when: n8n_native | bool
+
+    - name: n8n migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if n8n_native | bool else 'docker' }}"
+
+    - name: n8n migrate | Unpack the source's user folder
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.data_path }}"
+        owner: "{{ n8n_data_owner }}"
+        group: "{{ n8n_data_owner }}"
+
+    # n8n refuses to start when the environment's key differs from the one in `config`.
+    - name: n8n migrate | Put the source's key in the target's config file
+      ansible.builtin.copy:
+        content: "{{ {'encryptionKey': hostvars['migrate_source']._n8n_mg_key} | to_nice_json }}\n"
+        dest: "{{ app_config.app.data_path }}/config"
+        owner: "{{ n8n_data_owner }}"
+        group: "{{ n8n_data_owner }}"
+        mode: "0600"
+      no_log: true  # unmaskable: the changed-file diff holds the key
+
+    - name: n8n migrate | Put the source's key in the instance's Vaultwarden item
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "homelab-infra/apps/{{ instance }}"
+        vault_item_merge: true
+        vault_item_fields:
+          encryption_key: "{{ hostvars['migrate_source']._n8n_mg_key }}"
+        vault_item_secret_fields: [encryption_key]
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

@@ -1,0 +1,128 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source BookStack's MariaDB database and
+# files into this instance. source_data_path is the source's /config directory (the host path
+# mounted at /config in LinuxServer's image: uploads, themes, .env under www/); the database
+# comes from source_database_* (tasks/migrate/database-source.yml).
+#
+# BookStack encrypts stored values and signs sessions with its application key, so the target
+# adopts the source's: the instance's Vaultwarden item gets it and Deploy renders it into the
+# environment file. The source's key is the APP_KEY its containers set, else the one in its
+# www/.env. The source's www/.env itself is not copied: the target keeps its own database,
+# URL and mail settings.
+
+- name: BookStack migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy holds the administrator and the guest account (system_name set) and no book.
+    - name: BookStack migrate | Count the users, books and pages the target added
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: users
+            where: "system_name IS NULL AND email <> '{{ app_config.app.admin_user | replace(\"'\", \"''\") }}'"
+          - table: books
+          - table: pages
+
+    - name: BookStack migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: BookStack migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: BookStack migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: bookstack
+        migrate_database_default_user: bookstack
+
+    - name: BookStack migrate | Read the application key the source's containers set
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-env.yml
+      vars:
+        migrate_source_env_name: APP_KEY
+
+    - name: BookStack migrate | Read the source's environment file
+      ansible.builtin.slurp:
+        src: "{{ migrate_source_data_path }}/www/.env"
+      register: _bs_mg_env
+      failed_when: false
+      no_log: true  # unmaskable: the file holds the application key and the database password
+
+    - name: BookStack migrate | Take the source's application key
+      ansible.builtin.set_fact:
+        _bs_mg_app_key: >-
+          {{ migrate_source_env_value
+             if migrate_source_env_value | length > 0
+             else ((_bs_mg_env.content | default('') | b64decode
+                    | regex_search('(?m)^APP_KEY=[\x22\x27]?([^\x22\x27\s]+)', '\1') | default([], true) | first) | default('')) }}
+      no_log: true  # registered after: the source's key, by the next task
+
+    - name: BookStack migrate | Register the key for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ _bs_mg_app_key }}"
+
+    - name: BookStack migrate | Require the source's application key
+      ansible.builtin.assert:
+        that: _bs_mg_app_key | length > 0
+        fail_msg: >-
+          The source BookStack sets no APP_KEY and {{ migrate_source_data_path }}/www/.env holds
+          none, so its stored values cannot be read on the target. Nothing was stopped or
+          copied.
+
+    - name: BookStack migrate | Leave the source's environment file out of the copy
+      ansible.builtin.set_fact:
+        migrate_excludes: "{{ migrate_excludes | default([]) + ['www/.env'] }}"
+
+- name: BookStack migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: BookStack migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: BookStack migrate | Name the native web services
+      ansible.builtin.include_tasks: php-version.yml
+      when: bookstack_native | bool
+
+    - name: BookStack migrate | Stop the target's BookStack
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ bookstack_project_dir }}", stop]
+      changed_when: true
+      when: not bookstack_native | bool
+
+    - name: BookStack migrate | Stop the target's web services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: "{{ bookstack_native_services | default([]) }}"
+      when: bookstack_native | bool
+
+    - name: BookStack migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if bookstack_native | bool else 'docker' }}"
+
+    - name: BookStack migrate | Unpack the source's files
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.data_path }}"
+        owner: "{{ bookstack_owner }}"
+        group: "{{ bookstack_group }}"
+
+    - name: BookStack migrate | Put the source's key in the instance's Vaultwarden item
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "homelab-infra/apps/{{ instance }}"
+        vault_item_merge: true
+        vault_item_fields:
+          app_key: "{{ hostvars['migrate_source']._bs_mg_app_key }}"
+        vault_item_secret_fields: [app_key]
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    # The imported accounts replace the ones the target's first Deploy created.
+    - name: BookStack migrate | Ask the next Deploy to restore the platform's administrator
+      ansible.builtin.copy:
+        content: "{{ instance }} was migrated; Deploy gives {{ app_config.app.admin_user }} the recorded password.\n"
+        dest: "{{ bookstack_project_dir }}/.migrated-credentials-pending"
+        mode: "0600"

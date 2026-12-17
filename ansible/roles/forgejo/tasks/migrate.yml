@@ -1,0 +1,129 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source Forgejo's PostgreSQL database and
+# data tree into this instance. source_data_path is the source's data directory (the host
+# path mounted at /data in the image; it holds gitea/conf/app.ini, git/, lfs/, attachments);
+# the database comes from source_database_* (tasks/migrate/database-source.yml).
+#
+# What the target keeps: its own app.ini, which Deploy reconciles to the target's domain,
+# SSH port, database and storage paths (the source's app.ini is not copied; only its secret
+# key and internal token are put in the target's). Deploy still wires the runner registration
+# from config. The administrator's password is not in the dump: Deploy resets it from the
+# instance's Vaultwarden item after the marker the copy phase leaves, and mints a new admin
+# API token when the stored one is refused (admin.yml, admin-token.yml).
+
+- name: Forgejo migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy holds the administrator Deploy created, the ghost and actions users
+    # (negative ids) and no repository.
+    - name: Forgejo migrate | Count the users and repositories the target added
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: user
+            where: "id > 0 AND lower_name <> '{{ app_config.app.admin_user | lower | replace(\"'\", \"''\") }}'"
+          - table: repository
+
+    - name: Forgejo migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: Forgejo migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Forgejo migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: forgejo
+        migrate_database_default_user: forgejo
+
+    - name: Forgejo migrate | Read the source's configuration
+      ansible.builtin.slurp:
+        src: "{{ migrate_source_data_path }}/gitea/conf/app.ini"
+      register: _fg_mg_ini
+      no_log: true  # unmaskable: app.ini holds the secret key, the internal token and the database password
+
+    # Forgejo encrypts stored secrets with the secret key and signs internal calls with the
+    # token; the target cannot read the imported data or run its git hooks with others.
+    - name: Forgejo migrate | Take the source's secret key and internal token
+      ansible.builtin.set_fact:
+        _fg_mg_secret_key: >-
+          {{ (_fg_mg_ini.content | b64decode | regex_search('(?m)^\s*SECRET_KEY\s*=\s*(\S.*?)\s*$', '\1')
+              | default([], true) | first) | default('') }}
+        _fg_mg_internal_token: >-
+          {{ (_fg_mg_ini.content | b64decode | regex_search('(?m)^\s*INTERNAL_TOKEN\s*=\s*(\S.*?)\s*$', '\1')
+              | default([], true) | first) | default('') }}
+      no_log: true  # registered after: the source's keys, by the next task
+
+    - name: Forgejo migrate | Register the keys for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: ["{{ _fg_mg_secret_key }}", "{{ _fg_mg_internal_token }}"]
+
+    - name: Forgejo migrate | Require the source's keys
+      ansible.builtin.assert:
+        that:
+          - _fg_mg_secret_key | length > 0
+          - _fg_mg_internal_token | length > 0
+        fail_msg: >-
+          {{ migrate_source_data_path }}/gitea/conf/app.ini sets no [security] SECRET_KEY or
+          INTERNAL_TOKEN, so the source's data cannot be read on the target. Nothing was
+          stopped or copied.
+
+    - name: Forgejo migrate | Leave the source's configuration out of the copy
+      ansible.builtin.set_fact:
+        migrate_excludes: "{{ migrate_excludes | default([]) + ['gitea/conf/app.ini'] }}"
+
+- name: Forgejo migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: Forgejo migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Forgejo migrate | Stop the target's Forgejo
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ forgejo_project_dir }}", stop, "{{ forgejo_service }}"]
+      changed_when: true
+      when: app_config.hosting.method | default('docker') == 'docker'
+
+    - name: Forgejo migrate | Stop the target's Forgejo service
+      ansible.builtin.systemd_service:
+        name: "{{ forgejo_service }}"
+        state: stopped
+      when: app_config.hosting.method | default('docker') == 'native'
+
+    - name: Forgejo migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if app_config.hosting.method | default('docker') == 'native' else 'docker' }}"
+
+    - name: Forgejo migrate | Unpack the source's data tree
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.data_path }}"
+        owner: "{{ forgejo_data_owner }}"
+        group: "{{ forgejo_data_owner }}"
+
+    - name: Forgejo migrate | Put the source's keys in the target's app.ini
+      community.general.ini_file:
+        path: "{{ forgejo_app_ini }}"
+        section: security
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        create: false
+        owner: "{{ forgejo_data_owner }}"
+        group: "{{ forgejo_data_owner }}"
+        mode: "0640"
+      loop:
+        - {option: SECRET_KEY, value: "{{ hostvars['migrate_source']._fg_mg_secret_key }}"}
+        - {option: INTERNAL_TOKEN, value: "{{ hostvars['migrate_source']._fg_mg_internal_token }}"}
+      loop_control:
+        label: "{{ item.option }}"
+      no_log: true  # unmaskable: the changed-line diff holds the key
+
+    - name: Forgejo migrate | Ask the next Deploy to restore the platform's credentials
+      ansible.builtin.copy:
+        content: "{{ instance }} was migrated; Deploy resets {{ app_config.app.admin_user }}'s password and regenerates the repositories' hooks.\n"
+        dest: "{{ forgejo_project_dir }}/.migrated-credentials-pending"
+        mode: "0600"

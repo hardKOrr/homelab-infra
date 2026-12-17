@@ -443,6 +443,7 @@ applications:
     # Odoo owns an application-consistent PostgreSQL-plus-filestore recovery path. Keep
     # the generic backup/restore actions beside this product rather than treating its
     # shared services guest snapshot as an application-only archive.
+    extra: [migrate]
 
   searxng:
     name: SearXNG
@@ -469,6 +470,7 @@ applications:
     category: Content & Publishing
     type: Documentation
     scope: estate
+    extra: [migrate]
 
   wordpress:
     name: WordPress
@@ -497,6 +499,7 @@ applications:
     type: Workflow Automation
     scope: estate
     # n8n owns native application-consistent backup and restore.
+    extra: [migrate]
 
   plane:
     name: Plane
@@ -509,6 +512,7 @@ applications:
     # Plane has native recovery for its multi-container Compose unit; the generic
     # one-image rollback action cannot truthfully converge all of its services.
     exclude: [rollback]
+    extra: [migrate]
 
   forgejo:
     name: Forgejo
@@ -518,6 +522,7 @@ applications:
     category: Developer Tools
     type: Source Control
     scope: estate
+    extra: [migrate]
 
   forgejo-runner:
     name: Forgejo Runner
@@ -612,6 +617,7 @@ applications:
     scope: estate
     # LiteLLM is a stateless Kubernetes proxy. Routing config is a ConfigMap, provider
     # keys are Vaultwarden-only, and virtual-key/usage state belongs to named PostgreSQL.
+    extra: [migrate]
 
   open-webui:
     name: Open WebUI
