@@ -13,16 +13,16 @@
 - name: Odoo migrate | Report whether the target holds data of its own
   when: migrate_phase == 'target-state'
   block:
-    # A first deploy holds the admin user and the partner Odoo gives it, the company and its
-    # partner, and no CRM lead, sale order or attachment beyond the modules' own assets.
+    # Odoo 18 also creates public/default/portal template users and partners. Their
+    # base XML IDs identify first-deploy records regardless of database sequence values.
     - name: Odoo migrate | Count the users, partners and leads the target added
       ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
       vars:
         migrate_database_tables:
           - table: res_users
-            where: "id > 2"
+            where: "id NOT IN (SELECT res_id FROM ir_model_data WHERE module = 'base' AND model = 'res.users' AND name IN ('user_root', 'user_admin', 'default_user', 'public_user', 'template_portal_user_id'))"
           - table: res_partner
-            where: "id > 3"
+            where: "id NOT IN (SELECT res_id FROM ir_model_data WHERE module = 'base' AND model = 'res.partner' AND name IN ('main_partner', 'partner_root', 'partner_admin', 'public_partner', 'default_user_res_partner', 'template_portal_user_id_res_partner'))"
           - table: crm_lead
           - table: sale_order
 

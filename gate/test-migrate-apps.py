@@ -21,6 +21,7 @@ The database engines are stubbed as in test-migrate-database.py, whose helpers t
 import importlib.util
 import json
 import os
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -116,7 +117,24 @@ def check_first_deploy():
 
     odoo = ["res_users", "res_partner", "crm_lead", "sale_order"]
     assert has_data("odoo", cfg, odoo, {}) is False
-    assert "id > 2" in m.LOG.read_text() and "id > 3" in m.LOG.read_text()
+    # The lab's Odoo 18 first deploy includes public/default/portal template users
+    # and partners. Execute the actual SQL predicates against their XML identities;
+    # high IDs alone must not mean user data, and new rows must still refuse migration.
+    tables = yaml.safe_load((repo / "ansible/roles/odoo/tasks/migrate.yml").read_text())[0]["block"][0]["vars"]["migrate_database_tables"]
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE ir_model_data (res_id INTEGER, module TEXT, model TEXT, name TEXT)")
+        for table, model, names in [
+            ("res_users", "res.users", ["user_root", "user_admin", "default_user", "public_user", "template_portal_user_id"]),
+            ("res_partner", "res.partner", ["main_partner", "partner_root", "partner_admin", "public_partner", "default_user_res_partner", "template_portal_user_id_res_partner"]),
+        ]:
+            db.execute(f"CREATE TABLE {table} (id INTEGER)")
+            for number, name in enumerate(names, 100):
+                db.execute(f"INSERT INTO {table} VALUES (?)", (number,))
+                db.execute("INSERT INTO ir_model_data VALUES (?, 'base', ?, ?)", (number, model, name))
+            where = next(t["where"] for t in tables if t["table"] == table)
+            assert db.execute(f"SELECT count(*) FROM {table} WHERE {where}").fetchone()[0] == 0
+            db.execute(f"INSERT INTO {table} VALUES (1)")
+            assert db.execute(f"SELECT count(*) FROM {table} WHERE {where}").fetchone()[0] == 1
     assert has_data("odoo", cfg, odoo, {"crm_lead": 1}) is True
 
     # BookStack runs on MariaDB: the rows go through that engine's client.
