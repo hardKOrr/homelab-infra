@@ -345,6 +345,24 @@ def check_bookstack():
     assert "bookstack:create-admin" in admin and "Hash::make" in admin and ".migrated-credentials-pending" in admin
 
 
+def check_bookstack_password():
+    """The recorded password reaches tinker as base64, so `$` in it is not interpolated by PHP."""
+    marker = WORK / ".migrated-credentials-pending"
+    marker.write_text("pending")
+    password = "p$word${x}$"
+    m.reset()
+    m.must_pass([{"ansible.builtin.include_role": {"name": "bookstack", "tasks_from": "admin"}}], {
+        "instance": "t", "bookstack_project_dir": str(WORK), "bookstack_native": False,
+        "bookstack_owner": UID, "bookstack_group": GID, "bookstack_admin_marker": str(WORK / "admin-marker"),
+        "_bookstack_admin_password": password, "homelabinfra_no_log": False, "homelabinfra_vault": {"apps": {"t": {"admin_password": password}}},
+        "app_config": {"app": {"admin_user": "a$b@example.invalid", "admin_name": "A"}}})
+    call = next(c for c in m.calls() if "tinker" in c)
+    import base64
+    assert base64.b64encode(password.encode()).decode() in call and password not in call, call
+    assert base64.b64encode(b"a$b@example.invalid").decode() in call and "a$b" not in call, call
+    assert not marker.exists()
+
+
 def check_catalog():
     catalog = yaml.safe_load((repo / "catalog/applications.yml").read_text())["applications"]
     for app in ROLES:
@@ -362,6 +380,7 @@ def main():
     check_litellm()
     check_odoo()
     check_bookstack()
+    check_bookstack_password()
     print("migrate-apps: first-deploy checks, key adoption, file copies, LiteLLM model rows behave")
 
 

@@ -24,9 +24,11 @@
       changed_when: _bookstack_migrated_reset_result.stdout is search('reset')
       no_log: "{{ homelabinfra_no_log | default(true) }}"
       vars:
+        # The e-mail and password reach PHP as base64, never as a PHP string literal: `$` in
+        # a double-quoted literal would be interpolated.
         _bookstack_migrated_reset: >-
-          $u = \BookStack\Users\Models\User::where('email', {{ app_config.app.admin_user | to_json }})->first();
-          if ($u) { $u->password = \Illuminate\Support\Facades\Hash::make({{ _bookstack_admin_password | to_json }}); $u->save(); echo 'reset'; } else { echo 'missing'; }
+          $u = \BookStack\Users\Models\User::where('email', base64_decode('{{ app_config.app.admin_user | b64encode }}'))->first();
+          if ($u) { $u->password = \Illuminate\Support\Facades\Hash::make(base64_decode('{{ _bookstack_admin_password | b64encode }}')); $u->save(); echo 'reset'; } else { echo 'missing'; }
 
     - name: BookStack | Create the administrator the source does not have
       ansible.builtin.command:
