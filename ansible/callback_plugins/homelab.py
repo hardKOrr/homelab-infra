@@ -111,7 +111,7 @@ _MASK = '***'
 _MIN_SECRET = 6
 # Instance and provider names also occur in recovery point IDs and must stay readable.
 # A bare `url` or `host` field is still a secret.
-_PLAIN_FIELD = re.compile(r'^(user|username|instance|provider)$|_(user|username|url|host|port|provider|name)$')
+_PLAIN_FIELD = re.compile(r'^(user|username|instance|provider)$|_(user|username|url|host|port|provider|instance|name)$')
 _SECRET_ENV = (
     'PROXMOX_API_TOKEN', 'VAULTWARDEN_ADMIN_TOKEN', 'LAB_DNS_API_KEY',
     'LAB_DNS_API_SECRET', 'LAB_MAIL_PASSWORD', 'CLOUDFLARE_API_TOKEN',

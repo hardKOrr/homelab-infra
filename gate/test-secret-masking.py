@@ -12,6 +12,7 @@ registering must leave no copy of the value in any temporary directory.
 Public instance and provider names must survive masking so the recovery drill can
 read the artifact identifier from backup and restore logs. Otherwise the drill
 reports "no recovery point newer than the backup" after a successful backup.
+This includes references such as `forgejo_instance` in a runner contract.
 A credential equal to a result key (`changed`) must not change which lines print.
 A batch larger than the channel queue must register without stalling.
 Authored configuration registered by key shape masks its credential-shaped values and
@@ -475,7 +476,8 @@ def main():
         (work / "vault.json").write_text(json.dumps({
             "apps": {"fixture": {"api_key": SECRETS["contract"], "url": SECRETS["contracturl"],
                                  "username": CONTRACT_USER, "database_host": CONTRACT_HOST,
-                                 "instance": CONTRACT_INSTANCE, "provider": CONTRACT_PROVIDER}},
+                                 "instance": CONTRACT_INSTANCE, "forgejo_instance": CONTRACT_INSTANCE,
+                                 "provider": CONTRACT_PROVIDER}},
         }), encoding="utf-8")
         (work / "cases.yml").write_text(yaml.safe_dump({
             "cases": CASES,
