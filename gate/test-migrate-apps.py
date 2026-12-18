@@ -401,6 +401,19 @@ def check_bookstack_password():
     assert base64.b64encode(password.encode()).decode() in call and password not in call, call
     assert base64.b64encode(b"a$b@example.invalid").decode() in call and "a$b" not in call, call
     assert not marker.exists()
+    marker.write_text("pending")
+    m.script("php", f"""test "$XDG_CONFIG_HOME" = "{WORK}/storage" || exit 42
+echo reset
+""")
+    m.must_pass([{"ansible.builtin.include_role": {"name": "bookstack", "tasks_from": "admin"}}], {
+        "instance": "t", "bookstack_project_dir": str(WORK), "bookstack_native": True,
+        "bookstack_native_current": str(WORK), "bookstack_artisan": ["php", "artisan"],
+        "bookstack_artisan_chdir": str(WORK), "bookstack_artisan_user": str(UID),
+        "bookstack_owner": UID, "bookstack_group": GID, "bookstack_admin_marker": str(WORK / "admin-marker"),
+        "_bookstack_admin_password": password, "homelabinfra_no_log": False,
+        "homelabinfra_vault": {"apps": {"t": {"admin_password": password}}},
+        "app_config": {"app": {"admin_user": "admin@example.invalid", "admin_name": "A"}}})
+    assert not marker.exists()
 
 
 def check_catalog():

@@ -20,6 +20,9 @@
           {{ bookstack_artisan + ['tinker', '--execute=' ~ _bookstack_migrated_reset] }}
         chdir: "{{ bookstack_artisan_chdir }}"
       become_user: "{{ bookstack_artisan_user }}"
+      # PsySH needs a writable config directory for the native service account.
+      environment:
+        XDG_CONFIG_HOME: "{{ bookstack_native_current ~ '/storage' if bookstack_native | bool else '/root/.config' }}"
       register: _bookstack_migrated_reset_result
       changed_when: _bookstack_migrated_reset_result.stdout is search('reset')
       no_log: "{{ homelabinfra_no_log | default(true) }}"
