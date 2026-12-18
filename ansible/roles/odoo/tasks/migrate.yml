@@ -44,9 +44,10 @@
 - name: Odoo migrate | Replace the target's data
   when: migrate_phase == 'copy'
   vars:
-    _odoo_mg_filestore: "{{ app_config.app.filestore_path }}/filestore"
+    _odoo_mg_filestore: "{{ app_config.app.filestore_path if odoo_native | bool else app_config.app.filestore_path ~ '/filestore' }}"
     _odoo_mg_source_db: "{{ hostvars['migrate_source'].migrate_source_database.name }}"
     _odoo_mg_target_db: "{{ app_config.app.database.name }}"
+    _odoo_mg_data_dir: '{{ odoo_native_data_dir if odoo_native | bool else app_config.app.filestore_path }}'
   block:
     - name: Odoo migrate | Stop the target's Odoo
       ansible.builtin.command:
@@ -73,7 +74,7 @@
     - name: Odoo migrate | Unpack the source's data directory
       ansible.builtin.unarchive:
         src: "{{ migrate_archive }}"
-        dest: "{{ app_config.app.filestore_path }}"
+        dest: "{{ _odoo_mg_data_dir }}"
         owner: "{{ odoo_owner }}"
         group: "{{ odoo_group }}"
         extra_opts: [--exclude=./sessions]

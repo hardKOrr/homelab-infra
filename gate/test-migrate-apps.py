@@ -324,6 +324,28 @@ def check_odoo():
     assert (fs / "filestore/odoo/zz").read_text() == "z"
 
 
+    # Native Odoo's configured filestore is already the filestore directory; Docker's
+    # bind mount is its parent. Stub only systemd and execute the actual native copy.
+    native_hook = COPY / "roles/odoo/tasks/migrate.yml"
+    tasks = yaml.safe_load(native_hook.read_text())
+    for task in tasks[-1]["block"]:
+        if "ansible.builtin.systemd_service" in task:
+            task.pop("ansible.builtin.systemd_service")
+            task["ansible.builtin.debug"] = {"msg": "stub stop native Odoo"}
+    native_hook.write_text(yaml.safe_dump(tasks, sort_keys=False))
+    native_root = WORK / "odoo-native"
+    (native_root / "filestore/odoo").mkdir(parents=True)
+    (native_root / "filestore/odoo/own").write_text("old native attachment")
+    native_cfg = cfg | {"odoo_native": True, "odoo_native_data_dir": str(native_root),
+                        "odoo_native_service": "odoo"}
+    native_cfg["app_config"] = {"app": cfg["app_config"]["app"] | {"filestore_path": str(native_root / "filestore")}}
+    m.must_pass([m.hook("odoo", "copy")], native_cfg,
+                pre=m.source_host_pre(migrate_source_database={"engine": "postgresql", "name": "srcdb"}))
+    assert (native_root / "filestore/odoo/ab/cd").read_text() == "attachment"
+    assert not (native_root / "filestore/filestore").exists()
+    assert not (native_root / "filestore/odoo/own").exists()
+
+
 def check_bookstack():
     data = WORK / "bs-src"
     (data / "www").mkdir(parents=True)
