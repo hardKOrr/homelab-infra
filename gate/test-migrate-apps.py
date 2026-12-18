@@ -381,6 +381,27 @@ def check_bookstack():
     assert vault() == {"app_key": "base64:env-key"}, vault()
     assert (WORK / "restored.dump").read_text() == "BS-DUMP"
     assert (WORK / ".migrated-credentials-pending").is_file()
+    native_hook = COPY / "roles/bookstack/tasks/migrate.yml"
+    tasks = yaml.safe_load(native_hook.read_text())
+    for task in tasks[-1]["block"]:
+        if task.get("ansible.builtin.include_tasks") == "php-version.yml":
+            task.pop("ansible.builtin.include_tasks")
+            task["ansible.builtin.debug"] = {"msg": "stub native service discovery"}
+    native_hook.write_text(yaml.safe_dump(tasks, sort_keys=False))
+    native_target = WORK / "bs-native"
+    native_target.mkdir()
+    native_archive = tar({"www/uploads/images/p.png": "public", "www/files/f": "private",
+                          "www/images/i": "private-image", "www/themes/t": "theme"}, WORK / "bs-native.tar.gz")
+    m.must_pass([m.hook("bookstack", "copy")], {
+        "instance": "t", "bookstack_project_dir": str(WORK), "bookstack_owner": UID, "bookstack_group": GID,
+        "bookstack_native": True, "bookstack_native_services": [],
+        "app_config": {"app": MARIA | {"data_path": str(native_target), "admin_user": "admin@example.invalid"},
+                       "hosting": {"method": "native"}},
+        "migrate_archive": str(native_archive), "migrate_database_dump": str(dump)},
+        pre=m.source_host_pre(_bs_mg_app_key="base64:env-key"))
+    for path, content in {"public-uploads/images/p.png": "public", "storage-uploads/files/f": "private",
+                          "storage-uploads/images/i": "private-image", "themes/t": "theme"}.items():
+        assert (native_target / path).read_text() == content
     admin = (repo / "ansible/roles/bookstack/tasks/admin.yml").read_text()
     assert "bookstack:create-admin" in admin and "Hash::make" in admin and ".migrated-credentials-pending" in admin
 

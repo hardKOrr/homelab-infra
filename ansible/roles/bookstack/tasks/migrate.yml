@@ -109,6 +109,15 @@
         dest: "{{ app_config.app.data_path }}"
         owner: "{{ bookstack_owner }}"
         group: "{{ bookstack_group }}"
+        extra_opts: "{{ _bs_mg_native_transforms if bookstack_native | bool else [] }}"
+
+      vars:
+        # Native hosting stores the LinuxServer upload trees at its own durable paths.
+        _bs_mg_native_transforms:
+          - '--transform=s,^\(\./\)\?www/uploads\(/\|$\),public-uploads\2,'
+          - '--transform=s,^\(\./\)\?www/files\(/\|$\),storage-uploads/files\2,'
+          - '--transform=s,^\(\./\)\?www/images\(/\|$\),storage-uploads/images\2,'
+          - '--transform=s,^\(\./\)\?www/themes\(/\|$\),themes\2,'
 
     - name: BookStack migrate | Put the source's key in the instance's Vaultwarden item
       ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
