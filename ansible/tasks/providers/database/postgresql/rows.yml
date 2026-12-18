@@ -1,0 +1,44 @@
+---
+# PostgreSQL rows operation (../README.md): count rows for Migrate's first-deploy check
+# (migrate/database-rows.yml) over the backend's socket as the postgres OS user.
+#
+# Inputs: database_app_target, migrate_database_tables ({table, where}, names already checked)
+# Sets:   migrate_database_rows
+- name: PostgreSQL rows | List the tables that exist
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --tuples-only
+      - --no-align
+      - --username=postgres
+      - "--dbname={{ database_app_target.name }}"
+      - "--port={{ database_app_target.port }}"
+      - "--command=SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ({{ migrate_database_tables | map(attribute='table') | map('regex_replace', '^(.*)$', \"'\\1'\") | join(',') }})"
+  delegate_to: database_app_target
+  become: true
+  become_user: postgres
+  register: _mg_db_tables
+  changed_when: false
+
+- name: PostgreSQL rows | Count the rows of each table that exists
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --tuples-only
+      - --no-align
+      - --username=postgres
+      - "--dbname={{ database_app_target.name }}"
+      - "--port={{ database_app_target.port }}"
+      - "--command=SELECT count(*) FROM \"{{ item.table }}\" WHERE {{ item.where | default('true') }}"
+  loop: "{{ migrate_database_tables | selectattr('table', 'in', _mg_db_tables.stdout_lines | map('trim') | list) | list }}"
+  loop_control:
+    label: "{{ item.table }}"
+  delegate_to: database_app_target
+  become: true
+  become_user: postgres
+  register: _mg_db_counts
+  changed_when: false
+
+- name: PostgreSQL rows | Sum the counts
+  ansible.builtin.set_fact:
+    migrate_database_rows: "{{ _mg_db_counts.results | map(attribute='stdout') | map('trim') | map('int') | sum }}"

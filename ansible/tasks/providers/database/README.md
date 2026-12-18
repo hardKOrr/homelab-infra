@@ -50,6 +50,7 @@ in the server pod.
 | `client.yml` | `database_app_target`, `database_client_action` (`install`, `dump`, `verify` or `restore`), `database_client_file`, `database_client_password`, optional `database_client_runtime` | the engine's client installed on the current host (`database_client_script`), then run once unless the action is `install`, through [`client-command.yml`](../../database/client-command.yml) |
 | `dump.yml` | `database_app_target`, `database_client_file`, `database_client_password` | `database_client_file` holds the named database, taken as the application's login |
 | `source-dump.yml` | `migrate_source_database` (`container`, `name`, `user`), `database_source_file` | `database_source_file` holds a database running outside homelab-infra (in `container`, else a native server), in the format `restore.yml` loads; used by Migrate |
+| `rows.yml` | `database_app_target`, `migrate_database_tables` (`table`, optional `where`) | `migrate_database_rows` is the number of rows those tables hold in the app's database; a missing table counts 0; used by Migrate's first-deploy check |
 | `restore.yml` | the same, after `provision.yml` | the named database holds `database_client_file`'s contents |
 
 The backend roles' recovery drill also uses `canary.yml` (sets `_dbc_scripts` `fresh`,

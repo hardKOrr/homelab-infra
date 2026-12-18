@@ -6,7 +6,7 @@
 #   database_engine     the engine: a folder under providers/database/ whose name does not
 #                       start with `_` (a backend's registry `provider`)
 #   database_operation  optional; the operation file to run, without `.yml` (provision,
-#                       drop, dump, restore, guard, client, connection, canary, canary-run),
+#                       drop, dump, restore, guard, client, connection, canary, canary-run, source-dump, rows),
 #                       with that operation's own inputs
 #
 # Sets database_engine_info: the engine's provider.yml plus `name` and `dir` (the folder's

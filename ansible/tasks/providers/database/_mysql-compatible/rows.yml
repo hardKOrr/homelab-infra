@@ -1,0 +1,34 @@
+---
+# MariaDB/MySQL rows operation (../README.md), included by the mariadb and mysql engines:
+# count rows for Migrate's first-deploy check (migrate/database-rows.yml) as root over the
+# backend guest's socket.
+#
+# Inputs: database_app_target, migrate_database_tables ({table, where}, names already checked)
+# Sets:   migrate_database_rows
+- name: MySQL-compatible rows | List the tables that exist
+  ansible.builtin.command:
+    argv: [sh, -c, 'exec "$(command -v mariadb || command -v mysql)" "$@"', client,
+           --protocol=socket, --socket=/run/mysqld/mysqld.sock, --user=root, --batch,
+           --skip-column-names, "--execute=SELECT table_name FROM information_schema.tables WHERE table_schema = '{{ database_app_target.name }}' AND table_name IN ({{ migrate_database_tables | map(attribute='table') | map('regex_replace', '^(.*)$', \"'\\1'\") | join(',') }})"]
+  delegate_to: database_app_target
+  become: true
+  register: _mg_db_tables
+  changed_when: false
+
+- name: MySQL-compatible rows | Count the rows of each table that exists
+  ansible.builtin.command:
+    argv: [sh, -c, 'exec "$(command -v mariadb || command -v mysql)" "$@"', client,
+           --protocol=socket, --socket=/run/mysqld/mysqld.sock, --user=root, --batch,
+           --skip-column-names, "--database={{ database_app_target.name }}",
+           "--execute=SELECT count(*) FROM `{{ item.table }}` WHERE {{ item.where | default('true') }}"]
+  loop: "{{ migrate_database_tables | selectattr('table', 'in', _mg_db_tables.stdout_lines | map('trim') | list) | list }}"
+  loop_control:
+    label: "{{ item.table }}"
+  delegate_to: database_app_target
+  become: true
+  register: _mg_db_counts
+  changed_when: false
+
+- name: MySQL-compatible rows | Sum the counts
+  ansible.builtin.set_fact:
+    migrate_database_rows: "{{ _mg_db_counts.results | map(attribute='stdout') | map('trim') | map('int') | sum }}"

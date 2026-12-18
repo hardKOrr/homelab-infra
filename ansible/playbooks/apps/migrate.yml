@@ -45,6 +45,9 @@
 #   database-check   (target-check) refuse another engine or a newer major, before any dump
 #   database-import  (copy) restore the dump (`migrate_database_dump`) into the app's
 #                    provisioned database through tasks/database/restore.yml
+#   database-rows    (target-state) count rows of the target's database through the engine's
+#                    rows operation, for the first-deploy check
+#   source-env       (source-check) read a key from the source containers' environment
 # A hook ignores a phase it has no work for. Facts the source-check phase sets are
 # hostvars['migrate_source'] in later phases.
 

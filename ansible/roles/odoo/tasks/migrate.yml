@@ -1,0 +1,86 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source Odoo's PostgreSQL database and
+# filestore into this instance. source_data_path is the source's Odoo data directory (the
+# host path mounted at /var/lib/odoo; its `filestore/<database>/` holds the attachments);
+# the database comes from source_database_* (tasks/migrate/database-source.yml). Odoo keeps
+# no key outside the database; the master password and the database login in odoo.conf stay
+# the target's, and Deploy gives the admin user the recorded admin_password again.
+#
+# The filestore is stored under the database's name: the source's directory is placed under
+# the target's database name, and the target's own filestore is replaced. Sessions are not
+# copied.
+
+- name: Odoo migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # Odoo 18 also creates public/default/portal template users and partners. Their
+    # base XML IDs identify first-deploy records regardless of database sequence values.
+    - name: Odoo migrate | Count the users, partners and leads the target added
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: res_users
+            where: "id NOT IN (SELECT res_id FROM ir_model_data WHERE module = 'base' AND model = 'res.users' AND name IN ('user_root', 'user_admin', 'default_user', 'public_user', 'template_portal_user_id'))"
+          - table: res_partner
+            where: "id NOT IN (SELECT res_id FROM ir_model_data WHERE module = 'base' AND model = 'res.partner' AND name IN ('main_partner', 'partner_root', 'partner_admin', 'public_partner', 'default_user_res_partner', 'template_portal_user_id_res_partner'))"
+          - table: crm_lead
+          - table: sale_order
+
+    - name: Odoo migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: Odoo migrate | Describe the source database
+  when: migrate_phase == 'source-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+  vars:
+    migrate_database_default_name: odoo
+    migrate_database_default_user: odoo
+
+- name: Odoo migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: Odoo migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  vars:
+    _odoo_mg_filestore: "{{ app_config.app.filestore_path if odoo_native | bool else app_config.app.filestore_path ~ '/filestore' }}"
+    _odoo_mg_source_db: "{{ hostvars['migrate_source'].migrate_source_database.name }}"
+    _odoo_mg_target_db: "{{ app_config.app.database.name }}"
+    _odoo_mg_data_dir: '{{ odoo_native_data_dir if odoo_native | bool else app_config.app.filestore_path }}'
+  block:
+    - name: Odoo migrate | Stop the target's Odoo
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ odoo_project_dir }}", stop]
+      changed_when: true
+      when: not odoo_native | bool
+
+    - name: Odoo migrate | Stop the target's Odoo service
+      ansible.builtin.systemd_service:
+        name: "{{ odoo_native_service }}"
+        state: stopped
+      when: odoo_native | bool
+
+    - name: Odoo migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if odoo_native | bool else 'docker' }}"
+
+    - name: Odoo migrate | Remove the target's own filestore
+      ansible.builtin.file:
+        path: "{{ _odoo_mg_filestore }}/{{ _odoo_mg_target_db }}"
+        state: absent
+
+    - name: Odoo migrate | Unpack the source's data directory
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ _odoo_mg_data_dir }}"
+        owner: "{{ odoo_owner }}"
+        group: "{{ odoo_group }}"
+        extra_opts: [--exclude=./sessions]
+
+    - name: Odoo migrate | Put the filestore under the target's database name
+      ansible.builtin.command:
+        argv: [mv, "{{ _odoo_mg_filestore }}/{{ _odoo_mg_source_db }}", "{{ _odoo_mg_filestore }}/{{ _odoo_mg_target_db }}"]
+        removes: "{{ _odoo_mg_filestore }}/{{ _odoo_mg_source_db }}"
+      when: _odoo_mg_source_db != _odoo_mg_target_db
