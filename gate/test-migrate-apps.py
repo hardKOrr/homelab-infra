@@ -7,7 +7,9 @@ the source containers' environment, else the app's own file) and where it lands 
 app.ini, n8n's config file, the instance's Vaultwarden item); the files each copy unpacks
 with the target's owner and the files it leaves out; the refusal of a source with no key
 before anything is stopped; LiteLLM's model rows removed after an import, and its routing
-rendered from config only.
+rendered from config only. Lab regressions from #1285 also cover Odoo's stock XML-ID
+records and native filestore destination, plus BookStack's native upload layout and the
+writable PsySH config directory its post-migration password reset requires.
 
 Guards against: a target that cannot read the imported data because its key differs, a
 source's app.ini or .env replacing the target's domain, SSH port, database or URL, a
