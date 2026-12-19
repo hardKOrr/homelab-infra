@@ -47,6 +47,7 @@ def sha(path):
 
 def tar(files, name):
     src = WORK / (name + "-src")
+    m.shutil.rmtree(src, ignore_errors=True)
     for rel, data in files.items():
         (src / rel).parent.mkdir(parents=True, exist_ok=True)
         if isinstance(data, bytes):
@@ -160,12 +161,15 @@ ENTRIES = {"data": {"entries": [
 ADDRESSES = {"192.0.2.10:80": "vw", "192.0.2.20": "mqtt", "192.0.2.11:9000": "vw"}
 
 
-def ha_copy(addresses):
+def ha_copy(addresses, automations=True):
     root = target("ha", {"configuration.yaml": "rendered\n", "secrets.yaml": "s: 1\n",
-                         ".storage/auth": "old"})
+                         ".storage/auth": "old", "automations.yaml": "[]\n"})
     os.chmod(root / "secrets.yaml", 0o600)
     before = {n: sha(root / n) for n in ("configuration.yaml", "secrets.yaml")}
-    archive = tar({".storage/core.config_entries": json.dumps(ENTRIES), ".storage/auth": "new"}, "ha")
+    files = {".storage/core.config_entries": json.dumps(ENTRIES), ".storage/auth": "new"}
+    if automations:
+        files["automations.yaml"] = "- alias: migration canary\n"
+    archive = tar(files, "ha")
     c = cfg("home-assistant", config_path=str(root))
     c["app_config"]["migrate"] = {"addresses": addresses}
     return root, before, c | {"migrate_archive": str(archive)}
@@ -177,6 +181,7 @@ def check_home_assistant():
     m.must_pass([m.hook("home-assistant", "target-check")], c)
     m.must_pass([m.hook("home-assistant", "copy")], c)
     assert (root / ".storage/auth").read_text() == "new"
+    assert (root / "automations.yaml").read_text() == "- alias: migration canary\n"
     assert any(p.name.startswith(".storage.replaced-") for p in root.iterdir())
     assert (root / ".storage").stat().st_uid == UID
     assert {n: sha(root / n) for n in before} == before  # rendered files untouched
@@ -188,9 +193,10 @@ def check_home_assistant():
                                   "other": "http://192.0.2.40/y"}, entries[3]
     assert any("compose" in x and "stop" in x for x in m.calls())
     # No mapping: .storage is placed as it came.
-    root, before, c = ha_copy({})
+    root, before, c = ha_copy({}, automations=False)
     m.must_pass([m.hook("home-assistant", "copy")], c)
     assert json.loads((root / ".storage/core.config_entries").read_text()) == ENTRIES
+    assert (root / "automations.yaml").read_text() == "[]\n"
     # An instance homelab-infra does not hold: refused before the source is stopped.
     root, before, c = ha_copy({"192.0.2.10": "ghost"})
     m.must_fail([m.hook("home-assistant", "target-check")], c, ["ghost"])

@@ -1,7 +1,6 @@
 ---
 # Migrate hook (playbooks/apps/migrate.yml): Home Assistant's state is `.storage/` in its
-# config directory: integrations, devices, entities, users and their login tokens. Only that
-# directory moves. configuration.yaml and secrets.yaml are rendered from config by Deploy
+# config directory: integrations, devices, entities, users and their login tokens. The directory and optional automations.yaml move. configuration.yaml and secrets.yaml are rendered from config by Deploy
 # and stay as the target has them, as does everything else in the config directory.
 #
 # Integrations store the addresses of the devices and services they talk to. A device that
@@ -52,7 +51,7 @@
     - name: Home Assistant migrate | Leave out everything but .storage
       ansible.builtin.include_tasks: ../../../tasks/migrate/source-keep.yml
       vars:
-        migrate_keep_names: [.storage]
+        migrate_keep_names: [.storage, automations.yaml]
 
 - name: Home Assistant migrate | Require every mapped instance
   when: migrate_phase == 'target-check'
@@ -106,8 +105,13 @@
       changed_when: _ha_mg_rewritten.stdout | trim | int > 0
       when: _ha_mg_addresses | length > 0
 
-    - name: Home Assistant migrate | Put .storage in the config directory
+    - name: Home Assistant migrate | Check for staged automations
+      ansible.builtin.stat:
+        path: "{{ migrate_stage_dir }}/automations.yaml"
+      register: _ha_mg_automations
+
+    - name: Home Assistant migrate | Put selected data in the config directory
       ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
       vars:
         migrate_place_dest: "{{ app_config.app.config_path }}"
-        migrate_place_names: [.storage]
+        migrate_place_names: "{{ ['.storage'] + (['automations.yaml'] if _ha_mg_automations.stat.exists else []) }}"
