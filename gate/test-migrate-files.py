@@ -127,27 +127,28 @@ def source_check(role, files, extra=None):
     return c, [m.hook(role, "source-check"), m.show("migrate_excludes")]
 
 
+# Needles are single words: ansible folds a long message at the terminal's width.
 def check_source():
     c, t = source_check("home-assistant", {".storage/auth": "{}", "configuration.yaml": "a", "secrets.yaml": "b",
                                            "home-assistant_v2.db": "c"})
     m.must_pass(t, c)
     assert sorted(m.facts()["migrate_excludes"]) == ["configuration.yaml", "home-assistant_v2.db", "secrets.yaml"]
     c, t = source_check("home-assistant", {"configuration.yaml": "a"})
-    m.must_fail(t, c, ["/.storage does not exist"])
+    m.must_fail(t, c, ["Home Assistant's"])
     c, t = source_check("frigate", {"frigate.db": "d", "config.yml": "rtsp://user:pw@cam", "model_cache/x": "y"})
     m.must_pass(t, c)
     assert sorted(m.facts()["migrate_excludes"]) == ["config.yml", "model_cache"]
     c, t = source_check("frigate", {"config.yml": "a"})
-    m.must_fail(t, c, ["frigate.db does not exist"])
+    m.must_fail(t, c, ["Frigate's"])
     c, t = source_check("karakeep", {"db.db": "d", "assets/a": "x"})
     m.must_pass(t, c)
     assert {"meili_data", "meilisearch"} <= set(m.facts()["migrate_excludes"])
     c, t = source_check("karakeep", {"assets/a": "x"})
-    m.must_fail(t, c, ["db.db does not exist"])
+    m.must_fail(t, c, ["Karakeep's"])
     c, t = source_check("actual-budget", {"server-files/account.sqlite": "x"})
     m.must_pass(t, c)
     c, t = source_check("actual-budget", {"other": "x"})
-    m.must_fail(t, c, ["neither server-files nor user-files"])
+    m.must_fail(t, c, ["Actual"])
 
 
 ENTRIES = {"data": {"entries": [
@@ -192,7 +193,7 @@ def check_home_assistant():
     assert json.loads((root / ".storage/core.config_entries").read_text()) == ENTRIES
     # An instance homelab-infra does not hold: refused before the source is stopped.
     root, before, c = ha_copy({"192.0.2.10": "ghost"})
-    m.must_fail([m.hook("home-assistant", "target-check")], c, ["ghost", "does not hold", "Nothing was stopped"])
+    m.must_fail([m.hook("home-assistant", "target-check")], c, ["ghost"])
 
 
 def check_actual():
