@@ -1,0 +1,77 @@
+---
+# Migrate copy helper, step 2: put the staged source data into the target's data path with
+# the target's owner and modes, then remove the staging directory. What it replaces is set
+# aside as `<name>.replaced-<time>` beside it rather than deleted.
+#
+# Inputs: migrate_place_dest, migrate_dest_stat and migrate_stage_dir (stage.yml),
+#         migrate_place_names (optional: the staged names to place; every other file in the
+#         data path stays as it is. Unset or empty replaces the whole data path.),
+#         migrate_place_clear (optional: further names set aside though the source has none,
+#         so a stale companion of a replaced file, such as a SQLite -wal, is not kept)
+- name: Migrate place | Stamp the set-aside names
+  ansible.builtin.set_fact:
+    _mg_stamp: "{{ now(utc=True).strftime('%Y%m%dT%H%M%SZ') }}"
+
+- name: Migrate place | Place the named entries
+  when: migrate_place_names | default([]) | length > 0
+  block:
+    - name: Migrate place | Set the target's entries aside
+      ansible.builtin.command:
+        argv: ["mv", "{{ migrate_place_dest }}/{{ item }}", "{{ migrate_place_dest }}/{{ item }}.replaced-{{ _mg_stamp }}"]
+        removes: "{{ migrate_place_dest }}/{{ item }}"
+      loop: "{{ (migrate_place_names + migrate_place_clear | default([])) | unique }}"
+
+    - name: Migrate place | Copy the staged entries in
+      ansible.builtin.command:
+        argv: ["cp", "-a", "{{ migrate_stage_dir }}/{{ item }}", "{{ migrate_place_dest }}/{{ item }}"]
+      loop: "{{ migrate_place_names }}"
+      changed_when: true
+
+    # A name may be a file or a directory, and the file module recurses only into a directory.
+    - name: Migrate place | Give them the target's owner and modes
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - chown -R "$1:$2" -- "$3" && chmod -R u+rwX,g-w,o-rwx -- "$3"
+          - sh
+          - "{{ migrate_dest_stat.stat.uid }}"
+          - "{{ migrate_dest_stat.stat.gid }}"
+          - "{{ migrate_place_dest }}/{{ item }}"
+      loop: "{{ migrate_place_names }}"
+      changed_when: true
+
+- name: Migrate place | Replace the whole data path
+  when: migrate_place_names | default([]) | length == 0
+  block:
+    - name: Migrate place | Set the target's data aside
+      ansible.builtin.command:
+        argv: ["mv", "{{ migrate_place_dest }}", "{{ migrate_place_dest }}.replaced-{{ _mg_stamp }}"]
+      changed_when: true
+
+    - name: Migrate place | Recreate the data path with the target's owner and mode
+      ansible.builtin.file:
+        path: "{{ migrate_place_dest }}"
+        state: directory
+        owner: "{{ migrate_dest_stat.stat.uid }}"
+        group: "{{ migrate_dest_stat.stat.gid }}"
+        mode: "{{ migrate_dest_stat.stat.mode }}"
+
+    - name: Migrate place | Copy the staged data in
+      ansible.builtin.command:
+        argv: ["cp", "-a", "{{ migrate_stage_dir }}/.", "{{ migrate_place_dest }}/"]
+      changed_when: true
+
+    - name: Migrate place | Give it the target's owner and modes
+      ansible.builtin.file:
+        path: "{{ migrate_place_dest }}"
+        state: directory
+        recurse: true
+        owner: "{{ migrate_dest_stat.stat.uid }}"
+        group: "{{ migrate_dest_stat.stat.gid }}"
+        mode: "u+rwX,g-w,o-rwx"
+
+- name: Migrate place | Remove the staging directory
+  ansible.builtin.file:
+    path: "{{ migrate_stage_dir }}"
+    state: absent

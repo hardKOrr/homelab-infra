@@ -48,6 +48,11 @@
 #   database-rows    (target-state) count rows of the target's database through the engine's
 #                    rows operation, for the first-deploy check
 #   source-env       (source-check) read a key from the source containers' environment
+# An app that keeps state in files calls tasks/migrate/source-keep.yml (source-check: copy only
+# the named top-level entries) and stage.yml then place.yml (copy: unpack to a staging
+# directory, change it if needed, put it in the data path with the target's owner and modes).
+# `migrate.addresses` in config/apps/<instance>.yml maps a source address (`host` or
+# `host:port`) to the homelab-infra instance that replaces it; only Home Assistant reads it.
 # A hook ignores a phase it has no work for. Facts the source-check phase sets are
 # hostvars['migrate_source'] in later phases.
 
