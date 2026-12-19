@@ -11,8 +11,10 @@
 # must exist on the target, or the app starts and reports its whole library missing. The
 # address the source served on is recorded as `migrated_from` in the media registry
 # (ansible/vars/CONTRACT.md), so Wire Media Stack repairs peer records pointing at it rather
-# than adding a second set. Peer categories it does not wire (notifications, import lists,
-# indexer proxies) keep the source's addresses: repoint those by hand.
+# than adding a second set. Where `migrate.paths` maps a source prefix, the copy rewrites
+# every root folder and every series, movie, artist or author path in the copied database
+# to its mapped path (tasks/migrate/map-path.yml), and the root-folder check looks for the
+# mapped path. Wire Media Stack reports every peer record whose host it does not know.
 
 - name: Servarr migrate | Report whether the target holds a library
   when: migrate_phase == 'target-state'
@@ -104,9 +106,14 @@
 - name: Servarr migrate | Check the source's root folders on the target
   when: migrate_phase == 'target-check'
   block:
-    - name: Servarr migrate | Check each source root folder here
+    - name: Servarr migrate | Map the source's root folders onto this guest
+      ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+      vars:
+        migrate_map_list: "{{ hostvars['migrate_source'].servarr_migrate_root_paths | default([]) }}"
+
+    - name: Servarr migrate | Check each mapped root folder here
       ansible.builtin.stat:
-        path: "{{ item }}"
+        path: "{{ migrate_mapped_map[item] }}"
       loop: "{{ hostvars['migrate_source'].servarr_migrate_root_paths | default([]) }}"
       register: _servarr_mg_roots
 
@@ -122,7 +129,7 @@
         _servarr_mg_missing: >-
           {%- set out = [] -%}
           {%- for r in _servarr_mg_roots.results if not (r.stat.isdir | default(false)) -%}
-          {%- set _ = out.append(r.item) -%}
+          {%- set _ = out.append(migrate_mapped_map[r.item]) -%}
           {%- endfor -%}
           {{ out }}
 
@@ -164,6 +171,10 @@
         dest: "{{ app_config.app.config_path }}"
         owner: "{{ app_config.app.puid }}"
         group: "{{ app_config.app.pgid }}"
+
+    - name: Servarr migrate | Point the database's library paths at the target
+      ansible.builtin.include_tasks: migrate-paths.yml
+      when: migrate_paths | default({}) | length > 0
 
     # The app runs as this uid whatever owned the files on the source.
     - name: Servarr migrate | Give the configuration to the app's user

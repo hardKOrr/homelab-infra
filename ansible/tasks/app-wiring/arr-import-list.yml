@@ -1,0 +1,68 @@
+---
+# Keep one Radarr or Sonarr import list pointed at another instance of its kind.
+# Called per (Arr, named instance) from playbooks/stacks/wire-media-stack.yml, for each
+# name in the Arr's `app.import_lists`.
+#
+# Inputs: mw_arr_name, mw_arr, mw_list_name (an instance of the same kind in the registry),
+# mw_list_peer (its entry). A new list takes the Arr's first root folder and the peer's
+# quality profiles as the filter, and its own first quality profile as the default (ids are
+# local to each instance); an existing list keeps the choices it holds.
+- name: Import list | Check {{ mw_list_name }} can be imported into {{ mw_arr_name }}
+  ansible.builtin.set_fact:
+    _mw_list_ok: >-
+      {{ mw_list_peer.app | default('') == mw_arr.app
+         and media_wiring.kinds[mw_arr.app].import_list is defined
+         and mw_list_name != mw_arr_name }}
+
+- name: Import list | Record that {{ mw_list_name }} cannot be wired into {{ mw_arr_name }}
+  ansible.builtin.set_fact:
+    media_wire_results: >-
+      {{ media_wire_results | default([])
+         + [{'connection': mw_list_name ~ ' → ' ~ mw_arr_name, 'state': 'failed',
+             'detail': 'app.import_lists must name another instance of ' ~ mw_arr.app}] }}
+  when: not _mw_list_ok | bool
+
+- name: Import list | Read the root folders and the source's profiles
+  when: _mw_list_ok | bool
+  block:
+    - name: Import list | Read {{ mw_arr_name }} root folders and quality profiles and {{ mw_list_name }} quality profiles
+      ansible.builtin.uri:
+        url: "{{ item.host }}/api/{{ media_wiring.kinds[mw_arr.app].api }}/{{ item.path }}"
+        headers: {X-Api-Key: "{{ item.key }}"}
+        status_code: 200
+        timeout: 15
+      loop:
+        - {host: "{{ mw_arr.host }}", key: "{{ mw_arr.api_key }}", path: rootfolder}
+        - {host: "{{ mw_list_peer.host }}", key: "{{ mw_list_peer.api_key }}", path: qualityprofile}
+        - {host: "{{ mw_arr.host }}", key: "{{ mw_arr.api_key }}", path: qualityprofile}
+      loop_control:
+        label: "{{ item.path }}"
+      register: _mw_list_read
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Import list | Wire {{ mw_list_name }} into {{ mw_arr_name }}
+      ansible.builtin.include_tasks: arr-peer-record.yml
+      vars:
+        _mw_list_spec: "{{ media_wiring.kinds[mw_arr.app].import_list }}"
+        mw_peer_name: "{{ mw_list_name }}"
+        mw_peer: "{{ mw_list_peer }}"
+        mw_record_category: importlist
+        mw_record_implementation: "{{ _mw_list_spec.implementation }}"
+        mw_record_values:
+          baseUrl: "{{ mw_list_peer.host | regex_replace('/+$', '') }}"
+          apiKey: "{{ mw_list_peer.api_key }}"
+        mw_record_secrets: [apiKey]
+        # One expression, so the ids stay numbers.
+        mw_record_create: >-
+          {{ {'properties': {'enable': true, 'enableAuto': true,
+                             'rootFolderPath': _mw_list_read.results[0].json | map(attribute='path') | first | default(''),
+                             'qualityProfileId': _mw_list_read.results[2].json | map(attribute='id') | first | default(0)},
+              'fields': {'profileIds': _mw_list_read.results[1].json | map(attribute='id') | list}} }}
+  rescue:
+    - name: Import list | Record the failure
+      ansible.builtin.set_fact:
+        media_wire_results: >-
+          {{ media_wire_results | default([])
+             + [{'connection': mw_list_name ~ ' → ' ~ mw_arr_name, 'state': 'failed',
+                 'detail': ansible_failed_result.msg | default('unknown error') | truncate(160)}] }}

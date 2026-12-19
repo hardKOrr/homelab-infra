@@ -397,6 +397,46 @@ def check_servarr():
                     ["/gate/films"], pre=pre)
     assert str(present) + "," not in out.split("library at")[-1].split("which")[0]
 
+    # A mapped root folder is checked at its mapped path, not the source's.
+    mapped = WORK / "mapped-films"
+    mapped.mkdir()
+    pre = [{"ansible.builtin.add_host": {"name": "migrate_source", "servarr_migrate_root_paths": [
+        str(present), "/gate/films"]}}]
+    must_pass([hook("target-check")], {"fixture_role": "servarr", "instance": "radarr",
+              "migrate_paths": {"/gate/films": str(mapped)}}, pre=pre)
+    pre = [{"ansible.builtin.add_host": {"name": "migrate_source", "servarr_migrate_root_paths": [
+        "/gate/films/a"]}}]
+    must_fail([hook("target-check")], {"fixture_role": "servarr", "instance": "radarr",
+              "migrate_paths": {"/gate/films": str(mapped)}},
+              [str(mapped) + "/a, which does not exist"], pre=pre)
+    check_servarr_path_rewrite()
+
+
+def check_servarr_path_rewrite():
+    """The copy phase rewrites every stored library path through migrate.paths."""
+    # The archive is not unpacked here: the rewrite runs on a database already in place.
+    src = WORK / "arr-src"
+    src.mkdir()
+    db = sqlite3.connect(src / "sonarr.db")
+    db.execute("CREATE TABLE RootFolders (Id INTEGER PRIMARY KEY, Path TEXT)")
+    db.execute("CREATE TABLE Series (Id INTEGER PRIMARY KEY, Path TEXT)")
+    db.execute("CREATE TABLE Movies (Id INTEGER PRIMARY KEY, Path TEXT)")
+    db.executemany("INSERT INTO RootFolders (Path) VALUES (?)", [("/old/tv",), ("/other/kids",)])
+    db.executemany("INSERT INTO Series (Path) VALUES (?)",
+                   [("/old/tv/A",), ("/old/tv2/B",), ("/other/kids/C",), ("/unmapped/D",)])
+    db.commit()
+    db.close()
+    config = src
+    extra = {"fixture_role": "servarr", "instance": "sonarr",
+             "app_config": {"app": {"config_path": str(config), "media_kind": "sonarr"}},
+             "migrate_paths": {"/old/tv": "/new/series", "/other": "/new/other/"}}
+    must_pass([include(repo / "ansible/roles/servarr/tasks/migrate-paths.yml")], extra)
+    rows = sqlite3.connect(config / "sonarr.db")
+    assert sorted(r[0] for r in rows.execute("SELECT Path FROM RootFolders")) == [
+        "/new/other/kids", "/new/series"], list(rows.execute("SELECT Path FROM RootFolders"))
+    assert sorted(r[0] for r in rows.execute("SELECT Path FROM Series")) == [
+        "/new/other/kids/C", "/new/series/A", "/old/tv2/B", "/unmapped/D"]
+
 
 def check_rundeck():
     catalog = yaml.safe_load((repo / "catalog/applications.yml").read_text())["applications"]
