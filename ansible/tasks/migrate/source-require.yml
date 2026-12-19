@@ -1,0 +1,19 @@
+---
+# Refuse a source data path that lacks the files the app keeps its state in, before the
+# source is stopped (`source-check` phase).
+#
+# Inputs: migrate_require_files (paths relative to migrate_source_data_path), migrate_app_label
+- name: Migrate | Check the source's files
+  ansible.builtin.stat:
+    path: "{{ migrate_source_data_path }}/{{ item }}"
+  loop: "{{ migrate_require_files }}"
+  register: _mg_require
+
+- name: Migrate | Require the source's files
+  ansible.builtin.assert:
+    that: _mg_missing | length == 0
+    fail_msg: >-
+      {{ migrate_source_data_path }} on {{ inventory_hostname }} lacks {{ _mg_missing | join(', ') }};
+      give {{ migrate_app_label }}'s data directory as source_data_path. Nothing was stopped or copied.
+  vars:
+    _mg_missing: "{{ _mg_require.results | rejectattr('stat.exists') | map(attribute='item') | list }}"

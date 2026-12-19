@@ -187,6 +187,11 @@ media_wiring:
         tag_label: homelabinfra-flaresolverr
     jellyseerr:
       role: request_manager
+      # Link settings Wire Media Stack names, read-only, when their host no registry entry holds.
+      audit:
+        - {label: sonarr, path: /api/v1/settings/sonarr, host: hostname, port: port, name: name}
+        - {label: radarr, path: /api/v1/settings/radarr, host: hostname, port: port, name: name}
+        - {label: plex, path: /api/v1/settings/plex, host: ip, port: port}
       public_path: /api/v1/settings/public
       main_path: /api/v1/settings/main
       initialize_path: /api/v1/settings/initialize
@@ -234,6 +239,10 @@ media_wiring:
         key: apiKey
     maintainerr:
       role: library_manager
+      audit:
+        - {label: sonarr, path: /api/settings/sonarr, host: url, name: serverName}
+        - {label: radarr, path: /api/settings/radarr, host: url, name: serverName}
+        - {label: plex, path: /api/settings, host: plex_hostname, port: plex_port}
       settings_path: /api/settings
       servers:
         jellyfin:

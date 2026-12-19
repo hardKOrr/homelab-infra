@@ -136,6 +136,7 @@ applications:
     category: Media & Entertainment
     type: Library Automation
     scope: estate
+    extra: [migrate]
 
   deemix:
     name: Deemix
@@ -205,6 +206,7 @@ applications:
     category: Media & Entertainment
     type: Media Servers
     scope: estate
+    extra: [migrate]
 
   tautulli:
     name: Tautulli
@@ -214,6 +216,7 @@ applications:
     category: Media & Entertainment
     type: Media Analytics
     scope: estate
+    extra: [migrate]
 
   jellyseerr:
     name: Jellyseerr
@@ -223,6 +226,7 @@ applications:
     category: Media & Entertainment
     type: Request Management
     scope: estate
+    extra: [migrate]
 
   kometa:
     name: Kometa
@@ -241,6 +245,7 @@ applications:
     category: Media & Entertainment
     type: Library Management
     scope: estate
+    extra: [migrate]
 
   flaresolverr:
     name: FlareSolverr
@@ -386,6 +391,7 @@ applications:
     category: Media & Entertainment
     type: Download Clients
     scope: estate
+    extra: [migrate]
 
   slskd:
     name: slskd
@@ -395,6 +401,7 @@ applications:
     category: Media & Entertainment
     type: Download Clients
     scope: estate
+    extra: [migrate]
 
   sonarr:
     name: Sonarr

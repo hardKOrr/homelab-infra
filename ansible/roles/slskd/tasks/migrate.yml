@@ -1,0 +1,51 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for slskd: app.config_path (/app) holds slskd.yml
+# and data/, whose databases record its transfers, searches and messages. Migrating is a copy
+# of that directory (tasks/migrate/data-replace.yml) with the source stopped; logs are left
+# out. Where `migrate.paths` maps a source prefix, the copy rewrites the share and download
+# directories in slskd.yml to their mapped paths (files/migrate-paths.py). Deploy sets the
+# Soulseek login, API key and web login from its own configuration.
+
+- name: slskd migrate | Report whether the target holds transfers of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: slskd migrate | Count the target's transfers
+      ansible.builtin.include_tasks: ../../../tasks/migrate/sqlite-rows.yml
+      vars:
+        migrate_sqlite_path: "{{ app_config.app.config_path }}/data/transfers.db"
+        migrate_sqlite_tables: [Transfers]
+
+    - name: slskd migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+
+- name: slskd migrate | Check the source's files
+  when: migrate_phase == 'source-check'
+  block:
+    - name: slskd migrate | Require the source's databases
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+      vars:
+        migrate_require_files: [data/transfers.db]
+        migrate_app_label: slskd
+
+    - name: slskd migrate | Leave out the logs
+      ansible.builtin.set_fact:
+        migrate_excludes: [logs]
+
+- name: slskd migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: slskd migrate | Copy the source's data
+      ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+      vars:
+        migrate_replace_path: "{{ app_config.app.config_path }}"
+        migrate_replace_runtime: "{{ 'native' if slskd_native | bool else 'docker' }}"
+        migrate_replace_services: ["{{ slskd_service if slskd_native | bool else instance }}"]
+        migrate_replace_project: "{{ slskd_project_dir }}"
+
+    - name: slskd migrate | Point the share and download directories at the target
+      ansible.builtin.include_tasks: ../../../tasks/migrate/script-paths.yml
+      vars:
+        migrate_script: "{{ role_path }}/files/migrate-paths.py"
+        migrate_script_target: "{{ app_config.app.config_path }}/slskd.yml"
+      when: migrate_paths | default({}) | length > 0
