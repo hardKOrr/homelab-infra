@@ -18,6 +18,20 @@
     - name: slskd migrate | Answer the shared playbook
       ansible.builtin.set_fact:
         migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+        # Stored paths use the container's namespace; stat the corresponding guest
+        # directories before copying, including numbered read-only shares.
+        migrate_target_path_prefixes: >-
+          {%- set paths = {} -%}
+          {%- if not slskd_native | bool -%}
+          {%- if app_config.app.download_path is defined -%}
+          {%- set _ = paths.update({'/downloads': app_config.app.download_path}) -%}
+          {%- endif -%}
+          {%- set _ = paths.update({'/app': app_config.app.config_path}) -%}
+          {%- for shared in app_config.app.shared_dirs | default([]) -%}
+          {%- set _ = paths.update({'/shared/' ~ loop.index0: shared}) -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {{ paths }}
 
 - name: slskd migrate | Check the source's files
   when: migrate_phase == 'source-check'

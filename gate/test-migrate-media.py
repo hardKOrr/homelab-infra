@@ -122,6 +122,22 @@ def check_first_deploy():
     assert m.facts()["migrate_target_has_data"] is True
 
 
+def check_slskd_bind_paths():
+    # Lab #1283: /downloads is a container path, not a guest directory. Shares
+    # have numbered container aliases rather than their host paths as well.
+    extra = app_vars("slskd", config_path=str(WORK / "bind-config"),
+                     download_path=str(WORK / "bind-downloads"),
+                     shared_dirs=[str(WORK / "bind-music"), str(WORK / "bind-other")])
+    for native in (False, True):
+        extra["slskd_native"] = native
+        m.must_pass([m.hook("slskd", "target-state"), m.show("migrate_target_path_prefixes")], extra)
+        got = m.facts()["migrate_target_path_prefixes"]
+        expected = {} if native else {"/app": str(WORK / "bind-config"),
+            "/downloads": str(WORK / "bind-downloads"),
+            "/shared/0": str(WORK / "bind-music"), "/shared/1": str(WORK / "bind-other")}
+        assert got == expected, (native, got)
+
+
 def check_source_refusal():
     src = WORK / "empty-src"
     src.mkdir()
@@ -387,6 +403,7 @@ def main():
     build()
     check_catalog()
     check_first_deploy()
+    check_slskd_bind_paths()
     check_source_refusal()
     check_plex()
     check_text_rewrites()
