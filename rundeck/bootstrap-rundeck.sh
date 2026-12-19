@@ -13,8 +13,9 @@
 #     CLOUDFLARE_API_TOKEN=... NONINTERACTIVE=1 ./bootstrap-rundeck.sh
 #   DEPLOY_VAULTWARDEN=0 ./bootstrap-rundeck.sh  # runner-only recovery
 #   LAB_CONFIG_DIR=/root/lab-config ./bootstrap-rundeck.sh  # build from a prepared config/
-#   Optional outbound mail: LAB_MAIL_PROVIDER=none (default) or smtp.
-#   smtp inputs: LAB_MAIL_HOST, LAB_MAIL_PORT=587, LAB_MAIL_ENCRYPTION=starttls,
+#   Optional outbound mail: LAB_MAIL_PROVIDER=none (default) or a folder under
+#   ansible/tasks/providers/mail/ (smtp today).
+#   Inputs of a provider with app: none (smtp): LAB_MAIL_HOST, LAB_MAIL_PORT=587, LAB_MAIL_ENCRYPTION=starttls,
 #   LAB_MAIL_FROM_ADDRESS, LAB_MAIL_FROM_NAME=Homelab, LAB_MAIL_USERNAME (From default).
 #   LAB_MAIL_PASSWORD: hidden prompt or root-private env file, never command arguments.
 #   Synthetic owner identities do not require working mail. See README.md input guide.
@@ -490,15 +491,31 @@ PYDNS
   )
 }
 
+# Mail providers are discovered like the other slots: the app a provider deploys is its
+# provider.yml's `app`, and an unknown name is kept for early validation.
+mail_provider_app() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/mail" "$1" <<'PYM'
+import pathlib, sys, yaml
+root, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+if name in {p.name for p in root.iterdir() if p.is_dir()}:
+    print(yaml.safe_load((root / name / 'provider.yml').read_text())['app'])
+PYM
+}
+
+mail_provider_choices() {
+  in_ct "$VENV_DIR/bin/python3" - "$REPO_DIR/ansible/tasks/providers/mail" <<'PYM'
+import pathlib, sys
+print(' | '.join(['none'] + sorted(p.name for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_dir())))
+PYM
+}
+
 # Optional mail intake. Owner identities (including synthetic addresses) never imply
-# a mail requirement. Only an explicitly selected smtp provider enables this path.
+# a mail requirement. Only a selected provider that is an external relay (app: none)
+# enables the field prompts below.
 ask_mail_config() {
-  ask LAB_MAIL_PROVIDER "Outbound mail (smtp | none)" "none"
-  case "$LAB_MAIL_PROVIDER" in
-    none) return 0 ;;
-    smtp) ;;
-    *) die "LAB_MAIL_PROVIDER must be smtp or none" ;;
-  esac
+  ask LAB_MAIL_PROVIDER "Outbound mail ($(mail_provider_choices))" "none"
+  [ "$LAB_MAIL_PROVIDER" != "none" ] || return 0
+  [ "$(mail_provider_app "$LAB_MAIL_PROVIDER")" = "none" ] || return 0
   ask LAB_MAIL_HOST "SMTP relay hostname" ""
   ask LAB_MAIL_PORT "SMTP relay port" "587"
   [[ "$LAB_MAIL_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$LAB_MAIL_PORT >= 1 && 10#$LAB_MAIL_PORT <= 65535 )) \
@@ -516,14 +533,15 @@ ask_mail_config() {
 # JSON scalars are valid YAML and keep quotes/newlines in nonsecret input inert.
 # Password is deliberately absent from this allowlist and from process arguments.
 write_mail_config() {
-  LAB_MAIL_PROVIDER="$LAB_MAIL_PROVIDER" LAB_MAIL_HOST="${LAB_MAIL_HOST:-}" \
+  LAB_MAIL_PROVIDER="$LAB_MAIL_PROVIDER" LAB_MAIL_APP="$(mail_provider_app "$LAB_MAIL_PROVIDER")" \
+  LAB_MAIL_HOST="${LAB_MAIL_HOST:-}" \
   LAB_MAIL_PORT="${LAB_MAIL_PORT:-587}" LAB_MAIL_ENCRYPTION="${LAB_MAIL_ENCRYPTION:-starttls}" \
   LAB_MAIL_FROM_ADDRESS="${LAB_MAIL_FROM_ADDRESS:-}" LAB_MAIL_FROM_NAME="${LAB_MAIL_FROM_NAME:-}" \
   LAB_MAIL_USERNAME="${LAB_MAIL_USERNAME:-}" python3 - <<'PY'
 import json, os
 print("\nmail:")
 print("  provider: " + json.dumps(os.environ["LAB_MAIL_PROVIDER"]))
-if os.environ["LAB_MAIL_PROVIDER"] == "smtp":
+if os.environ["LAB_MAIL_APP"] == "none":
     for field in ("host", "port", "encryption", "from_address", "from_name", "username"):
         value = os.environ["LAB_MAIL_" + field.upper()]
         print("  " + field + ": " + json.dumps(int(value) if field == "port" else value))
@@ -534,7 +552,8 @@ stage_mail_credential() {
   # Read the authored answer, not a new environment override on a converged rerun.
   local provider stage
   provider="$(in_ct "$VENV_DIR/bin/python3" -c 'import sys,yaml; print(((yaml.safe_load(open(sys.argv[1])) or {}).get("mail") or {}).get("provider", "none"))' "$CONFIG_INFRA")"
-  if [ "$provider" != "smtp" ] || ct_file_exists "$LAB_ETC/state/vault-mode"; then
+  if [ "$provider" = "none" ] || [ "$(mail_provider_app "$provider")" != "none" ] \
+    || ct_file_exists "$LAB_ETC/state/vault-mode"; then
     return 0
   fi
   if ct_file_exists "$LAB_MAIL_ENV"; then

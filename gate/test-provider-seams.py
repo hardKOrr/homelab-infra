@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-SLOTS = ('dns', 'firewall', 'reverse_proxy', 'notifications', 'monitoring', 'sso', 'database')  # Extend as each slot's seam merges.
+SLOTS = ('dns', 'firewall', 'reverse_proxy', 'notifications', 'monitoring', 'sso', 'database', 'mail')  # Extend as each slot's seam merges.
 # Extra references to a slot's provider beyond `<slot>.provider`.
 EXTRA_REFERENCES = {
     'database': r'(?:\b[\w.]*database\w*\.provider\b|\b\w*database_engine\b|\b_kds(?:_engine|\.engine)\b)'
