@@ -72,6 +72,19 @@
           base_url: "{{ mw_arr.url_base | default('') }}"
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
+    - name: Bazarr | Preserve an enabled connection outside the registry
+      ansible.builtin.set_fact:
+        _mw_foreign: >-
+          {{ (_mw_settings.json.general['use_' ~ _mw_section] | default(false) | bool)
+             and _mw_host | length > 0 and (_mw_host | lower) not in _mw_known_hosts }}
+      vars:
+        _mw_host: "{{ _mw_settings.json[_mw_section].ip | default('') | string }}"
+        _mw_known_hosts: >-
+          {{ media_registry.values() | map('dict2items') | flatten
+             | selectattr('key', 'in', ['host', 'migrated_from'])
+             | map(attribute='value') | select('string') | reject('equalto', '')
+             | map('ansible.builtin.urlsplit', 'hostname') | map('lower') | unique | list }}
+
     - name: Bazarr | Detect drift
       ansible.builtin.set_fact:
         _mw_drifted: >-
@@ -102,7 +115,7 @@
              | combine({'settings-' ~ _mw_section ~ '-ssl': (_mw_wanted.ssl | bool) | string | lower,
                         'settings-general-use_' ~ _mw_section: 'true'}) }}
         status_code: [200, 204]
-      when: _mw_drifted | bool
+      when: _mw_drifted | bool and not (_mw_foreign | bool)
       changed_when: true
       no_log: "{{ homelabinfra_no_log | default(true) }}"
 
@@ -111,7 +124,8 @@
         media_wire_results: >-
           {{ media_wire_results | default([])
              + [{'connection': _mw_connection,
-                 'state': 'updated' if _mw_drifted | bool else 'confirmed'}] }}
+                 'state': 'skipped' if _mw_foreign | bool else ('updated' if _mw_drifted | bool else 'confirmed'),
+                 'detail': 'unregistered endpoint left unchanged' if _mw_foreign | bool else ''}] }}
 
   rescue:
     - name: Bazarr | Record the failure

@@ -389,11 +389,14 @@ def check_bazarr_audit():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         entry = {"app": "bazarr", "host": f"http://127.0.0.1:{server.server_port}", "api_key": "k"}
-        m.must_pass([m.include("tasks/app-wiring/bazarr-peer-audit.yml"), m.show("media_wire_results")],
-                    {"mw_audit_name": "bazarr", "mw_audit": entry, "mw_servers": REGISTRY | {"bazarr": entry}})
+        m.must_pass([m.include("tasks/app-wiring/bazarr-arr.yml"),
+                     m.include("tasks/app-wiring/bazarr-peer-audit.yml"), m.show("media_wire_results")],
+                    {"mw_audit_name": "bazarr", "mw_audit": entry, "mw_servers": REGISTRY | {"bazarr": entry},
+                     "media_registry": REGISTRY | {"bazarr": entry}, "mw_bazarr_name": "bazarr", "mw_bazarr": entry,
+                     "mw_arr_name": "sonarr", "mw_arr": {"app": "sonarr", "host": "http://lab.example.invalid:8989", "api_key": "fixture"}})
     finally:
         server.shutdown()
-    results = m.facts()["media_wire_results"]
+    results = [r for r in m.facts()["media_wire_results"] if r["state"] == "unregistered"]
     # Radarr is not in use, so only Sonarr's link is named.
     assert [r["connection"] for r in results] == ["bazarr sonarr link"], results
     assert results[0]["state"] == "unregistered" and "holds 10.4.4.4:8989" in results[0]["detail"]
