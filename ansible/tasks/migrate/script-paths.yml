@@ -1,0 +1,35 @@
+---
+# Migrate `copy` phase: rewrite the folder settings of a copied text configuration through
+# `migrate.paths` (tasks/migrate/map-path.yml). The role's script has a `list` mode that
+# prints the absolute directories the file names as JSON and a `rewrite` mode that takes a
+# JSON map {old: new}; every other line stays as it was.
+#
+# A file the source did not have is left alone.
+#
+# Inputs: migrate_script (controller path), migrate_script_target (file on the target),
+#         migrate_paths
+- name: Migrate | Check the copied file
+  ansible.builtin.stat:
+    path: "{{ migrate_script_target }}"
+  register: _mg_script_file
+
+- name: Migrate | Rewrite the file's directories
+  when: _mg_script_file.stat.exists
+  block:
+    - name: Migrate | Read the directories the copied file names
+      ansible.builtin.script:
+        cmd: "{{ migrate_script }} list {{ migrate_script_target | quote }}"
+        executable: python3
+      register: _mg_script_list
+      changed_when: false
+
+    - name: Migrate | Map the directories
+      ansible.builtin.include_tasks: map-path.yml
+      vars:
+        migrate_map_list: "{{ _mg_script_list.stdout | from_json }}"
+
+    - name: Migrate | Rewrite the directories
+      ansible.builtin.script:
+        cmd: "{{ migrate_script }} rewrite {{ migrate_script_target | quote }} {{ migrate_mapped_map | to_json | quote }}"
+        executable: python3
+      changed_when: true

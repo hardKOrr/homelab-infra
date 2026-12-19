@@ -1,0 +1,65 @@
+---
+# Migrate `copy` phase for an app whose state is one directory: stop the target, set its
+# directory aside beside it (never deleted), unpack the source archive into a fresh one
+# with the target's owner and modes. The `migrate_excludes` the hook set left files out of
+# the archive already. Modes stay no wider than the target's directory grants: group and
+# others never gain write, and others never gain anything.
+#
+# Inputs: migrate_archive, migrate_replace_path (the target's data directory),
+#         migrate_replace_runtime (docker or native), migrate_replace_services (Compose
+#         services in /opt/<instance>, or systemd units), migrate_replace_project
+- name: Migrate replace | Read the target directory's owner and mode
+  ansible.builtin.stat:
+    path: "{{ migrate_replace_path }}"
+  register: _mg_replace_target
+
+- name: Migrate replace | Require the deployed data directory
+  ansible.builtin.assert:
+    that: _mg_replace_target.stat.isdir | default(false)
+    fail_msg: >-
+      {{ migrate_replace_path }} is not a directory on {{ inventory_hostname }}; run the
+      app's Deploy job for {{ instance }} first.
+
+- name: Migrate replace | Stop the target's containers
+  ansible.builtin.command:
+    argv: [docker, compose, --project-directory, "{{ migrate_replace_project }}", stop, "{{ item }}"]
+  loop: "{{ migrate_replace_services if migrate_replace_runtime == 'docker' else [] }}"
+  changed_when: true
+
+- name: Migrate replace | Stop the target's services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+  loop: "{{ migrate_replace_services if migrate_replace_runtime == 'native' else [] }}"
+
+- name: Migrate replace | Set the target's previous data aside
+  ansible.builtin.command:
+    argv:
+      - mv
+      - "{{ migrate_replace_path }}"
+      - "{{ migrate_replace_path }}.replaced-{{ now(utc=True).strftime('%Y%m%dT%H%M%SZ') }}"
+  changed_when: true
+
+- name: Migrate replace | Recreate the data directory
+  ansible.builtin.file:
+    path: "{{ migrate_replace_path }}"
+    state: directory
+    owner: "{{ _mg_replace_target.stat.uid }}"
+    group: "{{ _mg_replace_target.stat.gid }}"
+    mode: "{{ _mg_replace_target.stat.mode }}"
+
+- name: Migrate replace | Unpack the source data
+  ansible.builtin.unarchive:
+    src: "{{ migrate_archive }}"
+    dest: "{{ migrate_replace_path }}"
+    owner: "{{ _mg_replace_target.stat.uid }}"
+    group: "{{ _mg_replace_target.stat.gid }}"
+
+- name: Migrate replace | Give the data the target's owner and modes
+  ansible.builtin.file:
+    path: "{{ migrate_replace_path }}"
+    state: directory
+    recurse: true
+    owner: "{{ _mg_replace_target.stat.uid }}"
+    group: "{{ _mg_replace_target.stat.gid }}"
+    mode: "u+rwX,g-w,o-rwx"

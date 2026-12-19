@@ -69,6 +69,12 @@
 - name: Prove the API key works and repair it if not
   ansible.builtin.import_tasks: main/verify.yml
 
+- name: Keep the target's browser hostname allowed after migration or restore
+  when: app_config.hosting.method in ['docker', 'native']
+  block:
+    - name: Reconcile the browser hostname allowlist through the API
+      ansible.builtin.import_tasks: main/hostname.yml
+
 # ── Store the credential ──────────────────────────────────────────────────────
 # Written under the same canonical item name wire-media-stack.yml reads, and with
 # the field name tasks/app-wiring/arr-download-client.yml expects for an `api_key`

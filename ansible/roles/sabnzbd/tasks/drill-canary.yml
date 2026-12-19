@@ -3,7 +3,7 @@
 # test(sabnzbd) #366 defined it:
 #   data           category p2-canary-sabnzbd-<id>
 #   configuration  misc max_art_tries set to 7 (default 3; sabnzbd.ini is seeded once and
-#                  Deploy authors only api_key)
+#                  Deploy preserves this setting)
 # The final verify (drill_final) deletes the category and sets max_art_tries back to 3.
 - name: SABnzbd drill canary | Resolve the instance's URL
   ansible.builtin.include_tasks: ../../../tasks/drill/app-url.yml

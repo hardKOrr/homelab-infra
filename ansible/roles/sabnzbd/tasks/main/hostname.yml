@@ -1,0 +1,41 @@
+---
+# A copied or restored config can name only the source's browser hostname. Add the
+# target's declared names through the live API; retain every existing allowed host
+# and all other settings. Disabling SABnzbd's hostname check is never necessary.
+- name: Read SABnzbd's allowed browser hostnames
+  ansible.builtin.uri:
+    url: "{{ _sab_base }}/api?mode=get_config&section=misc&output=json&apikey={{ _sab_effective_key | urlencode }}"
+    headers: "{{ _sab_host_headers }}"
+  register: _sab_hosts_current
+  changed_when: false
+  no_log: true  # unmaskable: the misc configuration includes credentials beyond this role's API key
+
+- name: Require the authenticated hostname list
+  ansible.builtin.assert:
+    that:
+      - _sab_hosts_current.json.config.misc.host_whitelist is sequence
+      - _sab_hosts_current.json.config.misc.host_whitelist is not string
+    fail_msg: SABnzbd did not return its authenticated hostname list.
+
+- name: Keep existing allowed names and add the target's names
+  ansible.builtin.set_fact:
+    _sab_allowed_hosts: "{{ (_sab_hosts_current.json.config.misc.host_whitelist + _sab_host_whitelist) | unique | list }}"
+
+- name: Allow the target's browser hostname
+  ansible.builtin.uri:
+    url: >-
+      {{ _sab_base }}/api?mode=set_config&section=misc&keyword=host_whitelist&output=json&apikey={{
+      _sab_effective_key | urlencode }}&value={{ _sab_allowed_hosts | join(',') | urlencode }}
+    headers: "{{ _sab_host_headers }}"
+  when: _sab_allowed_hosts != _sab_hosts_current.json.config.misc.host_whitelist
+  changed_when: true
+  no_log: true  # unmaskable: a settings response can include unrelated credentials
+
+- name: Verify the target's allowed browser hostnames
+  ansible.builtin.uri:
+    url: "{{ _sab_base }}/api?mode=get_config&section=misc&output=json&apikey={{ _sab_effective_key | urlencode }}"
+    headers: "{{ _sab_host_headers }}"
+  register: _sab_hosts_verified
+  changed_when: false
+  failed_when: (_sab_hosts_verified.json.config.misc.host_whitelist | default([])) != _sab_allowed_hosts
+  no_log: true  # unmaskable: the misc configuration includes credentials beyond this role's API key

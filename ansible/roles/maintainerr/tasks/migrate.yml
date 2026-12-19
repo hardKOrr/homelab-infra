@@ -1,0 +1,42 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for Maintainerr: maintainerr.sqlite in
+# app.data_path holds its rules, collections and settings.
+# Migrating is a copy of that directory (tasks/migrate/data-replace.yml) with the source
+# stopped. Deploy then starts the app on it; Wire Media Stack sets each link to a peer
+# from the media registry and names, without changing, any whose host it does not hold.
+
+- name: Maintainerr migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Maintainerr migrate | Count the target's rows
+      ansible.builtin.include_tasks: ../../../tasks/migrate/sqlite-rows.yml
+      vars:
+        migrate_sqlite_path: "{{ app_config.app.data_path }}/maintainerr.sqlite"
+        migrate_sqlite_tables: [collection, collection_media]
+
+    # A first deploy creates the database with none of them.
+    - name: Maintainerr migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+
+- name: Maintainerr migrate | Check the source's files
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Maintainerr migrate | Require the source's database and settings
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+      vars:
+        migrate_require_files: [maintainerr.sqlite]
+        migrate_app_label: Maintainerr
+
+    - name: Maintainerr migrate | Leave out what the app rebuilds
+      ansible.builtin.set_fact:
+        migrate_excludes: [logs]
+
+- name: Maintainerr migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+  vars:
+    migrate_replace_path: "{{ app_config.app.data_path }}"
+    migrate_replace_runtime: "{{ 'native' if maintainerr_native | bool else 'docker' }}"
+    migrate_replace_services: ["{{ instance }}"]
+    migrate_replace_project: "/opt/{{ instance }}"

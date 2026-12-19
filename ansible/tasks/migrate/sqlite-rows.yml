@@ -1,0 +1,29 @@
+---
+# Count the rows of some tables of a SQLite database for a hook's first-deploy check
+# (`target-state`). A missing file or table counts as none: a first deploy has either no
+# database or one with no history, library, request or rule.
+#
+# Inputs: migrate_sqlite_path, migrate_sqlite_tables (names)
+# Sets:   migrate_sqlite_rows
+- name: Migrate | Count the rows of the target's database
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, sqlite3, sys
+        if not os.path.isfile(sys.argv[1]):
+            print(0)
+            raise SystemExit
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        print(sum(db.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+                  for t in json.loads(sys.argv[2]) if t in have))
+      - "{{ migrate_sqlite_path }}"
+      - "{{ migrate_sqlite_tables | to_json }}"
+  register: _mg_sqlite_rows
+  changed_when: false
+
+- name: Migrate | Return the row count
+  ansible.builtin.set_fact:
+    migrate_sqlite_rows: "{{ _mg_sqlite_rows.stdout | trim | int }}"

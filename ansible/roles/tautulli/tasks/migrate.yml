@@ -1,0 +1,42 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for Tautulli: config.ini and tautulli.db in
+# app.config_path hold its settings, users and every play.
+# Migrating is a copy of that directory (tasks/migrate/data-replace.yml) with the source
+# stopped. Deploy then starts the app on it; Wire Media Stack sets each link to a peer
+# from the media registry and names, without changing, any whose host it does not hold.
+
+- name: Tautulli migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Tautulli migrate | Count the target's rows
+      ansible.builtin.include_tasks: ../../../tasks/migrate/sqlite-rows.yml
+      vars:
+        migrate_sqlite_path: "{{ app_config.app.config_path }}/tautulli.db"
+        migrate_sqlite_tables: [session_history, session_history_metadata]
+
+    # A first deploy creates the database with none of them.
+    - name: Tautulli migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+
+- name: Tautulli migrate | Check the source's files
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Tautulli migrate | Require the source's database and settings
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+      vars:
+        migrate_require_files: [tautulli.db, config.ini]
+        migrate_app_label: Tautulli
+
+    - name: Tautulli migrate | Leave out what the app rebuilds
+      ansible.builtin.set_fact:
+        migrate_excludes: [logs, cache]
+
+- name: Tautulli migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+  vars:
+    migrate_replace_path: "{{ app_config.app.config_path }}"
+    migrate_replace_runtime: "{{ 'native' if tautulli_native | bool else 'docker' }}"
+    migrate_replace_services: ["{{ tautulli_service if tautulli_native | bool else instance }}"]
+    migrate_replace_project: "/opt/{{ instance }}"
