@@ -1,0 +1,98 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Frigate's state in its config directory is the
+# event database `frigate.db`: events, recordings, previews and exports. Only that database
+# moves. config.yml is rendered from config by Deploy and stays as the target has it. The
+# recordings and clips themselves live on the recording mount and are not copied here.
+#
+# The database stores each recording's absolute path. Where `migrate.paths` in
+# config/apps/<instance>.yml maps a source prefix, the copied database is rewritten to the
+# mapped path (tasks/migrate/map-path.yml) before it replaces the target's.
+
+- name: Frigate migrate | Report whether the target holds events or recordings
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Frigate migrate | Count the target's events and recordings
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sqlite3, sys
+            db = os.path.join(sys.argv[1], "frigate.db")
+            if not os.path.isfile(db):
+                print(0)
+                raise SystemExit
+            con = sqlite3.connect("file:" + db + "?mode=ro", uri=True)
+            total = 0
+            for table in ("event", "recordings"):
+                try:
+                    total += con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                except sqlite3.OperationalError:
+                    pass
+            print(total)
+          - "{{ app_config.app.config_path }}"
+      register: _fr_mg_rows
+      changed_when: false
+
+    - name: Frigate migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _fr_mg_rows.stdout | trim | int > 0 }}"
+
+- name: Frigate migrate | Check the source and keep only the database
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Frigate migrate | Check the source's event database
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/frigate.db"
+      register: _fr_mg_db
+
+    - name: Frigate migrate | Require Frigate's config directory
+      ansible.builtin.assert:
+        that: _fr_mg_db.stat.isreg | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/frigate.db does not exist on {{ inventory_hostname }};
+          give Frigate's config directory as source_data_path.
+
+    - name: Frigate migrate | Leave out everything but the database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-keep.yml
+      vars:
+        migrate_keep_names: [frigate.db, frigate.db-wal, frigate.db-shm]
+
+- name: Frigate migrate | Replace the target's event database
+  when: migrate_phase == 'copy'
+  block:
+    - name: Frigate migrate | Stop the target container
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ frigate_project_dir }}", stop]
+      changed_when: true
+      when: app_config.hosting.method | default('docker') == 'docker'
+
+    - name: Frigate migrate | Stop the target services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: ["{{ instance }}", "{{ instance }}-nginx", "{{ instance }}-go2rtc"]
+      when: app_config.hosting.method | default('docker') == 'native'
+
+    - name: Frigate migrate | Unpack the source into a staging directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/stage.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.config_path }}"
+
+    - name: Frigate migrate | Point the stored paths at the target
+      ansible.builtin.include_tasks: migrate-paths.yml
+      when: migrate_paths | default({}) | length > 0
+
+    - name: Frigate migrate | Name the database files to place
+      ansible.builtin.find:
+        paths: "{{ migrate_stage_dir }}"
+        patterns: ["frigate.db", "frigate.db-wal", "frigate.db-shm"]
+        file_type: file
+      register: _fr_mg_staged
+
+    - name: Frigate migrate | Put the database in the config directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.config_path }}"
+        migrate_place_names: "{{ _fr_mg_staged.files | map(attribute='path') | map('basename') | list }}"
+        migrate_place_clear: [frigate.db, frigate.db-wal, frigate.db-shm]

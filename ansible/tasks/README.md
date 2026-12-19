@@ -23,7 +23,7 @@ role must use for each common operation.
 | [`mqtt/`](mqtt/README.md) | Named Mosquitto endpoint resolution, consumer logins and password-file reconciliation (`mqtt/scripts/`) |
 | `mail/` | The outbound-mail contract |
 | `maintenance/` | Schedules, reboots, lab descent and status helpers |
-| `migrate/` | The phases of Migrate App (`playbooks/apps/migrate.yml`) and its source path map (`map-path.yml`); `database-*.yml` bring a SQL database across |
+| `migrate/` | The phases of Migrate App (`playbooks/apps/migrate.yml`) and its source path map (`map-path.yml`); `database-*.yml` bring a SQL database across; `source-keep.yml`, `stage.yml` and `place.yml` copy only chosen files |
 | `network/` | Address allocation and network resolution; one network device's run (`device.yml`), its runner login (`device-login.yml`, or `device-password-login.yml` for a web interface login) and an access point's SSID passphrases (`ssid-passphrases.yml`); the networks `firewall.router` serves (`router-networks.yml`) |
 | `proxmox/` | Guests, placement, devices, tags and ownership ([README](proxmox/README.md)) |
 | `recovery/` | Restore method, validation, pre-restore point, target path rebasing and restore swap (`recovery/scripts/`); the phases of Restore App (`restore-app-*.yml`) and Restore Guest (`restore-guest-*.yml`) |
