@@ -1,0 +1,109 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for Plex: app.config_path holds
+# Library/Application Support/Plex Media Server, whose Preferences.xml carries the server's
+# identity and claim and whose Plug-in Support/Databases hold every library, its metadata
+# and each user's watch history. Give the directory that contains Library/ as
+# source_data_path: the host directory mounted at /config for a container, or
+# /var/lib/plexmediaserver for the package.
+#
+# Migrating is a copy of that directory (tasks/migrate/data-replace.yml) with the source
+# stopped. Cache, Codecs and Crash Reports are rebuilt by Plex, so the copy leaves them out.
+# Preferences.xml is kept: Deploy finds its PlexOnlineToken and starts without a new claim.
+#
+# The database names each library by absolute path (section_locations.root_path and every
+# media_parts.file), so each library root the source reports must exist on the target. Where
+# `migrate.paths` maps a source prefix, the copy rewrites those paths to their mapped paths
+# (tasks/migrate/map-path.yml), and the root check looks for the mapped path.
+
+- name: Plex migrate | Report whether the target holds a library
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy is claimed and has no library section, item or watch.
+    - name: Plex migrate | Count the target's libraries and watch history
+      ansible.builtin.include_tasks: ../../../tasks/migrate/sqlite-rows.yml
+      vars:
+        migrate_sqlite_path: "{{ plex_state_path }}/{{ plex_migrate_db }}"
+        migrate_sqlite_tables: [library_sections, metadata_items, metadata_item_views]
+
+    - name: Plex migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+
+- name: Plex migrate | Read the source's identity and library roots
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Plex migrate | Require the source's preferences and library database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+      vars:
+        migrate_require_files:
+          - "{{ plex_migrate_dir }}/Preferences.xml"
+          - "{{ plex_migrate_dir }}/{{ plex_migrate_db }}"
+        migrate_app_label: Plex
+
+    - name: Plex migrate | Read the source's library roots
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, sqlite3, sys
+            db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+            print(json.dumps(sorted({r[0] for r in db.execute(
+                "SELECT root_path FROM section_locations") if r[0]})))
+          - "{{ migrate_source_data_path }}/{{ plex_migrate_dir }}/{{ plex_migrate_db }}"
+      register: _plex_mg_roots
+      changed_when: false
+
+    - name: Plex migrate | Record the roots and what Plex rebuilds
+      ansible.builtin.set_fact:
+        plex_migrate_root_paths: "{{ _plex_mg_roots.stdout | from_json }}"
+        migrate_excludes: "{{ plex_migrate_rebuilt | map('regex_replace', '^', plex_migrate_dir ~ '/') | list }}"
+
+    - name: Plex migrate | Report the source's library roots
+      ansible.builtin.debug:
+        msg: "Source library roots: {{ plex_migrate_root_paths | join(', ') | default('none', true) }}"
+
+- name: Plex migrate | Check the source's library roots on the target
+  when: migrate_phase == 'target-check'
+  block:
+    - name: Plex migrate | Map the source's library roots onto this guest
+      ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+      vars:
+        migrate_map_list: "{{ hostvars['migrate_source'].plex_migrate_root_paths | default([]) }}"
+
+    - name: Plex migrate | Check each mapped root here
+      ansible.builtin.stat:
+        path: "{{ migrate_mapped_map[item] }}"
+      loop: "{{ hostvars['migrate_source'].plex_migrate_root_paths | default([]) }}"
+      register: _plex_mg_stat
+
+    - name: Plex migrate | Require every source library root here
+      ansible.builtin.assert:
+        that: _plex_mg_missing | length == 0
+        fail_msg: >-
+          The migrated database expects its libraries at {{ _plex_mg_missing | join(', ') }},
+          which does not exist on {{ inventory_hostname }}. Add each to media_storage.mounts in
+          config/infrastructure.yml at the same path it has on the Proxmox node, run the
+          app's Deploy job to attach it, then Migrate again. Nothing was stopped or copied.
+      vars:
+        _plex_mg_missing: >-
+          {%- set out = [] -%}
+          {%- for r in _plex_mg_stat.results if not (r.stat.isdir | default(false)) -%}
+          {%- set _ = out.append(migrate_mapped_map[r.item]) -%}
+          {%- endfor -%}
+          {{ out }}
+
+- name: Plex migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Plex migrate | Copy the source's data
+      ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+      vars:
+        migrate_replace_path: "{{ app_config.app.config_path }}"
+        migrate_replace_runtime: "{{ 'native' if plex_native | bool else 'docker' }}"
+        migrate_replace_services: ["{{ plex_native_service if plex_native | bool else instance }}"]
+        migrate_replace_project: "{{ plex_project_dir }}"
+
+    - name: Plex migrate | Point the library paths at the target
+      ansible.builtin.include_tasks: migrate-paths.yml
+      when: migrate_paths | default({}) | length > 0

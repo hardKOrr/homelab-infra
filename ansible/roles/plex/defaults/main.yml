@@ -14,3 +14,9 @@ plex_native: "{{ app_config.hosting.method | default('docker') == 'native' }}"
 plex_native_user: plex
 plex_native_service: plexmediaserver
 plex_native_unit_dropin: /etc/systemd/system/plexmediaserver.service.d/homelab.conf
+
+# Migrate (tasks/migrate.yml): paths relative to the directory holding Library/, and what
+# Plex rebuilds on its own.
+plex_migrate_dir: "Library/Application Support/Plex Media Server"
+plex_migrate_db: "Plug-in Support/Databases/com.plexapp.plugins.library.db"
+plex_migrate_rebuilt: [Cache, Codecs, Crash Reports]

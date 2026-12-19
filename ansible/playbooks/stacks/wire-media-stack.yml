@@ -268,6 +268,16 @@
       loop_control:
         label: "{{ item.key }}"
 
+    - name: Name the Bazarr connections at hosts no media registry entry holds
+      ansible.builtin.include_tasks: ../../tasks/app-wiring/bazarr-peer-audit.yml
+      vars:
+        mw_audit_name: "{{ item.key }}"
+        mw_audit: "{{ item.value }}"
+        mw_servers: "{{ media_registry }}"
+      loop: "{{ _mw_bazarrs }}"
+      loop_control:
+        label: "{{ item.key }}"
+
     - name: Report every connection
       ansible.builtin.debug:
         msg: >-

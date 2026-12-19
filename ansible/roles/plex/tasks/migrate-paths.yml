@@ -1,0 +1,49 @@
+---
+# Plex migrate hook, `copy` phase: rewrite the library paths the copied database stores
+# through `migrate.paths` (tasks/migrate/map-path.yml). Included only when paths are mapped.
+# Plex's own collations are registered as plain ones so the file opens outside Plex.
+- name: Plex migrate | Read the library roots the database stores
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, sqlite3, sys
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        print(json.dumps(sorted({r[0] for r in db.execute(
+            "SELECT root_path FROM section_locations") if r[0]})))
+      - "{{ plex_state_path }}/{{ plex_migrate_db }}"
+  register: _plex_mg_stored
+  changed_when: false
+
+- name: Plex migrate | Map the stored roots
+  ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+  vars:
+    migrate_map_list: "{{ _plex_mg_stored.stdout | from_json }}"
+
+# Each root and each media file below it moves with its library; a file outside every
+# root, and a root no prefix maps, stays as it was.
+- name: Plex migrate | Rewrite the stored library paths
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        for name in ("icu_root", "icu_root_primary"):
+            db.create_collation(name, lambda a, b: (a > b) - (a < b))
+        moves = {k: v for k, v in json.loads(sys.argv[2]).items() if k != v}
+        roots = sorted(moves, key=len, reverse=True)
+        db.executemany("UPDATE section_locations SET root_path = ? WHERE root_path = ?",
+                       [(v, k) for k, v in moves.items()])
+        rows = db.execute("SELECT id, file FROM media_parts WHERE file IS NOT NULL").fetchall()
+        for part_id, file in rows:
+            root = next((r for r in roots if file == r or file.startswith(r + "/")), None)
+            if root:
+                db.execute("UPDATE media_parts SET file = ? WHERE id = ?",
+                           (moves[root] + file[len(root):], part_id))
+        db.commit()
+      - "{{ plex_state_path }}/{{ plex_migrate_db }}"
+      - "{{ migrate_mapped_map | to_json }}"
+  changed_when: true
