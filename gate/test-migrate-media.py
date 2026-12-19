@@ -28,6 +28,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
@@ -402,6 +403,43 @@ def check_bazarr_audit():
     assert results[0]["state"] == "unregistered" and "holds 10.4.4.4:8989" in results[0]["detail"]
 
 
+def check_sab_browser_hostname():
+    state = {"host_whitelist": ["source.example.invalid", "operator.example.invalid"],
+             "max_art_tries": 7}
+    writes = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            query = parse_qs(urlsplit(self.path).query)
+            assert query["apikey"] == ["fixture-key"]
+            if query["mode"] == ["set_config"]:
+                assert query["keyword"] == ["host_whitelist"]
+                state["host_whitelist"] = query["value"][0].split(",")
+                writes.append(True)
+            body = json.dumps({"config": {"misc": state}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        task = m.include("roles/sabnzbd/tasks/main/hostname.yml")
+        m.must_pass([task, task], {"_sab_base": f"http://127.0.0.1:{server.server_port}",
+                                 "_sab_effective_key": "fixture-key", "_sab_host_headers": {},
+                                 "_sab_host_whitelist": ["target.example.invalid", "source.example.invalid"]})
+        assert writes == [True], writes
+        assert state == {"host_whitelist": ["source.example.invalid", "operator.example.invalid",
+                                            "target.example.invalid"], "max_art_tries": 7}, state
+    finally:
+        server.shutdown()
+
+
 def main():
     build()
     check_catalog()
@@ -413,6 +451,7 @@ def main():
     check_copy_other()
     check_audit()
     check_bazarr_audit()
+    check_sab_browser_hostname()
     print("migrate-media: first-deploy checks, Plex exclusions and path rewrites, folder rewrites, link audit behave")
 
 

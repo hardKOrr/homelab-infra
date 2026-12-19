@@ -3,7 +3,9 @@
 Deploy's `tasks/main.yml` imports `tasks/main/resolve.yml` (kind, download directories),
 `storage.yml` (mounts, owned download directories, host whitelist), `start.yml` (API key
 continuity, seeded `sabnzbd.ini`) and `verify.yml` (key probe and repair, identity,
-refused anonymous queue); the vault write and registry export follow in `main.yml`.
+refused anonymous queue). `hostname.yml` adds the target’s declared browser names to the
+existing whitelist through the authenticated API after migration or restore; it keeps
+other names and settings. The vault write and registry export follow in `main.yml`.
 
 ## Native
 
