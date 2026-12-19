@@ -141,9 +141,9 @@ def plex_source():
         "CREATE TABLE section_locations (id INTEGER PRIMARY KEY, root_path TEXT)",
         "CREATE TABLE media_parts (id INTEGER PRIMARY KEY, file TEXT)",
         "CREATE TABLE metadata_item_views (id INTEGER)", "INSERT INTO metadata_item_views VALUES (1)",
-        "INSERT INTO section_locations (root_path) VALUES ('/srv/tv'), ('/srv/tv2'), ('/srv/film')",
+        "INSERT INTO section_locations (root_path) VALUES ('/srv/tv'), ('/srv/tv2'), ('/srv/film'), ('/m/shows')",
         "INSERT INTO media_parts (file) VALUES ('/srv/tv/A/a.mkv'), ('/srv/tv2/B/b.mkv'), "
-        "('/srv/film/f.mkv'), ('/elsewhere/x.mkv')"])
+        "('/srv/film/f.mkv'), ('/elsewhere/x.mkv'), ('/m/shows/z.mkv')"])
     return src
 
 
@@ -152,7 +152,7 @@ def check_plex():
     pre = {"instance": "t", "migrate_source_data_path": str(src), "migrate_excludes": []}
     m.must_pass([m.hook("plex", "source-check"), m.show("plex_migrate_root_paths", "migrate_excludes")], pre)
     got = m.facts()
-    assert got["plex_migrate_root_paths"] == ["/srv/film", "/srv/tv", "/srv/tv2"], got
+    assert got["plex_migrate_root_paths"] == ["/m/shows", "/srv/film", "/srv/tv", "/srv/tv2"], got
     excludes = got["migrate_excludes"]
     assert excludes == [f"{PLEX_DIR}/{d}" for d in ("Cache", "Codecs", "Crash Reports")], excludes
     assert not any("Preferences" in e for e in excludes)
@@ -189,7 +189,8 @@ def check_plex():
     for old in WORK.glob("plex-target.replaced-*"):
         shutil.rmtree(old)
     (target / "old").mkdir(parents=True)
-    paths = {"/srv/tv": "/m/shows", "/srv/tv2": "/m/other", "/srv/film": "/m/films"}
+    # /m/shows is both a destination and a source: nothing may be moved twice.
+    paths = {"/srv/tv": "/m/shows", "/srv/tv2": "/m/other", "/srv/film": "/m/films", "/m/shows": "/m/old"}
     m.reset()
     # Plex's SQLite stands in as a docker stub that runs the statements on the mounted directory.
     m.script("docker", f"""echo "$*" >> "{m.LOG}"
@@ -200,7 +201,7 @@ host = args[args.index("-v") + 1].split(":")[0]
 db = args[-1].replace("/config", host, 1)
 sql = sys.stdin.read()
 open("{WORK}/plex-sql.txt", "w").write(sql + "|" + " ".join(args))
-sqlite3.connect(db).executescript(sql)' "$@" ;; esac
+sqlite3.connect(db).executescript(sql)' "$@" || exit 1 ;; esac
 exit 0
 """)
     m.must_pass([m.hook("plex", "copy")], app_vars("plex", config_path=str(target), puid=UID, pgid=GID, image="plex:test")
@@ -217,8 +218,8 @@ exit 0
         roots = sorted(r[0] for r in db.execute("SELECT root_path FROM section_locations"))
         files = sorted(r[0] for r in db.execute("SELECT file FROM media_parts"))
         views = db.execute("SELECT COUNT(*) FROM metadata_item_views").fetchone()[0]
-    assert roots == ["/m/films", "/m/other", "/m/shows"], roots
-    assert files == ["/elsewhere/x.mkv", "/m/films/f.mkv", "/m/other/B/b.mkv", "/m/shows/A/a.mkv"], files
+    assert roots == ["/m/films", "/m/old", "/m/other", "/m/shows"], roots
+    assert files == ["/elsewhere/x.mkv", "/m/films/f.mkv", "/m/old/z.mkv", "/m/other/B/b.mkv", "/m/shows/A/a.mkv"], files
     assert views == 1
 
 

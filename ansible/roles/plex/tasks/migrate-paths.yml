@@ -27,18 +27,20 @@
     migrate_map_list: "{{ _plex_mg_stored.stdout | from_json }}"
 
 # Each root and each media file below it moves with its library; a file outside every
-# root, and a root no prefix maps, stays as it was. Longest root first, one CASE per row.
+# root, and a root no prefix maps, stays as it was. Longest root first, one CASE per table, so each row is
+# judged on its original value and a destination equal to another source cannot chain.
 - name: Plex migrate | Build the rewrite statements
   ansible.builtin.set_fact:
     _plex_mg_sql: >-
       {%- set moves = migrate_mapped_map | dict2items -%}
-      {%- set out = namespace(sql='', case='') -%}
+      {%- set out = namespace(root='', case='') -%}
       {%- for kv in moves | sort(attribute='key', reverse=true) if kv.key != kv.value -%}
       {%- set k = kv.key | replace("'", "''") -%}{%- set v = kv.value | replace("'", "''") -%}
-      {%- set out.sql = out.sql ~ "UPDATE section_locations SET root_path = '" ~ v ~ "' WHERE root_path = '" ~ k ~ "';\n" -%}
+      {%- set out.root = out.root ~ " WHEN root_path = '" ~ k ~ "' THEN '" ~ v ~ "'" -%}
       {%- set out.case = out.case ~ " WHEN file = '" ~ k ~ "' OR substr(file, 1, " ~ (kv.key | length + 1) ~ ") = '" ~ k ~ "/' THEN '" ~ v ~ "' || substr(file, " ~ (kv.key | length + 1) ~ ")" -%}
       {%- endfor -%}
-      {{ out.sql ~ ("UPDATE media_parts SET file = CASE" ~ out.case ~ " ELSE file END WHERE file IS NOT NULL;\n" if out.case else '') }}
+      {{ ("UPDATE section_locations SET root_path = CASE" ~ out.root ~ " ELSE root_path END WHERE root_path IS NOT NULL; "
+          ~ "UPDATE media_parts SET file = CASE" ~ out.case ~ " ELSE file END WHERE file IS NOT NULL; ") if out.case else '' }}
 
 - name: Plex migrate | Rewrite the stored library paths with Plex's SQLite
   ansible.builtin.command:
