@@ -46,13 +46,24 @@
           - python3
           - -c
           - |
-            import json, sqlite3, sys
-            db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-            # Read only: a stand-in collation lets a stock SQLite scan Plex's ICU indexes.
-            for name in ("icu_root", "icu_root_primary"):
-                db.create_collation(name, lambda a, b: (a > b) - (a < b))
-            print(json.dumps(sorted({r[0] for r in db.execute(
-                "SELECT root_path FROM section_locations") if r[0]})))
+            import json, pathlib, shutil, sqlite3, sys, tempfile
+            # Even mode=ro can create WAL/SHM files beside a WAL-mode database.
+            # Read a private copy, including committed rows still in the source WAL;
+            # immutable=1 would ignore those rows. Never open the source with SQLite.
+            source = pathlib.Path(sys.argv[1])
+            with tempfile.TemporaryDirectory(prefix="plex-migrate-check-") as scratch:
+                snapshot = pathlib.Path(scratch) / "library.db"
+                shutil.copyfile(source, snapshot)
+                try:
+                    shutil.copyfile(str(source) + "-wal", str(snapshot) + "-wal")
+                except FileNotFoundError:
+                    pass
+                with sqlite3.connect(snapshot) as db:
+                    # No writes: a stand-in collation permits scanning Plex's ICU indexes.
+                    for name in ("icu_root", "icu_root_primary"):
+                        db.create_collation(name, lambda a, b: (a > b) - (a < b))
+                    print(json.dumps(sorted({r[0] for r in db.execute(
+                        "SELECT root_path FROM section_locations") if r[0]})))
           - "{{ migrate_source_data_path }}/{{ plex_migrate_dir }}/{{ plex_migrate_db }}"
       register: _plex_mg_roots
       changed_when: false

@@ -18,6 +18,7 @@ not know being rewritten or going unnoticed.
 Reuses the stubs of test-migrate-database.py (docker and the vault are stubbed).
 """
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -150,8 +151,30 @@ def plex_source():
 def check_plex():
     src = plex_source()
     pre = {"instance": "t", "migrate_source_data_path": str(src), "migrate_excludes": []}
-    m.must_pass([m.hook("plex", "source-check"), m.show("plex_migrate_root_paths", "migrate_excludes")], pre)
-    got = m.facts()
+    # Lab #1283: mode=ro created WAL/SHM beside a stopped Plex source. Cover
+    # both that stopped layout and committed roots still held in a live WAL.
+    db_path = src / PLEX_DIR / PLEX_DB
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.close()
+    def hashes():
+        return {str(p.relative_to(src)): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in src.rglob("*") if p.is_file()}
+    for live_wal in (False, True):
+        if live_wal:
+            conn = sqlite3.connect(db_path)
+            conn.execute("INSERT INTO section_locations (root_path) VALUES ('/wal-only')")
+            conn.commit()
+        before = hashes()
+        m.must_pass([m.hook("plex", "source-check"), m.show("plex_migrate_root_paths", "migrate_excludes")], pre)
+        got = m.facts()
+        assert hashes() == before, "source-check changed the source database sidecars"
+        if live_wal:
+            assert "/wal-only" in got["plex_migrate_root_paths"], got
+            conn.execute("DELETE FROM section_locations WHERE root_path = '/wal-only'")
+            conn.commit()
+            conn.close()
+    got["plex_migrate_root_paths"].remove("/wal-only")
     assert got["plex_migrate_root_paths"] == ["/m/shows", "/srv/film", "/srv/tv", "/srv/tv2"], got
     excludes = got["migrate_excludes"]
     assert excludes == [f"{PLEX_DIR}/{d}" for d in ("Cache", "Codecs", "Crash Reports")], excludes
