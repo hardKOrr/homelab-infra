@@ -23,11 +23,13 @@
   block:
     - name: Peer audit | Read each category of records
       ansible.builtin.uri:
-        url: "{{ mw_audit.host }}/api/{{ media_wiring.kinds[mw_audit.app].api }}/{{ item }}"
+        url: "{{ mw_audit.host }}/api/{{ media_wiring.kinds[mw_audit.app].api }}/{{ mw_peer_category }}"
         headers: "{{ _mw_headers }}"
         status_code: 200
         timeout: 15
       loop: "{{ media_wiring.peer_audit[_mw_role] }}"
+      loop_control:
+        loop_var: mw_peer_category
       register: _mw_audit_rows
       changed_when: false
       no_log: "{{ homelabinfra_no_log | default(true) }}"
@@ -48,7 +50,7 @@
           {%- if host | length > 0 and (host | lower) not in mw_known_hosts -%}
           {%- set held = (host ~ (':' ~ f.port if f.port is defined else ''))
                          if f.host is defined and (f.host | string | length) > 0 else url -%}
-          {%- set _ = out.append({'connection': (row.name | default('record')) ~ ' (' ~ res.item ~ ') in ' ~ mw_audit_name,
+          {%- set _ = out.append({'connection': (row.name | default('record')) ~ ' (' ~ res.mw_peer_category ~ ') in ' ~ mw_audit_name,
                                   'state': 'unregistered',
                                   'detail': 'holds ' ~ held ~ ', which no media registry entry holds; left unchanged'}) -%}
           {%- endif -%}

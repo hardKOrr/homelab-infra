@@ -143,7 +143,13 @@ def main():
     assert states == ["confirmed", "confirmed"] and not sonarr["writes"], (states, sonarr["writes"])
 
     seeded = json.dumps(sonarr["downloadclient"])
-    results = run([audit], registry)
+    # Exercise the production include's lazy item-derived vars under its outer loop.
+    live = yaml.safe_load((repo / "ansible/playbooks/stacks/wire-media-stack.yml").read_text())
+    caller = next(t for play in live for t in play.get("tasks", [])
+                  if t.get("name") == "Name the peer records at hosts no media registry entry holds")
+    caller["ansible.builtin.include_tasks"] = str(repo / "ansible/tasks/app-wiring/arr-peer-audit.yml")
+    caller["loop"] = [{"key": "sonarr", "value": arr}]
+    results = run([caller], registry)
     named = {r["connection"]: r for r in results if r["state"] == "unregistered"}
     assert set(named) == {"Stray (downloadclient) in sonarr"}, named
     assert "stray.example.invalid:8080" in named["Stray (downloadclient) in sonarr"]["detail"]
