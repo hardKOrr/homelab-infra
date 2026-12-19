@@ -1,0 +1,42 @@
+---
+# Migrate empties the old search index. Submit durable indexing jobs after Deploy starts
+# the target; leave the marker on any failure so the next Deploy retries safely.
+- name: Karakeep | Check for a migrated search index
+  ansible.builtin.stat:
+    path: "{{ karakeep_data_path }}.migrate-reindex"
+  register: _kk_reindex
+
+- name: Karakeep | Queue indexing for migrated bookmarks
+  when: _kk_reindex.stat.exists
+  block:
+    - name: Karakeep | Submit the native reindex jobs
+      ansible.builtin.shell:
+        cmd: |
+          set -a
+          . {{ karakeep_native_env_file | quote }}
+          set +a
+          cd /opt/karakeep/apps/workers
+          ./node_modules/.bin/tsx --eval {{ lookup('file', 'migrate-reindex.ts') | quote }}
+        executable: /bin/bash
+      become_user: karakeep
+      changed_when: true
+      when: karakeep_native | bool
+
+    - name: Karakeep | Submit the container reindex jobs
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --workdir
+          - /app/apps/workers
+          - "{{ instance }}-karakeep"
+          - ./node_modules/.bin/tsx
+          - --eval
+          - "{{ lookup('file', 'migrate-reindex.ts') }}"
+      changed_when: true
+      when: not karakeep_native | bool
+
+    - name: Karakeep | Clear the submitted reindex marker
+      ansible.builtin.file:
+        path: "{{ karakeep_data_path }}.migrate-reindex"
+        state: absent

@@ -86,3 +86,9 @@
         d={{ karakeep_meilisearch_data_path | quote }}
         find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
       changed_when: true
+
+    - name: Karakeep migrate | Request indexing on the next Deploy
+      ansible.builtin.copy:
+        content: "pending\n"
+        dest: "{{ karakeep_data_path }}.migrate-reindex"
+        mode: "0644"

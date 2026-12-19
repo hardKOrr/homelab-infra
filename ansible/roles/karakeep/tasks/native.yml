@@ -198,3 +198,6 @@
         exec journalctl -u karakeep-web -u karakeep-workers -u meilisearch -n "${1:-50}" --no-pager
   loop_control:
     label: "{{ item.name }}"
+
+- name: Karakeep | Rebuild a migrated search index
+  ansible.builtin.include_tasks: migrate-reindex.yml
