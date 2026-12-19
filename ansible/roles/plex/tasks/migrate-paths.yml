@@ -1,7 +1,9 @@
 ---
 # Plex migrate hook, `copy` phase: rewrite the library paths the copied database stores
 # through `migrate.paths` (tasks/migrate/map-path.yml). Included only when paths are mapped.
-# Plex's own collations are registered as plain ones so the file opens outside Plex.
+# The writes go through Plex's own SQLite build ("Plex SQLite", from the pinned image on
+# Docker, from the package on native): the tables are indexed under Plex's ICU collations,
+# which a stock SQLite does not have, and a substitute ordering would corrupt those indexes.
 - name: Plex migrate | Read the library roots the database stores
   ansible.builtin.command:
     argv:
@@ -10,6 +12,9 @@
       - |
         import json, sqlite3, sys
         db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        # Read only: a stand-in collation lets a stock SQLite scan Plex's ICU indexes.
+        for name in ("icu_root", "icu_root_primary"):
+            db.create_collation(name, lambda a, b: (a > b) - (a < b))
         print(json.dumps(sorted({r[0] for r in db.execute(
             "SELECT root_path FROM section_locations") if r[0]})))
       - "{{ plex_state_path }}/{{ plex_migrate_db }}"
@@ -22,28 +27,36 @@
     migrate_map_list: "{{ _plex_mg_stored.stdout | from_json }}"
 
 # Each root and each media file below it moves with its library; a file outside every
-# root, and a root no prefix maps, stays as it was.
-- name: Plex migrate | Rewrite the stored library paths
+# root, and a root no prefix maps, stays as it was. Longest root first, one CASE per row.
+- name: Plex migrate | Build the rewrite statements
+  ansible.builtin.set_fact:
+    _plex_mg_sql: >-
+      {%- set moves = migrate_mapped_map | dict2items -%}
+      {%- set out = namespace(sql='', case='') -%}
+      {%- for kv in moves | sort(attribute='key', reverse=true) if kv.key != kv.value -%}
+      {%- set k = kv.key | replace("'", "''") -%}{%- set v = kv.value | replace("'", "''") -%}
+      {%- set out.sql = out.sql ~ "UPDATE section_locations SET root_path = '" ~ v ~ "' WHERE root_path = '" ~ k ~ "';\n" -%}
+      {%- set out.case = out.case ~ " WHEN file = '" ~ k ~ "' OR substr(file, 1, " ~ (kv.key | length + 1) ~ ") = '" ~ k ~ "/' THEN '" ~ v ~ "' || substr(file, " ~ (kv.key | length + 1) ~ ")" -%}
+      {%- endfor -%}
+      {{ out.sql ~ ("UPDATE media_parts SET file = CASE" ~ out.case ~ " ELSE file END WHERE file IS NOT NULL;\n" if out.case else '') }}
+
+- name: Plex migrate | Rewrite the stored library paths with Plex's SQLite
   ansible.builtin.command:
-    argv:
-      - python3
-      - -c
-      - |
-        import json, sqlite3, sys
-        db = sqlite3.connect(sys.argv[1])
-        for name in ("icu_root", "icu_root_primary"):
-            db.create_collation(name, lambda a, b: (a > b) - (a < b))
-        moves = {k: v for k, v in json.loads(sys.argv[2]).items() if k != v}
-        roots = sorted(moves, key=len, reverse=True)
-        db.executemany("UPDATE section_locations SET root_path = ? WHERE root_path = ?",
-                       [(v, k) for k, v in moves.items()])
-        rows = db.execute("SELECT id, file FROM media_parts WHERE file IS NOT NULL").fetchall()
-        for part_id, file in rows:
-            root = next((r for r in roots if file == r or file.startswith(r + "/")), None)
-            if root:
-                db.execute("UPDATE media_parts SET file = ? WHERE id = ?",
-                           (moves[root] + file[len(root):], part_id))
-        db.commit()
-      - "{{ plex_state_path }}/{{ plex_migrate_db }}"
-      - "{{ migrate_mapped_map | to_json }}"
+    argv: >-
+      {{ [plex_native_sqlite, plex_state_path ~ '/' ~ plex_migrate_db] if plex_native | bool else
+         ['docker', 'run', '--rm', '-i', '--user', app_config.app.puid ~ ':' ~ app_config.app.pgid,
+          '--entrypoint', plex_native_sqlite, '-v', app_config.app.config_path ~ ':/config',
+          app_config.app.image, '/config/Library/Application Support/Plex Media Server/' ~ plex_migrate_db] }}
+    stdin: "{{ _plex_mg_sql }}"
+  when: _plex_mg_sql | length > 0
   changed_when: true
+
+# Native runs the write as root; the app's user owns its files again afterwards.
+- name: Plex migrate | Give the data back to the app's user
+  ansible.builtin.file:
+    path: "{{ app_config.app.config_path }}"
+    state: directory
+    recurse: true
+    owner: "{{ app_config.app.puid }}"
+    group: "{{ app_config.app.pgid }}"
+  when: plex_native | bool

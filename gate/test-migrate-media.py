@@ -191,8 +191,23 @@ def check_plex():
     (target / "old").mkdir(parents=True)
     paths = {"/srv/tv": "/m/shows", "/srv/tv2": "/m/other", "/srv/film": "/m/films"}
     m.reset()
-    m.must_pass([m.hook("plex", "copy")], app_vars("plex", config_path=str(target), puid=UID, pgid=GID)
+    # Plex's SQLite stands in as a docker stub that runs the statements on the mounted directory.
+    m.script("docker", f"""echo "$*" >> "{m.LOG}"
+case "$1" in run) python3 -I -c '
+import sqlite3, sys
+args = sys.argv[1:]
+host = args[args.index("-v") + 1].split(":")[0]
+db = args[-1].replace("/config", host, 1)
+sql = sys.stdin.read()
+open("{WORK}/plex-sql.txt", "w").write(sql + "|" + " ".join(args))
+sqlite3.connect(db).executescript(sql)' "$@" ;; esac
+exit 0
+""")
+    m.must_pass([m.hook("plex", "copy")], app_vars("plex", config_path=str(target), puid=UID, pgid=GID, image="plex:test")
                 | {"plex_project_dir": str(target), "migrate_archive": str(archive), "migrate_paths": paths})
+    # The write ran through Plex's own SQLite binary in the pinned image, as the app's user.
+    sent = (WORK / "plex-sql.txt").read_text()
+    assert "--entrypoint /usr/lib/plexmediaserver/Plex SQLite" in sent and f"--user {UID}:{GID}" in sent, sent
     assert (target / PLEX_DIR / "Preferences.xml").read_text() == '<Preferences PlexOnlineToken="tok"/>'
     assert not (target / PLEX_DIR / "Cache").exists() and not (target / "old").exists()
     assert len(list(WORK.glob("plex-target.replaced-*"))) == 1

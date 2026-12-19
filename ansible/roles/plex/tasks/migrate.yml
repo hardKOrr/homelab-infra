@@ -48,6 +48,9 @@
           - |
             import json, sqlite3, sys
             db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+            # Read only: a stand-in collation lets a stock SQLite scan Plex's ICU indexes.
+            for name in ("icu_root", "icu_root_primary"):
+                db.create_collation(name, lambda a, b: (a > b) - (a < b))
             print(json.dumps(sorted({r[0] for r in db.execute(
                 "SELECT root_path FROM section_locations") if r[0]})))
           - "{{ migrate_source_data_path }}/{{ plex_migrate_dir }}/{{ plex_migrate_db }}"

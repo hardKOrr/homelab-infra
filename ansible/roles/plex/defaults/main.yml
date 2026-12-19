@@ -20,3 +20,4 @@ plex_native_unit_dropin: /etc/systemd/system/plexmediaserver.service.d/homelab.c
 plex_migrate_dir: "Library/Application Support/Plex Media Server"
 plex_migrate_db: "Plug-in Support/Databases/com.plexapp.plugins.library.db"
 plex_migrate_rebuilt: [Cache, Codecs, Crash Reports]
+plex_native_sqlite: "/usr/lib/plexmediaserver/Plex SQLite"  # the same path in the image
