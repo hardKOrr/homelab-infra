@@ -105,6 +105,27 @@
       changed_when: _ha_mg_rewritten.stdout | trim | int > 0
       when: _ha_mg_addresses | length > 0
 
+    - name: Home Assistant migrate | Keep target core URLs
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, pathlib, sys
+            source = pathlib.Path(sys.argv[1]) / '.storage/core.config'
+            target = pathlib.Path(sys.argv[2]) / '.storage/core.config'
+            if source.exists():
+                store = json.loads(source.read_text())
+                data = json.loads(target.read_text()).get('data', {}) if target.exists() else {}
+                for key in ('internal_url', 'external_url'):
+                    store['data'].pop(key, None)
+                    if key in data:
+                        store['data'][key] = data[key]
+                source.write_text(json.dumps(store))
+          - "{{ migrate_stage_dir }}"
+          - "{{ app_config.app.config_path }}"
+      changed_when: true
+
     - name: Home Assistant migrate | Check for staged automations
       ansible.builtin.stat:
         path: "{{ migrate_stage_dir }}/automations.yaml"
@@ -114,4 +135,5 @@
       ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
       vars:
         migrate_place_dest: "{{ app_config.app.config_path }}"
+        migrate_place_preserve: [.storage/http]
         migrate_place_names: "{{ ['.storage'] + (['automations.yaml'] if _ha_mg_automations.stat.exists else []) }}"

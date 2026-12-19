@@ -6,6 +6,8 @@
 # Inputs: migrate_place_dest, migrate_dest_stat and migrate_stage_dir (stage.yml),
 #         migrate_place_names (optional: the staged names to place; every other file in the
 #         data path stays as it is. Unset or empty replaces the whole data path.),
+#         migrate_place_preserve (optional: paths within placed entries kept from the target;
+#         absent target paths remove the source copy),
 #         migrate_place_clear (optional: further names set aside though the source has none,
 #         so a stale companion of a replaced file, such as a SQLite -wal, is not kept)
 - name: Migrate place | Stamp the set-aside names
@@ -26,6 +28,38 @@
         argv: ["cp", "-a", "{{ migrate_stage_dir }}/{{ item }}", "{{ migrate_place_dest }}/{{ item }}"]
       loop: "{{ migrate_place_names }}"
       changed_when: true
+
+    - name: Migrate place | Restore target-owned paths within placed entries
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, pathlib, shutil, sys
+            root, stamp = pathlib.Path(sys.argv[1]), sys.argv[2]
+            names = json.loads(sys.argv[3])
+            for rel in json.loads(sys.argv[4]):
+                path = pathlib.PurePosixPath(rel)
+                if path.is_absolute() or ".." in path.parts or len(path.parts) < 2 or path.parts[0] not in names:
+                    raise ValueError("Preserved paths must be inside a placed entry")
+                dest = root / path
+                old = root / (path.parts[0] + ".replaced-" + stamp) / pathlib.Path(*path.parts[1:])
+                if dest.is_dir() and not dest.is_symlink():
+                    shutil.rmtree(dest)
+                elif dest.exists() or dest.is_symlink():
+                    dest.unlink()
+                if old.exists():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if old.is_dir():
+                        shutil.copytree(old, dest)
+                    else:
+                        shutil.copy2(old, dest)
+          - "{{ migrate_place_dest }}"
+          - "{{ _mg_stamp }}"
+          - "{{ migrate_place_names | to_json }}"
+          - "{{ migrate_place_preserve | default([]) | to_json }}"
+      changed_when: true
+      when: migrate_place_preserve | default([]) | length > 0
 
     # A name may be a file or a directory, and the file module recurses only into a directory.
     - name: Migrate place | Give them the target's owner and modes
