@@ -15,12 +15,21 @@ import tempfile
 from pathlib import Path
 
 import yaml
+from jinja2.nativetypes import NativeEnvironment
 
 from restore_swap_inputs import swap_inputs
 
 repo = Path(__file__).resolve().parents[1]
 ansible = Path.home() / ".venvs/homelab-ansible/bin/ansible-playbook"
 backup_source = yaml.safe_load((repo / "ansible/roles/frigate/tasks/backup.yml").read_text())
+
+
+def check_services(expression):
+    # The migration lab exposed container names being passed as Compose service names.
+    for method, expected in (("docker", ["frigate"]), ("native", ["frigate-lab"])):
+        actual = NativeEnvironment().from_string(expression).render(
+            instance="frigate-lab", app_config={"hosting": {"method": method}})
+        assert actual == expected, (method, actual)
 
 
 def test_cpu_templates():
@@ -146,7 +155,7 @@ def check_restore_swap():
     swap = swap_inputs("frigate", "restore-guest.yml")
     [path] = swap["recovery_swap_paths"]
     assert path == {"path": "{{ app_config.app.config_path }}", "owner": 0, "group": 0, "mode": "0750"}
-    assert swap["recovery_swap_stop_services"] == ["{{ instance }}"]
+    check_services(swap["recovery_swap_stop_services"])
     assert swap["recovery_swap_compose_project"] == "{{ frigate_project_dir }}"
     assert swap["recovery_swap_health_retries"] == "{{ frigate_http_retries | default(60) }}"
     hook = yaml.safe_load((repo / "ansible/roles/frigate/tasks/restore-staged.yml").read_text())
@@ -179,7 +188,7 @@ def check_backup():
     assert upload["ansible.builtin.include_tasks"].endswith("tasks/backup/pbs-client-backup.yml")
     assert upload["vars"]["pbs_client_runtime"] == "{{ app_config.hosting.method }}"
     assert upload["vars"]["pbs_client_compose_project"] == "{{ frigate_project_dir }}"
-    assert upload["vars"]["pbs_client_stop_services"] == ["{{ instance }}"]
+    check_services(upload["vars"]["pbs_client_stop_services"])
     assert upload["vars"]["pbs_client_quiesced_hook"] == "{{ role_path }}/tasks/backup-quiesced.yml"
     assert upload["vars"]["pbs_client_archives"] == [
         {"name": "data.pxar", "path": "{{ app_config.app.config_path }}"}]
