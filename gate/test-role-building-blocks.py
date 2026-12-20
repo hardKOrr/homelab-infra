@@ -229,7 +229,7 @@ def check_health_failure_prints():
     """The health check alone, against a closed port: the failure shows the URL (the
     callback, absent here, masks the registered token)."""
     wait = next(task for task in yaml.safe_load(COMPOSE.read_text())
-                if task.get("name") == "Compose deploy | Check the application answers")
+                if task.get("name") == "Compose deploy | Verify application health")
     wait["vars"] = {
         "compose_health": {"url": "http://127.0.0.1:9/health", "retries": 0, "delay": 0,
                            "headers": {"Authorization": "Bearer tok-hunter2"}},
