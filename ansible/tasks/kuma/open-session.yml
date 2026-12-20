@@ -20,6 +20,15 @@
 # on its setup screen, or holding different credentials must degrade to a warning, never
 # take an app deploy down with it (slice 303 acceptance).
 
+# Retain credentials for a later event after the caller's include vars go out of scope.
+- name: Kuma session | Retain reconnect inputs
+  ansible.builtin.set_fact:
+    _kuma_reconnect:
+      base: "{{ kuma_base }}"
+      user: "{{ kuma_user }}"
+      password: "{{ kuma_password }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
 - name: Kuma session | Reset the session state
   ansible.builtin.set_fact:
     kuma_session_ready: false
@@ -77,7 +86,7 @@
     # /metrics and the badge endpoints only — which is why the wiring reads
     # monitoring.admin_user and monitoring.admin_password rather than monitoring.token.
     - name: Kuma session | Sign in
-      ansible.builtin.include_tasks: call.yml
+      ansible.builtin.include_tasks: call-attempt.yml
       vars:
         kuma_call_event: login
         kuma_call_args:

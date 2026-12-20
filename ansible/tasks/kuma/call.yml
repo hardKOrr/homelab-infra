@@ -16,6 +16,10 @@
       block:
         - name: Kuma call | Open a replacement session
           ansible.builtin.include_tasks: open-session.yml
+          vars:
+            kuma_base: "{{ _kuma_reconnect.base }}"
+            kuma_user: "{{ _kuma_reconnect.user }}"
+            kuma_password: "{{ _kuma_reconnect.password }}"
 
         - name: Kuma call | Retry the event on the replacement session
           ansible.builtin.include_tasks: call-attempt.yml
