@@ -23,7 +23,7 @@ def call(path, method="GET", data=None):
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         payload = resp.read()
-        return json.loads(payload) if payload else None
+        return json.loads(payload) if payload and method != "DELETE" else None
 
 
 def found():
@@ -50,4 +50,5 @@ if action in ("create", "verify"):
     assert [a["Address"] for a in full["To"]] == ["operator@lab.invalid"]
     if final == "true":
         call("/messages", "DELETE", {"IDs": [messages[0]["ID"]]})
+        assert not found(), "canary message remained after deletion"
 print("mailpit canary %s ok" % action)
