@@ -22,7 +22,8 @@ def call(path, method="GET", data=None):
                                  data=json.dumps(data).encode() if data else None,
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.load(resp)
+        payload = resp.read()
+        return json.loads(payload) if payload else None
 
 
 def found():
