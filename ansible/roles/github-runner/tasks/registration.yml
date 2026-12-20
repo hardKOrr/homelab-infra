@@ -34,6 +34,8 @@
   ansible.builtin.command:
     argv: [docker, rm, --force, "{{ _runner.name }}"]
   register: _github_runner_stopped
+  # Older Docker exits nonzero for a container that does not exist; any other error fails.
+  failed_when: _github_runner_stopped.rc != 0 and 'No such container' not in _github_runner_stopped.stderr
   changed_when: _github_runner_stopped.stdout | trim == _runner.name
   when: _github_runner_needs | bool
 

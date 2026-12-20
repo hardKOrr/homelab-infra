@@ -73,7 +73,9 @@ def make_stub_docker(directory, state_dir, github):
     """A docker stub that 'starts' a runner by registering it on the fake GitHub."""
     stub = directory / "docker"
     stub.write_text("#!/bin/sh\necho \"$2 $3\" >> " + str(directory / "docker.log") + "\n"
-                    "[ \"$1\" = rm ] && echo \"$3\"\nexit 0\n")
+                    "if [ \"$1\" = rm ]; then\n"
+                    "  if [ -f \"$0.running.$3\" ]; then echo \"$3\"; exit 0; fi\n"
+                    "  echo \"Error: No such container: $3\" >&2; exit 1\nfi\nexit 0\n")
     stub.chmod(0o755)
 
 

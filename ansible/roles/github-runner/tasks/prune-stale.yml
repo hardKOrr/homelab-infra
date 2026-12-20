@@ -11,7 +11,7 @@
   ansible.builtin.command:
     argv: [docker, rm, --force, "{{ _stale_name }}"]
   register: _github_runner_stale_rm
-  failed_when: false
+  failed_when: _github_runner_stale_rm.rc != 0 and 'No such container' not in _github_runner_stale_rm.stderr
   changed_when: _github_runner_stale_rm.stdout | trim == _stale_name
 
 - name: GitHub Runner | Delete {{ _stale_name }} from GitHub
