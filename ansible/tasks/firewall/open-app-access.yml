@@ -182,6 +182,15 @@
   ansible.builtin.include_tasks: ../mail/resolve-mail.yml
   when: _fw_sends_mail | bool
 
+- name: Firewall access | Ask the mail provider what a mail consumer reaches
+  ansible.builtin.include_tasks: ../providers/mail.yml
+  vars:
+    mail_operation: egress
+    mail_provider: "{{ wiring_mail.provider }}"
+  when:
+    - _fw_sends_mail | bool
+    - wiring_mail.enabled | default(false) | bool
+
 - name: Firewall access | Add SMTP egress for a mail consumer
   ansible.builtin.set_fact:
     _fw_app_access: >-
@@ -190,7 +199,7 @@
             | map('rejectattr', 'key', 'in', ['backend_instance', 'upstream_instance', 'source_port_key',
                                            'destination_key', 'port_key'])
             | map('items2dict') | list)
-           + ([{'name': 'smtp', 'protocol': 'TCP', 'port': wiring_mail.port | string}]
+           + ([{'name': 'smtp', 'protocol': 'TCP', 'port': mail_egress.port | string}]
               if (_fw_sends_mail | bool)
                  and (wiring_mail.enabled | default(false) | bool) else [])}) }}
 

@@ -1,0 +1,26 @@
+---
+# Run one mail provider operation for one provider.
+# Input: mail_operation — resolve or egress, the file named under
+# providers/mail/<provider>/ (see providers/mail/README.md) — and optionally
+# mail_provider, the provider's name (default: the registry's mail.provider). A provider
+# that lacks the operation's file fails here, naming both, so a consumer is never left
+# silently without settings. Callers handle provider `none` themselves. The operation
+# reads the registry entry `homelabinfra_infra.mail`; resolve-mail.yml publishes
+# `mail.next` there for a mail_target=next run before the estate overlay applies.
+- name: Mail | Find the provider's file for the operation
+  ansible.builtin.set_fact:
+    _mail_name: "{{ mail_provider | default((homelabinfra_infra | default({})).mail.provider | default('none')) }}"
+
+- name: Mail | Locate the file
+  ansible.builtin.set_fact:
+    _mail_file: "{{ lookup('ansible.builtin.fileglob', (homelabinfra_mail_provider_dir | default('mail')) ~ '/' ~ _mail_name ~ '/' ~ mail_operation ~ '.yml', wantlist=True) | first | default('') }}"
+
+- name: Mail | Fail when the provider lacks the operation
+  ansible.builtin.fail:
+    msg: >-
+      The mail provider '{{ _mail_name }}' has no '{{ mail_operation }}.yml' under
+      ansible/tasks/providers/mail/{{ _mail_name }}/.
+  when: _mail_file | length == 0
+
+- name: Mail | Run the operation
+  ansible.builtin.include_tasks: "{{ _mail_file }}"
