@@ -1,0 +1,17 @@
+---
+- name: Mailpit | Resolve the SMTP login
+  ansible.builtin.include_tasks: credentials.yml
+
+- name: Mailpit | Deploy the mail sink
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "/opt/{{ instance }}"
+    compose_dirs: ["{{ app_config.app.data_path }}"]
+    compose_secrets: ["{{ _mailpit_smtp_password }}"]
+    compose_files:
+      - {src: auth.j2, dest: "/opt/{{ instance }}/auth", mode: "0600"}
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/livez"
+
+- name: Mailpit | Verify SMTP refuses a client without the login
+  ansible.builtin.include_tasks: verify.yml

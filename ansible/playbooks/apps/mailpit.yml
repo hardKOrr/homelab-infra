@@ -1,0 +1,7 @@
+---
+# Deploy Mailpit: playbooks/apps/deploy.yml does the work, per-app behavior is in
+# roles/mailpit and vars/app-defaults/mailpit.yml.
+- name: Deploy Mailpit
+  ansible.builtin.import_playbook: deploy.yml
+  vars:
+    app: mailpit
