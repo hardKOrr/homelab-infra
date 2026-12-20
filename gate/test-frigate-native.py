@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import yaml
+from jinja2.nativetypes import NativeEnvironment
 
 from restore_swap_inputs import swap_inputs
 
@@ -73,7 +74,9 @@ upload = next(t for t in backup if "pbs-client-backup.yml" in str(t.get("ansible
 assert upload["vars"]["pbs_client_runtime"] == "{{ app_config.hosting.method }}"
 swap = swap_inputs("frigate", "restore-guest.yml")
 assert swap["recovery_swap_runtime"] == "{{ app_config.hosting.method }}"
-assert swap["recovery_swap_stop_services"] == ["{{ instance }}"]
+for expression in (swap["recovery_swap_stop_services"], upload["vars"]["pbs_client_stop_services"]):
+    assert NativeEnvironment().from_string(expression).render(
+        instance="frigate-lab", app_config={"hosting": {"method": "native"}}) == ["frigate-lab"]
 dispatch = (role / "tasks/restore.yml").read_text()
 assert "restore-guest.yml" in dispatch and "'native'" in dispatch
 
