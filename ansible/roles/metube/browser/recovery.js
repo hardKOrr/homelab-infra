@@ -23,7 +23,7 @@ module.exports = async ({ page, step, url }) => {
     } else {
       if (queued.length !== 1) throw new Error(`Expected one queued canary, got ${queued.length}`);
       if (target.searchParams.get('final') === '1') {
-        await api('/delete', {ids: queued.map(v => v.id), where: 'queue'});
+        await page.getByRole('button', {name: 'Remove DuckandC1951_512kb from queue', exact: true}).click();
       }
     }
   });

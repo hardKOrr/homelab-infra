@@ -9,7 +9,7 @@
     group: "{{ item.group | default(_metube_gid) }}"
     mode: "{{ item.mode | default('0750') }}"
   loop:
-    - {path: "{{ metube_project_dir }}", owner: root, group: root, mode: "0755"}
+    - {path: "{{ metube_project_dir }}", owner: root, group: root, mode: "0750"}
     - {path: "{{ app_config.app.config_path }}"}
     - {path: "{{ app_config.app.temp_path }}"}
   loop_control:
