@@ -39,7 +39,7 @@ module.exports = async ({ page, step, url, secrets }) => {
       await page.locator('input[name=title]').fill(id);
       await page.locator('input[name=id]').fill(id);
       await page.locator('select[name=system]').selectOption('worldbuilding');
-      await page.locator('form button[type=submit]').evaluate(e => e.click());
+      await page.locator('form').filter({ has: page.locator('input[name=title]') }).locator('button[type=submit]').evaluate(e => e.click());
       await page.locator(`input[name=title]`).waitFor({ state: 'hidden' });
     });
   }
