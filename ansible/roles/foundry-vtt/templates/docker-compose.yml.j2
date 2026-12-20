@@ -5,6 +5,7 @@ services:
     container_name: "{{ instance }}-foundry-vtt"
     # Foundry binds its license to the hostname, so it must survive container recreation.
     hostname: "{{ instance }}-foundry-vtt"
+    user: "421:421"
     restart: unless-stopped
     ports:
       - "{{ app_config.app.port }}:{{ app_config.app.container_port }}"
