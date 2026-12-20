@@ -8,8 +8,8 @@ default labels: only the instance name and its repository's labels.
 - **Token.** `github_token` lives only in Vaultwarden item `homelab-infra/apps/<instance>`:
   a fine-grained token with Administration read and write on every listed repository. Deploy
   fails naming the first repository the token cannot create a registration token for.
-- **State.** Each runner keeps its credentials in `/opt/<instance>/runners/<name>`. A Deploy
-  registers a runner only when those are missing or GitHub no longer lists it, so a second
+- **State.** Each runner keeps its credentials and the labels it registered with in `/opt/<instance>/runners/<name>`. A Deploy
+  registers a runner only when those are missing, its labels changed, or GitHub no longer lists it, so a second
   Deploy changes nothing. A runner dropped from the config, or numbered above its count, is
   deleted from GitHub and the host.
 - **Ownership.** Only names exactly `<instance>-<repository>-<number>` are ever deleted;

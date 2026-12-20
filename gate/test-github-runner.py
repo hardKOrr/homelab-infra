@@ -170,8 +170,9 @@ def check():
             assert len(state["tokens"]) == 3 and state["deletes"] == [], (state["tokens"], state["deletes"])
             assert {r["name"]: r["id"] for r in state["runners"]["o/app"]} == ids
 
+            one = [{"repository": "o/app", "labels": ["docker", "gpu"]}]
             # Lower the count and drop a repository: surplus and unlisted runners go.
-            result, out = run(state, DEPLOY, repositories=[{"repository": "o/app"}], **kw)
+            result, out = run(state, DEPLOY, repositories=one, **kw)
             assert result.returncode == 0, out
             assert sorted(d for d in os.listdir(state_dir)) == ["gh-app-1"], os.listdir(state_dir)
             for r in ("o/app", "o/old"):
@@ -183,9 +184,20 @@ def check():
 
             # A runner GitHub lost is registered again; one it still holds is not.
             state["runners"]["o/app"][:] = [r for r in state["runners"]["o/app"] if r["name"] != "gh-app-1"]
-            result, out = run(state, DEPLOY, repositories=[{"repository": "o/app"}], **kw)
+            result, out = run(state, DEPLOY, repositories=one, **kw)
             assert result.returncode == 0, out
             assert state["tokens"][3:] == ["o/app"], state["tokens"]
+
+            # Changing a runner's labels registers it again under the same name.
+            before = len(state["tokens"])
+            relabeled = [{"repository": "o/app", "labels": ["gpu"]}]
+            result, out = run(state, DEPLOY, repositories=relabeled, **kw)
+            assert result.returncode == 0, out
+            assert state["tokens"][before:] == ["o/app"], state["tokens"]
+            assert (state_dir / "gh-app-1/labels").read_text().strip() == "gh,gpu"
+            start_runners()
+            result, out = run(state, DEPLOY, repositories=relabeled, **kw)
+            assert len(state["tokens"]) == before + 1 and "changed=0" in out, out
 
             # Labels: the instance name plus the repository's, nothing else, and no default labels.
             compose = (role / "templates/docker-compose.yml.j2").read_text()

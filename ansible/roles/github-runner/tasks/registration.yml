@@ -24,11 +24,20 @@
     path: "{{ github_runner_state_dir }}/{{ _runner.name }}/.runner"
   register: _github_runner_saved
 
+# The labels a runner registered with: GitHub fixes them at registration, so a change
+# registers the runner again (the same name replaces the old registration).
+- name: GitHub Runner | Read the labels {{ _runner.name }} registered with
+  ansible.builtin.slurp:
+    src: "{{ github_runner_state_dir }}/{{ _runner.name }}/labels"
+  register: _github_runner_saved_labels
+  failed_when: false
+
 - name: GitHub Runner | Decide whether {{ _runner.name }} must register
   ansible.builtin.set_fact:
     _github_runner_needs: >-
       {{ not _github_runner_saved.stat.exists
-         or _runner.name not in github_runner_remote[_runner.repository] }}
+         or _runner.name not in github_runner_remote[_runner.repository]
+         or (_github_runner_saved_labels.content | default('') | b64decode | trim) != _runner.labels }}
 
 - name: GitHub Runner | Stop {{ _runner.name }} to register it again
   ansible.builtin.command:
@@ -64,4 +73,11 @@
     group: "{{ github_runner_uid }}"
     mode: "0600"
   no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _github_runner_needs | bool
+
+- name: GitHub Runner | Record the labels {{ _runner.name }} registers with
+  ansible.builtin.copy:
+    content: "{{ _runner.labels }}\n"
+    dest: "{{ github_runner_state_dir }}/{{ _runner.name }}/labels"
+    mode: "0644"
   when: _github_runner_needs | bool
