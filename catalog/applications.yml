@@ -733,3 +733,13 @@ applications:
     root: Platform
     category: Monitoring and Notifications
     scope: lab                          # one monitoring hub for the whole lab
+
+  foundry-vtt:
+    name: Foundry VTT
+    summary: a virtual tabletop; store the foundryvtt.com account and license key in its Vaultwarden item first, and read the generated admin access key there.
+    deploy_uuid: 5a8c0ad1-dcd2-46c8-973a-c274aa58a6ac
+    root: Applications
+    category: Games
+    type: Virtual Tabletop
+    scope: estate
+    extra: [migrate]

@@ -1,0 +1,5 @@
+---
+# Role-internal defaults. User-facing knobs live in vars/app-defaults/foundry-vtt.yml.
+foundry_vtt_project_dir: "/opt/{{ instance }}"
+foundry_vtt_vault_item: "homelab-infra/apps/{{ instance }}"
+foundry_vtt_fqdn: "{{ app_config.routing.subdomain | default(instance, true) }}.{{ homelabinfra_infra.domain }}"

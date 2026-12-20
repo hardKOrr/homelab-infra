@@ -1,0 +1,56 @@
+---
+# Default configuration for Foundry VTT, a self-hosted virtual tabletop (Node.js server).
+# Docker is the supported method; users override values in config/apps/<instance>.yml.
+#
+# Foundry VTT is licensed software. The operator's foundryvtt.com account (foundry_username,
+# foundry_password) and license key (license_key) are read from the Vaultwarden item
+# homelab-infra/apps/<instance>; Deploy generates the admin access key (admin_key) there.
+foundry_vtt_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Foundry is a Node.js server; no hosting form is technically ruled out. The others
+    # are simply not implemented.
+    impossible: {}
+  stack: games
+
+  app:
+    # The community image signs in to foundryvtt.com for each download and activates the
+    # license; it keeps Data/, Config/ and Logs/ below /data.
+    image: docker.io/felddy/foundryvtt:13.351.0
+    port: 30000
+    container_port: 30000
+    service_name: foundry-vtt
+    data_path: "/opt/{{ instance }}/data"
+
+  proxmox:
+    cores: 2
+    memory: 2048
+    disk_volume: {size: 16}
+
+  routing:
+    subdomain: foundry-vtt
+    proxy: internal
+    access: internal
+    identity: catalog        # Foundry has its own user list and world passwords
+    monitor_path: /api/status   # anonymous
+
+  # Data/ (worlds, modules, systems, assets) and Config/ (options, license, admin key) are
+  # one recovery unit. The downloaded installer cache is not kept.
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 4

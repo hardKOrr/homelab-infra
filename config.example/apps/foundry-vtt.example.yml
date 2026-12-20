@@ -1,0 +1,24 @@
+---
+# Foundry VTT instance config.
+# Copy to config/apps/foundry-vtt.yml. Only set values that differ from defaults in
+# vars/app-defaults/foundry-vtt.yml. This file persists after removal.
+#
+# Foundry VTT is licensed software. Before Deploy, store the foundryvtt.com account that
+# owns the license and the license key in the Vaultwarden item
+# homelab-infra/apps/<instance> with Store Secret: foundry_username, foundry_password and
+# license_key. Deploy generates the admin access key and stores it there as admin_key.
+# Do not add credentials here.
+
+app:
+  # port: 30000                       # host port published for the container
+  data_path: "/opt/foundry-vtt/data"  # Data/, Config/ and Logs/: the recovery unit
+
+routing:
+  access: internal
+  identity: catalog                   # Foundry has its own users and world passwords
+  # estate: <name>                    # required in a multi-estate lab
+
+backup:
+  enabled: true
+  schedule: "0 3 * * *"
+  retention_days: 14
