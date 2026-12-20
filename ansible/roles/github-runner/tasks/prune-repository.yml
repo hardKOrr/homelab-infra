@@ -1,0 +1,25 @@
+---
+# GitHub's runners for one listed repository: delete this instance's runners numbered
+# outside the count, and keep the listing for the registration check. A name counts as this
+# instance's only when it is exactly <instance>-<repository>-<number>.
+- name: GitHub Runner | List the runners of {{ _repo.repository }}
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-list.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _repo.repository }}"
+    ghr_token: "{{ _github_runner_token }}"
+
+- name: GitHub Runner | Delete the surplus runners of {{ _repo.repository }}
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-delete.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _repo.repository }}"
+    ghr_token: "{{ _github_runner_token }}"
+    _own: "{{ '^' ~ (instance | regex_escape) ~ '-' ~ (_repo.slug | regex_escape) ~ '-[0-9]+$' }}"
+    _wanted: "{{ github_runner_desired | selectattr('repository', 'equalto', _repo.repository) | map(attribute='name') | list }}"
+    ghr_delete: "{{ ghr_runners | selectattr('name', 'match', _own) | rejectattr('name', 'in', _wanted) | list }}"
+
+- name: GitHub Runner | Keep the listing without the deleted runners
+  ansible.builtin.set_fact:
+    github_runner_remote: >-
+      {{ github_runner_remote | combine({_repo.repository: ghr_runners | map(attribute='name') | list}) }}

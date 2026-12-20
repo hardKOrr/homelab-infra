@@ -1,0 +1,16 @@
+---
+- name: GitHub Runner removal | List the runners of {{ _repo }}
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-list.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _repo }}"
+    ghr_token: "{{ _github_runner_token }}"
+
+- name: GitHub Runner removal | Delete this instance's runners from {{ _repo }}
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-delete.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _repo }}"
+    ghr_token: "{{ _github_runner_token }}"
+    _own: "{{ '^' ~ (instance | regex_escape) ~ '-' ~ (_repo.split('/')[1] | regex_escape) ~ '-[0-9]+$' }}"
+    ghr_delete: "{{ ghr_runners | selectattr('name', 'match', _own) | list }}"

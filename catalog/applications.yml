@@ -542,6 +542,18 @@ applications:
     # The runner has a Docker-in-Docker sidecar and registration state, so a generic
     # single-container image rollback would not be a safe recovery operation.
     exclude: [rollback]
+
+  github-runner:
+    name: GitHub Runner
+    summary: self-hosted GitHub Actions runners for the repositories in its config; store github_token in Vaultwarden first.
+    deploy_uuid: 95e83aa1-21ec-4e73-983c-18933b351e93
+    root: Applications
+    category: Developer Tools
+    type: CI
+    scope: estate
+    # Runners are ephemeral registrations: nothing to roll an image back to.
+    exclude: [rollback]
+
   actual-budget:
     name: Actual Budget
     summary: the budgeting server; its server password is generated once into Vaultwarden, so read it there on first use.

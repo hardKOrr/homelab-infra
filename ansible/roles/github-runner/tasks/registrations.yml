@@ -1,0 +1,9 @@
+---
+# Make sure every wanted runner has a registration GitHub still holds and credentials on the host.
+- name: GitHub Runner | Check each runner's registration
+  ansible.builtin.include_tasks: registration.yml
+  vars:
+    _runner: "{{ item }}"
+  loop: "{{ github_runner_desired }}"
+  loop_control:
+    label: "{{ item.name }}"

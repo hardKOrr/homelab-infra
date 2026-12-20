@@ -1,0 +1,57 @@
+---
+# Validate the configured repositories and build the runner list, and read the GitHub token
+# from the app's Vaultwarden item (never from configuration).
+- name: GitHub Runner | Read the GitHub token from Vaultwarden
+  ansible.builtin.set_fact:
+    _github_runner_token: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).github_token | default('', true) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner | Mask the GitHub token
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _github_runner_token }}"
+
+- name: GitHub Runner | Assert the token and the repository list
+  ansible.builtin.assert:
+    that:
+      - _github_runner_token | length > 0
+      - app_config.app.repositories is sequence
+      - app_config.app.repositories is not string
+      - app_config.app.repositories | rejectattr('repository', 'defined') | list | length == 0
+      - app_config.app.repositories | map(attribute='repository') | reject('match', '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') | list | length == 0
+      - app_config.app.repositories | map(attribute='repository') | map('regex_replace', '^.*/', '') | unique | list | length
+        == app_config.app.repositories | length
+      - app_config.app.repositories | map(attribute='runners', default=1) | map('int', 0) | select('lt', 1) | list | length == 0
+    fail_msg: >-
+      {{ instance }} needs github_token in Vaultwarden item homelab-infra/apps/{{ instance }}
+      (never in configuration) and app.repositories as a list of {repository: owner/name,
+      runners: 1 or more, labels: []} whose repository names are all different.
+    quiet: true
+
+- name: GitHub Runner | Build the repository and runner lists
+  ansible.builtin.set_fact:
+    github_runner_repos: >-
+      {%- set out = [] -%}
+      {%- for r in app_config.app.repositories -%}
+      {%- set _ = out.append({
+            'repository': r.repository,
+            'slug': r.repository.split('/')[1],
+            'runners': r.runners | default(1) | int,
+            'labels': r.labels | default([])}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: GitHub Runner | List each runner
+  ansible.builtin.set_fact:
+    github_runner_desired: >-
+      {%- set out = [] -%}
+      {%- for r in github_runner_repos -%}
+      {%- for n in range(1, r.runners + 1) -%}
+      {%- set _ = out.append({
+            'repository': r.repository,
+            'name': instance ~ '-' ~ r.slug ~ '-' ~ n,
+            'labels': ([instance] + r.labels) | join(',')}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}

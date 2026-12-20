@@ -1,0 +1,28 @@
+---
+# Delete runners from one repository on GitHub.
+# Inputs: ghr_api, ghr_repo, ghr_token (see github-runner-list.yml) and ghr_delete (a list
+# of {id, name}). A runner GitHub no longer has (404) counts as deleted.
+- name: GitHub runners | Delete runners from {{ ghr_repo }}
+  ansible.builtin.uri:
+    url: "{{ ghr_api | regex_replace('/+$', '') }}/repos/{{ ghr_repo }}/actions/runners/{{ _ghr_runner.id }}"
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ ghr_token }}"
+      Accept: application/vnd.github+json
+    status_code: [204, 404, 401, 403]
+  loop: "{{ ghr_delete }}"
+  loop_control:
+    loop_var: _ghr_runner
+    label: "{{ _ghr_runner.name }}"
+  register: _ghr_deleted
+  changed_when: _ghr_deleted.status | default(0) == 204
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub runners | Require each runner deleted from {{ ghr_repo }}
+  ansible.builtin.assert:
+    that: (_ghr_deleted.results | default([])) | rejectattr('status', 'in', [204, 404]) | list | length == 0
+    fail_msg: >-
+      GitHub refused to delete runners {{ ghr_delete | map(attribute='name') | list }} from
+      repository {{ ghr_repo }}. Check github_token in Vaultwarden item
+      homelab-infra/apps/{{ instance }}.
+    quiet: true
