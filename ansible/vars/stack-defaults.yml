@@ -168,6 +168,12 @@ stack_defaults:
     memory: 8192
     disk_size: 32
 
+  # Foundry VTT: a Node.js server; worlds with many assets and modules want the memory.
+  games:
+    cores: 2
+    memory: 4096
+    disk_size: 32
+
   # An unprivileged Docker LXC host, opt-in for apps supporting docker-lxc.
   services-lxc:
     guest_type: lxc

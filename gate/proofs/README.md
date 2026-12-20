@@ -135,3 +135,6 @@ Its Immich proof checks that the saved media root follows the same longest-prefi
 as the assets while preserving unrelated metadata.
 It also checks container path destinations against guest mounts while retaining missing-path,
 path-boundary and native-path refusals.
+
+The `foundry-vtt/` proof runs the credential check against a missing license key, renders the
+Compose file and checks that the migrate hook keeps the target's admin key and license.

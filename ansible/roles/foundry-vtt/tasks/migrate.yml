@@ -1,0 +1,68 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Foundry VTT's state is Data/ (worlds, modules,
+# systems, assets) and Config/ below its data path. Both move, with the target's owner and
+# modes. The target keeps its own admin access key and license: Deploy wrote them, so they
+# win over the source's Config/ files. Logs/ and the installer cache stay as they are.
+
+- name: Foundry VTT migrate | Report whether the target holds a world
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Foundry VTT migrate | Count the target's worlds
+      ansible.builtin.find:
+        paths: "{{ app_config.app.data_path }}/Data/worlds"
+        file_type: directory
+        recurse: false
+      register: _fvtt_mg_worlds
+
+    - name: Foundry VTT migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _fvtt_mg_worlds.files | length > 0 }}"
+
+- name: Foundry VTT migrate | Check the source and keep only Data and Config
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Foundry VTT migrate | Check the source's Data directory
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/Data"
+      register: _fvtt_mg_data
+
+    - name: Foundry VTT migrate | Require a Foundry VTT user data directory
+      ansible.builtin.assert:
+        that: _fvtt_mg_data.stat.isdir | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/Data does not exist on {{ inventory_hostname }};
+          give Foundry VTT's user data directory (the one holding Data, Config and Logs)
+          as source_data_path.
+
+    - name: Foundry VTT migrate | Leave out everything but Data and Config
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-keep.yml
+      vars:
+        migrate_keep_names: [Data, Config]
+
+- name: Foundry VTT migrate | Replace the target's Data and Config
+  when: migrate_phase == 'copy'
+  block:
+    - name: Foundry VTT migrate | Stop the target container
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ foundry_vtt_project_dir }}", stop]
+      changed_when: true
+
+    - name: Foundry VTT migrate | Unpack the source into a staging directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/stage.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.data_path }}"
+
+    - name: Foundry VTT migrate | Check for a staged Config
+      ansible.builtin.stat:
+        path: "{{ migrate_stage_dir }}/Config"
+      register: _fvtt_mg_config
+
+    # options.json holds the admin key's hash and the proxy settings, license.json the
+    # activated license, admin.txt the key's hash on older versions. A path the target
+    # lacks is removed from the copy.
+    - name: Foundry VTT migrate | Put Data and Config in the data path
+      ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.data_path }}"
+        migrate_place_names: "{{ ['Data'] + (['Config'] if _fvtt_mg_config.stat.exists else []) }}"
+        migrate_place_preserve: "{{ ['Config/options.json', 'Config/license.json', 'Config/admin.txt'] if _fvtt_mg_config.stat.exists else [] }}"

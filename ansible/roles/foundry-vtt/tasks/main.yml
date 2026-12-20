@@ -1,0 +1,24 @@
+---
+- name: Foundry VTT | Resolve the account, license key and admin access key
+  ansible.builtin.include_tasks: credentials.yml
+
+# The image signs in for each download and activates the license on first start, then
+# applies the admin key to Config/ on every start. The Compose file holds the secrets.
+- name: Foundry VTT | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ foundry_vtt_project_dir }}"
+    compose_file_mode: "0600"
+    compose_secrets:
+      - "{{ _foundry_vtt_admin_key }}"
+      - "{{ _foundry_vtt_item.foundry_username }}"
+      - "{{ _foundry_vtt_item.foundry_password }}"
+      - "{{ _foundry_vtt_item.license_key }}"
+    compose_dirs:
+      - path: "{{ app_config.app.data_path }}"
+        owner: "421"
+        group: "421"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/api/status"
+      retries: 120
+      delay: 5

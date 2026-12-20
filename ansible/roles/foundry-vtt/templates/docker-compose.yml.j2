@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+services:
+  foundry-vtt:
+    image: {{ app_config.app.image }}
+    container_name: "{{ instance }}-foundry-vtt"
+    restart: unless-stopped
+    ports:
+      - "{{ app_config.app.port }}:{{ app_config.app.container_port }}"
+    environment:
+      TZ: {{ homelabinfra_config.timezone | default('UTC') | to_json }}
+      FOUNDRY_USERNAME: {{ _foundry_vtt_item.foundry_username | replace('$', '$$') | to_json }}
+      FOUNDRY_PASSWORD: {{ _foundry_vtt_item.foundry_password | replace('$', '$$') | to_json }}
+      FOUNDRY_LICENSE_KEY: {{ _foundry_vtt_item.license_key | replace('$', '$$') | to_json }}
+      FOUNDRY_ADMIN_KEY: {{ _foundry_vtt_admin_key | replace('$', '$$') | to_json }}
+      # TLS ends at the reverse proxy.
+      FOUNDRY_HOSTNAME: {{ foundry_vtt_fqdn | to_json }}
+      FOUNDRY_PROXY_SSL: "true"
+      FOUNDRY_PROXY_PORT: "443"
+    volumes:
+      # Data/, Config/ and Logs/ live below /data, the recovery unit.
+      - {{ (app_config.app.data_path ~ ':/data') | replace('$', '$$') | to_json }}

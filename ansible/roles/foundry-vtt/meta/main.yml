@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: foundry_vtt
+  description: "Deploys Foundry VTT on Docker from the operator's licensed account"
+  min_ansible_version: "2.15"
+dependencies: []
