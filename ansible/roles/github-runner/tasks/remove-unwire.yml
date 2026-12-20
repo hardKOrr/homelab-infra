@@ -23,7 +23,7 @@
   when: app_config.app.repositories | default([]) | length > 0
 
 - name: GitHub Runner removal | Delete the runners of each listed repository
-  ansible.builtin.include_tasks: remove-repository.yml
+  ansible.builtin.include_tasks: unlist-repository.yml
   vars:
     _repo: "{{ item.repository }}"
   loop: "{{ app_config.app.repositories | default([]) }}"
