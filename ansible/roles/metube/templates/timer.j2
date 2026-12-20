@@ -1,0 +1,12 @@
+# Managed by homelab-infra — rewritten on every Deploy of {{ instance }}.
+[Unit]
+Description=MeTube channel sync schedule ({{ instance }})
+
+[Timer]
+OnCalendar={{ _metube_sync.schedule | default('*-*-* 04:00:00') }}
+RandomizedDelaySec=0
+Persistent=true
+Unit={{ metube_sync_unit }}.service
+
+[Install]
+WantedBy=timers.target

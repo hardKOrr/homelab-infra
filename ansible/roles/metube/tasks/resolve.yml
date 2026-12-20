@@ -1,0 +1,60 @@
+---
+# Work out where MeTube writes and as whom, from media_storage and the app's config. Used
+# by deploy-prepare.yml (on localhost, so Deploy fails before it changes anything) and by
+# main.yml (on the guest). Sets _metube_download_path, _metube_uid, _metube_gid and
+# _metube_mounts.
+- name: MeTube | Resolve the media storage and owner
+  ansible.builtin.set_fact:
+    _metube_mounts: "{{ (app_config.media_storage | default({})).mounts | default([], true) }}"
+    _metube_library: >-
+      {{ ((app_config.media_storage | default({})).library | default('', true)) | regex_replace('/+$', '') }}
+    _metube_uid: "{{ ((app_config.media_storage | default({})).owner | default({})).uid | default('', true) }}"
+    _metube_gid: "{{ ((app_config.media_storage | default({})).owner | default({})).gid | default('', true) }}"
+
+- name: MeTube | Require media_storage.mounts
+  ansible.builtin.assert:
+    that: _metube_mounts | length > 0
+    fail_msg: >-
+      {{ instance }} writes downloads into media_storage, but media_storage.mounts is not set
+      in config/infrastructure.yml. Declare the storage first.
+
+- name: MeTube | Require media_storage.library or app.download_path
+  ansible.builtin.assert:
+    that: (app_config.app.download_path | default('', true) | length > 0) or (_metube_library | length > 0)
+    fail_msg: >-
+      {{ instance }} has no media path: set media_storage.library in config/infrastructure.yml
+      or app.download_path in its config.
+
+- name: MeTube | Require media_storage.owner
+  ansible.builtin.assert:
+    that:
+      - _metube_uid | string | length > 0
+      - _metube_gid | string | length > 0
+    fail_msg: >-
+      {{ instance }} writes as the owner of its media path, but media_storage.owner.uid and
+      media_storage.owner.gid are not set in config/infrastructure.yml.
+
+- name: MeTube | Resolve the download path
+  ansible.builtin.set_fact:
+    _metube_download_path: >-
+      {{ (app_config.app.download_path | default('', true) | regex_replace('/+$', ''))
+         or (_metube_library ~ '/' ~ app_config.app.library_subpath) }}
+
+- name: MeTube | Assert the download path is inside a declared mount
+  ansible.builtin.assert:
+    that: >-
+      _metube_mounts | map(attribute='path') | map('regex_replace', '/+$', '')
+      | select('in', _metube_ancestors) | list | length > 0
+    fail_msg: >-
+      The download path {{ _metube_download_path }} is not inside any media_storage mount
+      ({{ _metube_mounts | map(attribute='path') | join(', ') }}). Downloads would land on the
+      stack host's own disk; point app.download_path at a directory under a mount.
+  vars:
+    _metube_ancestors_json: >-
+      {%- set parts = _metube_download_path.split('/') -%}
+      {%- set out = [] -%}
+      {%- for i in range(1, parts | length + 1) -%}
+      {%- set _ = out.append(parts[:i] | join('/')) -%}
+      {%- endfor -%}
+      {{ out | to_json }}
+    _metube_ancestors: "{{ _metube_ancestors_json | from_json }}"

@@ -1,0 +1,25 @@
+---
+# Remove hook (playbooks/apps/remove.yml, on the guest, after the Compose project stops):
+# take the channel sync's timer and script with the app.
+- name: MeTube remove | Stop and disable the sync timer
+  ansible.builtin.systemd:
+    name: "{{ metube_sync_unit }}.timer"
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: MeTube remove | Remove the sync units, script and settings
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/{{ metube_sync_unit }}.timer"
+    - "/etc/systemd/system/{{ metube_sync_unit }}.service"
+    - "{{ metube_sync_script }}"
+    - "{{ metube_sync_config }}"
+  register: _metube_remove_units
+
+- name: MeTube remove | Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: _metube_remove_units.changed

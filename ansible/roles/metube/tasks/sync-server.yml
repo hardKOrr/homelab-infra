@@ -1,0 +1,49 @@
+---
+# Resolve the media server the sync refreshes into _metube_server: {} when no instance is
+# named, else its kind, address, the path as it sees it and its login. Jellyfin and Emby keep
+# username and password, Plex a token, in Vaultwarden item homelab-infra/media/<instance>.
+- name: MeTube sync | Read the named media server
+  ansible.builtin.set_fact:
+    _metube_server_name: "{{ _metube_sync.media_server_instance | default('', true) }}"
+    _metube_server: {}
+
+- name: MeTube sync | Resolve the media server
+  when: _metube_server_name | length > 0
+  block:
+    - name: MeTube sync | Read its registry entry and login
+      ansible.builtin.set_fact:
+        _metube_server_entry: "{{ (homelabinfra_infra.media | default({}, true))[_metube_server_name] | default({}) }}"
+        _metube_server_login: "{{ (homelabinfra_vault.media | default({}, true))[_metube_server_name] | default({}) }}"
+      no_log: true  # registered after: the login is read from the vault here, so it is unknown to masking until the next task registers it
+
+    - name: MeTube sync | Register the login for masking
+      ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+      vars:
+        register_secret_values: "{{ [_metube_server_login.password | default(''), _metube_server_login.token | default('')] | select | list }}"
+
+    - name: MeTube sync | Require a known media server with a login
+      ansible.builtin.assert:
+        that:
+          - _metube_server_entry.app | default('') in ['jellyfin', 'emby', 'plex']
+          - _metube_server_entry.host | default('') | length > 0
+          - >-
+            (_metube_server_entry.app | default('') == 'plex' and _metube_server_login.token | default('') | length > 0)
+            or (_metube_server_entry.app | default('') != 'plex'
+                and _metube_server_login.username | default('') | length > 0
+                and _metube_server_login.password | default('') | length > 0)
+        fail_msg: >-
+          app.sync.media_server_instance is {{ _metube_server_name }}, which is not a deployed
+          Jellyfin, Emby or Plex with a login in Vaultwarden item
+          homelab-infra/media/{{ _metube_server_name }}. Deploy it first, or clear the setting.
+
+    - name: MeTube sync | Describe the media server for the sync
+      ansible.builtin.set_fact:
+        _metube_server:
+          instance: "{{ _metube_server_name }}"
+          kind: "{{ _metube_server_entry.app }}"
+          url: "{{ _metube_server_entry.host | regex_replace('/+$', '') }}"
+          path: "{{ _metube_sync.media_server_path | default('', true) or _metube_download_path }}"
+          username: "{{ _metube_server_login.username | default('') }}"
+          password: "{{ _metube_server_login.password | default('') }}"
+          token: "{{ _metube_server_login.token | default('') }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

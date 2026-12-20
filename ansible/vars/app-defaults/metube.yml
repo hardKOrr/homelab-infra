@@ -1,0 +1,82 @@
+---
+# MeTube: yt-dlp behind a paste-a-URL page, with a PO token provider beside it and an
+# optional scheduled sync of a channel list (roles/metube/README.md).
+metube_defaults:
+  # infrastructure.yml's media_storage, merged in as app_config.media_storage.
+  platform_layers: [media_storage]
+
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Other hosting methods follow later; none is technically impossible.
+    impossible: {}
+  stack: media
+
+  app:
+    image: ghcr.io/alexta69/metube:2026.12.17
+    port: 8081
+    container_port: 8081
+    # MeTube's state (queue, history) and the sync's yt-dlp download archive share this
+    # one directory, so Backup, Restore and Migrate treat them as one.
+    config_path: "/opt/{{ instance }}/data"
+    # Partial downloads stay on the guest's own disk until the file is whole.
+    temp_path: "/opt/{{ instance }}/temp"
+    # The PO token provider yt-dlp reaches through the bgutil plugin MeTube's image carries.
+    # It publishes no port: only MeTube and the sync's containers reach it, by name.
+    pot_image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    pot_port: 4416
+    # Where downloads land, as the container sees it: media_storage.library/<subpath>, or
+    # download_path (absolute, under a media_storage mount) when set. Written as
+    # media_storage.owner, which is the id MeTube runs as.
+    library_subpath: metube
+    # download_path: /mnt/data/media/metube
+    # Extra yt-dlp options for every MeTube download (YTDL_OPTIONS); the PO token provider's
+    # address is always added.
+    ytdl_options: {}
+    # The scheduled channel sync. With no channels Deploy runs none and removes the one an
+    # earlier Deploy created.
+    sync:
+      channels: []          # channel URLs, e.g. https://www.youtube.com/@name/videos
+      schedule: "*-*-* 04:00:00"   # a systemd OnCalendar expression
+      max_videos: 20        # newest videos looked at per channel on each run
+      ytdl_args: []         # more yt-dlp command-line arguments
+      # The media server whose library is refreshed after a run that downloaded something:
+      # the instance name of a deployed Jellyfin, Emby or Plex.
+      media_server_instance: ""
+      # The media path as that server sees it; defaults to the download path.
+      media_server_path: ""
+
+  recovery:
+    rebase:
+      key: config_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+
+  # Drill canary: a marker file in config_path, the directory the backup archives.
+  drill:
+    canary_path: config_path
+
+  routing:
+    subdomain: metube
+    proxy: internal
+    access: internal
+    # MeTube has no login of its own; catalog gives it an Authentik launch tile and the
+    # operator chooses access with routing.access.
+    identity: catalog
+
+  # Application-consistent: the backup stops MeTube and archives its state and the sync's
+  # archive. Downloaded media lives on media_storage and stays outside it.
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

@@ -1,0 +1,32 @@
+---
+# MeTube on a stack host (playbooks/apps/deploy.yml play 2): one Compose project holding
+# MeTube, its PO token provider and a `sync` service the channel sync runs on demand.
+# Downloads go to the media path as media_storage.owner; state and the sync's download
+# archive share app.config_path. Variables: app_config, homelabinfra_config, homelabinfra_infra,
+# homelabinfra_vault.
+- name: MeTube | Resolve where downloads are written
+  ansible.builtin.include_tasks: resolve.yml
+
+- name: MeTube | Directories and the lab's storage
+  ansible.builtin.include_tasks: storage.yml
+
+# yt-dlp reaches the PO token provider by its Compose service name through the bgutil
+# plugin MeTube's image carries; the operator's own options are kept.
+- name: MeTube | Work out the yt-dlp options
+  ansible.builtin.set_fact:
+    _metube_ytdl_options: >-
+      {{ (app_config.app.ytdl_options | default({}))
+         | combine({'extractor_args': {'youtubepot-bgutilhttp': {'base_url': ['http://pot:' ~ app_config.app.pot_port]}}}, recursive=True) }}
+
+- name: MeTube | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ metube_project_dir }}"
+    compose_health:
+      url: "http://localhost:{{ app_config.app.port }}/"
+      status: [200]
+      retries: 30
+      delay: 5
+
+- name: MeTube | Install or remove the channel sync
+  ansible.builtin.include_tasks: sync.yml
