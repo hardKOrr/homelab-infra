@@ -46,6 +46,7 @@ compose = yaml.safe_load(Templar(loader=DataLoader(), variables=context).templat
     (ROLE / 'templates/docker-compose.yml.j2').read_text()))
 service = compose['services']['foundry-vtt']
 assert service['ports'] == ['30000:30000'] and service['volumes'] == ['/opt/fixture/data:/data']
+assert service['hostname'] == 'fixture-foundry-vtt'
 env = service['environment']
 assert env['FOUNDRY_LICENSE_KEY'] == 'LIC' and env['FOUNDRY_ADMIN_KEY'] == 'k$$ey'
 assert env['FOUNDRY_USERNAME'] == 'u' and env['FOUNDRY_PROXY_SSL'] == 'true'
