@@ -1,0 +1,8 @@
+---
+# Mail provider operation `egress` for Mailpit: only the Mailpit guest's address and SMTP
+# port, which firewall.sends_mail opens. Input: the resolved `wiring_mail`.
+- name: Name Mailpit's egress
+  ansible.builtin.set_fact:
+    mail_egress:
+      address: "{{ wiring_mail.host }}"
+      port: "{{ wiring_mail.port | string }}"

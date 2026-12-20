@@ -1,0 +1,20 @@
+# Managed by homelab-infra.
+services:
+  {{ app_config.app.service_name }}:
+    image: "{{ app_config.app.image }}"
+    container_name: "{{ instance }}"
+    restart: unless-stopped
+    environment:
+      - TZ={{ homelabinfra_config.timezone | default('UTC') }}
+      - MP_DATABASE=/data/mailpit.db
+      - MP_UI_BIND_ADDR=0.0.0.0:8025
+      - MP_SMTP_BIND_ADDR=0.0.0.0:1025
+      # Only the stored login may send, and only without TLS: the sink is in-lab.
+      - MP_SMTP_AUTH_FILE=/config/auth
+      - MP_SMTP_AUTH_ALLOW_INSECURE=true
+    volumes:
+      - "/opt/{{ instance }}/auth:/config/auth:ro"
+      - "{{ app_config.app.data_path }}:/data"
+    ports:
+      - "{{ app_config.app.port }}:8025"
+      - "{{ app_config.app.smtp_port }}:1025"

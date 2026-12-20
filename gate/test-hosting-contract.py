@@ -55,6 +55,7 @@ EXTRA_IMPLEMENTED = {
     "loki": {"docker-lxc"},
     "mautic": {"docker-lxc"},
     "mixpost": {"docker-lxc", "docker-vm", "native-lxc", "native-vm"},
+    "mailpit": {"docker-lxc"},
     "mosquitto": {"docker-lxc"},
     "miniflux": {"docker-lxc"},
     "mealie": {"docker-lxc"},

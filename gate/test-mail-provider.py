@@ -81,6 +81,24 @@ with tempfile.TemporaryDirectory() as directory:
         "wiring_mail.host == 'relay.example.test'", "wiring_mail.from_address == 'x@other.test'")],
         extra=estate)
 
+    # mailpit: host and port from the Deploy record, login from the Vaultwarden item.
+    mailpit = {'mail': {'provider': 'mailpit', 'instance': 'mailpit', 'from_address': 'lab@example.test',
+                        'from_name': 'Lab'},
+               'apps': {'mailpit': {'provider': 'mailpit', 'instance': 'mailpit',
+                                    'host': '192.0.2.25', 'port': 1025}}}
+    vault = {'homelabinfra_vault': {'apps': {'mailpit': {'smtp_username': 'lab-smtp',
+                                                         'smtp_password': 'placeholder'}}}}
+    run(work, 'mailpit', mailpit, [resolve, egress, check(
+        'wiring_mail.enabled', "wiring_mail.provider == 'mailpit'",
+        "wiring_mail.host == '192.0.2.25'", "wiring_mail.port | string == '1025'",
+        "wiring_mail.encryption == 'none'", "wiring_mail.from_address == 'lab@example.test'",
+        "wiring_mail.username == 'lab-smtp'", "wiring_mail.password == 'placeholder'",
+        "mail_egress.address == '192.0.2.25'", "mail_egress.port == '1025'")], extra=vault)
+    out = run(work, 'mailpit-no-record', {'mail': mailpit['mail']}, [resolve], extra=vault,
+              success=False)
+    assert "Mailpit instance 'mailpit' has no Deploy record" in out and 'app=mailpit' in out, out
+    run(work, 'mailpit-no-login', mailpit, [resolve], success=False)
+
     # A fake provider alone: resolve.yml is the only thing that sets wiring_mail.
     providers = work / 'providers'
     (providers / 'fake').mkdir(parents=True)

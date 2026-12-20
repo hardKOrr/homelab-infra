@@ -1,0 +1,16 @@
+---
+# The sink must refuse anonymous mail and accept the stored login without TLS; run on the guest.
+- name: Mailpit | Probe SMTP with and without the login
+  ansible.builtin.command:
+    argv: [python3, -]
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/smtp-probe.py') }}"
+  environment:
+    SMTP_PORT: "{{ app_config.app.smtp_port }}"
+    SMTP_USER: "{{ _mailpit_smtp_username | default(app_config.app.smtp_username | default('')) }}"
+    SMTP_PASSWORD: "{{ _mailpit_smtp_password | default(app_config.app.smtp_password | default('')) }}"
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  register: _mailpit_probe
+  until: _mailpit_probe.rc == 0
+  retries: 10
+  delay: 2

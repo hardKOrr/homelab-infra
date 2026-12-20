@@ -172,7 +172,12 @@ def validate_mail_block(block, where, path_prefix, inherited=None, require_ident
         report("ERROR", where, path_prefix + ".provider",
                "%r is not recognised -- one of %s" % (provider, " | ".join(MAIL_PROVIDERS)))
 
-    if provider != "none":
+    if provider == "mailpit":
+        # The instance's Deploy record supplies host, port and login.
+        for field in ("instance", "from_address"):
+            if effective.get(field) in (None, ""):
+                report("ERROR", where, path_prefix + "." + field, "required")
+    elif provider != "none":
         for field in ("host", "port", "from_address"):
             if effective.get(field) in (None, ""):
                 report("ERROR", where, path_prefix + "." + field, "required")

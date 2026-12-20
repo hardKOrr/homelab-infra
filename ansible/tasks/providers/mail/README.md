@@ -1,6 +1,6 @@
 # Mail providers
 
-[Provider layout](../README.md) defines discovery and metadata. `smtp/` (`app: none`) is the external SMTP relay and the only provider today.
+[Provider layout](../README.md) defines discovery and metadata. `smtp/` (`app: none`) is the external SMTP relay; `mailpit/` (`app: mailpit`) is a deployed Mailpit sink named by `mail.instance`, whose host and port come from its Deploy record and whose login comes from its Vaultwarden item (`smtp_username`, `smtp_password`), with `encryption: none`.
 `tasks/mail/resolve-mail.yml` and `tasks/firewall/open-app-access.yml` include
 [`../mail.yml`](../mail.yml) with `mail_operation` set; it runs the selected provider's
 file of that name. Provider `none` is handled by `resolve-mail.yml` itself

@@ -1,0 +1,46 @@
+---
+# Mail provider operation `resolve` for a Mailpit instance (app: mailpit). Host and port
+# come from the instance's Deploy record (`apps.<instance>` in generated facts); the
+# SMTP login from its Vaultwarden item (`smtp_username`, `smtp_password`). Mailpit
+# accepts SMTP without TLS, so encryption is always `none`.
+- name: Mailpit mail | Read the named instance's Deploy record
+  ansible.builtin.set_fact:
+    _mp_name: "{{ homelabinfra_infra.mail.instance | default('') }}"
+    _mp_record: "{{ (homelabinfra_infra.apps | default({})).get(homelabinfra_infra.mail.instance | default(''), {}) }}"
+
+- name: Mailpit mail | Require the instance's Deploy record
+  ansible.builtin.assert:
+    that:
+      - _mp_name | length > 0
+      - _mp_record.provider | default('') == 'mailpit'
+      - _mp_record.host | default('') | length > 0
+      - _mp_record.port | default(0) | int > 0
+    fail_msg: >-
+      Mailpit instance '{{ _mp_name }}' has no Deploy record. Run Deploy App with
+      app=mailpit and instance={{ _mp_name | default('<mail.instance>', true) }} first.
+
+- name: Mailpit mail | Resolve the Mailpit relay into the outbound-mail contract
+  ansible.builtin.set_fact:
+    wiring_mail:
+      enabled: true
+      provider: mailpit
+      host: "{{ _mp_record.host }}"
+      port: "{{ _mp_record.port | int }}"
+      encryption: none
+      from_address: "{{ homelabinfra_infra.mail.from_address | default('') }}"
+      from_name: "{{ homelabinfra_infra.mail.from_name | default('') }}"
+      username: "{{ ((homelabinfra_vault.apps | default({})).get(_mp_name, {})).smtp_username | default('') }}"
+      password: "{{ ((homelabinfra_vault.apps | default({})).get(_mp_name, {})).smtp_password | default('') }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Mailpit mail | Require the SMTP login and sender
+  ansible.builtin.assert:
+    that:
+      - wiring_mail.from_address | length > 0
+      - wiring_mail.username | length > 0
+      - wiring_mail.password | length > 0
+    fail_msg: >-
+      Mailpit instance '{{ _mp_name }}' has no SMTP login in its Vaultwarden item, or
+      mail.from_address is empty. Run Deploy App with app=mailpit and
+      instance={{ _mp_name }}.
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

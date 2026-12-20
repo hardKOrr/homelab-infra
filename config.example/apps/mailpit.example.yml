@@ -1,0 +1,10 @@
+---
+# Mailpit is the lab's mail sink; one instance serves every estate.
+# stack: services
+# app:
+#   port: 8025         # web UI and REST API, behind the reverse proxy's Authentik login
+#   smtp_port: 1025    # SMTP on the stack host; each Mailpit on one stack needs its own
+#   data_path: /opt/<instance>/data  # stored messages; backed up and restored as one
+# The SMTP login is generated on first Deploy and kept in the instance's Vaultwarden item
+# (homelab-infra/apps/<instance>, smtp_username and smtp_password); a repeat Deploy reuses it.
+# Platform mail reaches it with mail.provider: mailpit and mail.instance naming this instance.

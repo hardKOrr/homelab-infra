@@ -1384,6 +1384,27 @@ def doctor_and_secret_shape():
                           if field in line and "one of" in line]
                 assert errors and all(value in errors[0] for value in accepted), output
 
+    # mail.provider mailpit needs mail.instance and mail.from_address, not host and port.
+    for block, expect in (
+        ({"provider": "mailpit", "instance": "mailpit", "from_address": "lab@example.test"}, None),
+        ({"provider": "mailpit", "from_address": "lab@example.test"}, "mail.instance"),
+        ({"provider": "mailpit", "instance": "mailpit"}, "mail.from_address"),
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "config"
+            shutil.copytree(fixtures / "valid", target)
+            path = target / "infrastructure.yml"
+            infra = yaml.safe_load(path.read_text())
+            infra["mail"] = block
+            path.write_text(yaml.safe_dump(infra))
+            result = doctor(target)
+            output = result.stdout + result.stderr
+            if expect is None:
+                assert result.returncode == 0, output
+            else:
+                assert result.returncode != 0 and expect in output, output
+                assert "mail.host" not in output and "mail.port" not in output, output
+
     invalid = doctor(fixtures / "invalid")
     assert invalid.returncode != 0, "invalid configuration accepted"
     output = invalid.stdout + invalid.stderr

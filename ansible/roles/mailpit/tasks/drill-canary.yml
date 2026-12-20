@@ -1,0 +1,31 @@
+---
+# One message sent with the stored SMTP login and read back through Mailpit's REST API; both
+# run on the guest, whose firewall admits only the proxy to the web port.
+- name: Mailpit drill | Read the stored SMTP login
+  ansible.builtin.set_fact:
+    _mailpit_item: "{{ (homelabinfra_vault.apps | default({})).get(instance, {}) }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Mailpit drill | Exercise SMTP and the API and compare recovery state
+  delegate_to: "{{ _rat_host }}"
+  become: true
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "-"
+      - "{{ drill_canary_action }}"
+      - "{{ drill_canary_id }}"
+      - "{{ 'true' if drill_final | default(false) | bool else 'false' }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/drill-canary.py') }}"
+  environment:
+    UI_PORT: "{{ app_config.app.port }}"
+    SMTP_PORT: "{{ app_config.app.smtp_port }}"
+    SMTP_USER: "{{ _mailpit_item.smtp_username | default('') }}"
+    SMTP_PASSWORD: "{{ _mailpit_item.smtp_password | default('') }}"
+  register: _mailpit_canary
+  changed_when: drill_canary_action == 'create' or drill_final | default(false) | bool
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Mailpit drill | Report API evidence
+  ansible.builtin.debug:
+    msg: "{{ _mailpit_canary.stdout }}"

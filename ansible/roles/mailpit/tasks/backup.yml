@@ -1,0 +1,22 @@
+---
+- name: Mailpit backup | Require the application recovery contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | bool
+      - app_config.backup.application_consistent | bool
+      - homelabinfra_infra.backups is defined
+
+# Stopping Mailpit closes its SQLite database cleanly before the archive.
+- name: Mailpit backup | Archive the stored messages
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+  vars:
+    pbs_client_runtime: docker
+    pbs_client_compose_project: "/opt/{{ instance }}"
+    pbs_client_stop_services: ["{{ app_config.app.service_name }}"]
+    pbs_client_archives:
+      - name: data.pxar
+        path: "{{ app_config.app.data_path }}"
+
+- name: Mailpit backup | Mark the backup complete
+  ansible.builtin.set_fact:
+    _application_backup_complete: true

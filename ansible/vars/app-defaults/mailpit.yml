@@ -1,0 +1,53 @@
+---
+# Mailpit: the lab's mail sink. It accepts SMTP from every estate's apps (only with the login
+# in its Vaultwarden item) and shows the messages in its web UI, behind the reverse proxy's
+# Authentik login because the UI has no login of its own. Nothing it receives leaves the lab.
+mailpit_defaults:
+  hosting:
+    method: docker
+    supported: [docker-lxc, docker-vm]
+    # Mailpit is one static Go binary and an OCI image, so no hosting method is impossible;
+    # the others only lack an implementation here.
+    impossible: {}
+  stack: services
+  proxmox:
+    cores: 1
+    memory: 512
+    disk_volume: {size: 8}
+  app:
+    image: axllent/mailpit:v1.29.7
+    port: 8025            # web UI and REST API
+    smtp_port: 1025       # SMTP, published on the stack host
+    service_name: mailpit
+    data_path: "/opt/{{ instance }}/data"   # mailpit.db, the stored messages
+  routing:
+    subdomain: mailpit
+    proxy: internal
+    access: internal
+    identity: forward_auth
+    monitor_path: /livez
+  deploy:
+    notify_note: >-
+      It is the lab's mail sink: set mail.provider to mailpit and mail.instance to this
+      instance, then run Switch Provider for mail.
+  recovery:
+    rebase:
+      key: data_path
+    methods: [native]
+    native:
+      backup_playbook: backup-app.yml
+      restore_playbook: restore-app.yml
+  backup:
+    enabled: true
+    application_consistent: true
+    schedule: "0 3 * * *"
+    retention_days: 14
+    datastore: ""
+    backup_id: ""
+    timeout_seconds: 3600
+    scratch_size: 2
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main
