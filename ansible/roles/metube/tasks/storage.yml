@@ -42,7 +42,7 @@
     group: "{{ _metube_gid }}"
     mode: "0775"
   register: _metube_download_dir
-  failed_when: false
+  ignore_errors: true  # the next task reports the failure with its cause
 
 - name: MeTube | Assert the download directory is usable
   ansible.builtin.assert:
