@@ -1,6 +1,9 @@
 ---
 # Remove hook (playbooks/apps/remove.yml, on the guest, after the Compose project stops):
 # take the channel sync's timer and script with the app.
+- name: MeTube remove | Load role paths
+  ansible.builtin.include_vars: "{{ role_path | default(playbook_dir ~ '/../../roles/metube') }}/defaults/main.yml"
+
 - name: MeTube remove | Stop and disable the sync timer
   ansible.builtin.systemd:
     name: "{{ metube_sync_unit }}.timer"
