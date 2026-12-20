@@ -147,6 +147,16 @@ applications:
     type: Download Clients
     scope: estate
 
+  metube:
+    name: MeTube
+    summary: downloads videos from pasted URLs and a scheduled channel list into the media storage, then refreshes a named media server; set app.sync and media_storage first.
+    deploy_uuid: 865e4d8e-ffa5-4463-a664-b22401099143
+    root: Applications
+    category: Media & Entertainment
+    type: Download Clients
+    scope: estate
+    extra: [migrate]
+
   jellyfin:
     name: Jellyfin
     summary: media server; first-run setup, the admin account and a library per *arr path are created for you.

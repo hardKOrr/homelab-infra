@@ -1,0 +1,51 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for MeTube: source_data_path is the source's
+# MeTube state directory (STATE_DIR), which may also hold the yt-dlp download archive
+# (yt-dlp-archive.txt) of a channel sync. Migrating copies it into app.config_path
+# (tasks/migrate/data-replace.yml) with the source stopped. Deploy then starts MeTube on it;
+# the target's channels, schedule and media server come from its own configuration.
+- name: MeTube migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: MeTube migrate | Count the target's downloads
+      ansible.builtin.uri:
+        url: "http://localhost:{{ app_config.app.port }}/history"
+        return_content: true
+      register: _metube_history
+      changed_when: false
+
+    # The archive exists only once a channel sync has run.
+    - name: MeTube migrate | Look for the download archive
+      ansible.builtin.stat:
+        path: "{{ app_config.app.config_path }}/{{ metube_archive_file }}"
+      register: _metube_archive_stat
+
+    - name: MeTube migrate | Count the archived videos
+      ansible.builtin.command:
+        argv: [grep, -c, ., "{{ app_config.app.config_path }}/{{ metube_archive_file }}"]
+      register: _metube_archived
+      changed_when: false
+      failed_when: _metube_archived.rc > 1
+      when: _metube_archive_stat.stat.exists
+
+    - name: MeTube migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: >-
+          {{ ((_metube_history.json | default({})).values() | map('length') | sum) > 0
+             or (_metube_archived.stdout | default('0') | int) > 0 }}
+
+- name: MeTube migrate | Check the source's directory
+  when: migrate_phase == 'source-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+  vars:
+    migrate_require_files: ["."]
+    migrate_app_label: MeTube
+
+- name: MeTube migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+  vars:
+    migrate_replace_path: "{{ app_config.app.config_path }}"
+    migrate_replace_runtime: docker
+    migrate_replace_services: ["{{ instance }}"]
+    migrate_replace_project: "{{ metube_project_dir }}"

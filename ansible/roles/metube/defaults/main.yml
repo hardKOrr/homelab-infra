@@ -1,0 +1,8 @@
+---
+# Paths and timings the role needs and nobody overrides; tunables are in
+# vars/app-defaults/metube.yml.
+metube_project_dir: "/opt/{{ instance }}"
+metube_sync_script: "/opt/{{ instance }}/channel-sync.py"
+metube_sync_config: "/opt/{{ instance }}/channel-sync.json"
+metube_sync_unit: "{{ instance }}-sync"
+metube_archive_file: yt-dlp-archive.txt

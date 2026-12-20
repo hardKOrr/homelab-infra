@@ -1,0 +1,9 @@
+# Managed by homelab-infra — rewritten on every Deploy of {{ instance }}.
+[Unit]
+Description=MeTube channel sync ({{ instance }})
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ metube_sync_script }} {{ metube_sync_config }}

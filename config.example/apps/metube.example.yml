@@ -1,0 +1,21 @@
+---
+# MeTube instance config. Copy to config/apps/metube.yml.
+# Needs media_storage in config/infrastructure.yml: downloads are written there as its owner.
+stack: media
+app:
+  # Downloads go to media_storage.library/<library_subpath> unless download_path is set
+  # (an absolute path under a media_storage mount).
+  # library_subpath: metube
+  # download_path: /mnt/data/media/metube
+  # Extra yt-dlp options for every MeTube download.
+  # ytdl_options: {format: "bv*[height<=1080]+ba/b"}
+
+  # Scheduled sync of a channel list. No channels: no sync.
+  # sync:
+  #   channels:
+  #     - https://www.youtube.com/@example/videos
+  #   schedule: "*-*-* 04:00:00"       # systemd OnCalendar
+  #   max_videos: 20                   # newest videos looked at per channel per run
+  #   ytdl_args: []                    # more yt-dlp arguments
+  #   media_server_instance: jellyfin  # refreshed after a run that downloaded something
+  #   media_server_path: ""            # the media path as that server sees it
