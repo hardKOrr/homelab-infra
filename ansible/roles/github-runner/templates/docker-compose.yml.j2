@@ -1,0 +1,16 @@
+{{ ansible_managed | comment }}
+services:
+{% for runner in github_runner_desired %}
+  {{ runner.name }}:
+    image: {{ app_config.app.image }}
+    container_name: "{{ runner.name }}"
+    restart: unless-stopped
+    entrypoint: ["/opt/runner/register-and-run.sh"]
+    environment:
+      RUNNER_URL: "{{ app_config.app.github_url | regex_replace('/+$', '') }}/{{ runner.repository }}"
+      RUNNER_NAME: "{{ runner.name }}"
+      RUNNER_LABELS: "{{ runner.labels }}"
+    volumes:
+      - "{{ github_runner_state_dir }}/{{ runner.name }}:/state"
+      - "{{ github_runner_entrypoint }}:/opt/runner/register-and-run.sh:ro"
+{% endfor %}

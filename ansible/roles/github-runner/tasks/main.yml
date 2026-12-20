@@ -1,0 +1,49 @@
+---
+# Deploy on the guest (playbooks/apps/deploy.yml play 2): one container per runner in a
+# Compose project. GitHub holds the registrations; each runner keeps its credentials in
+# /opt/<instance>/runners/<runner name>, so a second Deploy registers nothing.
+- name: GitHub Runner | Work out the runners this instance should run
+  ansible.builtin.include_tasks: desired.yml
+
+- name: GitHub Runner | Remove runners that are no longer wanted
+  ansible.builtin.include_tasks: prune.yml
+
+- name: GitHub Runner | Register the runners GitHub or the host has lost
+  ansible.builtin.include_tasks: registrations.yml
+
+- name: GitHub Runner | Install the registration entrypoint
+  ansible.builtin.copy:
+    src: register-and-run.sh
+    dest: "{{ github_runner_entrypoint }}"
+    owner: root
+    group: root
+    mode: "0555"
+  register: _github_runner_entrypoint_file
+
+- name: GitHub Runner | Deploy the Compose project
+  ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
+  vars:
+    compose_project_dir: "{{ github_runner_project_dir }}"
+    compose_recreate: "{{ _github_runner_entrypoint_file.changed }}"
+
+- name: GitHub Runner | Wait for every runner to be online on GitHub
+  ansible.builtin.uri:
+    url: "{{ app_config.app.api_url | regex_replace('/+$', '') }}/repos/{{ item.repository }}/actions/runners?per_page=100"
+    headers:
+      Authorization: "Bearer {{ _github_runner_token }}"
+      Accept: application/vnd.github+json
+    status_code: [200]
+  vars:
+    _wanted: "{{ github_runner_desired | selectattr('repository', 'equalto', item.repository) | map(attribute='name') | list }}"
+  loop: "{{ github_runner_repos }}"
+  loop_control:
+    label: "{{ item.repository }}"
+  register: _github_runner_online
+  until: >-
+    _github_runner_online.status | default(0) == 200
+    and (_github_runner_online.json.runners | selectattr('name', 'in', _wanted)
+         | selectattr('status', 'equalto', 'online') | list | length) == (_wanted | length)
+  retries: 12
+  delay: 5
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

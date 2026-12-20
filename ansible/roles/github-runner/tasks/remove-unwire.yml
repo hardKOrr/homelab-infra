@@ -1,0 +1,31 @@
+---
+# Remove App hook, run on localhost before the service registry prune: delete each runner
+# of this instance from GitHub, while the token in Vaultwarden still exists. A runner whose
+# name is not exactly <instance>-<repository>-<number> is never touched.
+- name: GitHub Runner removal | Read the GitHub token from Vaultwarden
+  ansible.builtin.set_fact:
+    _github_runner_token: >-
+      {{ (homelabinfra_vault.apps | default({})).get(instance, {}).github_token | default('', true) }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub Runner removal | Mask the GitHub token
+  ansible.builtin.include_tasks: ../../../tasks/register-secret.yml
+  vars:
+    register_secret_values: "{{ _github_runner_token }}"
+
+- name: GitHub Runner removal | Require the token
+  ansible.builtin.assert:
+    that: _github_runner_token | length > 0
+    fail_msg: >-
+      Cannot remove the runners of {{ instance }} from GitHub: github_token is missing from
+      Vaultwarden item homelab-infra/apps/{{ instance }}.
+    quiet: true
+  when: app_config.app.repositories | default([]) | length > 0
+
+- name: GitHub Runner removal | Delete the runners of each listed repository
+  ansible.builtin.include_tasks: remove-repository.yml
+  vars:
+    _repo: "{{ item.repository }}"
+  loop: "{{ app_config.app.repositories | default([]) }}"
+  loop_control:
+    label: "{{ item.repository }}"

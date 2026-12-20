@@ -174,7 +174,7 @@ registry entry holds is reported as `unregistered` with its address and left unc
   points for new applications. Roles with a README: [authentik](roles/authentik/README.md),
   [audiobookshelf](roles/audiobookshelf/README.md), [bazarr](roles/bazarr/README.md), [caddy](roles/caddy/README.md),
   [comfyui](roles/comfyui/README.md), [deemix](roles/deemix/README.md),
-  [forgejo](roles/forgejo/README.md), [forgejo-runner](roles/forgejo-runner/README.md), [frigate](roles/frigate/README.md),
+  [forgejo](roles/forgejo/README.md), [forgejo-runner](roles/forgejo-runner/README.md), [github-runner](roles/github-runner/README.md), [frigate](roles/frigate/README.md),
   [home-assistant](roles/home-assistant/README.md), [influxdb](roles/influxdb/README.md), [mariadb](roles/mariadb/README.md), [mysql](roles/mysql/README.md),
   [network-mikrotik](roles/network-mikrotik/README.md), [network-omada](roles/network-omada/README.md), [omada-controller](roles/omada-controller/README.md), [network-ruckus](roles/network-ruckus/README.md), [network-slzb](roles/network-slzb/README.md),
   [navidrome](roles/navidrome/README.md), [observability](roles/observability/README.md),

@@ -1,0 +1,65 @@
+---
+# One runner's state directory and, when it has no usable registration, a fresh one.
+# A registration is usable when its credentials are on the host and GitHub lists the runner;
+# otherwise Deploy stops the container, clears the credentials and leaves a registration
+# token for the entrypoint (the runner replaces a same-named registration itself).
+- name: GitHub Runner | Create the state directory of {{ _runner.name }}
+  ansible.builtin.file:
+    path: "{{ github_runner_state_dir }}/{{ _runner.name }}"
+    state: directory
+    owner: "{{ github_runner_uid }}"
+    group: "{{ github_runner_uid }}"
+    mode: "0700"
+
+# The recorded repository lets a later Deploy delete this runner after its repository
+# leaves the configuration.
+- name: GitHub Runner | Record the repository of {{ _runner.name }}
+  ansible.builtin.copy:
+    content: "{{ _runner.repository }}\n"
+    dest: "{{ github_runner_state_dir }}/{{ _runner.name }}/repository"
+    mode: "0644"
+
+- name: GitHub Runner | Look for the credentials of {{ _runner.name }}
+  ansible.builtin.stat:
+    path: "{{ github_runner_state_dir }}/{{ _runner.name }}/.runner"
+  register: _github_runner_saved
+
+- name: GitHub Runner | Decide whether {{ _runner.name }} must register
+  ansible.builtin.set_fact:
+    _github_runner_needs: >-
+      {{ not _github_runner_saved.stat.exists
+         or _runner.name not in github_runner_remote[_runner.repository] }}
+
+- name: GitHub Runner | Stop {{ _runner.name }} to register it again
+  ansible.builtin.command:
+    argv: [docker, rm, --force, "{{ _runner.name }}"]
+  register: _github_runner_stopped
+  changed_when: _github_runner_stopped.stdout | trim == _runner.name
+  when: _github_runner_needs | bool
+
+- name: GitHub Runner | Clear the stale credentials of {{ _runner.name }}
+  ansible.builtin.file:
+    path: "{{ github_runner_state_dir }}/{{ _runner.name }}/{{ _file }}"
+    state: absent
+  loop: [.runner, .credentials, .credentials_rsaparams]
+  loop_control:
+    loop_var: _file
+  when: _github_runner_needs | bool
+
+- name: GitHub Runner | Create a registration token for {{ _runner.repository }}
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-token.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _runner.repository }}"
+    ghr_token: "{{ _github_runner_token }}"
+  when: _github_runner_needs | bool
+
+- name: GitHub Runner | Leave the registration token for {{ _runner.name }}
+  ansible.builtin.copy:
+    content: "{{ ghr_registration_token }}"
+    dest: "{{ github_runner_state_dir }}/{{ _runner.name }}/.registration-token"
+    owner: "{{ github_runner_uid }}"
+    group: "{{ github_runner_uid }}"
+    mode: "0600"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+  when: _github_runner_needs | bool
