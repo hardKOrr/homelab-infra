@@ -14,12 +14,19 @@
       register: _metube_history
       changed_when: false
 
+    # The archive exists only once a channel sync has run.
+    - name: MeTube migrate | Look for the download archive
+      ansible.builtin.stat:
+        path: "{{ app_config.app.config_path }}/{{ metube_archive_file }}"
+      register: _metube_archive_stat
+
     - name: MeTube migrate | Count the archived videos
       ansible.builtin.command:
         argv: [grep, -c, ., "{{ app_config.app.config_path }}/{{ metube_archive_file }}"]
       register: _metube_archived
       changed_when: false
       failed_when: _metube_archived.rc > 1
+      when: _metube_archive_stat.stat.exists
 
     - name: MeTube migrate | Answer the shared playbook
       ansible.builtin.set_fact:
