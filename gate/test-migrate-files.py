@@ -228,6 +228,24 @@ def check_karakeep():
     m.must_pass([m.hook("karakeep", "copy")], c | {"karakeep_meilisearch_data_path": str(meili)})
     assert (root / "db.db").read_text() == "new" and not (root / "assets/old").exists()
     assert (root / "assets/a/1").is_file() and list(meili.iterdir()) == []
+    marker = Path(str(root) + ".migrate-reindex")
+    assert marker.exists()
+    reindex = [{"ansible.builtin.include_role": {"name": "karakeep", "tasks_from": "migrate-reindex"}}]
+    inputs = c | {"karakeep_data_path": str(root), "karakeep_native": False}
+    docker = m.BIN / "docker"
+    original = docker.read_text()
+    try:
+        docker.write_text("#!/bin/sh\nexit 1\n")
+        m.must_fail(reindex, inputs, ["FAILED"])
+        assert marker.exists(), "a failed submission must remain retryable"
+    finally:
+        docker.write_text(original)
+    m.must_pass(reindex, inputs)
+    assert not marker.exists()
+    # A normal subsequent Deploy must not submit the same migration again.
+    before = m.LOG.read_text()
+    m.must_pass(reindex, inputs)
+    assert m.LOG.read_text() == before
 
 
 def check_frigate():
