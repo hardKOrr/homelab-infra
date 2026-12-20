@@ -2,7 +2,7 @@
 module.exports = async ({ page, step, url }) => {
   const target = new URL(url);
   const mode = target.searchParams.get('drill') || 'verify';
-  const video = 'https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4';
+  const video = 'https://archive.org/download/DuckandC1951/DuckandC1951_512kb.mp4';
   await page.goto(target.origin);
   const api = async (path, body) => page.evaluate(async ([p, b]) => {
     const r = await fetch(p, b === undefined ? {} : {
@@ -13,10 +13,11 @@ module.exports = async ({ page, step, url }) => {
   }, [path, body]);
   await step('queued public-domain download survives recovery', async () => {
     if (mode === 'create') {
-      await api('/add', {url: video, quality: 'best', format: 'mp4', auto_start: false});
+      const added = await api('/add', {url: video, quality: 'best', format: 'mp4', auto_start: false});
+      if (added.status !== 'ok') throw new Error(JSON.stringify(added));
     }
     const history = await api('/history');
-    const queued = [...history.queue, ...history.pending].filter(v => v.url === video);
+    const queued = [...history.queue, ...history.pending].filter(v => new URL(v.url).pathname.endsWith('/DuckandC1951_512kb.mp4'));
     if (mode === 'fresh') {
       if (queued.length) throw new Error('Queued canary survived Remove');
     } else {
