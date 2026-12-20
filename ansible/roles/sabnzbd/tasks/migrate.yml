@@ -1,0 +1,52 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for SABnzbd: sabnzbd.ini in app.config_path holds
+# its settings, servers and API key, and admin/ its history database and queue. Migrating is
+# a copy of that directory (tasks/migrate/data-replace.yml) with the source stopped; logs are
+# left out. Where `migrate.paths` maps a source prefix, the copy rewrites each absolute folder
+# setting in sabnzbd.ini to its mapped path (files/migrate-paths.py). Deploy then starts the
+# app and Wire Media Stack points each *arr download client at it.
+
+- name: SABnzbd migrate | Report whether the target holds a history of its own
+  when: migrate_phase == 'target-state'
+  block:
+    - name: SABnzbd migrate | Count the target's history
+      ansible.builtin.include_tasks: ../../../tasks/migrate/sqlite-rows.yml
+      vars:
+        migrate_sqlite_path: "{{ app_config.app.config_path }}/admin/history1.db"
+        migrate_sqlite_tables: [history]
+
+    # A first deploy seeds sabnzbd.ini and creates the history database empty.
+    - name: SABnzbd migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_sqlite_rows | int > 0 }}"
+
+- name: SABnzbd migrate | Check the source's files
+  when: migrate_phase == 'source-check'
+  block:
+    - name: SABnzbd migrate | Require the source's settings and history
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-require.yml
+      vars:
+        migrate_require_files: [sabnzbd.ini, admin/history1.db]
+        migrate_app_label: SABnzbd
+
+    - name: SABnzbd migrate | Leave out the logs
+      ansible.builtin.set_fact:
+        migrate_excludes: [logs]
+
+- name: SABnzbd migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: SABnzbd migrate | Copy the source's data
+      ansible.builtin.include_tasks: ../../../tasks/migrate/data-replace.yml
+      vars:
+        migrate_replace_path: "{{ app_config.app.config_path }}"
+        migrate_replace_runtime: "{{ 'native' if sabnzbd_native | bool else 'docker' }}"
+        migrate_replace_services: ["{{ sabnzbd_service if sabnzbd_native | bool else instance }}"]
+        migrate_replace_project: "{{ sabnzbd_project_dir }}"
+
+    - name: SABnzbd migrate | Point the folder settings at the target
+      ansible.builtin.include_tasks: ../../../tasks/migrate/script-paths.yml
+      vars:
+        migrate_script: "{{ role_path }}/files/migrate-paths.py"
+        migrate_script_target: "{{ app_config.app.config_path }}/sabnzbd.ini"
+      when: migrate_paths | default({}) | length > 0

@@ -27,15 +27,25 @@
 #   protocols               download-client protocols this app accepts
 #   implementation          *arr download-client implementation name
 #   protocol                protocol this client speaks
+#   import_list             Radarr/Sonarr: implementation of an import list naming another
+#                           instance of the kind (app.import_lists)
+#   arr_notification        media servers: the Servarr notification that updates its library
+#                           (implementation, key_field, credential, create defaults)
 #   auth                    api_key | userpass | arl | none — which credential
 #                           fields the client's settings contract carries
 
 media_wiring:
+  # Peer record categories Wire Media Stack reads, per role, to name every record whose host
+  # no registry entry holds (tasks/app-wiring/arr-peer-audit.yml).
+  peer_audit:
+    arr: [downloadclient, indexer, notification, importlist]
+    indexer_manager: [downloadclient, indexer, applications, indexerproxy]
   kinds:
     sonarr:
       role: arr
       api: v3
       prowlarr_implementation: Sonarr
+      import_list: {implementation: SonarrImport}
       category_field: tvCategory
       default_category: tv-sonarr
       protocols: [usenet, torrent]
@@ -43,6 +53,7 @@ media_wiring:
       role: arr
       api: v3
       prowlarr_implementation: Radarr
+      import_list: {implementation: RadarrImport}
       category_field: movieCategory
       default_category: radarr
       protocols: [usenet, torrent]
@@ -101,6 +112,14 @@ media_wiring:
       auth: api_key
     jellyfin:
       role: media_server
+      # How a Servarr app's notification to this server is made (tasks/app-wiring/arr-notification.yml).
+      arr_notification:
+        implementation: MediaBrowser
+        key_field: apiKey
+        credential: api_key
+        create:
+          properties: {onDownload: true, onUpgrade: true, onRename: true}
+          fields: {updateLibrary: true}
       request_auth:
         path: /api/v1/auth/jellyfin
         server_type: 2
@@ -121,6 +140,14 @@ media_wiring:
           path: urlBase
     emby:
       role: media_server
+      # How a Servarr app's notification to this server is made (tasks/app-wiring/arr-notification.yml).
+      arr_notification:
+        implementation: MediaBrowser
+        key_field: apiKey
+        credential: api_key
+        create:
+          properties: {onDownload: true, onUpgrade: true, onRename: true}
+          fields: {updateLibrary: true}
       request_auth:
         path: /api/v1/auth/jellyfin
         credential_fields: [username, password]
@@ -130,6 +157,14 @@ media_wiring:
         server_type: 3
     plex:
       role: media_server
+      # How a Servarr app's notification to this server is made (tasks/app-wiring/arr-notification.yml).
+      arr_notification:
+        implementation: PlexServer
+        key_field: authToken
+        credential: token
+        create:
+          properties: {onDownload: true, onUpgrade: true, onRename: true}
+          fields: {updateLibrary: true}
       request_auth:
         path: /api/v1/auth/plex
         server_type: 1
@@ -152,6 +187,11 @@ media_wiring:
         tag_label: homelabinfra-flaresolverr
     jellyseerr:
       role: request_manager
+      # Link settings Wire Media Stack names, read-only, when their host no registry entry holds.
+      audit:
+        - {label: sonarr, path: /api/v1/settings/sonarr, host: hostname, port: port, name: name}
+        - {label: radarr, path: /api/v1/settings/radarr, host: hostname, port: port, name: name}
+        - {label: plex, path: /api/v1/settings/plex, host: ip, port: port}
       public_path: /api/v1/settings/public
       main_path: /api/v1/settings/main
       initialize_path: /api/v1/settings/initialize
@@ -199,6 +239,10 @@ media_wiring:
         key: apiKey
     maintainerr:
       role: library_manager
+      audit:
+        - {label: sonarr, path: /api/settings/sonarr, host: url, name: serverName}
+        - {label: radarr, path: /api/settings/radarr, host: url, name: serverName}
+        - {label: plex, path: /api/settings, host: plex_hostname, port: plex_port}
       settings_path: /api/settings
       servers:
         jellyfin:

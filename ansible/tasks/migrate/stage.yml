@@ -1,0 +1,34 @@
+---
+# Migrate copy helper, step 1: unpack the source archive into a private staging directory on
+# the target, so a hook can change what it holds (rewrite addresses or paths) before
+# place.yml puts it into the live data path. Nothing in the data path changes here.
+#
+# Inputs: migrate_archive (controller path), migrate_place_dest (the target's data path)
+# Sets:   migrate_stage_dir, migrate_dest_stat (stat of migrate_place_dest, for place.yml)
+- name: Migrate stage | Read the target data path's owner and mode
+  ansible.builtin.stat:
+    path: "{{ migrate_place_dest }}"
+  register: migrate_dest_stat
+
+- name: Migrate stage | Require the deployed data path
+  ansible.builtin.assert:
+    that: migrate_dest_stat.stat.isdir | default(false)
+    fail_msg: >-
+      {{ migrate_place_dest }} is not a directory on {{ inventory_hostname }}; run the app's
+      Deploy job for {{ instance }} first.
+
+- name: Migrate stage | Create a private staging directory
+  ansible.builtin.tempfile:
+    state: directory
+    path: /var/tmp
+    prefix: "homelab-migrate-stage-{{ instance }}-"
+  register: _mg_stage
+
+- name: Migrate stage | Unpack the source archive into it
+  ansible.builtin.unarchive:
+    src: "{{ migrate_archive }}"
+    dest: "{{ _mg_stage.path }}"
+
+- name: Migrate stage | Name the staging directory
+  ansible.builtin.set_fact:
+    migrate_stage_dir: "{{ _mg_stage.path }}"

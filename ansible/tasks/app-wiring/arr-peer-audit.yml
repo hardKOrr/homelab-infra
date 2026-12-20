@@ -1,0 +1,67 @@
+---
+# Name every peer record in one Servarr app whose host no media registry entry holds.
+# Called per Arr and Prowlarr from playbooks/stacks/wire-media-stack.yml. Read-only: a
+# record this wiring does not own, pointing somewhere the registry does not know, is
+# reported with the address it holds and left exactly as it is.
+#
+# Inputs: mw_audit_name, mw_audit (its registry entry), mw_servers (the media registry).
+# A host is registered when some entry's `host` or `migrated_from` has it.
+# A record's host is its `host` field, else the host part of its `baseUrl` field. The
+# categories each role holds come from `peer_audit` in vars/media-wiring.yml.
+# Appends `unregistered` entries to `media_wire_results`.
+- name: Peer audit | Check {{ mw_audit_name }}'s peer records
+  vars:
+    _mw_role: "{{ media_wiring.kinds[mw_audit.app].role }}"
+    _mw_headers:
+      X-Api-Key: "{{ mw_audit.api_key }}"
+      Accept: "application/json"
+    mw_known_hosts: >-
+      {{ mw_servers.values() | map('dict2items') | flatten
+         | selectattr('key', 'in', ['host', 'migrated_from'])
+         | map(attribute='value') | select('string') | reject('equalto', '')
+         | map('ansible.builtin.urlsplit', 'hostname') | map('lower') | unique | list }}
+  block:
+    - name: Peer audit | Read each category of records
+      ansible.builtin.uri:
+        url: "{{ mw_audit.host }}/api/{{ media_wiring.kinds[mw_audit.app].api }}/{{ mw_peer_category }}"
+        headers: "{{ _mw_headers }}"
+        status_code: 200
+        timeout: 15
+      loop: "{{ media_wiring.peer_audit[_mw_role] }}"
+      loop_control:
+        loop_var: mw_peer_category
+      register: _mw_audit_rows
+      changed_when: false
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: Peer audit | Name each record at an unregistered host
+      ansible.builtin.set_fact:
+        media_wire_results: >-
+          {%- set out = [] -%}
+          {%- for res in _mw_audit_rows.results -%}
+          {%- for row in res.json -%}
+          {%- set f = row.fields | default([]) | selectattr('value', 'defined')
+                      | items2dict(key_name='name', value_name='value') -%}
+          {%- set url = (f.baseUrl | default('') | string) -%}
+          {%- set host = (f.host | default('') | string)
+                         if f.host is defined and (f.host | string | length) > 0
+                         else (url | regex_replace('^[A-Za-z][A-Za-z0-9+.-]*://', '')
+                               | regex_replace('[/?#:].*$', '')) -%}
+          {%- if host | length > 0 and (host | lower) not in mw_known_hosts -%}
+          {%- set held = (host ~ (':' ~ f.port if f.port is defined else ''))
+                         if f.host is defined and (f.host | string | length) > 0 else url -%}
+          {%- set _ = out.append({'connection': (row.name | default('record')) ~ ' (' ~ res.mw_peer_category ~ ') in ' ~ mw_audit_name,
+                                  'state': 'unregistered',
+                                  'detail': 'holds ' ~ held ~ ', which no media registry entry holds; left unchanged'}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ (media_wire_results | default([])) + out }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+  rescue:
+    - name: Peer audit | Record the failure
+      ansible.builtin.set_fact:
+        media_wire_results: >-
+          {{ media_wire_results | default([])
+             + [{'connection': mw_audit_name ~ ' peer records', 'state': 'failed',
+                 'detail': ansible_failed_result.msg | default('unknown error') | truncate(160)}] }}

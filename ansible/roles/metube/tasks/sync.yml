@@ -1,0 +1,93 @@
+---
+# The channel sync: a systemd timer on the stack host runs files/channel-sync.py, which runs
+# the Compose project's `sync` service (yt-dlp with a download archive) over app.sync.channels
+# and then refreshes the named media server when something was downloaded. With no channels
+# there is no sync: a timer an earlier Deploy created is removed.
+- name: MeTube sync | Read the sync settings
+  ansible.builtin.set_fact:
+    _metube_sync: "{{ app_config.app.sync | default({}) }}"
+    _metube_channels: "{{ (app_config.app.sync | default({})).channels | default([], true) }}"
+
+- name: MeTube sync | Install the sync
+  when: _metube_channels | length > 0
+  block:
+    - name: MeTube sync | Resolve the media server to refresh
+      ansible.builtin.include_tasks: sync-server.yml
+
+    - name: MeTube sync | Install the sync script
+      ansible.builtin.copy:
+        src: channel-sync.py
+        dest: "{{ metube_sync_script }}"
+        owner: root
+        group: root
+        mode: "0750"
+
+    # Holds the media server's login, so root only.
+    - name: MeTube sync | Write the sync settings
+      ansible.builtin.copy:
+        content: "{{ _metube_sync_settings | to_nice_json }}\n"
+        dest: "{{ metube_sync_config }}"
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        _metube_sync_settings:
+          project_dir: "{{ metube_project_dir }}"
+          service: sync
+          channels: "{{ _metube_channels }}"
+          max_videos: "{{ _metube_sync.max_videos | default(20) | int }}"
+          ytdl_args: "{{ _metube_sync.ytdl_args | default([]) }}"
+          archive: "/data/{{ metube_archive_file }}"
+          pot_url: "http://pot:{{ app_config.app.pot_port }}"
+          media_server: "{{ _metube_server }}"
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+    - name: MeTube sync | Write the service and timer
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ metube_sync_unit }}.{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [service, timer]
+      register: _metube_units
+
+    - name: MeTube sync | Reload systemd and enable the timer
+      ansible.builtin.systemd:
+        name: "{{ metube_sync_unit }}.timer"
+        state: started
+        enabled: true
+        daemon_reload: "{{ _metube_units.changed }}"
+
+    # A changed schedule only takes effect on a restarted timer.
+    - name: MeTube sync | Restart the timer when its schedule changed
+      ansible.builtin.systemd:
+        name: "{{ metube_sync_unit }}.timer"
+        state: restarted
+      when: _metube_units.results | selectattr('item', 'equalto', 'timer') | selectattr('changed') | list | length > 0
+
+- name: MeTube sync | Remove the sync
+  when: _metube_channels | length == 0
+  block:
+    - name: MeTube sync | Stop and disable the timer
+      ansible.builtin.systemd:
+        name: "{{ metube_sync_unit }}.timer"
+        state: stopped
+        enabled: false
+      failed_when: false
+
+    - name: MeTube sync | Remove the units, script and settings
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/etc/systemd/system/{{ metube_sync_unit }}.timer"
+        - "/etc/systemd/system/{{ metube_sync_unit }}.service"
+        - "{{ metube_sync_script }}"
+        - "{{ metube_sync_config }}"
+      register: _metube_sync_removed
+
+    - name: MeTube sync | Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: _metube_sync_removed.changed

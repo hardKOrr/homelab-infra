@@ -1,0 +1,13 @@
+---
+# restore-swap.yml verified hook: PDM's own CLI must read the restored remote definitions.
+- name: PDM restore | Read the restored remotes
+  ansible.builtin.command:
+    argv: ["{{ pdm_admin }}", remote, list, --output-format, json]
+  register: _pdm_restored_remotes
+  changed_when: false
+
+- name: PDM restore | Require a readable remote list
+  ansible.builtin.assert:
+    that: (_pdm_restored_remotes.stdout | from_json) is sequence
+    fail_msg: PDM could not read its restored remotes.
+    quiet: true

@@ -126,3 +126,15 @@ The `gatus/` proof runs the Gatus monitoring provider's wire, unwire and count o
 against a local directory standing in for the guest: create, repeat unchanged, count, delete.
 
 The `authelia/` proof renders the Authelia role's configuration, Compose file and admin user block with and without platform mail, and checks its catalog entry and app defaults.
+
+The `pdm-cloud-init/` proof checks that PDM deploys as a native cloud-init guest, its pinned install and its remote reconciliation against a fake admin command.
+
+The `database-migrate/` proof executes Authentik’s post-import credential reset against
+its password-device API, after the 2026.11 lab run rejected the legacy user setter.
+Its Immich proof checks that the saved media root follows the same longest-prefix map
+as the assets while preserving unrelated metadata.
+It also checks container path destinations against guest mounts while retaining missing-path,
+path-boundary and native-path refusals.
+
+The `foundry-vtt/` proof runs the credential check against a missing license key, renders the
+Compose file and checks that the migrate hook keeps the target's admin key and license.

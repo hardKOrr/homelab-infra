@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as tmp:
                            ('monitoring', 'unknown')]:
         output = validate({service: {'provider': value}}, False)
         assert f'Unrecognized {service} provider. Allowed values:' in output
-    for caller in ('deploy', 'caddy', 'pbs', 'proxmox-datacenter-manager'):
+    for caller in ('deploy', 'caddy', 'pbs'):
         text = (ROOT / f'ansible/playbooks/apps/{caller}.yml').read_text()
         assert 'tasks/wiring/app.yml' in text
         # Deploy separately monitors unrouted services that have no web wiring.

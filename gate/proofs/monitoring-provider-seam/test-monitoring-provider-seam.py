@@ -22,7 +22,6 @@ for old in ('wiring/uptime-kuma.yml', 'unwiring/uptime-kuma.yml'):
     assert not (ROOT / 'ansible/tasks' / old).exists(), old
 for caller, operation in [('tasks/wiring/app.yml', 'wire'), ('playbooks/apps/deploy.yml', 'wire'),
                           ('tasks/removal/unwire.yml', 'unwire'), ('tasks/decommission/unwire.yml', 'unwire'),
-                          ('playbooks/maintenance/remove-pdm.yml', 'unwire'),
                           ('tasks/maintenance/count-wiring.yml', 'count'),
                           ('playbooks/maintenance/status.yml', 'status')]:
     text = (ROOT / 'ansible' / caller).read_text()

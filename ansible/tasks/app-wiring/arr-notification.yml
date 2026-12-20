@@ -1,0 +1,43 @@
+---
+# Keep one Servarr app's notification to its media server pointed at that instance.
+# Called per Arr that sets `app.media_server` from playbooks/stacks/wire-media-stack.yml.
+#
+# Inputs: mw_arr_name, mw_arr (registry entry carrying `media_server`), mw_servers (the
+# media registry). The notification's implementation, key field and defaults for a new
+# one come from the media server kind's `arr_notification` in vars/media-wiring.yml. The
+# server's key comes from the registry, else its Vaultwarden item; with neither, an
+# existing notification keeps the key it holds and a new one fails on the app's own check.
+- name: Notification | Resolve {{ mw_arr.media_server }} for {{ mw_arr_name }}
+  ansible.builtin.set_fact:
+    _mw_note_server: "{{ mw_servers[mw_arr.media_server] | default({}) }}"
+    _mw_note_spec: >-
+      {{ media_wiring.kinds[mw_servers[mw_arr.media_server].app].arr_notification | default({})
+         if mw_arr.media_server in mw_servers else {} }}
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: Notification | Record that {{ mw_arr.media_server }} cannot be wired into {{ mw_arr_name }}
+  ansible.builtin.set_fact:
+    media_wire_results: >-
+      {{ media_wire_results | default([])
+         + [{'connection': mw_arr.media_server ~ ' → ' ~ mw_arr_name, 'state': 'failed',
+             'detail': 'app.media_server names no media server with a notification the Servarr apps support'}] }}
+  when: _mw_note_spec | length == 0
+
+- name: Notification | Wire {{ mw_arr.media_server }} into {{ mw_arr_name }}
+  ansible.builtin.include_tasks: arr-peer-record.yml
+  vars:
+    mw_peer_name: "{{ mw_arr.media_server }}"
+    mw_peer: "{{ _mw_note_server }}"
+    mw_record_category: notification
+    mw_record_implementation: "{{ _mw_note_spec.implementation }}"
+    _mw_note_key: >-
+      {{ _mw_note_server.api_key | default((homelabinfra_vault.media | default({}))
+         [mw_arr.media_server][_mw_note_spec.credential] | default(''), true) }}
+    mw_record_values: >-
+      {{ {'host': _mw_note_server.host | ansible.builtin.urlsplit('hostname'),
+          'port': _mw_note_server.host | ansible.builtin.urlsplit('port') | int,
+          'useSsl': _mw_note_server.host | ansible.builtin.urlsplit('scheme') == 'https',
+          _mw_note_spec.key_field: _mw_note_key} }}
+    mw_record_secrets: ["{{ _mw_note_spec.key_field }}"]
+    mw_record_create: "{{ _mw_note_spec.create }}"
+  when: _mw_note_spec | length > 0

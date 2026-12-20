@@ -139,9 +139,9 @@ def app_defaults_of(slug: str) -> dict:
 def hosting_of(defaults: dict, slug: str) -> tuple[str, str]:
     """Day-2 action family and stack tag for an application, read from its defaults.
 
-    `hosting.method` is the deployment contract. ISO-installed appliances remain a
-    separate action family because they do not have the SSH and guest-agent interface
-    used by ordinary native guests.
+    `hosting.method` is the deployment contract. Preinstalled-disk appliances (OPNsense)
+    remain a separate action family because they do not have the SSH and guest-agent
+    interface used by ordinary native guests.
     """
     stack = defaults.get("stack") or ""
     declaration = defaults.get("hosting") or {}
@@ -153,8 +153,7 @@ def hosting_of(defaults: dict, slug: str) -> tuple[str, str]:
             "('native', 'docker', 'kubernetes')"
         )
     proxmox = defaults.get("proxmox") or {}
-    install = defaults.get("install") or {}
-    is_appliance = bool(proxmox.get("installer")) or install.get("method") == "official-iso"
+    is_appliance = bool(proxmox.get("installer"))
     action_family = "appliance" if method == "native" and is_appliance else method
     if action_family not in HOSTING_KINDS:
         raise ValueError(f"{APP_DEFAULTS / (slug + '.yml')}: unsupported action family {action_family!r}")

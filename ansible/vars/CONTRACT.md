@@ -78,7 +78,8 @@ media:                               # optional — app-to-app wiring for the me
 databases:                           # optional — independently deployed database backends
   <instance>: { provider, host, port, client_hosts } # host is a bare SSH/database address
 apps:                               # optional — named application endpoints
-  <instance>: { provider, instance, host, port, url, ssh_port } # topology only
+  <instance>: { provider, instance, host, port, url, ssh_port, # topology only
+                migrated_from: { host, data_path } }  # written by playbooks/apps/migrate.yml
 runner:                              # the host this platform runs FROM — see below
   { provider, instance, host, vmid, node, checkout_path, venv_path, branch }
 estates:                             # optional — only when infrastructure.yml declares domains:
@@ -193,7 +194,8 @@ read by `playbooks/stacks/wire-media-stack.yml` and by nothing else.
 | `peers` | optional | instance names this app may wire to; default is every compatible app |
 | `categories` | optional | `{<arr instance>: <category>}` — download clients only; default is the target app's `default_category` |
 | `sync_level`, `sync_categories`, `anime_sync_categories` | optional | Prowlarr Application settings for an *arr entry |
-| `migrated_from` | optional | full base URL **including port** this app answered on before migration, written by `migrate-servarr.yml`. The wiring locates a record by name, then by address, and this is the second address it will recognise — which is what turns a peer entry pointing at the source host into a repair of that entry rather than a duplicate beside it |
+| `media_server`, `import_lists` | optional | from the instance's `app.media_server` (a media server instance) and `app.import_lists` (instance names of the same kind, Sonarr and Radarr). An *arr entry keeps a notification to the first and an import list to each of the second |
+| `migrated_from` | optional | full base URL **including port** this app answered on before migration, written by the Servarr migrate hook (`roles/servarr/tasks/migrate.yml`). The wiring locates a record by name, then by address, and this is the second address it will recognise — which is what turns a peer entry pointing at the source host into a repair of that entry rather than a duplicate beside it |
 
 Entries may also be **discovered** rather than registered: an instance file
 declaring `app.media_kind` joins the registry with its `app.host` (or the dynamic

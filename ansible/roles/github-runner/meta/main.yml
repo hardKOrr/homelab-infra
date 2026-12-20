@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: github_runner
+  description: "Deploys and registers self-hosted GitHub Actions runners for named repositories"
+  min_ansible_version: "2.15"
+dependencies: []

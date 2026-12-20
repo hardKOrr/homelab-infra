@@ -1,0 +1,10 @@
+---
+# Role-internal defaults. User-facing knobs live in vars/app-defaults/proxmox-datacenter-manager.yml.
+pdm_admin: proxmox-datacenter-manager-admin
+pdm_services:
+  - "{{ app_config.app.privileged_service_name }}"
+  - "{{ app_config.app.service_name }}"
+# PDM's files are owned by the unprivileged API user.
+pdm_owner: www-data
+pdm_group: www-data
+pdm_health_url: "https://localhost:{{ app_config.app.port }}/"

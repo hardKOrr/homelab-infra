@@ -1,0 +1,4 @@
+---
+# mariadb rows operation (../README.md): the shared MariaDB/MySQL code.
+- name: mariadb | Run the MariaDB/MySQL rows operation
+  ansible.builtin.include_tasks: ../_mysql-compatible/rows.yml

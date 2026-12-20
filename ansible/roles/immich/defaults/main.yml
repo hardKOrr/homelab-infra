@@ -22,3 +22,13 @@ immich_native_server_service: immich-server
 immich_native_ml_service: immich-machine-learning
 immich_native_ml_port: 3003
 immich_native_build_dir: /var/tmp/immich-build
+
+# The columns Immich stores a file's absolute path in; Migrate rewrites them
+# (tasks/migrate-paths.yml). A column a version lacks is skipped.
+immich_migrate_path_columns:
+  - [asset, originalPath]
+  - [asset, encodedVideoPath]
+  - [asset, sidecarPath]
+  - [asset_file, path]
+  - [person, thumbnailPath]
+  - [user, profileImagePath]

@@ -1,0 +1,94 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Karakeep's state is its SQLite database and
+# uploaded assets below the data path. The search index is not copied: Meilisearch keeps it
+# apart, and Karakeep rebuilds it from the database, so the target's own index is emptied
+# to be rebuilt from the migrated bookmarks.
+
+- name: Karakeep migrate | Report whether the target holds a user
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Karakeep migrate | Count the target's users and bookmarks
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sqlite3, sys
+            db = os.path.join(sys.argv[1], "db.db")
+            if not os.path.isfile(db):
+                print(0)
+                raise SystemExit
+            con = sqlite3.connect("file:" + db + "?mode=ro", uri=True)
+            total = 0
+            for table in ("user", "bookmarks"):
+                try:
+                    total += con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                except sqlite3.OperationalError:
+                    pass
+            print(total)
+          - "{{ karakeep_data_path }}"
+      register: _kk_mg_rows
+      changed_when: false
+
+    - name: Karakeep migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _kk_mg_rows.stdout | trim | int > 0 }}"
+
+- name: Karakeep migrate | Check the source's database and leave out its index
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Karakeep migrate | Check the source's database
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/db.db"
+      register: _kk_mg_db
+
+    - name: Karakeep migrate | Require Karakeep's data directory
+      ansible.builtin.assert:
+        that: _kk_mg_db.stat.isreg | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/db.db does not exist on {{ inventory_hostname }};
+          give Karakeep's data directory as source_data_path.
+
+    - name: Karakeep migrate | Leave out the search index
+      ansible.builtin.set_fact:
+        migrate_excludes: "{{ migrate_excludes | default([]) + ['meili_data', 'meilisearch'] }}"
+
+- name: Karakeep migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Karakeep migrate | Stop the target containers
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ karakeep_project_dir }}", stop]
+      changed_when: true
+      when: not karakeep_native | bool
+
+    - name: Karakeep migrate | Stop the target services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [karakeep-workers, karakeep-web, karakeep-browser, meilisearch]
+      when: karakeep_native | bool
+
+    - name: Karakeep migrate | Unpack the source into a staging directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/stage.yml
+      vars:
+        migrate_place_dest: "{{ karakeep_data_path }}"
+
+    - name: Karakeep migrate | Replace the data directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
+      vars:
+        migrate_place_dest: "{{ karakeep_data_path }}"
+
+    # The old index would name bookmarks the migrated database does not hold.
+    - name: Karakeep migrate | Empty the target's search index
+      ansible.builtin.shell: |
+        set -eu
+        d={{ karakeep_meilisearch_data_path | quote }}
+        find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+      changed_when: true
+
+    - name: Karakeep migrate | Request indexing on the next Deploy
+      ansible.builtin.copy:
+        content: "pending\n"
+        dest: "{{ karakeep_data_path }}.migrate-reindex"
+        mode: "0644"

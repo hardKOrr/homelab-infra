@@ -1,0 +1,30 @@
+---
+# Migrate, on the source host, read-only: read one environment variable the source's
+# containers set, for a key the target must adopt. A hook's source-check phase includes
+# this; the hook then requires the value, or falls back to a file in the source's data path.
+#
+# Inputs: migrate_source_env_name, migrate_source_kind, migrate_source_services (the
+#         application's containers; the database container is already left out)
+# Sets:   migrate_source_env_value ('' when the source is not a Docker one or no container
+#         sets it), registered for masking
+- name: Migrate source | Read the application containers' environment
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'inspect'] + migrate_source_services }}"
+  register: _mg_env_inspect
+  changed_when: false
+  no_log: true  # unmaskable: the environment holds the app's keys and database password
+  when: migrate_source_kind == 'docker' and migrate_source_services | length > 0
+
+- name: Migrate source | Take the variable's value
+  ansible.builtin.set_fact:
+    migrate_source_env_value: >-
+      {{ ((_mg_env_inspect.stdout | from_json | map(attribute='Config.Env') | flatten
+           | select('match', '^' ~ (migrate_source_env_name | regex_escape) ~ '=.')
+           | map('regex_replace', '^[^=]*=', '') | list | first) | default(''))
+         if _mg_env_inspect.stdout is defined else '' }}
+  no_log: true  # registered after: the source's key, by the next task
+
+- name: Migrate source | Register the value for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ migrate_source_env_value }}"

@@ -70,7 +70,7 @@
     # point at nothing; with it, the existing record is repaired and renamed.
     #
     # `migrated_from` is the base URL the app answered on BEFORE migration,
-    # written into the registry by migrate-servarr.yml. It is what lets a record
+    # written into the registry by roles/servarr/tasks/migrate.yml. It is what lets a record
     # still pointing at the source host be recognised as this app's own.
     - name: Prowlarr application | Index existing applications by address
       ansible.builtin.set_fact:

@@ -12,7 +12,7 @@ schema_version: 2
 #
 #   recovery   ansible/vars/app-defaults/<app>.yml declares recovery.methods
 #   docker     hosting.supported lists a Docker form (docker-lxc or docker-vm)
-#   guest      the app is not an ISO-installed appliance, which has no SSH or guest-agent
+#   guest      the app is not a disk appliance, which has no SSH or guest-agent
 #              interface to restart it or read its log through
 #   removable  the catalog entry is not `essential` and names no app-specific remove verb
 #
@@ -54,17 +54,7 @@ actions:
 
 app_actions:
   migrate:
-    template: migrate-servarr.yaml
-
-  pdm_backup:
-    template: backup-pdm.yaml
-
-  pdm_restore:
-    template: restore-pdm.yaml
-
-  pdm_remove:
-    template: remove-pdm.yaml
-    replaces: remove
+    template: migrate-app.yaml
 
   remove_k3s_cluster:
     template: remove-k3s-cluster.yaml

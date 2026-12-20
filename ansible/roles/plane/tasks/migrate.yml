@@ -1,0 +1,114 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): bring a source Plane's PostgreSQL database,
+# server data and object storage into this instance. source_data_path is the source's Plane
+# directory: its server data (api/, worker/, ...) at the top and, when it keeps uploads in
+# its own MinIO, that service's export directory as `object-storage/`; the database comes
+# from source_database_* (tasks/migrate/database-source.yml). The target's PostgreSQL and
+# Redis stay the platform's own, and so do the RabbitMQ and object-storage credentials in
+# `homelab-infra/apps/<instance>`.
+#
+# Plane signs sessions and encrypts instance settings with its secret key, so the target
+# adopts the source's: the SECRET_KEY its containers set goes into the instance's
+# Vaultwarden item, and Deploy renders it into the environment file.
+
+- name: Plane migrate | Report whether the target holds data of its own
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy applies Plane's schema and registers no user, workspace or issue.
+    - name: Plane migrate | Count the users, workspaces and issues
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-rows.yml
+      vars:
+        migrate_database_tables:
+          - table: users
+          - table: workspaces
+          - table: issues
+
+    - name: Plane migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ migrate_database_rows | int > 0 }}"
+
+- name: Plane migrate | Check the source
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Plane migrate | Describe the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-source.yml
+      vars:
+        migrate_database_default_name: plane
+        migrate_database_default_user: plane
+
+    - name: Plane migrate | Read the secret key the source's containers set
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-env.yml
+      vars:
+        migrate_source_env_name: SECRET_KEY
+
+    - name: Plane migrate | Require the source's secret key
+      ansible.builtin.assert:
+        that: migrate_source_env_value | length > 0
+        fail_msg: >-
+          No container of the source Plane (source_kind docker) sets SECRET_KEY, so its data
+          cannot be read on the target. Nothing was stopped or copied.
+
+    - name: Plane migrate | Keep the key for the copy
+      ansible.builtin.set_fact:
+        _plane_mg_secret_key: "{{ migrate_source_env_value }}"
+
+- name: Plane migrate | Check the source against the target
+  when: migrate_phase == 'target-check'
+  ansible.builtin.include_tasks: ../../../tasks/migrate/database-check.yml
+
+- name: Plane migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Plane migrate | Stop the target's Plane
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ plane_project_dir }}", stop]
+      changed_when: true
+      when: not plane_native | bool
+
+    - name: Plane migrate | Stop the target's Plane services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: "{{ plane_native_services | reverse | list }}"
+      when: plane_native | bool
+
+    - name: Plane migrate | Load the source database
+      ansible.builtin.include_tasks: ../../../tasks/migrate/database-import.yml
+      vars:
+        migrate_database_runtime: "{{ 'native' if plane_native | bool else 'docker' }}"
+
+    - name: Plane migrate | Unpack the source's server data
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.data_path }}"
+        owner: "{{ plane_native_owner }}"
+        group: "{{ plane_native_owner }}"
+        extra_opts: [--exclude=./object-storage]
+
+    - name: Plane migrate | Look for the source's object storage in the archive
+      ansible.builtin.command:
+        argv: [tar, -tzf, "{{ migrate_archive }}", ./object-storage/]
+      delegate_to: localhost
+      become: false
+      register: _plane_mg_objects
+      changed_when: false
+      failed_when: false
+
+    - name: Plane migrate | Unpack the source's object storage
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.object_storage_path }}"
+        owner: "{{ plane_native_owner }}"
+        group: "{{ plane_native_owner }}"
+        extra_opts: [--strip-components=2, ./object-storage]
+      when: _plane_mg_objects.rc == 0
+
+    - name: Plane migrate | Put the source's key in the instance's Vaultwarden item
+      ansible.builtin.include_tasks: ../../../tasks/bitwarden/upsert-item.yml
+      vars:
+        vault_item_name: "homelab-infra/apps/{{ instance }}"
+        vault_item_merge: true
+        vault_item_fields:
+          secret_key: "{{ hostvars['migrate_source']._plane_mg_secret_key }}"
+        vault_item_secret_fields: [secret_key]
+      no_log: "{{ homelabinfra_no_log | default(true) }}"

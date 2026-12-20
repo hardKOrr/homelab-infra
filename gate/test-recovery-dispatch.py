@@ -198,8 +198,8 @@ def check(playbook, task_name, inputs, expected):
         assert result.returncode == 0, result.stdout + result.stderr
 
 
-def check_iso_appliance_recovery_dispatch():
-    for app in ["opnsense", "proxmox-datacenter-manager"]:
+def check_disk_appliance_recovery_dispatch():
+    for app in ["opnsense"]:
         defaults_key = app.replace("-", "_") + "_defaults"
         defaults_path = repo / f"ansible/vars/app-defaults/{app}.yml"
         app_config = yaml.safe_load(defaults_path.read_text())[defaults_key]
@@ -245,7 +245,7 @@ def check_iso_appliance_recovery_dispatch():
 
 
 def main():
-    check_iso_appliance_recovery_dispatch()
+    check_disk_appliance_recovery_dispatch()
     check_native_restore_storage_scopes()
 
     # Role metadata dependencies run before the selected backup/restore task file.

@@ -1,0 +1,37 @@
+---
+# Remove what Deploy no longer wants: runners whose state directory is on the host but not in
+# the list (a repository dropped, a count lowered), then runners GitHub still holds under
+# this instance's names for a listed repository. A runner whose name is not this
+# instance's is never listed for removal.
+- name: GitHub Runner | Create the runner state directory
+  ansible.builtin.file:
+    path: "{{ github_runner_state_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: GitHub Runner | Find the runners on the host
+  ansible.builtin.find:
+    paths: "{{ github_runner_state_dir }}"
+    file_type: directory
+  register: _github_runner_local
+
+- name: GitHub Runner | Remove each runner that is no longer wanted
+  ansible.builtin.include_tasks: prune-stale.yml
+  vars:
+    _stale_name: "{{ item | basename }}"
+  loop: "{{ _github_runner_local.files | map(attribute='path') | list }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  when: (item | basename) not in (github_runner_desired | map(attribute='name') | list)
+
+- name: GitHub Runner | Forget what GitHub held
+  ansible.builtin.set_fact:
+    github_runner_remote: {}
+
+- name: GitHub Runner | Remove surplus runners of each listed repository
+  ansible.builtin.include_tasks: prune-repository.yml
+  vars:
+    _repo: "{{ item }}"
+  loop: "{{ github_runner_repos }}"
+  loop_control:
+    label: "{{ item.repository }}"

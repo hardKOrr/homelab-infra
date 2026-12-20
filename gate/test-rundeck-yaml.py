@@ -154,7 +154,7 @@ def check_jobs_and_instances(work):
         '--option app "radarr"' in rollback_script and "--option stack " not in rollback_script
     ), "Rollback must carry the catalog app and resolve its stack from config"
     # Restart and Tail work on Kubernetes, so a Kubernetes-default app has them; the k3s
-    # cluster is node VMs, not one guest, and an ISO appliance has no guest interface.
+    # cluster is node VMs, not one guest, and a disk appliance has no guest interface.
     restart_names = {
         job["name"]
         for job in render_job.render(repo / "rundeck" / "jobs" / "restart-app.yaml")

@@ -1,0 +1,19 @@
+---
+# target-check.yml: check one stored-path destination in the guest's namespace. A hook
+# may describe container bind prefixes; paths outside them still need to exist as given.
+# Inputs: _mg_check_path, migrate_target_path_prefixes; appends to _mg_missing_paths.
+- name: Migrate target | Resolve the stored path onto the guest
+  ansible.builtin.include_tasks: map-path.yml
+  vars:
+    migrate_map_path: "{{ _mg_check_path }}"
+    migrate_paths: "{{ migrate_target_path_prefixes }}"
+
+- name: Migrate target | Inspect the resolved guest path
+  ansible.builtin.stat:
+    path: "{{ migrate_mapped_path }}"
+  register: _mg_checked_path
+
+- name: Migrate target | Keep missing destinations in the user's namespace
+  ansible.builtin.set_fact:
+    _mg_missing_paths: "{{ _mg_missing_paths + [_mg_check_path] }}"
+  when: not _mg_checked_path.stat.exists

@@ -1,0 +1,57 @@
+# docker-compose.yml for MeTube ({{ instance }})
+# Managed by homelab-infra — changes made here are overwritten on the next deploy.
+# To make permanent changes, edit config/apps/{{ instance }}.yml.
+#
+# `pot` is the PO token provider: it publishes no port, so only the containers of this
+# project (MeTube and the channel sync) reach it. `sync` is not started with the project;
+# the channel-sync timer runs it (`docker compose run sync`).
+services:
+  {{ instance }}:
+    image: "{{ app_config.app.image }}"
+    container_name: "{{ instance }}"
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    depends_on:
+      - pot
+    environment:
+      - TZ={{ homelabinfra_config.timezone | default('UTC') }}
+      - PUID={{ _metube_uid }}
+      - PGID={{ _metube_gid }}
+      - UMASK=002
+      # The media storage already belongs to its declared owner; MeTube must not chown it.
+      - CHOWN_DIRS=false
+      - DOWNLOAD_DIR=/downloads
+      - STATE_DIR=/data
+      - TEMP_DIR=/temp
+      - {{ ('YTDL_OPTIONS=' ~ (_metube_ytdl_options | to_json)) | to_json }}
+    volumes:
+      - "{{ app_config.app.config_path }}:/data"
+      - "{{ app_config.app.temp_path }}:/temp"
+      - "{{ _metube_download_path }}:/downloads"
+    ports:
+      - "{{ app_config.app.port }}:{{ app_config.app.container_port }}"
+
+  pot:
+    image: "{{ app_config.app.pot_image }}"
+    container_name: "{{ instance }}-pot"
+    restart: unless-stopped
+    init: true
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    expose:
+      - "{{ app_config.app.pot_port }}"
+
+  sync:
+    image: "{{ app_config.app.image }}"
+    profiles: [sync]
+    entrypoint: ["yt-dlp"]
+    user: "{{ _metube_uid }}:{{ _metube_gid }}"
+    depends_on:
+      - pot
+    environment:
+      - HOME=/tmp
+    volumes:
+      - "{{ app_config.app.config_path }}:/data"
+      - "{{ app_config.app.temp_path }}:/temp"
+      - "{{ _metube_download_path }}:/downloads"

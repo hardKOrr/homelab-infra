@@ -1,0 +1,49 @@
+---
+# The second half of drill-canary.yml: both canaries must read back exactly as written, and
+# the last verify (drill_final) removes them.
+- name: PDM drill canary | Read the node configuration
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv: [proxmox-datacenter-manager-admin, node, show, --output-format, json]
+
+- name: PDM drill canary | Hold the configuration canary
+  ansible.builtin.set_fact:
+    _pdm_canary_have_email: "{{ (drill_exec_result.stdout | from_json).get('email-from', '') }}"
+
+- name: PDM drill canary | Read the data marker
+  ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+  vars:
+    drill_exec_argv: [sh, -c, 'cat "$1" 2>/dev/null || true', sh, "{{ _pdm_canary_file }}"]
+
+- name: PDM drill canary | Hold the data canary
+  ansible.builtin.set_fact:
+    _pdm_canary_have_file: "{{ drill_exec_result.stdout | trim }}"
+
+- name: PDM drill canary | Require both exactly as written
+  ansible.builtin.assert:
+    that:
+      - _pdm_canary_have_email == _pdm_canary_email
+      - _pdm_canary_have_file == _pdm_canary_value
+    fail_msg: >-
+      The recovered PDM differs from the canaries: node email-from '{{ _pdm_canary_have_email }}'
+      (expected '{{ _pdm_canary_email }}'), marker '{{ _pdm_canary_have_file }}' (expected
+      '{{ _pdm_canary_value }}').
+
+- name: PDM drill canary | Report the evidence
+  ansible.builtin.debug:
+    msg: "Configuration and data canaries match the recorded recovery state exactly"
+
+- name: PDM drill canary | Remove the canaries after the final verify
+  when: drill_final | default(false) | bool
+  block:
+    - name: PDM drill canary | Clear the configuration canary
+      ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+      vars:
+        drill_exec_argv: [proxmox-datacenter-manager-admin, node, update, --delete, email-from]
+        drill_exec_changes: true
+
+    - name: PDM drill canary | Remove the data canary
+      ansible.builtin.include_tasks: ../../../tasks/drill/app-exec.yml
+      vars:
+        drill_exec_argv: [rm, -f, "{{ _pdm_canary_file }}"]
+        drill_exec_changes: true

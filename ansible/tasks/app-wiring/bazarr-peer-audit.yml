@@ -1,0 +1,52 @@
+---
+# Name the Sonarr and Radarr connection in one Bazarr whose host no media registry entry
+# holds. Called per Bazarr from playbooks/stacks/wire-media-stack.yml after bazarr-arr.yml.
+# Read-only: a connection pointing somewhere the registry does not know is reported with the
+# address it holds and left exactly as it is. A section Bazarr does not use is skipped.
+#
+# Inputs: mw_audit_name, mw_audit (its registry entry), mw_servers (the media registry).
+# A host is registered when some entry's `host` or `migrated_from` has it.
+# Appends `unregistered` entries to `media_wire_results`.
+- name: Bazarr audit | Check {{ mw_audit_name }}'s connections
+  vars:
+    mw_known_hosts: >-
+      {{ mw_servers.values() | map('dict2items') | flatten
+         | selectattr('key', 'in', ['host', 'migrated_from'])
+         | map(attribute='value') | select('string') | reject('equalto', '')
+         | map('ansible.builtin.urlsplit', 'hostname') | map('lower') | unique | list }}
+  block:
+    - name: Bazarr audit | Read the settings
+      ansible.builtin.uri:
+        url: "{{ mw_audit.host }}/api/system/settings"
+        headers:
+          X-API-KEY: "{{ mw_audit.api_key }}"
+          Accept: "application/json"
+        status_code: 200
+        timeout: 15
+      register: _mw_bazarr_audit
+      changed_when: false
+      no_log: true  # unmaskable: the settings return Bazarr's stored keys and passwords
+
+    - name: Bazarr audit | Name each connection at an unregistered host
+      ansible.builtin.set_fact:
+        media_wire_results: >-
+          {%- set out = [] -%}
+          {%- for section in ['sonarr', 'radarr'] -%}
+          {%- set s = _mw_bazarr_audit.json[section] | default({}) -%}
+          {%- set host = (s.ip | default('') | string) -%}
+          {%- if (_mw_bazarr_audit.json.general['use_' ~ section] | default(false))
+                 and host | length > 0 and (host | lower) not in mw_known_hosts -%}
+          {%- set _ = out.append({'connection': mw_audit_name ~ ' ' ~ section ~ ' link',
+                                  'state': 'unregistered',
+                                  'detail': 'holds ' ~ host ~ (':' ~ s.port if s.port is defined else '') ~ ', which no media registry entry holds; left unchanged'}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ (media_wire_results | default([])) + out }}
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+  rescue:
+    - name: Bazarr audit | Record the failure
+      ansible.builtin.set_fact:
+        media_wire_results: >-
+          {{ media_wire_results | default([])
+             + [{'connection': mw_audit_name ~ ' connections', 'state': 'failed',
+                 'detail': ansible_failed_result.msg | default('unknown error') | truncate(160)}] }}

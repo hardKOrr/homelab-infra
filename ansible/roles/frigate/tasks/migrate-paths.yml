@@ -1,0 +1,62 @@
+---
+# Frigate migrate hook, `copy` phase: rewrite the recording, preview and export paths the
+# staged database stores through `migrate.paths` (tasks/migrate/map-path.yml). Included only
+# when paths are mapped. A column an older or newer Frigate lacks is skipped.
+#
+# The paths are mapped by directory: a path maps as its directory does, and a recording
+# database holds far more paths than directories.
+- name: Frigate migrate | Name the columns that hold a media path
+  ansible.builtin.set_fact:
+    frigate_migrate_path_columns:
+      - [recordings, path]
+      - [previews, path]
+      - [export, video_path]
+      - [export, thumb_path]
+
+- name: Frigate migrate | Read the directories the database stores
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        found = set()
+        for table, column in json.loads(sys.argv[2]):
+            cols = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")')]
+            if column in cols:
+                found.update(os.path.dirname(r[0]) for r in db.execute(f'SELECT "{column}" FROM "{table}"')
+                             if isinstance(r[0], str) and r[0])
+        print(json.dumps(sorted(found)))
+      - "{{ migrate_stage_dir }}/frigate.db"
+      - "{{ frigate_migrate_path_columns | to_json }}"
+  register: _fr_mg_stored
+  changed_when: false
+
+- name: Frigate migrate | Map the stored directories
+  ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+  vars:
+    migrate_map_list: "{{ _fr_mg_stored.stdout | from_json }}"
+
+- name: Frigate migrate | Rewrite the stored paths
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        moves = {k: v for k, v in json.loads(sys.stdin.read()).items() if k != v}
+        for table, column in json.loads(sys.argv[2]):
+            cols = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")')]
+            if column not in cols:
+                continue
+            for rowid, old in db.execute(f'SELECT rowid, "{column}" FROM "{table}"').fetchall():
+                if isinstance(old, str) and os.path.dirname(old) in moves:
+                    new = moves[os.path.dirname(old)].rstrip("/") + "/" + os.path.basename(old)
+                    db.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE rowid = ?', (new, rowid))
+        db.commit()
+      - "{{ migrate_stage_dir }}/frigate.db"
+      - "{{ frigate_migrate_path_columns | to_json }}"
+    stdin: "{{ migrate_mapped_map | to_json }}"
+  changed_when: true

@@ -1,0 +1,41 @@
+---
+# Quiesce MeTube so its state and the sync's download archive share one recovery point. The
+# media on media_storage and the temp directory stay outside the archive.
+- name: MeTube backup | Assert the backup contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      MeTube needs its declared application-consistent backup contract and a configured PBS
+      before an on-demand backup can run.
+
+- name: MeTube backup | Check the data path
+  ansible.builtin.stat:
+    path: "{{ app_config.app.config_path }}"
+  register: _metube_backup_data
+  changed_when: false
+
+- name: MeTube backup | Assert the data path is a directory
+  ansible.builtin.assert:
+    that:
+      - _metube_backup_data.stat.exists
+      - _metube_backup_data.stat.isdir
+    fail_msg: >-
+      MeTube data path {{ app_config.app.config_path }} is missing; refusing to create a
+      backup that would not contain its state.
+
+- name: MeTube backup | Quiesce MeTube and archive its data directory to PBS
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+  vars:
+    pbs_client_runtime: docker
+    pbs_client_compose_project: "{{ metube_project_dir }}"
+    pbs_client_stop_services: ["{{ instance }}"]
+    pbs_client_archives:
+      - name: data.pxar
+        path: "{{ app_config.app.config_path }}"
+
+- name: MeTube backup | Mark the backup complete
+  ansible.builtin.set_fact:
+    _application_backup_complete: true

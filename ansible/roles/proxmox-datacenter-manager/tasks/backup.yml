@@ -1,0 +1,42 @@
+---
+# Backup App on the guest (playbooks/maintenance/backup-app.yml): stop PDM's services, archive
+# its configuration and data directories as one PBS recovery point, start them again.
+# config_path holds remotes.cfg and remotes.shadow, so the point carries every remote and
+# token PDM holds; Vaultwarden keeps the credentials Deploy adds remotes with.
+- name: PDM backup | Assert the backup contract
+  ansible.builtin.assert:
+    that:
+      - app_config.backup.enabled | default(false) | bool
+      - app_config.backup.application_consistent | default(false) | bool
+      - homelabinfra_infra.backups is defined
+    fail_msg: >-
+      PDM needs its declared application-consistent backup contract and a configured PBS
+      before an on-demand backup can run.
+
+- name: PDM backup | Check the configuration and data directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: ["{{ app_config.app.config_path }}", "{{ app_config.app.data_path }}"]
+  register: _pdm_backup_paths
+
+- name: PDM backup | Require both directories
+  ansible.builtin.assert:
+    that: _pdm_backup_paths.results | map(attribute='stat.isdir', default=false) | select | list | length == 2
+    fail_msg: >-
+      {{ app_config.app.config_path }} and {{ app_config.app.data_path }} must both exist;
+      refusing a backup that would omit PDM's persistent state.
+
+- name: PDM backup | Stop PDM and archive both directories to PBS
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-backup.yml
+  vars:
+    pbs_client_runtime: native
+    pbs_client_stop_services: "{{ pdm_services }}"
+    pbs_client_archives:
+      - name: config.pxar
+        path: "{{ app_config.app.config_path }}"
+      - name: data.pxar
+        path: "{{ app_config.app.data_path }}"
+
+- name: PDM backup | Mark the backup complete
+  ansible.builtin.set_fact:
+    _application_backup_complete: true

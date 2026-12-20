@@ -15,3 +15,7 @@ authentik_next: >-
   {{ instance == (((((((hostvars['localhost'] | default({})).homelabinfra_config | default({})).infrastructure
                       | default({})).sso | default({})).next | default({})).instance) | default('', true))
      and (app_config.routing.estate | default('', true) | length == 0) }}
+
+# The uid and gid Authentik's container runs as, which own its media directory.
+authentik_media_uid: 1000
+authentik_media_gid: 1000

@@ -1,0 +1,21 @@
+---
+# PostgreSQL source-dump operation (../README.md): dump a database that runs OUTSIDE
+# homelab-infra, for Migrate (migrate/database-dump.yml). Same format as dump.yml, so
+# restore.yml loads it: custom format, no owners or grants.
+#
+# Inputs: migrate_source_database {container, name, user}, database_source_file (path on the
+#         current host, in a private directory). `container` empty means a native server,
+#         dumped as the `postgres` OS user.
+- name: PostgreSQL source dump | Write the source database to database_source_file
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    {{ prefix }} pg_dump --format=custom --no-owner --no-acl --username={{ migrate_source_database.user | quote }} --dbname={{ migrate_source_database.name | quote }} > {{ database_source_file | quote }}
+    test -s {{ database_source_file | quote }}
+  args:
+    executable: /bin/bash
+  vars:
+    prefix: >-
+      {{ (['docker', 'exec', migrate_source_database.container] | map('quote') | join(' '))
+         if migrate_source_database.container | length > 0 else 'runuser -u postgres --' }}
+  changed_when: false

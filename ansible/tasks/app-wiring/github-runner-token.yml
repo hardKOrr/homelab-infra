@@ -1,0 +1,35 @@
+---
+# Create a registration token for one repository's runner.
+# Inputs: ghr_api, ghr_repo, ghr_token (see github-runner-list.yml).
+# Sets: ghr_registration_token, registered for masking so no later task prints it.
+- name: GitHub runners | Create a registration token for {{ ghr_repo }}
+  ansible.builtin.uri:
+    url: "{{ ghr_api | regex_replace('/+$', '') }}/repos/{{ ghr_repo }}/actions/runners/registration-token"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ ghr_token }}"
+      Accept: application/vnd.github+json
+    status_code: [201, 401, 403, 404]
+  register: _ghr_token_api
+  changed_when: false
+  no_log: true  # registered after: the response carries a token this request minted, unknown to masking until the next task
+
+- name: GitHub runners | Register the registration token for masking
+  ansible.builtin.include_tasks: ../register-secret.yml
+  vars:
+    register_secret_values: "{{ (_ghr_token_api.json | default({})).token | default('') }}"
+
+- name: GitHub runners | Require a registration token for {{ ghr_repo }}
+  ansible.builtin.assert:
+    that: _ghr_token_api.status == 201
+    fail_msg: >-
+      GitHub answered HTTP {{ _ghr_token_api.status }} when asked for a registration token
+      for repository {{ ghr_repo }}. Check github_token in Vaultwarden item
+      homelab-infra/apps/{{ instance }}: it needs Administration read and write on that
+      repository.
+    quiet: true
+
+- name: GitHub runners | Keep the registration token
+  ansible.builtin.set_fact:
+    ghr_registration_token: "{{ _ghr_token_api.json.token }}"
+  no_log: "{{ homelabinfra_no_log | default(true) }}"

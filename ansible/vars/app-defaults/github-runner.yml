@@ -1,0 +1,33 @@
+---
+# The GitHub token that can create registration tokens is intentionally absent: the
+# operator stores it as github_token in Vaultwarden item homelab-infra/apps/<instance>.
+github_runner_defaults:
+  hosting:
+    method: docker
+    supported: [docker-vm]
+    # Other hosting methods follow later; none is technically impossible.
+    impossible: {}
+  stack: ci
+  app:
+    # The runner image GitHub publishes. The runner updates itself in place once GitHub
+    # asks it to, so the tag is only the starting version.
+    image: ghcr.io/actions/actions-runner:2.339.1
+    github_url: https://github.com
+    api_url: https://api.github.com
+    # Each entry: {repository: owner/name, runners: 1, labels: []}. The runner's labels are
+    # the instance name plus the entry's labels; GitHub's default labels are left off.
+    repositories: []
+  routing:
+    proxy: none
+    access: internal
+    identity: none
+  # A runner holds nothing worth keeping: Deploy registers it again on a new host.
+  backup:
+    enabled: false
+    schedule: "0 3 * * *"
+    retention_days: 14
+    client:
+      key_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+      repository: "http://download.proxmox.com/debian/pbs-client"
+      suite: bookworm
+      component: main

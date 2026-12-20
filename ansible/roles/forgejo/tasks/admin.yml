@@ -29,6 +29,36 @@
   when: >-
     _forgejo_admins.stdout is not search('(?m)^\d+\s+' ~ (app_config.app.admin_user | regex_escape) ~ '\s')
 
+# After Migrate the imported database holds the source's accounts: its administrator
+# keeps the source's password and the repositories' hooks name the source's paths.
+- name: Forgejo | Check for a migration's pending credentials
+  ansible.builtin.stat:
+    path: "{{ forgejo_project_dir }}/.migrated-credentials-pending"
+  register: _forgejo_migrated
+
+- name: Forgejo | Set the administrator's recorded password on the imported database
+  when: _forgejo_migrated.stat.exists
+  block:
+    - name: Forgejo | Reset the administrator's password
+      ansible.builtin.command:
+        argv: >-
+          {{ forgejo_cli + ['admin', 'user', 'change-password',
+             '--username', app_config.app.admin_user,
+             '--password', _forgejo_admin_password, '--must-change-password=false'] }}
+      changed_when: true
+      no_log: "{{ homelabinfra_no_log | default(true) }}"
+      when: _forgejo_admins.stdout is search('(?m)^\d+\s+' ~ (app_config.app.admin_user | regex_escape) ~ '\s')
+
+    - name: Forgejo | Regenerate the repositories' hooks
+      ansible.builtin.command:
+        argv: "{{ forgejo_cli + ['admin', 'regenerate', 'hooks'] }}"
+      changed_when: true
+
+    - name: Forgejo | Clear the migration marker
+      ansible.builtin.file:
+        path: "{{ forgejo_project_dir }}/.migrated-credentials-pending"
+        state: absent
+
 - name: Forgejo | Sign in as the administrator
   ansible.builtin.uri:
     url: "http://localhost:{{ app_config.app.port }}/api/v1/user"

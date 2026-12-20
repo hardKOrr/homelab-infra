@@ -1,0 +1,37 @@
+---
+# One runner on the host that Deploy no longer wants: stop it, delete it from GitHub under the
+# repository recorded beside its credentials, then delete its directory.
+- name: GitHub Runner | Read the repository of {{ _stale_name }}
+  ansible.builtin.slurp:
+    src: "{{ github_runner_state_dir }}/{{ _stale_name }}/repository"
+  register: _github_runner_stale_repo
+  failed_when: false
+
+- name: GitHub Runner | Stop {{ _stale_name }}
+  ansible.builtin.command:
+    argv: [docker, rm, --force, "{{ _stale_name }}"]
+  register: _github_runner_stale_rm
+  failed_when: _github_runner_stale_rm.rc != 0 and 'No such container' not in _github_runner_stale_rm.stderr
+  changed_when: _github_runner_stale_rm.stdout | trim == _stale_name
+
+- name: GitHub Runner | Delete {{ _stale_name }} from GitHub
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-list.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _github_runner_stale_repo.content | b64decode | trim }}"
+    ghr_token: "{{ _github_runner_token }}"
+  when: _github_runner_stale_repo.content is defined
+
+- name: GitHub Runner | Delete the stale runner's registration
+  ansible.builtin.include_tasks: ../../../tasks/app-wiring/github-runner-delete.yml
+  vars:
+    ghr_api: "{{ app_config.app.api_url }}"
+    ghr_repo: "{{ _github_runner_stale_repo.content | b64decode | trim }}"
+    ghr_token: "{{ _github_runner_token }}"
+    ghr_delete: "{{ ghr_runners | selectattr('name', 'equalto', _stale_name) | list }}"
+  when: _github_runner_stale_repo.content is defined
+
+- name: GitHub Runner | Delete the directory of {{ _stale_name }}
+  ansible.builtin.file:
+    path: "{{ github_runner_state_dir }}/{{ _stale_name }}"
+    state: absent

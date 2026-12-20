@@ -1,0 +1,157 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Vaultwarden keeps everything below one data
+# path: the SQLite database, the RSA keys that sign sessions, attachments, sends and the
+# admin panel's config.json. Migrating is a copy of that directory with the source stopped.
+#
+# config.json overrides Vaultwarden's environment, so the copy drops the keys Deploy sets
+# from config (domain, admin_token, smtp_*); the target keeps its own after the next Deploy.
+
+- name: Vaultwarden migrate | Report whether the target holds a user
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Vaultwarden migrate | Count the target's users
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sqlite3, sys
+            if not os.path.isfile(sys.argv[1]):
+                print(0)
+                raise SystemExit
+            db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+            try:
+                print(db.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+            except sqlite3.OperationalError:
+                print(0)
+          - "{{ app_config.app.data_path }}/db.sqlite3"
+      register: _vw_mg_users
+      changed_when: false
+
+    # A first deploy creates the database with no user; any user is the target's own data.
+    - name: Vaultwarden migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _vw_mg_users.stdout | trim | int > 0 }}"
+
+- name: Vaultwarden migrate | Check the source uses SQLite
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Vaultwarden migrate | Check the source's config.json
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/config.json"
+      register: _vw_mg_config
+
+    - name: Vaultwarden migrate | Read the source's config.json
+      ansible.builtin.slurp:
+        src: "{{ migrate_source_data_path }}/config.json"
+      register: _vw_mg_config_body
+      when: _vw_mg_config.stat.exists
+      no_log: true  # unmaskable: whole-file slurp holds the admin token
+
+    - name: Vaultwarden migrate | Read the source containers' environment
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'inspect'] + migrate_source_services }}"
+      register: _vw_mg_inspect
+      changed_when: false
+      when: migrate_source_kind == 'docker'
+      no_log: true  # unmaskable: the environment holds the admin token
+
+    - name: Vaultwarden migrate | Read the source unit's environment
+      ansible.builtin.shell: |
+        set -euo pipefail
+        unit={{ migrate_source_services | first | quote }}
+        systemctl show -p Environment --value "$unit" | tr ' ' '\n' | sed -n 's/^DATABASE_URL=//p'
+        for f in $(systemctl show -p EnvironmentFiles --value "$unit"); do
+          case "$f" in -/*) f="${f#-}" ;; /*) ;; *) continue ;; esac
+          if [ -r "$f" ]; then sed -n 's/^DATABASE_URL=//p' "$f"; fi
+        done
+      args:
+        executable: /bin/bash
+      register: _vw_mg_unit_env
+      changed_when: false
+      when: migrate_source_kind == 'native'
+      no_log: true  # unmaskable: a DATABASE_URL carries the database password
+
+    # config.json wins over the environment, as it does in Vaultwarden itself.
+    - name: Vaultwarden migrate | Name the source's database
+      ansible.builtin.set_fact:
+        _vw_mg_engine: >-
+          {%- set urls = [] -%}
+          {%- if _vw_mg_config.stat.exists -%}
+          {%- set _ = urls.append((_vw_mg_config_body.content | b64decode | from_json).database_url | default('')) -%}
+          {%- endif -%}
+          {%- if migrate_source_kind == 'docker' -%}
+          {%- for c in _vw_mg_inspect.stdout | from_json -%}
+          {%- for e in c.Config.Env | default([]) if e.startswith('DATABASE_URL=') -%}
+          {%- set _ = urls.append(e[13:]) -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {%- else -%}
+          {%- set _ = urls.extend(_vw_mg_unit_env.stdout_lines) -%}
+          {%- endif -%}
+          {%- set url = urls | map('trim') | map('regex_replace', '^[\'"]|[\'"]$', '') | select | first | default('') -%}
+          {{ 'PostgreSQL' if url is match('^postgres')
+             else ('MySQL' if url is match('^mysql') else 'SQLite') }}
+
+    - name: Vaultwarden migrate | Refuse a source that does not use SQLite
+      ansible.builtin.assert:
+        that: _vw_mg_engine == 'SQLite'
+        fail_msg: >-
+          The source Vaultwarden on {{ inventory_hostname }} uses {{ _vw_mg_engine }}, not
+          SQLite. Migrate copies only a SQLite vault; nothing was stopped or copied.
+
+    - name: Vaultwarden migrate | Check the source's SQLite database
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/db.sqlite3"
+      register: _vw_mg_database
+
+    - name: Vaultwarden migrate | Require the source's SQLite database
+      ansible.builtin.assert:
+        that: _vw_mg_database.stat.isreg | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/db.sqlite3 does not exist on {{ inventory_hostname }};
+          give Vaultwarden's data directory as source_data_path.
+
+    # Website icons are fetched again on demand.
+    - name: Vaultwarden migrate | Leave out the icon cache
+      ansible.builtin.set_fact:
+        migrate_excludes: [icon_cache, tmp]
+
+- name: Vaultwarden migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Vaultwarden migrate | Read the target data directory's owner and mode
+      ansible.builtin.stat:
+        path: "{{ app_config.app.data_path }}"
+      register: _vw_mg_target
+
+    - name: Vaultwarden migrate | Require the deployed data directory
+      ansible.builtin.assert:
+        that: _vw_mg_target.stat.isdir | default(false)
+        fail_msg: >-
+          {{ app_config.app.data_path }} is not a directory on {{ inventory_hostname }}; run
+          Deploy Vaultwarden for {{ instance }} first.
+
+    - name: Vaultwarden migrate | Stop the target service
+      ansible.builtin.systemd_service:
+        name: "{{ app_config.app.service_name | default(vaultwarden_service_name) }}"
+        state: stopped
+      when: not vaultwarden_docker | bool
+
+    - name: Vaultwarden migrate | Stop the target container
+      community.docker.docker_compose_v2:
+        project_src: "{{ vaultwarden_project_dir }}"
+        state: stopped
+      when: vaultwarden_docker | bool
+
+    # Kept beside it rather than deleted: the target's previous vault stays on the guest.
+    - name: Vaultwarden migrate | Set the target's previous data aside
+      ansible.builtin.command:
+        argv:
+          - mv
+          - "{{ app_config.app.data_path }}"
+          - "{{ app_config.app.data_path }}.replaced-{{ now(utc=True).strftime('%Y%m%dT%H%M%SZ') }}"
+      changed_when: true
+
+    - name: Vaultwarden migrate | Unpack the source data
+      ansible.builtin.include_tasks: migrate-unpack.yml

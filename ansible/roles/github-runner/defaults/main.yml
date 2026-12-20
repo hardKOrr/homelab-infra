@@ -1,0 +1,6 @@
+---
+github_runner_project_dir: "/opt/{{ instance }}"
+github_runner_state_dir: "/opt/{{ instance }}/runners"
+github_runner_entrypoint: "/opt/{{ instance }}/register-and-run.sh"
+# The runner image's account.
+github_runner_uid: "1001"

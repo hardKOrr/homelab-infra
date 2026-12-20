@@ -22,7 +22,7 @@ schema_version: 2
 #             that description is read from the app's defaults (rundeck/jobs/deploy-app.yaml).
 #   deploy_uuid  the Deploy job's Rundeck UUID; never change it, history is keyed on it
 #   job       instead of summary and deploy_uuid: the app's own Deploy job file in
-#             rundeck/jobs/, only for Caddy, k3s Cluster, PBS, OPNsense and PDM
+#             rundeck/jobs/, only for Caddy, k3s Cluster, PBS and OPNsense
 #   root      Applications (optional software) | Platform (capabilities the lab runs on)
 #   category  first group segment under the root
 #   type      second group segment; omit for Platform entries, which have no type axis
@@ -59,6 +59,7 @@ applications:
     # select and pin one image, so presenting Rollback Authentik would actually roll back
     # PostgreSQL (the first service) and then claim the application was rolled back.
     exclude: [rollback]
+    extra: [migrate]
 
   caddy:
     name: Caddy
@@ -135,6 +136,7 @@ applications:
     category: Media & Entertainment
     type: Library Automation
     scope: estate
+    extra: [migrate]
 
   deemix:
     name: Deemix
@@ -144,6 +146,16 @@ applications:
     category: Media & Entertainment
     type: Download Clients
     scope: estate
+
+  metube:
+    name: MeTube
+    summary: downloads videos from pasted URLs and a scheduled channel list into the media storage, then refreshes a named media server; set app.sync and media_storage first.
+    deploy_uuid: 865e4d8e-ffa5-4463-a664-b22401099143
+    root: Applications
+    category: Media & Entertainment
+    type: Download Clients
+    scope: estate
+    extra: [migrate]
 
   jellyfin:
     name: Jellyfin
@@ -194,6 +206,7 @@ applications:
     scope: estate
     # Immich owns a role-backed database/media recovery path in addition to the generic
     # Docker actions. Its named external backends and dedicated GPU VM are not sidecars.
+    extra: [migrate]
 
   plex:
     name: Plex
@@ -203,6 +216,7 @@ applications:
     category: Media & Entertainment
     type: Media Servers
     scope: estate
+    extra: [migrate]
 
   tautulli:
     name: Tautulli
@@ -212,6 +226,7 @@ applications:
     category: Media & Entertainment
     type: Media Analytics
     scope: estate
+    extra: [migrate]
 
   jellyseerr:
     name: Jellyseerr
@@ -221,6 +236,7 @@ applications:
     category: Media & Entertainment
     type: Request Management
     scope: estate
+    extra: [migrate]
 
   kometa:
     name: Kometa
@@ -239,6 +255,7 @@ applications:
     category: Media & Entertainment
     type: Library Management
     scope: estate
+    extra: [migrate]
 
   flaresolverr:
     name: FlareSolverr
@@ -341,12 +358,11 @@ applications:
 
   proxmox-datacenter-manager:
     name: Proxmox Datacenter Manager
-    job: deploy-proxmox-datacenter-manager.yaml
+    summary: a Debian guest running Proxmox Datacenter Manager; Deploy adds the declared remotes and removes any other.
+    deploy_uuid: 45bf3d93-5e72-5c8d-96db-673cd7019644
     root: Platform
     category: Management
     scope: lab                          # one PDM inventory spans explicitly authorized lab remotes
-    # Installer VM lifecycle is intentionally separate from guest-agent actions.
-    extra: [pdm_backup, pdm_restore, pdm_remove]
 
   prowlarr:
     name: Prowlarr
@@ -385,6 +401,7 @@ applications:
     category: Media & Entertainment
     type: Download Clients
     scope: estate
+    extra: [migrate]
 
   slskd:
     name: slskd
@@ -394,6 +411,7 @@ applications:
     category: Media & Entertainment
     type: Download Clients
     scope: estate
+    extra: [migrate]
 
   sonarr:
     name: Sonarr
@@ -421,6 +439,7 @@ applications:
     category: Access and Identity
     scope: lab                          # one vault is the platform's root of trust
     essential: true
+    extra: [migrate]
 
   mariadb:
     name: MariaDB
@@ -441,6 +460,7 @@ applications:
     # Odoo owns an application-consistent PostgreSQL-plus-filestore recovery path. Keep
     # the generic backup/restore actions beside this product rather than treating its
     # shared services guest snapshot as an application-only archive.
+    extra: [migrate]
 
   searxng:
     name: SearXNG
@@ -467,6 +487,7 @@ applications:
     category: Content & Publishing
     type: Documentation
     scope: estate
+    extra: [migrate]
 
   wordpress:
     name: WordPress
@@ -495,6 +516,7 @@ applications:
     type: Workflow Automation
     scope: estate
     # n8n owns native application-consistent backup and restore.
+    extra: [migrate]
 
   plane:
     name: Plane
@@ -507,6 +529,7 @@ applications:
     # Plane has native recovery for its multi-container Compose unit; the generic
     # one-image rollback action cannot truthfully converge all of its services.
     exclude: [rollback]
+    extra: [migrate]
 
   forgejo:
     name: Forgejo
@@ -516,6 +539,7 @@ applications:
     category: Developer Tools
     type: Source Control
     scope: estate
+    extra: [migrate]
 
   forgejo-runner:
     name: Forgejo Runner
@@ -528,6 +552,18 @@ applications:
     # The runner has a Docker-in-Docker sidecar and registration state, so a generic
     # single-container image rollback would not be a safe recovery operation.
     exclude: [rollback]
+
+  github-runner:
+    name: GitHub Runner
+    summary: self-hosted GitHub Actions runners for the repositories in its config; store github_token in Vaultwarden first.
+    deploy_uuid: 95e83aa1-21ec-4e73-983c-18933b351e93
+    root: Applications
+    category: Developer Tools
+    type: CI
+    scope: estate
+    # Runners are ephemeral registrations: nothing to roll an image back to.
+    exclude: [rollback]
+
   actual-budget:
     name: Actual Budget
     summary: the budgeting server; its server password is generated once into Vaultwarden, so read it there on first use.
@@ -536,6 +572,7 @@ applications:
     category: Personal Finance
     type: Budgeting
     scope: estate
+    extra: [migrate]
 
   karakeep:
     name: Karakeep
@@ -548,6 +585,7 @@ applications:
     # Karakeep is a multi-container Compose recovery unit; the generic one-image
     # rollback action cannot truthfully converge its web, Chrome, and Meilisearch images.
     exclude: [rollback]
+    extra: [migrate]
   frigate:
     name: Frigate
     summary: camera recorder; name the recording mount, render node and Coral mapping in the instance config first (see the role README).
@@ -558,6 +596,7 @@ applications:
     scope: estate
     # Recordings live on an external retention-sized mount; its dedicated GPU VM owns
     # the iGPU and Coral, so this is not a shared media-stack tenant.
+    extra: [migrate]
 
   zigbee2mqtt:
     name: Zigbee2MQTT
@@ -588,6 +627,7 @@ applications:
     # Home Assistant is Docker on its own VM so its Zigbee coordinator can use a dedicated
     # named Proxmox USB resource mapping. Its role owns application-consistent config/state
     # backup and restore in addition to the generic Docker actions.
+    extra: [migrate]
 
   ollama:
     name: Ollama
@@ -610,6 +650,7 @@ applications:
     scope: estate
     # LiteLLM is a stateless Kubernetes proxy. Routing config is a ConfigMap, provider
     # keys are Vaultwarden-only, and virtual-key/usage state belongs to named PostgreSQL.
+    extra: [migrate]
 
   open-webui:
     name: Open WebUI
@@ -702,3 +743,13 @@ applications:
     root: Platform
     category: Monitoring and Notifications
     scope: lab                          # one monitoring hub for the whole lab
+
+  foundry-vtt:
+    name: Foundry VTT
+    summary: a virtual tabletop; store the foundryvtt.com account and license key in its Vaultwarden item first, and read the generated admin access key there.
+    deploy_uuid: 5a8c0ad1-dcd2-46c8-973a-c274aa58a6ac
+    root: Applications
+    category: Games
+    type: Virtual Tabletop
+    scope: estate
+    extra: [migrate]

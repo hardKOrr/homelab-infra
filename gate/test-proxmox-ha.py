@@ -246,7 +246,6 @@ def wiring_tests():
         ("vm-clone.yml", "VM clone | Reconcile the guest's optional HA resource"),
         ("vm-create.yml", "Reconcile the VM's optional HA resource"),
         ("ensure-guest-running.yml", "Ensure running | Reconcile the deployed VM's optional HA resource"),
-        ("create-installer-vm.yml", "Installer VM | Reconcile its optional HA resource"),
     ):
         items = tasks(REPO / "ansible/tasks/proxmox" / filename)
         task = next(item for item in items if item.get("name") == task_name)
@@ -260,15 +259,8 @@ def wiring_tests():
 
     contract = (REPO / "ansible/vars/contract/app-layering.md").read_text()
     example = (REPO / "config.example/apps/k3s-cluster.example.yml").read_text()
-    pdm = yaml.safe_load((REPO / "ansible/playbooks/apps/proxmox-datacenter-manager.yml").read_text())
     assert "`proxmox.vm.ha: true`" in contract
     assert "ha: true" in example
-    assert any(
-        task.get("ansible.builtin.include_tasks") == "../../tasks/proxmox/create-installer-vm.yml"
-        and task.get("vars", {}).get("installer_vm", {}).get("ha")
-        == "{{ pdm_config.proxmox.vm.ha | default(false) }}"
-        for play in pdm for task in play.get("tasks", [])
-    ), "PDM's installer VM must carry the per-instance HA setting"
 
 
 if __name__ == "__main__":

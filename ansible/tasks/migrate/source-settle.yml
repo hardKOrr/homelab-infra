@@ -1,0 +1,56 @@
+---
+# Migrate, on the source host, once the copy has ended. A failed copy, or a rehearsal
+# (cutover unset), starts what was running again. A successful cutover leaves the app
+# stopped and disabled at boot, so two instances never write the same data. The data path
+# itself is never written.
+#
+# Inputs:  migrate_copy_ok, migrate_cutover, migrate_source_kind, migrate_source_services,
+#          migrate_source_running
+- name: Migrate source | Decide how to leave the source
+  ansible.builtin.set_fact:
+    _mg_source_retire: "{{ migrate_copy_ok | bool and migrate_cutover | bool }}"
+
+- name: Migrate source | Start the source containers again
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'start'] + migrate_source_running }}"
+  changed_when: true
+  when:
+    - not _mg_source_retire
+    - migrate_source_kind == 'docker'
+    - migrate_source_running | length > 0
+
+- name: Migrate source | Start the source unit again
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ migrate_source_running if migrate_source_kind == 'native' and not _mg_source_retire else [] }}"
+
+# `docker update` changes the container's restart policy, not the data it mounts.
+- name: Migrate source | Keep the cut-over containers from starting at boot
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'update', '--restart=no'] + migrate_source_services }}"
+  changed_when: true
+  when:
+    - _mg_source_retire
+    - migrate_source_kind == 'docker'
+
+- name: Migrate source | Stop and disable the cut-over unit
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ migrate_source_services if migrate_source_kind == 'native' and _mg_source_retire else [] }}"
+
+- name: Migrate source | Report the cutover
+  ansible.builtin.debug:
+    msg: >-
+      Cutover: {{ migrate_source_services | join(', ') }} on {{ inventory_hostname }} stays
+      stopped and will not start at boot. Its data is unchanged.
+  when: _mg_source_retire
+
+- name: Migrate source | Fail the run after a failed copy
+  ansible.builtin.fail:
+    msg: >-
+      The copy failed. {{ migrate_source_running | join(', ') | default('Nothing', true) }}
+      on {{ inventory_hostname }} was started again and its data is unchanged.
+  when: not (migrate_copy_ok | bool)

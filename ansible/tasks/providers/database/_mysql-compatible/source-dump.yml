@@ -1,0 +1,30 @@
+---
+# MariaDB/MySQL source-dump operation (../README.md), included by the mariadb and mysql
+# engines: dump a database that runs OUTSIDE homelab-infra, for Migrate
+# (migrate/database-dump.yml). One consistent SQL transaction, no CREATE DATABASE, the
+# format restore.yml loads.
+#
+# Inputs: migrate_source_database {container, name}, database_source_file (path on the
+#         current host, in a private directory). A container's own root password is read
+#         inside it, so no secret reaches a command line; a native server is dumped as root
+#         over its socket.
+- name: MySQL-compatible source dump | Write the source database to database_source_file
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    {{ command }} > {{ database_source_file | quote }}
+    test -s {{ database_source_file | quote }}
+  args:
+    executable: /bin/bash
+  vars:
+    find: 'bin=$(command -v mariadb-dump || command -v mysqldump)'
+    run: 'exec "$bin" --single-transaction --routines --events --no-create-db'
+    name: "{{ migrate_source_database.name | quote }}"
+    command: >-
+      {%- if migrate_source_database.container | length > 0 -%}
+      docker exec {{ migrate_source_database.container | quote }} sh -c
+      'export MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-${MYSQL_ROOT_PASSWORD:-}}"; {{ find }}; {{ run }} --user=root "$1"' sh {{ name }}
+      {%- else -%}
+      sh -c '{{ find }}; {{ run }} "$1"' sh {{ name }}
+      {%- endif -%}
+  changed_when: false

@@ -1,0 +1,52 @@
+---
+# Directories on the stack host. The media mounts are the lab's, attached by Deploy and
+# only checked here; MeTube's own directories belong to the media owner.
+- name: MeTube | Create MeTube's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default(_metube_uid) }}"
+    group: "{{ item.group | default(_metube_gid) }}"
+    mode: "{{ item.mode | default('0750') }}"
+  loop:
+    - {path: "{{ metube_project_dir }}", owner: root, group: root, mode: "0750"}
+    - {path: "{{ app_config.app.config_path }}"}
+    - {path: "{{ app_config.app.temp_path }}"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: MeTube | Check the declared mounts are on the stack host
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  register: _metube_mount_check
+  loop: "{{ _metube_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: MeTube | Assert every declared mount is present
+  ansible.builtin.assert:
+    that: item.stat.exists and item.stat.isdir
+    fail_msg: >-
+      {{ item.item.path }} is declared in media_storage.mounts but is not on this stack host.
+      Deploy attaches it as a Proxmox mountpoint; the attach did not happen or the guest has
+      not restarted since. This platform never creates the lab's storage.
+  loop: "{{ _metube_mount_check.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: MeTube | Own the download directory as the media owner
+  ansible.builtin.file:
+    path: "{{ _metube_download_path }}"
+    state: directory
+    owner: "{{ _metube_uid }}"
+    group: "{{ _metube_gid }}"
+    mode: "0775"
+  register: _metube_download_dir
+  ignore_errors: true  # the next task reports the failure with its cause
+
+- name: MeTube | Assert the download directory is usable
+  ansible.builtin.assert:
+    that: not (_metube_download_dir.failed | default(false))
+    fail_msg: >-
+      {{ instance }} cannot own {{ _metube_download_path }} ({{ _metube_download_dir.msg | default('') }}).
+      Check that the mount belongs to media_storage.owner on the Proxmox node.

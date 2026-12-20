@@ -39,7 +39,7 @@ APPS = REPO / "ansible/playbooks/apps"
 MAINTENANCE = REPO / "ansible/playbooks/maintenance"
 TASKS = REPO / "ansible/tasks"
 CATALOG = yaml.safe_load((REPO / "catalog/applications.yml").read_text())["applications"]
-NOT_DEPLOY = {"deploy", "remove", "remove-k3s-cluster", "migrate-servarr"}
+NOT_DEPLOY = {"deploy", "remove", "remove-k3s-cluster", "migrate"}
 LOADER = "tasks/apps/load-config.yml"
 BASE = yaml.safe_load((REPO / "ansible/vars/app-defaults/_base.yml").read_text())["_base_defaults"]
 INFRA = {"media_storage": {"library": "/gate/library"},
@@ -92,17 +92,12 @@ def parity_checks(app: str, deploy_fact: str) -> list[dict]:
     checks = [{"ansible.builtin.set_fact": {
         "_gate_deploy_config": "{{ " + deploy_fact + " }}",
         "app": app, "_ba_app": app, "_ra_app": app,
-        "_ra_target": "{{ instance }}-target", "_pdm_target": "{{ instance }}-target",
+        "_ra_target": "{{ instance }}-target",
     }}]
-    if app == "proxmox-datacenter-manager":
-        backup = calls(MAINTENANCE / "backup-pdm.yml")
-        remove = calls(MAINTENANCE / "remove-pdm.yml")
-        source, target = calls(MAINTENANCE / "restore-pdm.yml")
-    else:
-        backup = calls(MAINTENANCE / "backup-app.yml")
-        remove = calls(APPS / "remove-k3s-cluster.yml") if app == "k3s-cluster" else calls(
-            TASKS / "removal/resolve-instance.yml")
-        source, target, _ = calls(TASKS / "recovery/restore-app-load.yml")
+    backup = calls(MAINTENANCE / "backup-app.yml")
+    remove = calls(APPS / "remove-k3s-cluster.yml") if app == "k3s-cluster" else calls(
+        TASKS / "removal/resolve-instance.yml")
+    source, target, _ = calls(TASKS / "recovery/restore-app-load.yml")
     for name, steps in (("Backup", backup), ("Remove", remove), ("Restore source", [source])):
         checks.extend(steps)
         checks.append({"name": f"{name} matches Deploy for {app}", "ansible.builtin.assert": {

@@ -1,0 +1,10 @@
+---
+# Deploy hook (playbooks/apps/deploy.yml, localhost, before provisioning): fail when no
+# media_storage path is named, then hand deploy.yml the storage to attach to the guest.
+- name: MeTube | Resolve where downloads are written
+  ansible.builtin.include_tasks: resolve.yml
+
+- name: MeTube | Hand deploy.yml the storage to attach to the guest
+  ansible.builtin.set_fact:
+    deploy_host_mounts: "{{ _metube_mounts }}"
+    deploy_host_mounts_owner: "{{ app_config.media_storage.owner }}"

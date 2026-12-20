@@ -30,8 +30,16 @@ module.exports = async ({ page, step, url, secrets }) => {
     }
     return response.status() === 204 ? null : response.json().catch(() => null);
   };
+  const getJson = async (path) => {
+    const response = await page.request.get(`${base}${path}`, { maxRedirects: 0 });
+    check(response.ok(), `GET ${path} returned HTTP ${response.status()}`);
+    const body = await response.text();
+    check(body.trim().length > 0, `GET ${path} returned an empty body (HTTP ${response.status()})`);
+    try { return JSON.parse(body); }
+    catch { throw new Error(`GET ${path} returned invalid JSON (HTTP ${response.status()})`); }
+  };
   const form = async (path, fields) => {
-    const token = (await (await page.request.get(`${base}/auth/get-csrf-token/`)).json()).csrf_token;
+    const token = (await getJson('/auth/get-csrf-token/')).csrf_token;
     const response = await page.request.post(`${base}${path}`, {
       form: { csrfmiddlewaretoken: token, ...fields }, headers: { Referer: `${base}/` }, maxRedirects: 0
     });
@@ -39,7 +47,7 @@ module.exports = async ({ page, step, url, secrets }) => {
     check(!/error_code=/.test(location), `${path} refused: ${decodeURIComponent(location).slice(0, 200)}`);
     csrf = (await page.context().cookies(base)).find(c => c.name === 'csrftoken')?.value || token;
   };
-  const instance = async () => (await (await page.request.get(`${base}/api/instances/`)).json()).instance;
+  const instance = async () => (await getJson('/api/instances/')).instance;
 
   if (mode === 'absent') {
     await step('a fresh install is not set up, so it holds no canary', async () => {

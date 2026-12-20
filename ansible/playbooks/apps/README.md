@@ -125,7 +125,7 @@ Optional fields:
 - `exclude: [rollback]` withholds a standard action the app cannot implement truthfully,
   with the reason in a comment beside it.
 - `extra: [migrate]` opts into an app-specific action from `rundeck/app-actions.yml`
-  `app_actions`. Only the Servarr family uses it today.
+  `app_actions`. `migrate` needs the role's `tasks/migrate.yml` hook (see `migrate.yml`).
 - `essential: true` withholds the Remove job, for a service the platform cannot run
   without.
 
@@ -202,6 +202,7 @@ run only when the file exists:
 | --- | --- |
 | `deploy-prepare.yml` | on localhost after the hostname is known, before provisioning: may set `firewall_extra_egress` (egress rules computed from lab config, each with `interface_host` and `to_guest`), `deploy_host_mounts` (attached by `tasks/proxmox/attach-host-mounts.yml`), `deploy_host_mounts_owner`, `deploy_host_mounts_own_node` (only the guest's node), `deploy_host_shared_devices` (host device nodes bound into an LXC stack host by `tasks/proxmox/attach-shared-device.yml`), `native_guest_database` and `firewall_inbound_ports` |
 | `deploy-provision.yml` | on localhost after the database, before the shared stack or native guest step: provisions a guest of the app's own shape (`tasks/proxmox/provision-app-vm.yml`) into `deploy_<instance>` and sets `deploy_guest_provided` so the shared step skips |
+| `deploy-provisioned.yml` | on localhost once a native or Docker guest exists with its address, before the role runs on it and before the guest's network access opens: access the role needs to reach from the guest (a node firewall allow) |
 | `deploy-record.yml` | on localhost before wiring, also while a restore target is isolated: registry entries other jobs read (`media`, `databases`); `deploy_notify_note`, a note computed from `app_config` |
 | `deploy-wire.yml` | on localhost after wiring, never while a restore target is isolated: connections with deployed peers; a failure recorded through `report-degradation.yml` fails the run |
 | `kubernetes.yml` | on localhost for `hosting.method: kubernetes`; it may run the whole `main.yml` |

@@ -1,0 +1,62 @@
+---
+# Servarr migrate hook, `copy` phase: rewrite the library paths the copied database stores
+# through `migrate.paths` (tasks/migrate/map-path.yml). Included only when paths are mapped.
+# Every table and column below exists in only some of the five apps; an absent one is skipped.
+- name: Servarr migrate | Name the columns that hold a library path
+  ansible.builtin.set_fact:
+    servarr_migrate_path_columns:
+      - [RootFolders, Path]
+      - [Series, Path]
+      - [Movies, Path]
+      - [Artists, Path]
+      - [Authors, Path]
+      - [ImportLists, RootFolderPath]
+
+# The database names its library by the source's absolute paths; point each at the
+# target. Every table and column below exists only in some of the five apps.
+- name: Servarr migrate | Read the paths the database stores
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, sqlite3, sys
+        db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+        found = set()
+        for table, column in json.loads(sys.argv[2]):
+            cols = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")')]
+            if column in cols:
+                found.update(r[0] for r in db.execute(f'SELECT "{column}" FROM "{table}"')
+                             if isinstance(r[0], str) and r[0])
+        print(json.dumps(sorted(found)))
+      - "{{ app_config.app.config_path }}/{{ app_config.app.media_kind }}.db"
+      - "{{ servarr_migrate_path_columns | to_json }}"
+  register: _servarr_mg_stored
+  changed_when: false
+
+- name: Servarr migrate | Map the stored paths
+  ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+  vars:
+    migrate_map_list: "{{ _servarr_mg_stored.stdout | from_json }}"
+
+- name: Servarr migrate | Rewrite the stored paths
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, sqlite3, sys
+        db = sqlite3.connect(sys.argv[1])
+        moves = {k: v for k, v in json.loads(sys.argv[3]).items() if k != v}
+        for table, column in json.loads(sys.argv[2]):
+            cols = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")')]
+            if column not in cols:
+                continue
+            for rowid, old in db.execute(f'SELECT rowid, "{column}" FROM "{table}"').fetchall():
+                if old in moves:
+                    db.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE rowid = ?',
+                               (moves[old], rowid))
+        db.commit()
+      - "{{ app_config.app.config_path }}/{{ app_config.app.media_kind }}.db"
+      - "{{ servarr_migrate_path_columns | to_json }}"
+      - "{{ migrate_mapped_map | to_json }}"

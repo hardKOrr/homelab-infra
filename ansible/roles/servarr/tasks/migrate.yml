@@ -1,0 +1,196 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml) for Sonarr, Radarr, Lidarr, Readarr and Prowlarr.
+#
+# A Servarr app keeps its library, history, profiles, indexers, download clients and API
+# key in <config>/<app>.db and config.xml, so migrating is a copy of that directory. The
+# migrated app keeps its API key, which every Prowlarr Application and Bazarr connection
+# already points at. MediaCover is fetched again from the metadata servers; logs, Backups,
+# Sentry and UpdateLogs describe the machine being left, so the copy leaves them out.
+#
+# The database names its library by absolute path, so every root folder the source reports
+# must exist on the target, or the app starts and reports its whole library missing. The
+# address the source served on is recorded as `migrated_from` in the media registry
+# (ansible/vars/CONTRACT.md), so Wire Media Stack repairs peer records pointing at it rather
+# than adding a second set. Where `migrate.paths` maps a source prefix, the copy rewrites
+# every root folder and every series, movie, artist or author path in the copied database
+# to its mapped path (tasks/migrate/map-path.yml), and the root-folder check looks for the
+# mapped path. Wire Media Stack reports every peer record whose host it does not know.
+
+- name: Servarr migrate | Report whether the target holds a library
+  when: migrate_phase == 'target-state'
+  block:
+    # A first deploy creates the database with an empty library and no history.
+    - name: Servarr migrate | Count the target's library and history
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sqlite3, sys
+            if not os.path.isfile(sys.argv[1]):
+                print(0)
+                raise SystemExit
+            db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+            have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            tables = [t for t in ("Movies", "Series", "Artists", "Authors", "History") if t in have]
+            print(sum(db.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables))
+          - "{{ app_config.app.config_path }}/{{ app_config.app.media_kind }}.db"
+      register: _servarr_mg_rows
+      changed_when: false
+
+    - name: Servarr migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _servarr_mg_rows.stdout | trim | int > 0 }}"
+
+- name: Servarr migrate | Read the source's root folders and address
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Servarr migrate | Check the source's config.xml
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/config.xml"
+      register: _servarr_mg_config
+
+    - name: Servarr migrate | Require a Servarr configuration directory
+      ansible.builtin.assert:
+        that: _servarr_mg_config.stat.isreg | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/config.xml does not exist on {{ inventory_hostname }}.
+          Give the app's configuration directory: /var/lib/<app> on a package install, the
+          host directory mounted at /config for a container.
+
+    - name: Servarr migrate | Read the port the source serves on
+      ansible.builtin.shell: |
+        set -euo pipefail
+        grep -o '<Port>[^<]*</Port>' -- {{ (migrate_source_data_path ~ '/config.xml') | quote }} \
+          | sed 's/<[^>]*>//g' | head -1
+      args:
+        executable: /bin/bash
+      register: _servarr_mg_port
+      changed_when: false
+
+    # Without the port the pre-migration address cannot be recorded, and the media wiring
+    # would later duplicate every peer record pointing at this app.
+    - name: Servarr migrate | Require the source port
+      ansible.builtin.assert:
+        that: _servarr_mg_port.stdout | trim | length > 0
+        fail_msg: "No <Port> in {{ migrate_source_data_path }}/config.xml on {{ inventory_hostname }}."
+
+    # Read while the app runs: these are the paths the migrated database expects its files at.
+    - name: Servarr migrate | Read the source's root folders
+      ansible.builtin.shell: |
+        set -euo pipefail
+        key=$(grep -o '<ApiKey>[^<]*</ApiKey>' -- {{ (migrate_source_data_path ~ '/config.xml') | quote }} \
+              | sed 's/<[^>]*>//g')
+        port={{ _servarr_mg_port.stdout | trim | quote }}
+        curl -sf -H "X-Api-Key: $key" "http://localhost:${port}/api/v3/rootfolder" 2>/dev/null \
+          || curl -sf -H "X-Api-Key: $key" "http://localhost:${port}/api/v1/rootfolder"
+      args:
+        executable: /bin/bash
+      register: _servarr_mg_rootfolders
+      failed_when: false
+      changed_when: false
+      no_log: "{{ servarr_no_log }}"
+
+    - name: Servarr migrate | Record the source's root folders, address and exclusions
+      ansible.builtin.set_fact:
+        servarr_migrate_root_paths: >-
+          {{ (_servarr_mg_rootfolders.stdout | from_json | map(attribute='path') | list)
+             if _servarr_mg_rootfolders.stdout | default('') | length > 0 else [] }}
+        servarr_migrate_address: "http://{{ ansible_host | default(inventory_hostname) }}:{{ _servarr_mg_port.stdout | trim }}"
+        migrate_excludes: [MediaCover, logs, Backups, Sentry, UpdateLogs]
+
+    - name: Servarr migrate | Report the source's root folders
+      ansible.builtin.debug:
+        msg: "Source root folders: {{ servarr_migrate_root_paths | join(', ') | default('none readable', true) }}"
+
+- name: Servarr migrate | Check the source's root folders on the target
+  when: migrate_phase == 'target-check'
+  block:
+    - name: Servarr migrate | Map the source's root folders onto this guest
+      ansible.builtin.include_tasks: ../../../tasks/migrate/map-path.yml
+      vars:
+        migrate_map_list: "{{ hostvars['migrate_source'].servarr_migrate_root_paths | default([]) }}"
+
+    - name: Servarr migrate | Check each mapped root folder here
+      ansible.builtin.stat:
+        path: "{{ migrate_mapped_map[item] }}"
+      loop: "{{ hostvars['migrate_source'].servarr_migrate_root_paths | default([]) }}"
+      register: _servarr_mg_roots
+
+    - name: Servarr migrate | Require every source root folder here
+      ansible.builtin.assert:
+        that: _servarr_mg_missing | length == 0
+        fail_msg: >-
+          The migrated database expects its library at {{ _servarr_mg_missing | join(', ') }},
+          which does not exist on {{ inventory_hostname }}. Add each to media_storage.mounts in
+          config/infrastructure.yml at the same path it has on the Proxmox node, run the
+          app's Deploy job to attach it, then Migrate again. Nothing was stopped or copied.
+      vars:
+        _servarr_mg_missing: >-
+          {%- set out = [] -%}
+          {%- for r in _servarr_mg_roots.results if not (r.stat.isdir | default(false)) -%}
+          {%- set _ = out.append(migrate_mapped_map[r.item]) -%}
+          {%- endfor -%}
+          {{ out }}
+
+- name: Servarr migrate | Replace the target's configuration
+  when: migrate_phase == 'copy'
+  block:
+    - name: Servarr migrate | Stop the target container
+      community.docker.docker_container:
+        name: "{{ instance }}"
+        state: stopped
+      when: not servarr_native | bool
+
+    - name: Servarr migrate | Stop the target service
+      ansible.builtin.systemd_service:
+        name: "{{ servarr_service }}"
+        state: stopped
+      when: servarr_native | bool
+
+    # Kept beside it rather than deleted: the previous configuration stays on the guest.
+    - name: Servarr migrate | Set the target's previous configuration aside
+      ansible.builtin.command:
+        argv:
+          - mv
+          - "{{ app_config.app.config_path }}"
+          - "{{ app_config.app.config_path }}.replaced-{{ now(utc=True).strftime('%Y%m%dT%H%M%SZ') }}"
+        removes: "{{ app_config.app.config_path }}"
+
+    - name: Servarr migrate | Recreate the configuration directory
+      ansible.builtin.file:
+        path: "{{ app_config.app.config_path }}"
+        state: directory
+        owner: "{{ app_config.app.puid }}"
+        group: "{{ app_config.app.pgid }}"
+        mode: "0750"
+
+    - name: Servarr migrate | Unpack the source configuration
+      ansible.builtin.unarchive:
+        src: "{{ migrate_archive }}"
+        dest: "{{ app_config.app.config_path }}"
+        owner: "{{ app_config.app.puid }}"
+        group: "{{ app_config.app.pgid }}"
+
+    - name: Servarr migrate | Point the database's library paths at the target
+      ansible.builtin.include_tasks: migrate-paths.yml
+      when: migrate_paths | default({}) | length > 0
+
+    # The app runs as this uid whatever owned the files on the source.
+    - name: Servarr migrate | Give the configuration to the app's user
+      ansible.builtin.file:
+        path: "{{ app_config.app.config_path }}"
+        state: directory
+        recurse: true
+        owner: "{{ app_config.app.puid }}"
+        group: "{{ app_config.app.pgid }}"
+
+# The deploy that follows merges its own `media` entry recursively, so this key survives it.
+- name: Servarr migrate | Record the pre-migration address in the media registry
+  ansible.builtin.include_tasks: ../../../tasks/bootstrap/write-generated-facts.yml
+  vars:
+    generated_facts_file: "{{ playbook_dir }}/../../../config/.generated/facts.yml"
+    generated_facts_service: media
+    generated_facts_data: >-
+      {{ {instance: {'migrated_from': hostvars['migrate_source'].servarr_migrate_address}} }}
+  when: migrate_phase == 'record'

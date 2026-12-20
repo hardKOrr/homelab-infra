@@ -345,7 +345,43 @@ class Reconciler:
                 if not self.api.call(self.spec['public_path'])[self.spec['response_fields']['initialized']]:
                     self.api.call(self.spec['initialize_path'], 'POST', {})
                     self.changed = True
+            if self.spec.get('audit'):
+                if self.secrets.get('api_key'):
+                    self.api.headers['X-Api-Key'] = self.secrets['api_key']
+                self.audit()
         return self.output()
+
+    def known_hosts(self):
+        """Hosts the registry holds: each entry's own, and the address it was migrated from."""
+        hosts = set()
+        for entry in self.registry.values():
+            for key in ('host', 'migrated_from'):
+                if isinstance(entry.get(key), str) and entry[key]:
+                    url = entry[key] if '://' in entry[key] else 'http://' + entry[key]
+                    hosts.add((urllib.parse.urlsplit(url).hostname or '').lower())
+        return hosts
+
+    def audit(self):
+        """Name each link setting whose host no registry entry holds. Read-only."""
+        known = self.known_hosts()
+        for link in self.spec.get('audit', []):
+            try:
+                rows = self.api.call(link['path'])
+            except ConnectionError:
+                continue  # an app not yet set up has no links to name
+            for row in rows if isinstance(rows, list) else [rows]:
+                held = str(row.get(link['host']) or '')
+                if not held:
+                    continue
+                url = held if '://' in held else 'http://' + held
+                host = (urllib.parse.urlsplit(url).hostname or '').lower()
+                if host in known:
+                    continue
+                if link.get('port') and row.get(link['port']):
+                    held = f'{held}:{row[link["port"]]}'
+                label = link['label'] + (f' {row[link["name"]]}' if row.get(link.get('name', '')) else '')
+                self.results.append({'connection': f'{self.name} {label} link', 'state': 'unregistered',
+                                     'detail': f'holds {held}, which no media registry entry holds; left unchanged'})
 
     def output(self):
         return {'changed':self.changed,'connections':self.results,'credentials':self.secrets}

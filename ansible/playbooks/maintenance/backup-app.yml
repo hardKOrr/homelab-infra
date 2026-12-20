@@ -71,7 +71,7 @@
       ansible.builtin.set_fact:
         _ba_kind: >-
           {{ 'appliance'
-             if app_config is iso_appliance
+             if app_config is disk_appliance
              else (app_config.get('hosting', {}).get('method')
                    | default('docker' if app_config.stack is defined else 'native', true)) }}
 

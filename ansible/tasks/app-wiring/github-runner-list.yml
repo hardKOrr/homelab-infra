@@ -1,0 +1,31 @@
+---
+# List the self-hosted runners GitHub holds for one repository.
+# Inputs: ghr_api (API base URL), ghr_repo (owner/name), ghr_token (the GitHub token).
+# Sets: ghr_runners, the repository's runners (each with id, name and status).
+# The call hides the token; a failure names the repository and the HTTP status only.
+- name: GitHub runners | List the runners of {{ ghr_repo }}
+  ansible.builtin.uri:
+    url: "{{ ghr_api | regex_replace('/+$', '') }}/repos/{{ ghr_repo }}/actions/runners?per_page=100"
+    headers:
+      Authorization: "Bearer {{ ghr_token }}"
+      Accept: application/vnd.github+json
+    status_code: [200, 401, 403, 404]
+  register: _ghr_listing
+  changed_when: false
+  no_log: "{{ homelabinfra_no_log | default(true) }}"
+
+- name: GitHub runners | Require the listing of {{ ghr_repo }}
+  ansible.builtin.assert:
+    that:
+      - _ghr_listing.status == 200
+      - _ghr_listing.json.total_count | int <= 100
+    fail_msg: >-
+      GitHub answered HTTP {{ _ghr_listing.status }} listing the runners of repository
+      {{ ghr_repo }} (a repository with more than 100 runners is also refused). Check
+      github_token in Vaultwarden item homelab-infra/apps/{{ instance }}: it needs
+      Administration read and write on that repository.
+    quiet: true
+
+- name: GitHub runners | Keep the runners
+  ansible.builtin.set_fact:
+    ghr_runners: "{{ _ghr_listing.json.runners }}"

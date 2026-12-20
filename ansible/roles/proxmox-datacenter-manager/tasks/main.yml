@@ -1,0 +1,65 @@
+---
+# PDM on a cloud-init Debian 13 guest (playbooks/apps/deploy.yml runs this on the guest after
+# guest bootstrap): install from Proxmox's apt repository, start the services, then make
+# the declared remotes exactly the ones PDM holds.
+- name: PDM | Validate the explicit Vaultwarden-backed remote allow-list
+  ansible.builtin.assert:
+    that:
+      - item.id is defined
+      - item.id is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - item.type in ['pve', 'pbs']
+      - item.nodes is sequence and item.nodes is not string and item.nodes | length > 0
+      - item.authority | default('read-only') in ['read-only', 'mutating']
+      - item.vaultwarden is mapping
+      - item.vaultwarden.item | default('') | length > 0
+      - item.vaultwarden.authid_field | default('') | length > 0
+      - item.vaultwarden.token_field | default('') | length > 0
+      - item.fingerprints | default({}) is mapping
+      - item.authid is not defined
+      - item.token is not defined
+    fail_msg: "PDM remotes must be declared and Vaultwarden-backed; no credential values in Git."
+    quiet: true
+  loop: "{{ app_config.remotes | default([]) }}"
+  loop_control:
+    label: "{{ item.id | default('?') }}"
+
+- name: PDM | Reject duplicate remote declarations
+  ansible.builtin.assert:
+    that: >-
+      (app_config.remotes | default([]) | map(attribute='id') | list | unique | length)
+      == (app_config.remotes | default([]) | length)
+    fail_msg: "Each PDM remote id must be declared exactly once."
+    quiet: true
+
+- name: PDM | Install Proxmox Datacenter Manager
+  ansible.builtin.include_tasks: install.yml
+
+- name: PDM | Install the pinned PBS client when this lab declares app backups
+  ansible.builtin.include_tasks: ../../../tasks/backup/pbs-client-install.yml
+  when:
+    - app_config.backup.enabled | default(false) | bool
+    - >-
+      ((homelabinfra_infra | default({})).get('backups', {}).get('host', '')
+       | length) > 0
+
+- name: PDM | Enable and start the services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: "{{ pdm_services }}"
+
+- name: PDM | Wait for the web UI
+  ansible.builtin.uri:
+    url: "{{ pdm_health_url }}"
+    validate_certs: false
+    status_code: 200
+  register: _pdm_health
+  until: _pdm_health.status | default(0) == 200
+  retries: 30
+  delay: 5
+  changed_when: false
+
+- name: PDM | Reconcile the declared remotes
+  ansible.builtin.include_tasks: remotes.yml

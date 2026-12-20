@@ -1,0 +1,22 @@
+---
+# Migrate, on the source host, with the app stopped and its database still running: take a
+# logical dump of the source database into the archive's private directory and fetch it to
+# the controller. Only reads the database. Included by source-copy.yml when a hook set
+# migrate_source_database (database-source.yml).
+#
+# The engine's source-dump operation (providers/database/README.md) writes the dump in the
+# format restore.yml loads: no owners or grants, so the target's role owns what it restores.
+#
+# Inputs: migrate_source_database, _mg_archive_dir, migrate_database_dump_local
+- name: Migrate database | Dump the source database
+  ansible.builtin.include_tasks: ../providers/database.yml
+  vars:
+    database_engine: "{{ migrate_source_database.engine }}"
+    database_operation: source-dump
+    database_source_file: "{{ _mg_archive_dir.path }}/database.dump"
+
+- name: Migrate database | Fetch the dump to the controller
+  ansible.builtin.fetch:
+    src: "{{ _mg_archive_dir.path }}/database.dump"
+    dest: "{{ migrate_database_dump_local }}"
+    flat: true

@@ -26,7 +26,7 @@
         owner: 0
         group: 0
         mode: "0750"
-    recovery_swap_stop_services: ["{{ instance }}"]
+    recovery_swap_stop_services: "{{ [instance] if app_config.hosting.method == 'native' else ['frigate'] }}"
     recovery_swap_compose_project: "{{ frigate_project_dir }}"
     recovery_swap_staged_hook: "{{ role_path }}/tasks/restore-staged.yml"
     # Port 8971 is authenticated; Frigate keeps this onboarding endpoint public.

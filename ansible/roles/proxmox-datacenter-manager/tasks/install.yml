@@ -1,0 +1,84 @@
+---
+# Proxmox's no-subscription repository and the pinned PDM packages, as PDM's "Install on top
+# of Debian" documents. A repeat run changes nothing.
+- name: PDM install | Require Debian 13 (trixie) on amd64
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == 'Debian'
+      - ansible_distribution_release == app_config.install.repository.suite
+      - ansible_architecture == 'x86_64'
+    fail_msg: >-
+      PDM installs only on Debian {{ app_config.install.repository.suite }} (amd64); this guest
+      reports {{ ansible_distribution }} {{ ansible_distribution_release }} {{ ansible_architecture }}.
+    quiet: true
+
+- name: PDM install | Read the Proxmox archive keyring
+  ansible.builtin.stat:
+    path: "{{ app_config.install.repository.keyring }}"
+    checksum_algorithm: sha256
+  register: _pdm_keyring
+
+# Once `proxmox-archive-keyring` is installed apt manages this file and its hash moves with
+# new Proxmox releases, so a different hash is trusted only from that package.
+- name: PDM install | Ask dpkg whether the keyring package manages the file
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, proxmox-archive-keyring]
+  register: _pdm_keyring_package
+  changed_when: false
+  failed_when: false
+  when: _pdm_keyring.stat.exists
+
+- name: PDM install | Refuse an unmanaged keyring that differs from the pinned checksum
+  ansible.builtin.assert:
+    that: >-
+      _pdm_keyring.stat.checksum == app_config.install.repository.key_sha256
+      or _pdm_keyring_package.rc | default(1) == 0
+    fail_msg: >-
+      {{ app_config.install.repository.keyring }} does not match the pinned SHA256 and no
+      proxmox-archive-keyring package manages it. Refusing to add the repository.
+    quiet: true
+  when: _pdm_keyring.stat.exists
+
+# get_url verifies the download against the pinned checksum and leaves nothing behind on a
+# mismatch, so a wrong key stops Deploy here, before the repository exists.
+- name: PDM install | Download the Proxmox archive keyring against the pinned SHA256
+  ansible.builtin.get_url:
+    url: "{{ app_config.install.repository.key_url }}"
+    dest: "{{ app_config.install.repository.keyring }}"
+    checksum: "sha256:{{ app_config.install.repository.key_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not _pdm_keyring.stat.exists
+
+- name: PDM install | Configure the signed no-subscription repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/pdm.sources
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      Types: deb
+      URIs: {{ app_config.install.repository.uri }}
+      Suites: {{ app_config.install.repository.suite }}
+      Components: {{ app_config.install.repository.component }}
+      Signed-By: {{ app_config.install.repository.keyring }}
+  register: _pdm_source
+
+- name: PDM install | Refresh apt metadata when the repository changes
+  ansible.builtin.apt:
+    update_cache: true
+    lock_timeout: 120
+  changed_when: false
+  when: _pdm_source.changed
+
+- name: PDM install | Install the pinned packages
+  ansible.builtin.apt:
+    name: "{{ app_config.install.packages.items() | map('join', '=') | list }}"
+    state: present
+    install_recommends: false
+    allow_downgrade: true
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+  notify: Restart PDM

@@ -1,0 +1,15 @@
+---
+# Self-hosted GitHub Actions runners, several per repository.
+# Store github_token only in Vaultwarden item homelab-infra/apps/<instance>: a fine-grained
+# token whose resource owner owns the repositories below, limited to them, with the
+# repository permission Administration: Read and write.
+app:
+  repositories:
+    - repository: owner/name
+      runners: 2            # defaults to 1
+      labels: [docker]      # optional; the runner also carries the instance name
+routing:
+  proxy: none
+  access: internal
+  identity: none
+# No backup by default: a runner registers again on Deploy.
