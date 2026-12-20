@@ -15,7 +15,7 @@ mailpit_defaults:
     memory: 512
     disk_volume: {size: 8}
   app:
-    image: axllent/mailpit:v1.29.8
+    image: axllent/mailpit:v1.29.7
     port: 8025            # web UI and REST API
     smtp_port: 1025       # SMTP, published on the stack host
     service_name: mailpit
