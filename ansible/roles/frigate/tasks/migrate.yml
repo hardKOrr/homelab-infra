@@ -11,6 +11,13 @@
 - name: Frigate migrate | Report whether the target holds events or recordings
   when: migrate_phase == 'target-state'
   block:
+    - name: Frigate migrate | Describe the container's recording bind on the guest
+      ansible.builtin.set_fact:
+        migrate_target_path_prefixes: >-
+          {{ {'/media/frigate': app_config.app.recordings_path}
+             if app_config.hosting.method | default('docker') == 'docker'
+                and app_config.app.recordings_path | default('') | length > 0 else {} }}
+
     - name: Frigate migrate | Count the target's events and recordings
       ansible.builtin.command:
         argv:

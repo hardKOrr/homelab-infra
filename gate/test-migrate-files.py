@@ -93,6 +93,11 @@ def first_deploy(role, extra, target_files, want):
     m.must_pass([m.hook(role, "target-state"), m.show("migrate_target_has_data")], c | extra)
     got = m.facts()["migrate_target_has_data"]
     assert got is want, (role, target_files.keys(), got)
+    if role == "frigate":
+        media = target("fr-recordings", {"recordings/canary": "clip"})
+        c["app_config"]["app"]["recordings_path"] = str(media)
+        m.must_pass([m.hook(role, "target-state"), m.show("migrate_target_path_prefixes")], c | extra)
+        assert m.facts()["migrate_target_path_prefixes"] == {"/media/frigate": str(media)}
 
 
 def check_first_deploy():
