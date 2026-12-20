@@ -8,6 +8,7 @@
   ansible.builtin.include_tasks: ../../../tasks/stack/compose-deploy.yml
   vars:
     compose_project_dir: "{{ foundry_vtt_project_dir }}"
+    compose_stop_on_health_failure: true
     compose_file_mode: "0600"
     compose_secrets:
       - "{{ _foundry_vtt_admin_key }}"

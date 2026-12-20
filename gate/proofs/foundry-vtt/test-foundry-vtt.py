@@ -58,3 +58,13 @@ for path in ('Config/options.json', 'Config/license.json', 'Config/admin.txt'):
 assert 'migrate_keep_names: [Data, Config]' in hook
 assert 'extra' in json.dumps(yaml.safe_load((ROOT / 'catalog/applications.yml').read_text())['applications']['foundry-vtt'])
 print('foundry-vtt: PASS')
+
+# A failed sign-in must not leave an unattended account retry loop.
+shared = yaml.safe_load((ROLE.parents[1] / "tasks/stack/compose-deploy.yml").read_text())
+health = next(t for t in shared if "rescue" in t)
+stop, fail = health["rescue"]
+assert stop["community.docker.docker_compose_v2"]["state"] == "stopped"
+assert "compose_stop_on_health_failure" in stop["when"]
+assert "ansible.builtin.fail" in fail
+main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+assert main[1]["vars"]["compose_stop_on_health_failure"] is True
