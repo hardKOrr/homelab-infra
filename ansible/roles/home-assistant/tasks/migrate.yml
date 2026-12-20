@@ -1,0 +1,139 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Home Assistant's state is `.storage/` in its
+# config directory: integrations, devices, entities, users and their login tokens. The directory and optional automations.yaml move. configuration.yaml and secrets.yaml are rendered from config by Deploy
+# and stay as the target has them, as does everything else in the config directory.
+#
+# Integrations store the addresses of the devices and services they talk to. A device that
+# is not moving keeps its address. `migrate.addresses` in config/apps/<instance>.yml maps a
+# source address (`host` or `host:port`) to the homelab-infra instance that replaces the
+# service there; every config entry holding that address is pointed at the instance's.
+
+- name: Home Assistant migrate | Report whether the target holds a user
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Home Assistant migrate | Count the target's own users
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, os, sys
+            path = os.path.join(sys.argv[1], ".storage", "auth")
+            if not os.path.isfile(path):
+                print(0)
+                raise SystemExit
+            users = json.load(open(path)).get("data", {}).get("users", [])
+            print(sum(1 for u in users if not u.get("system_generated")))
+          - "{{ app_config.app.config_path }}"
+      register: _ha_mg_users
+      changed_when: false
+
+    # A first deploy has not finished onboarding: only system users exist.
+    - name: Home Assistant migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _ha_mg_users.stdout | trim | int > 0 }}"
+
+- name: Home Assistant migrate | Check the source and keep only .storage
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Home Assistant migrate | Check the source's .storage
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/.storage"
+      register: _ha_mg_storage
+
+    - name: Home Assistant migrate | Require a Home Assistant config directory
+      ansible.builtin.assert:
+        that: _ha_mg_storage.stat.isdir | default(false)
+        fail_msg: >-
+          {{ migrate_source_data_path }}/.storage does not exist on {{ inventory_hostname }};
+          give Home Assistant's config directory as source_data_path.
+
+    - name: Home Assistant migrate | Leave out everything but .storage
+      ansible.builtin.include_tasks: ../../../tasks/migrate/source-keep.yml
+      vars:
+        migrate_keep_names: [.storage, automations.yaml]
+
+- name: Home Assistant migrate | Require every mapped instance
+  when: migrate_phase == 'target-check'
+  ansible.builtin.assert:
+    that: _ha_mg_unknown | length == 0
+    fail_msg: >-
+      migrate.addresses in config/apps/{{ instance }}.yml names
+      {{ _ha_mg_unknown | join(', ') }}, which homelab-infra does not hold. Deploy it, or
+      remove it from migrate.addresses. Nothing was stopped or copied.
+  vars:
+    _ha_mg_unknown: >-
+      {{ (app_config.migrate | default({})).addresses | default({}, true) | dict2items
+         | map(attribute='value') | unique
+         | reject('in', (homelabinfra_infra.apps | default({})).keys() | list) | list }}
+
+- name: Home Assistant migrate | Replace the target's .storage
+  when: migrate_phase == 'copy'
+  block:
+    - name: Home Assistant migrate | Stop the target container
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ home_assistant_project_dir }}", stop]
+      changed_when: true
+      when: app_config.hosting.method | default('docker') == 'docker'
+
+    - name: Home Assistant migrate | Stop the target service
+      ansible.builtin.systemd_service:
+        name: "{{ instance }}"
+        state: stopped
+      when: app_config.hosting.method | default('docker') == 'native'
+
+    - name: Home Assistant migrate | Unpack the source into a staging directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/stage.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.config_path }}"
+
+    - name: Home Assistant migrate | Resolve the instances that replace source addresses
+      ansible.builtin.set_fact:
+        _ha_mg_addresses: >-
+          {%- set out = {} -%}
+          {%- for src, name in ((app_config.migrate | default({})).addresses | default({}, true)).items() -%}
+          {%- set inst = homelabinfra_infra.apps[name] -%}
+          {%- set _ = out.update({src | string: {'host': inst.host, 'port': inst.port | default('')}}) -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Home Assistant migrate | Point integrations at the instances
+      ansible.builtin.script:
+        cmd: "migrate-addresses.py {{ (migrate_stage_dir ~ '/.storage') | quote }} {{ _ha_mg_addresses | to_json | quote }}"
+        executable: python3
+      register: _ha_mg_rewritten
+      changed_when: _ha_mg_rewritten.stdout | trim | int > 0
+      when: _ha_mg_addresses | length > 0
+
+    - name: Home Assistant migrate | Keep target core URLs
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, pathlib, sys
+            source = pathlib.Path(sys.argv[1]) / '.storage/core.config'
+            target = pathlib.Path(sys.argv[2]) / '.storage/core.config'
+            if source.exists():
+                store = json.loads(source.read_text())
+                data = json.loads(target.read_text()).get('data', {}) if target.exists() else {}
+                for key in ('internal_url', 'external_url'):
+                    store['data'].pop(key, None)
+                    if key in data:
+                        store['data'][key] = data[key]
+                source.write_text(json.dumps(store))
+          - "{{ migrate_stage_dir }}"
+          - "{{ app_config.app.config_path }}"
+      changed_when: true
+
+    - name: Home Assistant migrate | Check for staged automations
+      ansible.builtin.stat:
+        path: "{{ migrate_stage_dir }}/automations.yaml"
+      register: _ha_mg_automations
+
+    - name: Home Assistant migrate | Put selected data in the config directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.config_path }}"
+        migrate_place_preserve: [.storage/http]
+        migrate_place_names: "{{ ['.storage'] + (['automations.yaml'] if _ha_mg_automations.stat.exists else []) }}"

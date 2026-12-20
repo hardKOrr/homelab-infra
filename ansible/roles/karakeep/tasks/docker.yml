@@ -25,3 +25,6 @@
     compose_health:
       url: "http://localhost:{{ app_config.app.port }}/api/health"
       retries: 60
+
+- name: Karakeep | Rebuild a migrated search index
+  ansible.builtin.include_tasks: migrate-reindex.yml

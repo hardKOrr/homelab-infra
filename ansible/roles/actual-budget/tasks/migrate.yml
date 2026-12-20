@@ -1,0 +1,75 @@
+---
+# Migrate hook (playbooks/apps/migrate.yml): Actual Budget keeps everything below its data
+# path: the server account database, budget files and their backups. Migrating replaces the
+# target's data path with the source's, with the target's owner and modes. Deploy's own
+# server password marker goes with it, so the next Deploy sets the password again.
+
+- name: Actual Budget migrate | Report whether the target holds a budget
+  when: migrate_phase == 'target-state'
+  block:
+    - name: Actual Budget migrate | Count the target's budget files
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sqlite3, sys
+            db = os.path.join(sys.argv[1], "server-files", "account.sqlite")
+            files = os.path.join(sys.argv[1], "user-files")
+            n = len(os.listdir(files)) if os.path.isdir(files) else 0
+            if os.path.isfile(db):
+                con = sqlite3.connect("file:" + db + "?mode=ro", uri=True)
+                try:
+                    n += con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+                except sqlite3.OperationalError:
+                    pass
+            print(n)
+          - "{{ app_config.app.data_path }}"
+      register: _ab_mg_files
+      changed_when: false
+
+    # A first deploy creates the account database with a password and no budget.
+    - name: Actual Budget migrate | Answer the shared playbook
+      ansible.builtin.set_fact:
+        migrate_target_has_data: "{{ _ab_mg_files.stdout | trim | int > 0 }}"
+
+- name: Actual Budget migrate | Check the source's data directory
+  when: migrate_phase == 'source-check'
+  block:
+    - name: Actual Budget migrate | Look for the account database or budget files
+      ansible.builtin.stat:
+        path: "{{ migrate_source_data_path }}/{{ item }}"
+      loop: [server-files, user-files]
+      register: _ab_mg_dirs
+
+    - name: Actual Budget migrate | Require an Actual Budget data directory
+      ansible.builtin.assert:
+        that: _ab_mg_dirs.results | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | list | length > 0
+        fail_msg: >-
+          {{ migrate_source_data_path }} holds neither server-files nor user-files on
+          {{ inventory_hostname }}; give Actual Budget's data directory as source_data_path.
+
+- name: Actual Budget migrate | Replace the target's data
+  when: migrate_phase == 'copy'
+  block:
+    - name: Actual Budget migrate | Stop the target container
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ actual_budget_project_dir }}", stop]
+      changed_when: true
+      when: app_config.hosting.method | default('docker') == 'docker'
+
+    - name: Actual Budget migrate | Stop the target service
+      ansible.builtin.systemd_service:
+        name: "{{ app_config.app.service_name }}"
+        state: stopped
+      when: app_config.hosting.method | default('docker') == 'native'
+
+    - name: Actual Budget migrate | Unpack the source into a staging directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/stage.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.data_path }}"
+
+    - name: Actual Budget migrate | Replace the data directory
+      ansible.builtin.include_tasks: ../../../tasks/migrate/place.yml
+      vars:
+        migrate_place_dest: "{{ app_config.app.data_path }}"

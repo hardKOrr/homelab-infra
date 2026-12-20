@@ -1,0 +1,20 @@
+---
+# Migrate source-check helper: copy only some top-level entries of the source's data path.
+# Everything else there is added to migrate_excludes, so it is never archived or fetched to
+# the controller (a rendered config file's secrets stay on the source).
+#
+# Inputs: migrate_source_data_path, migrate_keep_names (top-level names to copy)
+# Sets:   migrate_excludes (the other names, appended to the existing list)
+- name: Migrate source | List the data path's top-level entries
+  ansible.builtin.find:
+    paths: "{{ migrate_source_data_path }}"
+    file_type: any
+    hidden: true
+  register: _mg_top
+
+- name: Migrate source | Leave out every entry that is not kept
+  ansible.builtin.set_fact:
+    migrate_excludes: >-
+      {{ migrate_excludes | default([])
+         + (_mg_top.files | map(attribute='path') | map('basename')
+            | reject('in', migrate_keep_names) | list) }}

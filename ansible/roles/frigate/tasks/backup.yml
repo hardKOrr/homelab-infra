@@ -41,7 +41,7 @@
   vars:
     pbs_client_runtime: "{{ app_config.hosting.method }}"
     pbs_client_compose_project: "{{ frigate_project_dir }}"
-    pbs_client_stop_services: ["{{ instance }}"]
+    pbs_client_stop_services: "{{ [instance] if app_config.hosting.method == 'native' else ['frigate'] }}"
     pbs_client_quiesced_hook: "{{ role_path }}/tasks/backup-quiesced.yml"
     pbs_client_archives:
       - name: data.pxar

@@ -550,6 +550,7 @@ applications:
     category: Personal Finance
     type: Budgeting
     scope: estate
+    extra: [migrate]
 
   karakeep:
     name: Karakeep
@@ -562,6 +563,7 @@ applications:
     # Karakeep is a multi-container Compose recovery unit; the generic one-image
     # rollback action cannot truthfully converge its web, Chrome, and Meilisearch images.
     exclude: [rollback]
+    extra: [migrate]
   frigate:
     name: Frigate
     summary: camera recorder; name the recording mount, render node and Coral mapping in the instance config first (see the role README).
@@ -572,6 +574,7 @@ applications:
     scope: estate
     # Recordings live on an external retention-sized mount; its dedicated GPU VM owns
     # the iGPU and Coral, so this is not a shared media-stack tenant.
+    extra: [migrate]
 
   zigbee2mqtt:
     name: Zigbee2MQTT
@@ -602,6 +605,7 @@ applications:
     # Home Assistant is Docker on its own VM so its Zigbee coordinator can use a dedicated
     # named Proxmox USB resource mapping. Its role owns application-consistent config/state
     # backup and restore in addition to the generic Docker actions.
+    extra: [migrate]
 
   ollama:
     name: Ollama
